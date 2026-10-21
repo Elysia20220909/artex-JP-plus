@@ -3,6 +3,8 @@ package agent
 import (
 	"strings"
 	"testing"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 func TestRenderSystemOverrideAndFallback(t *testing.T) {
@@ -137,5 +139,21 @@ func TestLangDirectiveAppendedToUserFacingRoles(t *testing.T) {
 		if strings.Index(sys, "한국어") <= strings.Index(sys, "BODY-ONLY") {
 			t.Fatalf("%s: langDirective must be appended after the body: %q", role, sys)
 		}
+	}
+}
+
+// ARTEX_LOCALE=ja switches the code-owned output-language tail to Japanese while
+// keeping every other clause (verbatim technical fragments, anti-drift) intact.
+func TestLangDirectiveJapanese(t *testing.T) {
+	defer locale.SetForTest(locale.JA)()
+	dir := langDirective()
+	if !strings.Contains(dir, "日语（日本語）") {
+		t.Fatalf("ja langDirective must force Japanese output, got %q", dir)
+	}
+	if strings.Contains(dir, "韩语") || strings.Contains(dir, "한국어") {
+		t.Fatalf("ja langDirective must not mention Korean, got %q", dir)
+	}
+	if !strings.Contains(dir, "原样逐字保留") || !strings.Contains(dir, "也绝不能把中文输出给用户") {
+		t.Fatalf("ja langDirective must keep the verbatim/anti-drift clauses, got %q", dir)
 	}
 }
