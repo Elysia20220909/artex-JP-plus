@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 func testScope() Scope {
@@ -254,7 +256,7 @@ func TestSourceMetadataCollisionPreservesEvidenceWithoutJoiningOrigins(t *testin
 	}
 	warnings := 0
 	for _, warning := range c.Warnings {
-		if strings.Contains(warning, "서로 다른 출처") {
+		if strings.Contains(warning, locale.T("서로 다른 출처", "異なる出所")) {
 			warnings++
 		}
 	}

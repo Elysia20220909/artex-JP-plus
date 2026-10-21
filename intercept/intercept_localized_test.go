@@ -2,9 +2,10 @@ package intercept
 
 import (
 	"fmt"
+	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/locale/localetest"
 	"strings"
 	"testing"
-	"unicode"
 )
 
 // hasHangul reports whether s contains any Hangul syllable.
@@ -18,25 +19,13 @@ func hasHangul(s string) bool {
 }
 
 // hasHan reports whether s contains any CJK Han ideograph.
-func hasHan(s string) bool {
-	for _, r := range s {
-		if unicode.Is(unicode.Han, r) {
-			return true
-		}
-	}
-	return false
-}
+func hasHan(s string) bool { return localetest.ChineseLeak(s) }
 
 // assertKorean fails if s lacks Hangul or still carries Han ideographs. Reverting
 // any localized message back to Chinese trips hasHan, so the test is not vacuous.
 func assertKorean(t *testing.T, label, s string) {
 	t.Helper()
-	if !hasHangul(s) {
-		t.Errorf("%s: 한글이 없습니다: %q", label, s)
-	}
-	if hasHan(s) {
-		t.Errorf("%s: 한자가 남아 있습니다: %q", label, s)
-	}
+	localetest.Assert(t, label, s)
 }
 
 // TestInterceptMessagesLocalized pins the user-facing judge/approval messages to
@@ -94,7 +83,7 @@ func TestToolApprovalSummaryLocalized(t *testing.T) {
 	if !strings.Contains(s, "(#42)") {
 		t.Errorf("summary lost the (#N) marker (transcript.tsx pending_id regex): %q", s)
 	}
-	if !strings.Contains(s, "도구 Bash 승인") {
-		t.Errorf("summary lost the '도구 X 승인' shape (transcript.tsx toolName regex): %q", s)
+	if want := locale.T("도구 Bash 승인", "ツール Bash の承認"); !strings.Contains(s, want) {
+		t.Errorf("summary lost the %q shape (transcript.tsx toolName regex): %q", want, s)
 	}
 }

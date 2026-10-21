@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Autumn-27/artex/investigation"
+	"github.com/Autumn-27/artex/locale"
 )
 
 func TestInvestigatorInventoryUsesActualKindsAndRareVerificationSamples(t *testing.T) {
@@ -186,7 +187,7 @@ func TestInvestigatorSavesObservationBeforeNextPaidCallAndPreservesOnBudget(t *t
 		}
 	}
 	report, err := RunInvestigation(t.Context(), o)
-	if err == nil || report.Status != "budget_exhausted" || observedAtCall != 2 || len(report.Observations) != 1 || !strings.Contains(report.Summary, "관측 1건") {
+	if err == nil || report.Status != "budget_exhausted" || observedAtCall != 2 || len(report.Observations) != 1 || !strings.Contains(report.Summary, locale.T("관측 1건", "観測1件")) {
 		t.Fatalf("report=%+v err=%v at=%d", report, err, observedAtCall)
 	}
 }

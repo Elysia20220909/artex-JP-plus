@@ -91,8 +91,10 @@ func TestLangDirectiveAppendedToUserFacingRoles(t *testing.T) {
 
 	// The directive forces Korean OUTPUT and preserves raw technical strings; both
 	// signals must be present. 한국어 marker + verbatim-preservation clause.
+	// ko 는 "한국어", ja 는 "日本語"(지시문 안에서는 "日语（日本語）")가 출력 언어 표지다.
+	langName := locale.T("한국어", "日本語")
 	dir := langDirective()
-	if !strings.Contains(dir, "한국어") {
+	if !strings.Contains(dir, langName) {
 		t.Fatalf("langDirective must force Korean output, got %q", dir)
 	}
 	if !strings.Contains(dir, "payload") || !strings.Contains(dir, "原样逐字保留") {
@@ -132,11 +134,11 @@ func TestLangDirectiveAppendedToUserFacingRoles(t *testing.T) {
 		if !strings.HasPrefix(sys, "BODY-ONLY") {
 			t.Fatalf("%s: DB body not honored: %q", role, sys)
 		}
-		if !strings.Contains(sys, "한국어") {
-			t.Fatalf("%s: missing Korean output-language tail: %q", role, sys)
+		if !strings.Contains(sys, langName) {
+			t.Fatalf("%s: missing output-language tail: %q", role, sys)
 		}
 		// The directive is the tail — it must come AFTER the body (recency).
-		if strings.Index(sys, "한국어") <= strings.Index(sys, "BODY-ONLY") {
+		if strings.Index(sys, langName) <= strings.Index(sys, "BODY-ONLY") {
 			t.Fatalf("%s: langDirective must be appended after the body: %q", role, sys)
 		}
 	}

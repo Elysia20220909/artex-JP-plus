@@ -1,20 +1,15 @@
 package notify
 
 import (
+	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/locale/localetest"
 	"strings"
 	"testing"
 )
 
 // hasHan 은 문자열에 CJK 통합 한자가 하나라도 있으면 true 를 반환한다.
 // 번역한 라벨이 중국어로 되돌아가면(회귀) 이 판정이 잡아낸다.
-func hasHan(s string) bool {
-	for _, r := range s {
-		if r >= 0x4E00 && r <= 0x9FFF {
-			return true
-		}
-	}
-	return false
-}
+func hasHan(s string) bool { return localetest.ChineseLeak(s) }
 
 // hasHangul 은 문자열에 한글 음절이 하나라도 있으면 true 를 반환한다.
 func hasHangul(s string) bool {
@@ -29,12 +24,7 @@ func hasHangul(s string) bool {
 // assertKorean 은 라벨이 한글을 포함하고 중국어 한자는 없음을 단언한다.
 func assertKorean(t *testing.T, where, got string) {
 	t.Helper()
-	if hasHan(got) {
-		t.Errorf("%s: 중국어 한자가 남아 있습니다: %q", where, got)
-	}
-	if !hasHangul(got) {
-		t.Errorf("%s: 한글이 없습니다: %q", where, got)
-	}
+	localetest.Assert(t, where, got)
 }
 
 // TestSeverityLabelLocalized 는 모든 심각도 enum 이 한국어 라벨로 나오는지 검사한다.
@@ -43,10 +33,10 @@ func assertKorean(t *testing.T, where, got string) {
 func TestSeverityLabelLocalized(t *testing.T) {
 	// 중국어 라벨(严重/高危/中危/低危) → 한국어(심각/높음/중간/낮음), UI status.severity 정합.
 	want := map[string]string{
-		"critical": "심각",
-		"high":     "높음",
-		"medium":   "중간",
-		"low":      "낮음",
+		"critical": locale.T("심각", "緊急"),
+		"high":     locale.T("높음", "高"),
+		"medium":   locale.T("중간", "中"),
+		"low":      locale.T("낮음", "低"),
 	}
 	for sev, label := range want {
 		got := SeverityLabel(sev)
@@ -65,15 +55,15 @@ func TestSeverityLabelLocalized(t *testing.T) {
 // UI status.finding 네임스페이스(B4a)와 동일 표기여야 상태 변경 알림과 화면이 어긋나지 않는다.
 func TestStatusLabelLocalized(t *testing.T) {
 	want := map[string]string{
-		"pending":        "처리 대기",
-		"in_progress":    "처리 중",
-		"confirmed":      "확인됨",
-		"resolved":       "처리됨",
-		"fixed":          "수정됨",
-		"false_positive": "오탐",
-		"ignored":        "무시",
-		"duplicate":      "중복",
-		"risk_accepted":  "위험 수용",
+		"pending":        locale.T("처리 대기", "対応待ち"),
+		"in_progress":    locale.T("처리 중", "対応中"),
+		"confirmed":      locale.T("확인됨", "確認済み"),
+		"resolved":       locale.T("처리됨", "対応済み"),
+		"fixed":          locale.T("수정됨", "修正済み"),
+		"false_positive": locale.T("오탐", "誤検知"),
+		"ignored":        locale.T("무시", "無視"),
+		"duplicate":      locale.T("중복", "重複"),
+		"risk_accepted":  locale.T("위험 수용", "リスク受容"),
 	}
 	for status, label := range want {
 		got := StatusLabel(status)
@@ -114,7 +104,7 @@ func TestAssetLineLocalized(t *testing.T) {
 	if hasHan(got) {
 		t.Errorf("자산 나열에 중국어 한자가 남았습니다: %q", got)
 	}
-	if !strings.Contains(got, "등 5개") {
+	if !strings.Contains(got, locale.T("등 5개", "ほか 5件")) {
 		t.Errorf("전체 개수 5 를 '등 5개'로 표기해야 합니다, 받은 값 %q", got)
 	}
 }

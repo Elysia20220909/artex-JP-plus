@@ -3,6 +3,8 @@ package notify
 import (
 	"strings"
 	"testing"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // 이 파일은 F4 ③(이메일 본문·HTML 템플릿) 한국어화를 회귀로부터 지킨다.
@@ -34,7 +36,7 @@ func TestHTMLItemLabelsLocalized(t *testing.T) {
 		t.Errorf("이메일 본문에 중국어 한자가 남아 있습니다:\n%s", out)
 	}
 	for _, want := range []string{
-		"상태 변경", "유형", "자산", "개요", "상세 보기", "플랫폼에서 전체 보기",
+		locale.T("상태 변경", "状態変更"), locale.T("유형", "種類"), locale.T("자산", "資産"), locale.T("개요", "概要"), locale.T("상세 보기", "詳細を見る"), locale.T("플랫폼에서 전체 보기", "プラットフォームで全体を見る"),
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("이메일 본문에 %q 라벨이 없습니다:\n%s", want, out)
@@ -49,7 +51,7 @@ func TestHTMLBatchIntroLocalized(t *testing.T) {
 
 	withWindow := htmlBatchIntro(Message{Batch: true, WindowMinutes: 30, Items: items})
 	assertKorean(t, "htmlBatchIntro(시간창)", withWindow)
-	for _, want := range []string{"최근 30분간", "신규 취약점", "2건"} {
+	for _, want := range []string{locale.T("최근 30분간", "直近30分間"), locale.T("신규 취약점", "新規脆弱性"), locale.T("2건", "2件")} {
 		if !strings.Contains(withWindow, want) {
 			t.Errorf("시간창 머리말에 %q 가 없습니다: %q", want, withWindow)
 		}
@@ -57,10 +59,10 @@ func TestHTMLBatchIntroLocalized(t *testing.T) {
 
 	noWindow := htmlBatchIntro(Message{Batch: true, WindowMinutes: 0, Items: items})
 	assertKorean(t, "htmlBatchIntro(시간창 없음)", noWindow)
-	if !strings.Contains(noWindow, "신규 취약점 2건") {
-		t.Errorf("시간창 없는 머리말이 %q 를 포함해야 합니다: %q", "신규 취약점 2건", noWindow)
+	if !strings.Contains(noWindow, locale.T("신규 취약점 2건", "新規脆弱性 2件")) {
+		t.Errorf("시간창 없는 머리말이 %q 를 포함해야 합니다: %q", locale.T("신규 취약점 2건", "新規脆弱性 2件"), noWindow)
 	}
-	if strings.Contains(noWindow, "분간") {
+	if strings.Contains(noWindow, locale.T("분간", "分間")) {
 		t.Errorf("시간창이 없는데 '분간' 이 들어갔습니다: %q", noWindow)
 	}
 }
@@ -75,9 +77,9 @@ func TestEmailValidateLocalized(t *testing.T) {
 		substr string
 	}{
 		{"서버 주소 누락", map[string]any{"port": float64(25), "from": "a@b.c", "to": []any{"d@e.f"}}, "SMTP"},
-		{"포트 범위 벗어남", map[string]any{"host": "h"}, "포트"},
-		{"발신자 누락", map[string]any{"host": "h", "port": float64(25), "to": []any{"d@e.f"}}, "발신자"},
-		{"수신자 누락", map[string]any{"host": "h", "port": float64(25), "from": "a@b.c"}, "수신자"},
+		{"포트 범위 벗어남", map[string]any{"host": "h"}, locale.T("포트", "ポート")},
+		{"발신자 누락", map[string]any{"host": "h", "port": float64(25), "to": []any{"d@e.f"}}, locale.T("발신자", "差出人")},
+		{"수신자 누락", map[string]any{"host": "h", "port": float64(25), "from": "a@b.c"}, locale.T("수신자", "宛先")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

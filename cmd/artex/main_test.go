@@ -3,11 +3,12 @@ package main
 import (
 	"bytes"
 	"context"
+	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/locale/localetest"
 	"io"
 	"os"
 	"strings"
 	"testing"
-	"unicode"
 
 	"github.com/Autumn-27/artex/agent"
 )
@@ -32,22 +33,24 @@ func TestPrintBannerLocalized(t *testing.T) {
 	out := captureStdout(t, func() { printBanner(":8787") })
 	t.Logf("배너 샘플:\n%s", out)
 
-	hasHangul := strings.ContainsFunc(out, func(r rune) bool {
-		return unicode.Is(unicode.Hangul, r)
-	})
-	if !hasHangul {
-		t.Fatalf("배너에 한글이 없다: %q", out)
+	if ok := strings.TrimSpace(out) != ""; !ok {
+		t.Fatal("배너가 비어 있다")
 	}
-
-	for _, want := range []string{"자율 침투 테스트 시스템", "버전", "수신 대기", ":8787"} {
-		if !strings.Contains(out, want) {
-			t.Errorf("배너에 %q 가 없다: %q", want, out)
+	// ASCII 아트 줄은 제외하고, 문구가 있는 줄만 현재 로캘 기준으로 검사한다.
+	for _, line := range strings.Split(out, "\n") {
+		if strings.ContainsFunc(line, func(r rune) bool { return r > 0x2FF }) {
+			localetest.Assert(t, "배너", line)
 		}
 	}
 
-	for _, r := range out {
-		if unicode.Is(unicode.Han, r) {
-			t.Errorf("배너에 CJK 한자 잔재(%q): %q", r, out)
+	for _, want := range []string{
+		locale.T("자율 침투 테스트 시스템", "自律型ペネトレーションテストシステム"),
+		locale.T("버전", "バージョン"),
+		locale.T("수신 대기", "待ち受け"),
+		":8787",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("배너에 %q 가 없다: %q", want, out)
 		}
 	}
 }

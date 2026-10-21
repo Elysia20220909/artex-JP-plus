@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // 이 파일은 F4 ④⑤(telegram·webhook·공용 HTTP 전송 계층) 한국어화를 회귀로부터
@@ -42,7 +44,7 @@ func TestTelegramItemLabelsLocalized(t *testing.T) {
 	if hasHan(out) {
 		t.Errorf("Telegram 본문에 중국어 한자가 남아 있습니다:\n%s", out)
 	}
-	for _, want := range []string{"상태 변경", "유형", "자산", "개요", "상세 보기"} {
+	for _, want := range []string{locale.T("상태 변경", "状態変更"), locale.T("유형", "種類"), locale.T("자산", "資産"), locale.T("개요", "概要"), locale.T("상세 보기", "詳細を見る")} {
 		if !strings.Contains(out, want) {
 			t.Errorf("Telegram 본문에 %q 라벨이 없습니다:\n%s", want, out)
 		}
@@ -58,7 +60,7 @@ func TestTelegramBatchTitleLocalized(t *testing.T) {
 	// 넘침 있음 + 시간창: 요약·총건수·앞 N건·나머지·다음 메시지·최근 N분간.
 	over := telegramBatchTitle(Message{WindowMinutes: 30}, items, 5)
 	assertKorean(t, "telegramBatchTitle(넘침)", over)
-	for _, want := range []string{"취약점 요약 · 총 5건", "앞 2건만 표시", "나머지 3건", "다음 메시지", "최근 30분간"} {
+	for _, want := range []string{locale.T("취약점 요약 · 총 5건", "脆弱性のまとめ · 全5件"), locale.T("앞 2건만 표시", "先頭の2件のみ表示"), locale.T("나머지 3건", "残りの3件"), locale.T("다음 메시지", "次のメッセージ"), locale.T("최근 30분간", "直近30分間")} {
 		if !strings.Contains(over, want) {
 			t.Errorf("넘침 제목에 %q 가 없습니다: %q", want, over)
 		}
@@ -67,10 +69,10 @@ func TestTelegramBatchTitleLocalized(t *testing.T) {
 	// 넘침 없음 + 시간창 없음: 다음 메시지 안내가 없어야 한다.
 	full := telegramBatchTitle(Message{}, items, 2)
 	assertKorean(t, "telegramBatchTitle(전량)", full)
-	if !strings.Contains(full, "취약점 요약 · 총 2건") {
+	if !strings.Contains(full, locale.T("취약점 요약 · 총 2건", "脆弱性のまとめ · 全2件")) {
 		t.Errorf("전량 제목에 '취약점 요약 · 총 2건' 이 있어야 합니다: %q", full)
 	}
-	if strings.Contains(full, "다음 메시지") {
+	if strings.Contains(full, locale.T("다음 메시지", "次のメッセージ")) {
 		t.Errorf("넘치지 않았는데 '다음 메시지' 안내가 들어갔습니다: %q", full)
 	}
 }
@@ -103,7 +105,7 @@ func TestWebhookValidateLocalized(t *testing.T) {
 		t.Fatal("url 누락은 검증 실패여야 합니다")
 	} else {
 		assertKorean(t, "webhook Validate(url)", err.Error())
-		if !strings.Contains(err.Error(), "대상 URL") {
+		if !strings.Contains(err.Error(), locale.T("대상 URL", "対象 URL")) {
 			t.Errorf("대상 URL 누락을 알려줘야 합니다: %q", err.Error())
 		}
 	}
@@ -121,7 +123,7 @@ func TestWebhookValidateLocalized(t *testing.T) {
 		t.Fatal("깨진 템플릿은 검증 실패여야 합니다")
 	} else {
 		assertKorean(t, "webhook Validate(template)", err.Error())
-		if !strings.Contains(err.Error(), "템플릿") {
+		if !strings.Contains(err.Error(), locale.T("템플릿", "テンプレート")) {
 			t.Errorf("템플릿 오류임을 알려줘야 합니다: %q", err.Error())
 		}
 	}
@@ -165,7 +167,7 @@ func TestHTTPLocalTargetBlockedLocalized(t *testing.T) {
 // TestHTTPRedactHelpersLocalized 는 주소 탈감(redact) 자리표시자와 전송 오류의
 // "알 수 없는 오류" 분기가 한국어인지 확인한다.
 func TestHTTPRedactHelpersLocalized(t *testing.T) {
-	if got := redactRequestTarget(""); !strings.Contains(got, "해석할 수 없") {
+	if got := redactRequestTarget(""); !strings.Contains(got, locale.T("해석할 수 없", "解釈できません")) {
 		t.Errorf("해석 불가 주소는 한국어 자리표시자여야 합니다, 받은 값 %q", got)
 	}
 	// *url.Error 의 Err 가 nil 인 분기.
@@ -173,7 +175,7 @@ func TestHTTPRedactHelpersLocalized(t *testing.T) {
 	if hasHan(got) {
 		t.Errorf("전송 오류 탈감 결과에 한자가 남았습니다: %q", got)
 	}
-	if !strings.Contains(got, "알 수 없는 오류") {
+	if !strings.Contains(got, locale.T("알 수 없는 오류", "不明なエラー")) {
 		t.Errorf("Err 가 nil 이면 '알 수 없는 오류' 여야 합니다, 받은 값 %q", got)
 	}
 }
@@ -187,9 +189,9 @@ func TestHTTPStatusErrorsLocalized(t *testing.T) {
 		code int
 		want string
 	}{
-		{http.StatusForbidden, "요청을 거부했습니다"},
-		{http.StatusInternalServerError, "오류가 발생했습니다"},
-		{http.StatusTooManyRequests, "요청을 제한하거나"},
+		{http.StatusForbidden, locale.T("요청을 거부했습니다", "リクエストを拒否しました")},
+		{http.StatusInternalServerError, locale.T("오류가 발생했습니다", "エラーが発生しました")},
+		{http.StatusTooManyRequests, locale.T("요청을 제한하거나", "リクエストを制限したか")},
 	}
 	for _, tc := range cases {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

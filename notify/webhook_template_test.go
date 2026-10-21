@@ -6,6 +6,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // 本文件锁住通用 Webhook 模板的**能力边界**。
@@ -100,7 +102,7 @@ func TestTemplateCanOnlyProduceJSON(t *testing.T) {
 	if err == nil || !IsPermanent(err) {
 		t.Fatalf("渲染出非 JSON 应判永久失败，得到 %v", err)
 	}
-	if !strings.Contains(err.Error(), "올바른 JSON") {
+	if !strings.Contains(err.Error(), locale.T("올바른 JSON", "正しい JSON")) {
 		t.Errorf("错误信息应说明是 JSON 问题，得到 %v", err)
 	}
 }
