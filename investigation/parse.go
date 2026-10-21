@@ -25,6 +25,13 @@ var ErrInvalid = errors.New(locale.T("침해 조사 입력이 올바르지 않�
 var fieldName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,127}$`)
 var hostName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$`)
 
+// Warning texts that other packages match verbatim (securitysource rewrites them
+// for Splunk-sourced evidence), so both sides must share one definition.
+var (
+	WarnCoverageUnconfirmed = locale.T("조사 시간·대상의 전체 조회 결과를 빠짐없이 수집했다는 확인이 없습니다.", "調査時間・対象の全検索結果を漏れなく収集したという確認がありません。")
+	WarnUploaderScope       = locale.T("파일의 출처·조회 범위는 업로더의 확인에 의존합니다. 원본 시스템의 검색 조건과 파일을 보관하세요.", "ファイルの出所・検索範囲は、アップロードした方の確認に依存します。元システムの検索条件とファイルを保管してください。")
+)
+
 func invalid(s string) error { return fmt.Errorf("%w: %s", ErrInvalid, s) }
 func ValidateScope(s Scope, now time.Time) error {
 	if s.Target != strings.TrimSpace(s.Target) || strings.ContainsAny(s.Target, "/?#@\\\r\n\t ") {
@@ -163,9 +170,9 @@ func ParseFiles(files []InputFile, s Scope, m Mapping, coverageConfirmed, target
 		return out, invalid(locale.T("파일은 1~20개를 선택하세요", "ファイルは 1〜20 個選択してください"))
 	}
 	if !coverageConfirmed {
-		out.Warnings = append(out.Warnings, locale.T("조사 시간·대상의 전체 조회 결과를 빠짐없이 수집했다는 확인이 없습니다.", "調査時間・対象の全検索結果を漏れなく収集したという確認がありません。"))
+		out.Warnings = append(out.Warnings, WarnCoverageUnconfirmed)
 	}
-	out.Warnings = append(out.Warnings, locale.T("파일의 출처·조회 범위는 업로더의 확인에 의존합니다. 원본 시스템의 검색 조건과 파일을 보관하세요.", "ファイルの出所・検索範囲は、アップロードした方の確認に依存します。元システムの検索条件とファイルを保管してください。"))
+	out.Warnings = append(out.Warnings, WarnUploaderScope)
 	known := map[string]bool{}
 	for _, id := range knownVerificationIDs {
 		if id != "" {

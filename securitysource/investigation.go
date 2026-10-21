@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/investigation"
+	"github.com/Autumn-27/artex/locale"
 )
 
 // BuildInvestigationSearch generates only a bounded, read-only historical
@@ -39,19 +40,19 @@ func BuildInvestigationSearch(c Config, scope investigation.Scope, mapping inves
 		return "", err
 	}
 	if mapping.Target == "" || (scope.PathPrefix != "" && mapping.Path == "") {
-		return "", fmt.Errorf("%w: Splunk 대상 필드와 경로 범위에 필요한 경로 필드를 매핑해 주세요", ErrInvalid)
+		return "", fmt.Errorf(locale.T("%w: Splunk 대상 필드와 경로 범위에 필요한 경로 필드를 매핑해 주세요", "%w: Splunk の対象フィールドと、パス範囲に必要なパスフィールドをマッピングしてください"), ErrInvalid)
 	}
 	if len(sourcetypes) == 0 {
 		sourcetypes = []string{c.AuditSourcetype, c.AlertSourcetype}
 	}
 	if len(sourcetypes) > 8 {
-		return "", fmt.Errorf("%w: 조사 sourcetype은 최대 8개까지 선택할 수 있습니다", ErrInvalid)
+		return "", fmt.Errorf(locale.T("%w: 조사 sourcetype은 최대 8개까지 선택할 수 있습니다", "%w: 調査用の sourcetype は最大 8 個まで選択できます"), ErrInvalid)
 	}
 	parts := make([]string, 0, len(sourcetypes))
 	seen := make(map[string]bool)
 	for _, st := range sourcetypes {
 		if !sourceName.MatchString(st) || seen[st] {
-			return "", fmt.Errorf("%w: 중복 없는 sourcetype 이름을 입력해 주세요", ErrInvalid)
+			return "", fmt.Errorf(locale.T("%w: 중복 없는 sourcetype 이름을 입력해 주세요", "%w: 重複のない sourcetype 名を入力してください"), ErrInvalid)
 		}
 		seen[st] = true
 		parts = append(parts, "sourcetype="+investigationLiteral(st))
@@ -170,10 +171,10 @@ func fetchInvestigationQuery(ctx context.Context, c Config, auth Credentials, sc
 	out.Complete = out.Complete && complete
 	for i, warning := range out.Warnings {
 		switch warning {
-		case "파일의 출처·조회 범위는 업로더의 확인에 의존합니다. 원본 시스템의 검색 조건과 파일을 보관하세요.":
-			out.Warnings[i] = "저장된 Splunk 연결에 생성된 검색식을 실행한 결과입니다. 조회 완료가 원본 로그의 보존 기간·수집기 범위까지 보증하지는 않습니다."
-		case "조사 시간·대상의 전체 조회 결과를 빠짐없이 수집했다는 확인이 없습니다.":
-			out.Warnings[i] = "Splunk 검색 응답의 전체 수집을 확인하지 못했습니다. 검색 진단·결과 한도를 확인하세요."
+		case investigation.WarnUploaderScope:
+			out.Warnings[i] = locale.T("저장된 Splunk 연결에 생성된 검색식을 실행한 결과입니다. 조회 완료가 원본 로그의 보존 기간·수집기 범위까지 보증하지는 않습니다.", "保存済みの Splunk 接続で、生成された検索式を実行した結果です。検索の完了は、元ログの保存期間や収集機能の範囲までを保証するものではありません。")
+		case investigation.WarnCoverageUnconfirmed:
+			out.Warnings[i] = locale.T("Splunk 검색 응답의 전체 수집을 확인하지 못했습니다. 검색 진단·결과 한도를 확인하세요.", "Splunk の検索応答が全件収集されたことを確認できませんでした。検索の診断と結果の上限を確認してください。")
 		}
 	}
 	out.Warnings = append(out.Warnings, warnings...)
@@ -222,56 +223,56 @@ func parseInvestigationExport(body []byte) ([]byte, int, bool, []string, error) 
 			Error json.RawMessage `json:"error"`
 		}
 		if err := decodeInvestigationEnvelope(line, &row); err != nil {
-			return nil, 0, false, nil, errors.New("Splunk 과거 로그 응답 형식이 올바르지 않습니다")
+			return nil, 0, false, nil, errors.New(locale.T("Splunk 과거 로그 응답 형식이 올바르지 않습니다", "Splunk の過去ログ応答の形式が正しくありません"))
 		}
 		if len(row.Error) != 0 && string(row.Error) != "null" {
-			return nil, 0, false, nil, errors.New("Splunk 과거 로그 검색에 실패했습니다")
+			return nil, 0, false, nil, errors.New(locale.T("Splunk 과거 로그 검색에 실패했습니다", "Splunk の過去ログ検索に失敗しました"))
 		}
 		for _, message := range row.Messages {
 			switch strings.ToUpper(message.Type) {
 			case "ERROR", "FATAL":
-				return nil, 0, false, nil, errors.New("Splunk 과거 로그 검색이 완료되지 않았습니다")
+				return nil, 0, false, nil, errors.New(locale.T("Splunk 과거 로그 검색이 완료되지 않았습니다", "Splunk の過去ログ検索が完了しませんでした"))
 			case "WARN", "WARNING":
-				warn("Splunk가 검색 경고를 반환했습니다. 조회 누락·검색 한도를 확인하세요")
+				warn(locale.T("Splunk가 검색 경고를 반환했습니다. 조회 누락·검색 한도를 확인하세요", "Splunk が検索警告を返しました。検索漏れ・検索上限を確認してください"))
 			case "INFO", "DEBUG":
 			default:
-				warn("Splunk 검색 진단의 종류를 확인하지 못했습니다")
+				warn(locale.T("Splunk 검색 진단의 종류를 확인하지 못했습니다", "Splunk の検索診断の種類を確認できませんでした"))
 			}
 		}
 		if row.Preview {
-			warn("Splunk가 미리보기 결과를 반환하여 전체 수집을 확인할 수 없습니다")
+			warn(locale.T("Splunk가 미리보기 결과를 반환하여 전체 수집을 확인할 수 없습니다", "Splunk がプレビュー結果を返したため、全件収集を確認できません"))
 			continue
 		}
 		if len(row.Result) == 0 || string(row.Result) == "null" {
 			if row.LastRow {
 				sawTerminal = true
 			} else if len(row.Messages) == 0 {
-				warn("Splunk 검색 결과 형식을 확인하지 못한 항목이 있습니다")
+				warn(locale.T("Splunk 검색 결과 형식을 확인하지 못한 항목이 있습니다", "Splunk の検索結果の形式を確認できなかった項目があります"))
 			}
 			continue
 		}
 		if row.Result[0] != '{' {
-			return nil, 0, false, nil, errors.New("Splunk 과거 로그 이벤트 형식이 올바르지 않습니다")
+			return nil, 0, false, nil, errors.New(locale.T("Splunk 과거 로그 이벤트 형식이 올바르지 않습니다", "Splunk の過去ログイベントの形式が正しくありません"))
 		}
 		rows++
 		sawTerminal = false
 		lastResultComplete = row.LastRow
 		if rows > investigation.MaxRows {
-			warn("Splunk 조회가 10,000건을 초과했습니다. 기간 또는 경로를 좁혀 다시 조회하세요")
+			warn(locale.T("Splunk 조회가 10,000건을 초과했습니다. 기간 또는 경로를 좁혀 다시 조회하세요", "Splunk の検索結果が 10,000 件を超えました。期間またはパスを絞って再度検索してください"))
 			continue
 		}
 		if len(row.Result) > investigation.MaxRecordBytes {
-			warn("보존 한도 128 KiB를 초과한 Splunk 이벤트가 분석에서 제외됐습니다")
+			warn(locale.T("보존 한도 128 KiB를 초과한 Splunk 이벤트가 분석에서 제외됐습니다", "保存上限 128 KiB を超えた Splunk イベントが、分析から除外されました"))
 			continue
 		}
 		result.Write(row.Result)
 		result.WriteByte('\n')
 	}
 	if err := scan.Err(); err != nil {
-		return nil, 0, false, nil, errors.New("Splunk 과거 로그 검색 응답이 잘렸습니다")
+		return nil, 0, false, nil, errors.New(locale.T("Splunk 과거 로그 검색 응답이 잘렸습니다", "Splunk の過去ログ検索の応答が切り詰められました"))
 	}
 	if rows > 0 && !lastResultComplete && !sawTerminal {
-		warn("Splunk 검색의 마지막 결과 표시가 없어 조회 완료를 확인하지 못했습니다")
+		warn(locale.T("Splunk 검색의 마지막 결과 표시가 없어 조회 완료를 확인하지 못했습니다", "Splunk 検索の最終結果の表示がないため、検索の完了を確認できませんでした"))
 	}
 	// A successful empty export is a valid zero-result search. It is not a
 	// claim about retained logs, sensor coverage, or whether compromise occurred.
