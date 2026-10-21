@@ -17,34 +17,36 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
-var ErrInvalid = errors.New("침해 조사 입력이 올바르지 않습니다")
+var ErrInvalid = errors.New(locale.T("침해 조사 입력이 올바르지 않습니다", "侵害調査の入力が正しくありません"))
 var fieldName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.-]{0,127}$`)
 var hostName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$`)
 
 func invalid(s string) error { return fmt.Errorf("%w: %s", ErrInvalid, s) }
 func ValidateScope(s Scope, now time.Time) error {
 	if s.Target != strings.TrimSpace(s.Target) || strings.ContainsAny(s.Target, "/?#@\\\r\n\t ") {
-		return invalid("대상은 URL 경로 없이 호스트 이름 또는 호스트:포트로 입력하세요")
+		return invalid(locale.T("대상은 URL 경로 없이 호스트 이름 또는 호스트:포트로 입력하세요", "対象は URL パスを含めず、ホスト名または ホスト:ポート で入力してください"))
 	}
 	if _, _, ok := targetParts(s.Target); !ok {
-		return invalid("대상 호스트·포트를 확인하세요")
+		return invalid(locale.T("대상 호스트·포트를 확인하세요", "対象のホスト・ポートを確認してください"))
 	}
 	if len(s.PathPrefix) > 2048 || (s.PathPrefix != "" && (!strings.HasPrefix(s.PathPrefix, "/") || strings.ContainsAny(s.PathPrefix, "?#%\\\r\n\t\x00"))) {
-		return invalid("경로 범위는 /로 시작하는 디코딩된 경로로 입력하세요 (쿼리·프래그먼트 제외)")
+		return invalid(locale.T("경로 범위는 /로 시작하는 디코딩된 경로로 입력하세요 (쿼리·프래그먼트 제외)", "パス範囲は、/ で始まるデコード済みのパスで入力してください（クエリ・フラグメントは除く）"))
 	}
 	if !utf8.ValidString(s.PathPrefix) {
-		return invalid("경로는 UTF-8이어야 합니다")
+		return invalid(locale.T("경로는 UTF-8이어야 합니다", "パスは UTF-8 である必要があります"))
 	}
 	if s.Start.IsZero() || !s.End.After(s.Start) || s.End.Sub(s.Start) > 31*24*time.Hour || s.End.After(now) {
-		return invalid("조사 구간은 과거의 시작·종료 시각으로 최대 31일입니다")
+		return invalid(locale.T("조사 구간은 과거의 시작·종료 시각으로 최대 31일입니다", "調査期間は、過去の開始・終了時刻で最大 31 日です"))
 	}
 	return nil
 }
 func ValidateMapping(m Mapping) error {
 	if m.Timestamp == "" {
-		return invalid("시각 필드 매핑이 필요합니다")
+		return invalid(locale.T("시각 필드 매핑이 필요합니다", "時刻フィールドのマッピングが必要です"))
 	}
 	seen := map[string]bool{}
 	for _, f := range []string{m.Timestamp, m.EventID, m.Target, m.Path, m.SourceIP, m.User, m.Session, m.Action, m.Status, m.Bytes, m.VerificationID, m.EventKind, m.ResponseComplete} {
@@ -52,10 +54,10 @@ func ValidateMapping(m Mapping) error {
 			continue
 		}
 		if !fieldName.MatchString(f) {
-			return invalid("필드 이름은 영문·숫자·밑줄·점·하이픈으로 128자 이내여야 합니다")
+			return invalid(locale.T("필드 이름은 영문·숫자·밑줄·점·하이픈으로 128자 이내여야 합니다", "フィールド名は、英字・数字・アンダースコア・ドット・ハイフンで 128 文字以内にしてください"))
 		}
 		if seen[f] {
-			return invalid("서로 다른 의미의 필드를 같은 원본 필드에 매핑할 수 없습니다")
+			return invalid(locale.T("서로 다른 의미의 필드를 같은 원본 필드에 매핑할 수 없습니다", "意味の異なるフィールドを、同じ元フィールドにマッピングすることはできません"))
 		}
 		seen[f] = true
 	}
@@ -158,12 +160,12 @@ func ParseFiles(files []InputFile, s Scope, m Mapping, coverageConfirmed, target
 		return out, err
 	}
 	if len(files) < 1 || len(files) > 20 {
-		return out, invalid("파일은 1~20개를 선택하세요")
+		return out, invalid(locale.T("파일은 1~20개를 선택하세요", "ファイルは 1〜20 個選択してください"))
 	}
 	if !coverageConfirmed {
-		out.Warnings = append(out.Warnings, "조사 시간·대상의 전체 조회 결과를 빠짐없이 수집했다는 확인이 없습니다.")
+		out.Warnings = append(out.Warnings, locale.T("조사 시간·대상의 전체 조회 결과를 빠짐없이 수집했다는 확인이 없습니다.", "調査時間・対象の全検索結果を漏れなく収集したという確認がありません。"))
 	}
-	out.Warnings = append(out.Warnings, "파일의 출처·조회 범위는 업로더의 확인에 의존합니다. 원본 시스템의 검색 조건과 파일을 보관하세요.")
+	out.Warnings = append(out.Warnings, locale.T("파일의 출처·조회 범위는 업로더의 확인에 의존합니다. 원본 시스템의 검색 조건과 파일을 보관하세요.", "ファイルの出所・検索範囲は、アップロードした方の確認に依存します。元システムの検索条件とファイルを保管してください。"))
 	known := map[string]bool{}
 	for _, id := range knownVerificationIDs {
 		if id != "" {
@@ -187,22 +189,22 @@ func ParseFiles(files []InputFile, s Scope, m Mapping, coverageConfirmed, target
 	for _, f := range files {
 		total += len(f.Content)
 		if total > MaxUploadBytes {
-			return out, invalid("파일 원문 합계는 8 MiB 이하여야 합니다")
+			return out, invalid(locale.T("파일 원문 합계는 8 MiB 이하여야 합니다", "ファイル原文の合計は 8 MiB 以下である必要があります"))
 		}
 		if strings.TrimSpace(f.Name) == "" || len(f.Name) > 255 || !utf8.ValidString(f.Name) || strings.ContainsAny(f.Name, "\x00\r\n") {
-			return out, invalid("파일 이름을 확인하세요")
+			return out, invalid(locale.T("파일 이름을 확인하세요", "ファイル名を確認してください"))
 		}
 		if names[f.Name] {
-			return out, invalid("같은 이름의 파일을 중복 선택할 수 없습니다")
+			return out, invalid(locale.T("같은 이름의 파일을 중복 선택할 수 없습니다", "同じ名前のファイルを重複して選択することはできません"))
 		}
 		names[f.Name] = true
 		if !utf8.ValidString(f.Content) || strings.ContainsRune(f.Content, 0) {
-			return out, invalid("파일은 NUL 문자가 없는 UTF-8 텍스트여야 합니다")
+			return out, invalid(locale.T("파일은 NUL 문자가 없는 UTF-8 텍스트여야 합니다", "ファイルは、NUL 文字を含まない UTF-8 テキストである必要があります"))
 		}
 		sum := sha256.Sum256([]byte(f.Content))
 		hash := hex.EncodeToString(sum[:])
 		if hashes[hash] && strings.TrimSpace(f.Content) != "" {
-			return out, invalid("동일한 원문 파일이 중복되었습니다")
+			return out, invalid(locale.T("동일한 원문 파일이 중복되었습니다", "同一の原文ファイルが重複しています"))
 		}
 		hashes[hash] = true
 		fe := FileEvidence{Name: f.Name, SHA256: hash, Bytes: len(f.Content), Content: f.Content}
@@ -210,7 +212,7 @@ func ParseFiles(files []InputFile, s Scope, m Mapping, coverageConfirmed, target
 			fe.Rows++
 			out.Stats.TotalRows++
 			if out.Stats.TotalRows > MaxRows {
-				return invalid("파일 이벤트 합계는 10000개 이하여야 합니다")
+				return invalid(locale.T("파일 이벤트 합계는 10000개 이하여야 합니다", "ファイルのイベント合計は 10000 件以下である必要があります"))
 			}
 			// Splunk _raw is evidence, never instructions. A JSON object inside it
 			// can supply missing extracted fields, with the same strict parser.
@@ -219,7 +221,7 @@ func ParseFiles(files []InputFile, s Scope, m Mapping, coverageConfirmed, target
 				var er error
 				fallback, er = decodeObject(rawValue)
 				if er != nil {
-					bad(f.Name, line, "_raw JSON을 해석할 수 없습니다: "+er.Error())
+					bad(f.Name, line, locale.T("_raw JSON을 해석할 수 없습니다: ", "_raw JSON を解釈できません: ")+er.Error())
 					return nil
 				}
 			}
@@ -235,7 +237,7 @@ func ParseFiles(files []InputFile, s Scope, m Mapping, coverageConfirmed, target
 			}
 			when, er := parseTime(get(m.Timestamp))
 			if er != nil {
-				bad(f.Name, line, "시각 필드를 RFC 3339 또는 Unix 초로 해석할 수 없습니다")
+				bad(f.Name, line, locale.T("시각 필드를 RFC 3339 또는 Unix 초로 해석할 수 없습니다", "時刻フィールドを RFC 3339 または Unix 秒として解釈できません"))
 				return nil
 			}
 			if when.Before(s.Start) || !when.Before(s.End) {
@@ -244,18 +246,18 @@ func ParseFiles(files []InputFile, s Scope, m Mapping, coverageConfirmed, target
 			}
 			target, ok := textField(get(m.Target))
 			if !ok {
-				bad(f.Name, line, "대상 필드가 문자열이 아닙니다")
+				bad(f.Name, line, locale.T("대상 필드가 문자열이 아닙니다", "対象フィールドが文字列ではありません"))
 				return nil
 			}
 			if target == "" {
 				out.Stats.MissingTarget++
 				if !targetScopeConfirmed {
-					bad(f.Name, line, "대상 필드가 없으며 해당 자산만 내보냈다는 확인이 없습니다")
+					bad(f.Name, line, locale.T("대상 필드가 없으며 해당 자산만 내보냈다는 확인이 없습니다", "対象フィールドがなく、該当資産のみをエクスポートしたという確認もありません"))
 					return nil
 				}
 			} else {
 				if _, _, valid := eventTargetParts(target); !valid {
-					bad(f.Name, line, "대상 호스트·URL 형식을 해석할 수 없습니다")
+					bad(f.Name, line, locale.T("대상 호스트·URL 형식을 해석할 수 없습니다", "対象のホスト・URL 形式を解釈できません"))
 					return nil
 				}
 				if !MatchTarget(target, s.Target) {
@@ -265,16 +267,16 @@ func ParseFiles(files []InputFile, s Scope, m Mapping, coverageConfirmed, target
 			}
 			path, ok := textField(get(m.Path))
 			if !ok {
-				bad(f.Name, line, "요청 경로가 문자열이 아닙니다")
+				bad(f.Name, line, locale.T("요청 경로가 문자열이 아닙니다", "リクエストパスが文字列ではありません"))
 				return nil
 			}
 			if path == "" && s.PathPrefix != "" {
-				bad(f.Name, line, "경로 범위 확인에 필요한 요청 경로가 없습니다")
+				bad(f.Name, line, locale.T("경로 범위 확인에 필요한 요청 경로가 없습니다", "パス範囲の確認に必要なリクエストパスがありません"))
 				return nil
 			}
 			if path != "" {
 				if _, valid := normalizedPath(path); !valid {
-					bad(f.Name, line, "요청 경로를 해석할 수 없습니다")
+					bad(f.Name, line, locale.T("요청 경로를 해석할 수 없습니다", "リクエストパスを解釈できません"))
 					return nil
 				}
 				if !MatchPath(path, s.PathPrefix) {
@@ -287,7 +289,7 @@ func ParseFiles(files []InputFile, s Scope, m Mapping, coverageConfirmed, target
 			for i, key := range fieldsText {
 				values[i], ok = scalar(get(key))
 				if !ok || len(values[i]) > 4096 {
-					bad(f.Name, line, "선택 필드 "+key+" 값을 해석할 수 없습니다")
+					bad(f.Name, line, locale.T("선택 필드 ", "任意フィールド ")+key+locale.T(" 값을 해석할 수 없습니다", " の値を解釈できません"))
 					return nil
 				}
 			}
@@ -301,7 +303,7 @@ func ParseFiles(files []InputFile, s Scope, m Mapping, coverageConfirmed, target
 			host, hostOK := textField(fields["host"])
 			index, indexOK := textField(fields["index"])
 			if !stOK || !srcOK || !hostOK || !indexOK {
-				bad(f.Name, line, "로그 출처 메타데이터가 문자열이 아닙니다")
+				bad(f.Name, line, locale.T("로그 출처 메타데이터가 문자열이 아닙니다", "ログ出所のメタデータが文字列ではありません"))
 				return nil
 			}
 			sourceKey, _ := json.Marshal([]string{f.Name, st, src, host, index})
@@ -318,7 +320,7 @@ func ParseFiles(files []InputFile, s Scope, m Mapping, coverageConfirmed, target
 				bv, valid := scalar(b)
 				n, er := strconv.ParseInt(bv, 10, 64)
 				if !valid || er != nil || n < 0 {
-					bad(f.Name, line, "전송 바이트 필드가 음이 아닌 정수가 아닙니다")
+					bad(f.Name, line, locale.T("전송 바이트 필드가 음이 아닌 정수가 아닙니다", "送信バイト数フィールドが非負の整数ではありません"))
 					return nil
 				}
 				e.Bytes = &n
@@ -332,11 +334,11 @@ func ParseFiles(files []InputFile, s Scope, m Mapping, coverageConfirmed, target
 					var er error
 					val, er = strconv.ParseBool(v)
 					if er != nil {
-						bad(f.Name, line, "응답 완료 필드를 불리언으로 해석할 수 없습니다")
+						bad(f.Name, line, locale.T("응답 완료 필드를 불리언으로 해석할 수 없습니다", "応答完了フィールドを真偽値として解釈できません"))
 						return nil
 					}
 				default:
-					bad(f.Name, line, "응답 완료 필드를 불리언으로 해석할 수 없습니다")
+					bad(f.Name, line, locale.T("응답 완료 필드를 불리언으로 해석할 수 없습니다", "応答完了フィールドを真偽値として解釈できません"))
 					return nil
 				}
 				e.ResponseComplete = &val
@@ -367,17 +369,17 @@ func ParseFiles(files []InputFile, s Scope, m Mapping, coverageConfirmed, target
 		out.Files = append(out.Files, fe)
 	}
 	if out.Stats.Truncated > 0 {
-		warn(fmt.Sprintf("선택 이벤트 한도 2000건을 초과해 %d건은 분석에 포함되지 않았습니다. 기간·경로를 좁혀 다시 수집하세요.", out.Stats.Truncated))
+		warn(fmt.Sprintf(locale.T("선택 이벤트 한도 2000건을 초과해 %d건은 분석에 포함되지 않았습니다. 기간·경로를 좁혀 다시 수집하세요.", "選択イベントの上限 2000 件を超えたため、%d 件は分析に含まれていません。期間やパスを絞って再収集してください。"), out.Stats.Truncated))
 	}
 	if ambiguousSources > 0 {
 		out.Complete = false
-		out.Warnings = append(out.Warnings, fmt.Sprintf("이벤트 %d건의 source 필드에 서로 다른 출처 값이 있습니다. 원본과 개별 행동은 보존했으며 동일 출처의 요청 흐름 연결에서는 제외했습니다. Splunk 메타데이터와 JSON 내부 source 필드를 구분해 확인하세요.", ambiguousSources))
+		out.Warnings = append(out.Warnings, fmt.Sprintf(locale.T("이벤트 %d건의 source 필드에 서로 다른 출처 값이 있습니다. 원본과 개별 행동은 보존했으며 동일 출처의 요청 흐름 연결에서는 제외했습니다. Splunk 메타데이터와 JSON 내부 source 필드를 구분해 확인하세요.", "イベント %d 件の source フィールドに、異なる出所の値があります。元データと個別の行動は保持しましたが、同一出所のリクエストフローの関連付けからは除外しました。Splunk のメタデータと JSON 内部の source フィールドを区別して確認してください。"), ambiguousSources))
 	}
 	if out.Stats.MissingTarget > 0 && targetScopeConfirmed {
-		out.Warnings = append(out.Warnings, "대상 필드가 없는 이벤트는 업로더가 확인한 자산 범위를 사용합니다. 이벤트 자체로 자산이 검증된 것은 아닙니다.")
+		out.Warnings = append(out.Warnings, locale.T("대상 필드가 없는 이벤트는 업로더가 확인한 자산 범위를 사용합니다. 이벤트 자체로 자산이 검증된 것은 아닙니다.", "対象フィールドのないイベントには、アップロードした方が確認した資産範囲を使用します。イベント自体で資産が検証されたわけではありません。"))
 	}
 	if out.Stats.UnrecognizedMarkers > 0 {
-		out.Warnings = append(out.Warnings, "알려진 ARTEX 실행과 일치하지 않는 검증 표식이 있습니다. 표식만으로 점검 트래픽에서 제외하지 않았습니다.")
+		out.Warnings = append(out.Warnings, locale.T("알려진 ARTEX 실행과 일치하지 않는 검증 표식이 있습니다. 표식만으로 점검 트래픽에서 제외하지 않았습니다.", "既知の ARTEX 実行と一致しない検証マーカーがあります。マーカーだけを理由に点検トラフィックから除外してはいません。"))
 	}
 	return out, nil
 }
@@ -478,12 +480,12 @@ func readRows(f InputFile, visit func(map[string]any, string, int) error) error 
 			return nil
 		}
 		if e != nil {
-			return invalid("CSV 헤더를 읽을 수 없습니다")
+			return invalid(locale.T("CSV 헤더를 읽을 수 없습니다", "CSV ヘッダーを読み取れません"))
 		}
 		seen := map[string]bool{}
 		for _, h := range header {
 			if h == "" || seen[h] {
-				return invalid("CSV 헤더에 빈 필드 또는 중복 필드가 있습니다")
+				return invalid(locale.T("CSV 헤더에 빈 필드 또는 중복 필드가 있습니다", "CSV ヘッダーに、空のフィールドまたは重複したフィールドがあります"))
 			}
 			seen[h] = true
 		}
@@ -494,11 +496,11 @@ func readRows(f InputFile, visit func(map[string]any, string, int) error) error 
 				return nil
 			}
 			if e != nil {
-				return invalid("CSV 행 형식이 올바르지 않습니다")
+				return invalid(locale.T("CSV 행 형식이 올바르지 않습니다", "CSV の行形式が正しくありません"))
 			}
 			end := r.InputOffset()
 			if end-start > MaxRecordBytes {
-				return invalid("이벤트 하나는 128 KiB 이하여야 합니다")
+				return invalid(locale.T("이벤트 하나는 128 KiB 이하여야 합니다", "イベント 1 件は 128 KiB 以下である必要があります"))
 			}
 			line, _ := r.FieldPos(0)
 			fields := map[string]any{}
@@ -514,16 +516,16 @@ func readRows(f InputFile, visit func(map[string]any, string, int) error) error 
 		d := json.NewDecoder(strings.NewReader(content))
 		d.UseNumber()
 		if _, e := d.Token(); e != nil {
-			return invalid("JSON 배열을 읽을 수 없습니다")
+			return invalid(locale.T("JSON 배열을 읽을 수 없습니다", "JSON 配列を読み取れません"))
 		}
 		for d.More() {
 			start := d.InputOffset()
 			var raw json.RawMessage
 			if e := d.Decode(&raw); e != nil {
-				return invalid("JSON 배열 항목이 올바르지 않습니다")
+				return invalid(locale.T("JSON 배열 항목이 올바르지 않습니다", "JSON 配列の項目が正しくありません"))
 			}
 			if len(raw) > MaxRecordBytes {
-				return invalid("이벤트 하나는 128 KiB 이하여야 합니다")
+				return invalid(locale.T("이벤트 하나는 128 KiB 이하여야 합니다", "イベント 1 件は 128 KiB 以下である必要があります"))
 			}
 			fields, e := decodeObject(string(raw))
 			if e != nil {
@@ -541,11 +543,11 @@ func readRows(f InputFile, visit func(map[string]any, string, int) error) error 
 			}
 		}
 		if _, e := d.Token(); e != nil {
-			return invalid("JSON 배열이 끝나지 않았습니다")
+			return invalid(locale.T("JSON 배열이 끝나지 않았습니다", "JSON 配列が閉じられていません"))
 		}
 		var extra any
 		if e := d.Decode(&extra); e != io.EOF {
-			return invalid("JSON 배열 뒤에 추가 내용이 있습니다")
+			return invalid(locale.T("JSON 배열 뒤에 추가 내용이 있습니다", "JSON 配列の後ろに余分な内容があります"))
 		}
 		return nil
 	}
@@ -554,7 +556,7 @@ func readRows(f InputFile, visit func(map[string]any, string, int) error) error 
 	if strings.HasPrefix(trim, "{") {
 		if fields, e := decodeObject(trim); e == nil {
 			if len(trim) > MaxRecordBytes {
-				return invalid("이벤트 하나는 128 KiB 이하여야 합니다")
+				return invalid(locale.T("이벤트 하나는 128 KiB 이하여야 합니다", "イベント 1 件は 128 KiB 以下である必要があります"))
 			}
 			line := strings.Count(content[:strings.Index(content, "{")], "\n") + 1
 			return visit(fields, trim, line)
@@ -570,18 +572,18 @@ func readRows(f InputFile, visit func(map[string]any, string, int) error) error 
 			continue
 		}
 		if len(raw) > MaxRecordBytes {
-			return invalid("이벤트 하나는 128 KiB 이하여야 합니다")
+			return invalid(locale.T("이벤트 하나는 128 KiB 이하여야 합니다", "イベント 1 件は 128 KiB 以下である必要があります"))
 		}
 		fields, e := decodeObject(raw)
 		if e != nil {
-			return invalid(fmt.Sprintf("%d행 JSON 형식 오류: %s", line, e.Error()))
+			return invalid(fmt.Sprintf(locale.T("%d행 JSON 형식 오류: %s", "%d 行目の JSON 形式エラー: %s"), line, e.Error()))
 		}
 		if e = visit(fields, raw, line); e != nil {
 			return e
 		}
 	}
 	if scan.Err() != nil {
-		return invalid("이벤트 하나는 128 KiB 이하여야 합니다")
+		return invalid(locale.T("이벤트 하나는 128 KiB 이하여야 합니다", "イベント 1 件は 128 KiB 以下である必要があります"))
 	}
 	return nil
 }
@@ -594,20 +596,20 @@ func decodeObject(s string) (map[string]any, error) {
 	}
 	m, ok := v.(map[string]any)
 	if !ok {
-		return nil, errors.New("이벤트는 JSON 객체여야 합니다")
+		return nil, errors.New(locale.T("이벤트는 JSON 객체여야 합니다", "イベントは JSON オブジェクトである必要があります"))
 	}
 	if _, e = d.Token(); e != io.EOF {
-		return nil, errors.New("JSON 객체 뒤에 추가 내용이 있습니다")
+		return nil, errors.New(locale.T("JSON 객체 뒤에 추가 내용이 있습니다", "JSON オブジェクトの後ろに余分な内容があります"))
 	}
 	return m, nil
 }
 func decodeValue(d *json.Decoder, depth int) (any, error) {
 	if depth > 64 {
-		return nil, errors.New("JSON 중첩 깊이는 64단계 이하여야 합니다")
+		return nil, errors.New(locale.T("JSON 중첩 깊이는 64단계 이하여야 합니다", "JSON のネストの深さは 64 段階以下である必要があります"))
 	}
 	t, e := d.Token()
 	if e != nil {
-		return nil, errors.New("JSON 구문을 해석할 수 없습니다")
+		return nil, errors.New(locale.T("JSON 구문을 해석할 수 없습니다", "JSON の構文を解釈できません"))
 	}
 	delim, ok := t.(json.Delim)
 	if !ok {
@@ -623,10 +625,10 @@ func decodeValue(d *json.Decoder, depth int) (any, error) {
 			}
 			key, ok := kt.(string)
 			if !ok {
-				return nil, errors.New("JSON 필드 이름이 올바르지 않습니다")
+				return nil, errors.New(locale.T("JSON 필드 이름이 올바르지 않습니다", "JSON のフィールド名が正しくありません"))
 			}
 			if _, exists := m[key]; exists {
-				return nil, errors.New("중복 JSON 필드가 있습니다: " + key)
+				return nil, errors.New(locale.T("중복 JSON 필드가 있습니다: ", "重複した JSON フィールドがあります: ") + key)
 			}
 			v, e := decodeValue(d, depth+1)
 			if e != nil {
@@ -648,6 +650,6 @@ func decodeValue(d *json.Decoder, depth int) (any, error) {
 		_, e = d.Token()
 		return a, e
 	default:
-		return nil, errors.New("JSON 구분자가 올바르지 않습니다")
+		return nil, errors.New(locale.T("JSON 구분자가 올바르지 않습니다", "JSON の区切り文字が正しくありません"))
 	}
 }
