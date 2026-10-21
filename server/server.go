@@ -24,6 +24,7 @@ import (
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/llmpool"
 	"github.com/Autumn-27/artex/llmrec"
+	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/report"
 	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/norma/llm"
@@ -39,54 +40,54 @@ var BuildVersion = "dev"
 // 사용자에게 노출되는 writeErr 응답 문구(한국어). 에이전트에 전달되는 프롬프트·도구
 // 설명·payload·로그는 원문을 보존하고, HTTP 핸들러가 writeErr/fmt.Errorf 로 내보내는
 // 최종 사용자 응답만 한국어로 둔다. (F3b, 번역어는 완료 파일·web i18n 과 동일 표기)
-const (
+var (
 	// 의도 제어·재실행 (controlIntent / rerunIntent / rerunBlocked)
-	errTaskDeletingIntentControl = "작업을 삭제하는 중이라 의도를 제어할 수 없습니다"
-	errTaskDeletingIntentRerun   = "작업을 삭제하는 중이라 의도를 재실행할 수 없습니다"
-	errIntentNotRerunnable       = "재실행할 수 있는 상태가 아닙니다(blocked·exhausted·stopped 만 재실행할 수 있습니다)"
+	errTaskDeletingIntentControl = locale.T("작업을 삭제하는 중이라 의도를 제어할 수 없습니다", "タスクを削除中のため、意図を制御できません")
+	errTaskDeletingIntentRerun   = locale.T("작업을 삭제하는 중이라 의도를 재실행할 수 없습니다", "タスクを削除中のため、意図を再実行できません")
+	errIntentNotRerunnable       = locale.T("재실행할 수 있는 상태가 아닙니다(blocked·exhausted·stopped 만 재실행할 수 있습니다)", "再実行できる状態ではありません(blocked・exhausted・stopped のみ再実行できます)")
 
 	// 작업 생성 (createTask) — 소스 작업·기업·분류·작업 수준 가로채기 규칙 검증
-	errCreateTaskSourceLimit     = "소스 작업은 최대 %d개까지 연결할 수 있습니다"
-	errCreateTaskSourceInvalid   = "소스 작업 id가 올바르지 않거나 중복되었습니다"
-	errCreateTaskSourceNotFound  = "소스 작업 #%d를 찾을 수 없습니다"
-	errCreateTaskCompanyLimit    = "연결 기업이 올바르지 않습니다: 유효한 기업은 최대 %d개까지 선택할 수 있습니다"
-	errCreateTaskInterceptRules  = "작업 수준 가로채기 규칙이 올바르지 않습니다: "
-	errCreateTaskCategoryInvalid = "작업 분류를 찾을 수 없거나 올바르지 않습니다"
-	errCreateTaskCompanyInvalid  = "연결 기업을 찾을 수 없거나 올바르지 않습니다"
+	errCreateTaskSourceLimit     = locale.T("소스 작업은 최대 %d개까지 연결할 수 있습니다", "ソースタスクは最大%d件まで関連付けられます")
+	errCreateTaskSourceInvalid   = locale.T("소스 작업 id가 올바르지 않거나 중복되었습니다", "ソースタスクの id が正しくないか、重複しています")
+	errCreateTaskSourceNotFound  = locale.T("소스 작업 #%d를 찾을 수 없습니다", "ソースタスク #%d が見つかりません")
+	errCreateTaskCompanyLimit    = locale.T("연결 기업이 올바르지 않습니다: 유효한 기업은 최대 %d개까지 선택할 수 있습니다", "関連付ける企業が正しくありません: 有効な企業は最大%d件まで選べます")
+	errCreateTaskInterceptRules  = locale.T("작업 수준 가로채기 규칙이 올바르지 않습니다: ", "タスク単位のインターセプトルールが正しくありません: ")
+	errCreateTaskCategoryInvalid = locale.T("작업 분류를 찾을 수 없거나 올바르지 않습니다", "タスクの分類が見つからないか、正しくありません")
+	errCreateTaskCompanyInvalid  = locale.T("연결 기업을 찾을 수 없거나 올바르지 않습니다", "関連付ける企業が見つからないか、正しくありません")
 
 	// LLM 설정 검증 (validateTaskProfileIDs → createTask/updateTaskLLMProfiles writeErr)
-	errLLMProfileInvalid  = "LLM 설정 id가 올바르지 않거나 중복되었습니다"
-	errLLMProfileNotFound = "LLM 설정 #%d를 찾을 수 없거나 API Key가 설정되어 있지 않습니다"
+	errLLMProfileInvalid  = locale.T("LLM 설정 id가 올바르지 않거나 중복되었습니다", "LLM 設定の id が正しくないか、重複しています")
+	errLLMProfileNotFound = locale.T("LLM 설정 #%d를 찾을 수 없거나 API Key가 설정되어 있지 않습니다", "LLM 設定 #%d が見つからないか、API Key が設定されていません")
 
 	// 자산 저장소·커버리지 (taskCoverage / taskCoverageGraph / taskAssetRefs …)
-	errAssetStoreDisabled = "자산 저장소가 활성화되어 있지 않습니다"
-	errAssetIDRequired    = "asset_id가 필요합니다"
+	errAssetStoreDisabled = locale.T("자산 저장소가 활성화되어 있지 않습니다", "資産ストアが有効になっていません")
+	errAssetIDRequired    = locale.T("asset_id가 필요합니다", "asset_id が必要です")
 
 	// 파이썬 인터프리터 탐지 (pgDetectPython)
-	errPythonNotDetected = "python을 찾을 수 없습니다(python3·python 모두 PATH에 없습니다)"
+	errPythonNotDetected = locale.T("python을 찾을 수 없습니다(python3·python 모두 PATH에 없습니다)", "python が見つかりません(python3・python のどちらも PATH にありません)")
 
 	// 알림 전역 설정 (링크 기준 주소·요약 주기 — web notify.global 라벨과 동일 표기)
-	errNotifyBaseURLScheme = "링크 기준 주소는 http:// 또는 https://로 시작해야 합니다"
-	errNotifyDigestRange   = "요약 주기는 1~1440분 사이여야 합니다"
+	errNotifyBaseURLScheme = locale.T("링크 기준 주소는 http:// 또는 https://로 시작해야 합니다", "リンクの基準アドレスは http:// または https:// で始めてください")
+	errNotifyDigestRange   = locale.T("요약 주기는 1~1440분 사이여야 합니다", "まとめの間隔は1~1440分にしてください")
 
 	// 메인 에이전트 대화·세션 (newMainSession / chat)
-	errTaskDeletingNewSession = "작업을 삭제하는 중이라 새 세션을 만들 수 없습니다"
-	errTaskDeletingNewMessage = "작업을 삭제하는 중이라 새 메시지를 보낼 수 없습니다"
-	errMainAgentBusy          = "메인 에이전트가 이전 메시지를 처리하는 중입니다. 잠시 후 다시 시도해 주세요"
+	errTaskDeletingNewSession = locale.T("작업을 삭제하는 중이라 새 세션을 만들 수 없습니다", "タスクを削除中のため、新しいセッションを作成できません")
+	errTaskDeletingNewMessage = locale.T("작업을 삭제하는 중이라 새 메시지를 보낼 수 없습니다", "タスクを削除中のため、新しいメッセージを送れません")
+	errMainAgentBusy          = locale.T("메인 에이전트가 이전 메시지를 처리하는 중입니다. 잠시 후 다시 시도해 주세요", "メインエージェントが前のメッセージを処理中です。しばらくしてから、もう一度お試しください")
 )
 
 // 사용자에게 노출되지만 writeErr 를 거치지 않는 응답 문구(한국어). writeJSON 의 error
 // 필드나 메서드 return 으로 화면에 그대로 뜨므로 위 블록과 성격은 같되 경로가 다르다.
 // nav 경로는 web i18n 라벨(nav.system="시스템", llmConfig="LLM 설정")과 동일 표기. (F34)
-const (
+var (
 	// 채팅 LLM 부재 사유 (chatUnavailableReason → writeErr 503 / 대화 종료 사유)
-	errChatNoLLMProfile       = "아직 LLM 설정이 없습니다: 시스템 → LLM 설정에서 설정을 하나 추가해 주세요"
-	errChatNoActiveLLMProfile = "활성화된 LLM 설정이 없습니다: 시스템 → LLM 설정에서 하나를 활성화하거나, 이 대화에서 사용할 설정을 지정해 주세요"
-	errChatLLMNotReady        = "LLM이 준비되지 않아 대화할 수 없습니다: 시스템 → LLM 설정에 사용할 수 있고 활성화된 설정이 있는지 확인해 주세요"
+	errChatNoLLMProfile       = locale.T("아직 LLM 설정이 없습니다: 시스템 → LLM 설정에서 설정을 하나 추가해 주세요", "まだ LLM 設定がありません: システム → LLM 設定で、設定を1つ追加してください")
+	errChatNoActiveLLMProfile = locale.T("활성화된 LLM 설정이 없습니다: 시스템 → LLM 설정에서 하나를 활성화하거나, 이 대화에서 사용할 설정을 지정해 주세요", "有効な LLM 設定がありません: システム → LLM 設定で1つを有効にするか、この対話で使う設定を指定してください")
+	errChatLLMNotReady        = locale.T("LLM이 준비되지 않아 대화할 수 없습니다: 시스템 → LLM 설정에 사용할 수 있고 활성화된 설정이 있는지 확인해 주세요", "LLM の準備ができていないため、対話できません: システム → LLM 設定に、使用できて有効な設定があるか確認してください")
 
 	// LLM 연결 테스트·웹 검색 프로브 (writeJSON {ok:false, error:…}, 설정 화면 점검 결과)
-	errLLMTestNoAPIKey         = "API Key가 제공되지 않았습니다"
-	errWebSearchProbeNoResults = "검색 결과가 0건입니다(요청이 제한되었거나 프록시가 연결되지 않았을 수 있습니다)"
+	errLLMTestNoAPIKey         = locale.T("API Key가 제공되지 않았습니다", "API Key が指定されていません")
+	errWebSearchProbeNoResults = locale.T("검색 결과가 0건입니다(요청이 제한되었거나 프록시가 연결되지 않았을 수 있습니다)", "検索結果が0件です(リクエストが制限された、またはプロキシが接続されていない可能性があります)")
 )
 
 // 규칙 모드 채팅(LLM 미설정 시 사람이 직접 조종하는 fallbackChat) 사용자 응답(한국어).
@@ -94,10 +95,10 @@ const (
 // 기존 영어 별칭(intent/hint)과 같은 방식으로 한국어 별칭(의도/힌트)을 추가로 받는다 —
 // 순수 입력 파싱이고 와이어 포맷이 아니므로 중국어·영어 트리거를 유지한 채 더하기만 한다.
 // 용어는 web i18n·GLOSSARY 와 정합: intent→의도, hint→힌트, finding→취약점, planner→플래너. (F34 d)
-const (
-	fallbackIntentInjected = "우선순위 높은 의도를 하나 주입했습니다: "
-	fallbackHintRecorded   = "힌트를 기록했습니다. 플래너가 다음에 읽습니다: "
-	fallbackChatStatus     = "(규칙 모드, LLM 미설정) 현재 현황: 자산 %d개, 대기 의도 %d개, 확인된 취약점 %d개.\n사용 가능한 명령: \"의도 ...\"로 의도를 주입하고, \"힌트 ...\"로 플래너에게 힌트를 전달합니다."
+var (
+	fallbackIntentInjected = locale.T("우선순위 높은 의도를 하나 주입했습니다: ", "優先度の高い意図を1つ投入しました: ")
+	fallbackHintRecorded   = locale.T("힌트를 기록했습니다. 플래너가 다음에 읽습니다: ", "ヒントを記録しました。プランナーが次に読み取ります: ")
+	fallbackChatStatus     = locale.T("(규칙 모드, LLM 미설정) 현재 현황: 자산 %d개, 대기 의도 %d개, 확인된 취약점 %d개.\n사용 가능한 명령: \"의도 ...\"로 의도를 주입하고, \"힌트 ...\"로 플래너에게 힌트를 전달합니다.", "(ルールモード、LLM 未設定) 現在の状況: 資産%d件、待機中の意図%d件、確認済みの脆弱性%d件。\n使えるコマンド: \"意図 ...\"で意図を投入し、\"ヒント ...\"でプランナーにヒントを伝えます。")
 )
 
 // Server exposes the ARTEX backend over a JSON HTTP API for the shadcn/ui
@@ -311,7 +312,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		} else {
 			// 핵심 기능(취약점 IM 알림 전송)을 끄는 분기라 시작 로그를 남긴다. 이 변수는
 			// 통합 테스트 전용이므로, 운영에서 켜져 있으면 실수나 환경 상속을 의심할 단서가 된다.
-			log.Printf("[notify] 백그라운드 알림 전송 루프가 %s 로 꺼졌습니다(테스트 전용) — 취약점 IM 알림이 전송되지 않습니다", notifyBackgroundDisabledEnv)
+			log.Printf(locale.T("[notify] 백그라운드 알림 전송 루프가 %s 로 꺼졌습니다(테스트 전용) — 취약점 IM 알림이 전송되지 않습니다", "[notify] バックグラウンドの通知送信ループが %s でオフになりました(テスト専用) — 脆弱性の IM 通知は送信されません"), notifyBackgroundDisabledEnv)
 		}
 		// Fill the tool cache for any enabled MCP that has none yet (notably the
 		// seeded browser MCP on first run). Async so it never blocks startup.
@@ -3837,7 +3838,7 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 			_, err := ma.Chat(ctx, maTaskID, mainSeg, s.m.Assets(), t.Store, t.Goal, agentMsg, emit, t.Notify, resume, t.NotifyGoal, t.NotifyHint)
 			s.engine.EndLLMCall(t.ID)
 			if err != nil && ctx.Err() == nil {
-				s.engine.emitActivity(t, db.Activity{Worker: "mainagent", Kind: "text", IsError: true, Summary: transcriptErrorSummary("메인 에이전트", err.Error()), MainSeg: segPtr})
+				s.engine.emitActivity(t, db.Activity{Worker: "mainagent", Kind: "text", IsError: true, Summary: transcriptErrorSummary(locale.T("메인 에이전트", "メインエージェント"), err.Error()), MainSeg: segPtr})
 			}
 		}()
 		writeJSON(w, 202, map[string]any{"status": "accepted", "mode": "llm"})
@@ -3907,10 +3908,10 @@ func fallbackCommand(msg string) (cmd, text string) {
 	m := strings.TrimSpace(msg)
 	lower := strings.ToLower(m)
 	switch {
-	case strings.HasPrefix(m, "意图") || strings.HasPrefix(m, "의도") || strings.HasPrefix(lower, "intent"):
-		return "intent", strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(m, "意图"), "의도"), "intent"))
-	case strings.HasPrefix(m, "提示") || strings.HasPrefix(m, "힌트") || strings.HasPrefix(lower, "hint"):
-		return "hint", strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(m, "提示"), "힌트"), "hint"))
+	case strings.HasPrefix(m, "意图") || strings.HasPrefix(m, locale.T("의도", "意図")) || strings.HasPrefix(lower, "intent"):
+		return "intent", strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(m, "意图"), locale.T("의도", "意図")), "intent"))
+	case strings.HasPrefix(m, "提示") || strings.HasPrefix(m, locale.T("힌트", "ヒント")) || strings.HasPrefix(lower, "hint"):
+		return "hint", strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(m, "提示"), locale.T("힌트", "ヒント")), "hint"))
 	default:
 		return "", m
 	}

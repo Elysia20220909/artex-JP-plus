@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/mcphttp"
 )
 
@@ -31,23 +32,23 @@ const (
 // 사용자 노출 메시지(writeErr 응답 + 동기화 결과 warnings/errors JSON). 식별자·enum·MCP 도구명·
 // JSON 필드명(dimension·targets 등)은 원문 그대로 두고, 중국어 문구만 한국어로 옮긴다(BRIEF F3 방침).
 // UI(web/messages/ko.json 의 sync 네임스페이스)와 "데이터 소스" 표기를 맞춘다.
-const (
-	errSSDataSourceMissingFmt = "데이터 소스 %s 가 없습니다. 먼저 생성해 주세요"
-	errSSDataSourceNoURLFmt   = "데이터 소스 %s 에 URL 이 설정되지 않았습니다. 먼저 설정해 주세요"
-	errSSListProjectsPrefix   = "list_projects_data 호출에 실패했습니다: "
-	errSSParseProjectsPrefix  = "프로젝트 목록을 해석하지 못했습니다: "
-	errSSListTasksPrefix      = "list_tasks 호출에 실패했습니다: "
-	errSSParseTasksPrefix     = "작업 목록을 해석하지 못했습니다: "
-	errSSDimension            = "dimension 값은 project 또는 task 중 하나여야 합니다"
-	errSSTargetsEmpty         = "targets 항목은 비워 둘 수 없습니다"
-	warnSSProjectMetaFmt      = "프로젝트 %s 의 상세 정보를 가져오지 못했습니다: %v"
-	warnSSCompanyCreateFmt    = "회사 %s 생성에 실패했습니다: %v"
-	warnSSUnknownAssetPrefix  = "알 수 없는 자산 유형이라 건너뛰었습니다: "
-	errSSFetchFmt             = "%s(%s) 자산을 가져오지 못했습니다: %v"
-	warnSSTruncatedFmt        = "%s(%s) 가 %d 건 상한에 도달해 잘렸습니다"
-	errSSParseSubdomainPrefix = "subdomain 응답을 해석하지 못했습니다: "
-	errSSParseAppPrefix       = "app 응답을 해석하지 못했습니다: "
-	errSSParseServicePrefix   = "service 응답을 해석하지 못했습니다: "
+var (
+	errSSDataSourceMissingFmt = locale.T("데이터 소스 %s 가 없습니다. 먼저 생성해 주세요", "データソース %s がありません。先に作成してください")
+	errSSDataSourceNoURLFmt   = locale.T("데이터 소스 %s 에 URL 이 설정되지 않았습니다. 먼저 설정해 주세요", "データソース %s に URL が設定されていません。先に設定してください")
+	errSSListProjectsPrefix   = locale.T("list_projects_data 호출에 실패했습니다: ", "list_projects_data の呼び出しに失敗しました: ")
+	errSSParseProjectsPrefix  = locale.T("프로젝트 목록을 해석하지 못했습니다: ", "プロジェクトの一覧を解釈できませんでした: ")
+	errSSListTasksPrefix      = locale.T("list_tasks 호출에 실패했습니다: ", "list_tasks の呼び出しに失敗しました: ")
+	errSSParseTasksPrefix     = locale.T("작업 목록을 해석하지 못했습니다: ", "タスクの一覧を解釈できませんでした: ")
+	errSSDimension            = locale.T("dimension 값은 project 또는 task 중 하나여야 합니다", "dimension の値は project または task のいずれかにしてください")
+	errSSTargetsEmpty         = locale.T("targets 항목은 비워 둘 수 없습니다", "targets の項目は空にできません")
+	warnSSProjectMetaFmt      = locale.T("프로젝트 %s 의 상세 정보를 가져오지 못했습니다: %v", "プロジェクト %s の詳細情報を取得できませんでした: %v")
+	warnSSCompanyCreateFmt    = locale.T("회사 %s 생성에 실패했습니다: %v", "企業 %s の作成に失敗しました: %v")
+	warnSSUnknownAssetPrefix  = locale.T("알 수 없는 자산 유형이라 건너뛰었습니다: ", "不明な資産の種類のため、スキップしました: ")
+	errSSFetchFmt             = locale.T("%s(%s) 자산을 가져오지 못했습니다: %v", "%s(%s) の資産を取得できませんでした: %v")
+	warnSSTruncatedFmt        = locale.T("%s(%s) 가 %d 건 상한에 도달해 잘렸습니다", "%s(%s) が %d 件の上限に達し、切り詰められました")
+	errSSParseSubdomainPrefix = locale.T("subdomain 응답을 해석하지 못했습니다: ", "subdomain のレスポンスを解釈できませんでした: ")
+	errSSParseAppPrefix       = locale.T("app 응답을 해석하지 못했습니다: ", "app のレスポンスを解釈できませんでした: ")
+	errSSParseServicePrefix   = locale.T("service 응답을 해석하지 못했습니다: ", "service のレスポンスを解釈できませんでした: ")
 )
 
 // findMCPByName returns the MCP server row with the given name, or nil.
