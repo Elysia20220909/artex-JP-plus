@@ -16,11 +16,12 @@ import (
 
 	"github.com/Autumn-27/artex/closedloop"
 	"github.com/Autumn-27/artex/investigation"
+	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/securitysource"
 	"github.com/google/uuid"
 )
 
-var ErrClosedLoopLiveConflict = errors.New("실행 또는 규칙 버전이 변경됐거나 현재 단계에서 허용되지 않는 작업입니다. 새로고침해 주세요")
+var ErrClosedLoopLiveConflict = errors.New(locale.T("실행 또는 규칙 버전이 변경됐거나 현재 단계에서 허용되지 않는 작업입니다. 새로고침해 주세요", "実行またはルールのバージョンが変更されたか、現在の段階では許可されていない操作です。再読み込みしてください"))
 
 type ClosedLoopLiveInput struct {
 	RequestID    string                 `json:"request_id"`
@@ -137,7 +138,7 @@ func liveRuleValid(rule closedloop.Rule, m investigation.Mapping) error {
 		return err
 	}
 	if !utf8.ValidString(rule.Name) || strings.ContainsAny(rule.Name, "\x00\r\n") {
-		return fmt.Errorf("%w: 규칙 이름을 확인하세요", closedloop.ErrInvalid)
+		return fmt.Errorf(locale.T("%w: 규칙 이름을 확인하세요", "%w: ルール名を確認してください"), closedloop.ErrInvalid)
 	}
 	allowed := map[string]bool{}
 	for _, f := range securitysource.ClosedLoopRuleFields(m) {
@@ -146,7 +147,7 @@ func liveRuleValid(rule closedloop.Rule, m investigation.Mapping) error {
 	for _, b := range rule.Any {
 		for _, cond := range b.All {
 			if !allowed[cond.Field] || !utf8.ValidString(cond.Value) || strings.ContainsAny(cond.Value, "\x00\r\n") {
-				return fmt.Errorf("%w: 원본 감사 로그의 허용된 행동 필드만 규칙에 사용할 수 있습니다", closedloop.ErrInvalid)
+				return fmt.Errorf(locale.T("%w: 원본 감사 로그의 허용된 행동 필드만 규칙에 사용할 수 있습니다", "%w: ルールには、元の監査ログで許可された行動フィールドのみ使用できます"), closedloop.ErrInvalid)
 			}
 		}
 	}
@@ -191,7 +192,7 @@ func liveScope(e *DefenseExecution, target, path string, mapping *investigation.
 		target = inferred
 	}
 	if target == "" || !targets[strings.ToLower(target)] {
-		return "", "", investigation.Mapping{}, fmt.Errorf("%w: 로그 대상은 원본 취약점의 허가된 자산과 같아야 합니다", closedloop.ErrInvalid)
+		return "", "", investigation.Mapping{}, fmt.Errorf(locale.T("%w: 로그 대상은 원본 취약점의 허가된 자산과 같아야 합니다", "%w: ログの対象は、元の脆弱性で許可された資産と同じである必要があります"), closedloop.ErrInvalid)
 	}
 	if path == "" {
 		path = "/"
@@ -217,7 +218,7 @@ func liveScope(e *DefenseExecution, target, path string, mapping *investigation.
 		return "", "", m, fmt.Errorf("%w: %v", closedloop.ErrInvalid, err)
 	}
 	if m.Target == "" || m.Path == "" || m.VerificationID == "" {
-		return "", "", m, fmt.Errorf("%w: 대상·경로·실행 ID 매핑이 필요합니다", closedloop.ErrInvalid)
+		return "", "", m, fmt.Errorf(locale.T("%w: 대상·경로·실행 ID 매핑이 필요합니다", "%w: 対象・パス・実行 ID のマッピングが必要です"), closedloop.ErrInvalid)
 	}
 	return target, path, m, nil
 }
@@ -226,19 +227,19 @@ func liveScope(e *DefenseExecution, target, path string, mapping *investigation.
 // Reusing a request key never creates or dispatches a second actual execution.
 func (d *DB) CreateClosedLoopLiveCycle(ctx context.Context, in ClosedLoopLiveInput) (*ClosedLoopLiveCycle, *FindingRetest, *Conversation, *DefenseExecution, bool, error) {
 	if _, err := uuid.Parse(in.RequestID); err != nil || in.FindingID <= 0 {
-		return nil, nil, nil, nil, false, fmt.Errorf("%w: 요청 UUID와 취약점 ID가 필요합니다", closedloop.ErrInvalid)
+		return nil, nil, nil, nil, false, fmt.Errorf(locale.T("%w: 요청 UUID와 취약점 ID가 필요합니다", "%w: リクエスト UUID と脆弱性 ID が必要です"), closedloop.ErrInvalid)
 	}
 	var err error
-	in.Scenario, err = defenseText(in.Scenario, "시나리오", 1, 200)
+	in.Scenario, err = defenseText(in.Scenario, locale.T("시나리오", "シナリオ"), 1, 200)
 	if err != nil {
 		return nil, nil, nil, nil, false, err
 	}
-	in.Notes, err = defenseText(in.Notes, "추가 설명", 0, 4000)
+	in.Notes, err = defenseText(in.Notes, locale.T("추가 설명", "補足説明"), 0, 4000)
 	if err != nil {
 		return nil, nil, nil, nil, false, err
 	}
 	if in.Defense.BaselineID != nil {
-		return nil, nil, nil, nil, false, fmt.Errorf("%w: 최초 실행에 이전 실행을 지정할 수 없습니다", closedloop.ErrInvalid)
+		return nil, nil, nil, nil, false, fmt.Errorf(locale.T("%w: 최초 실행에 이전 실행을 지정할 수 없습니다", "%w: 最初の実行には、前の実行を指定できません"), closedloop.ErrInvalid)
 	}
 	raw, err := json.Marshal(in)
 	if err != nil {
@@ -466,28 +467,28 @@ func compareLiveCycle(c *ClosedLoopLiveCycle) ClosedLoopLiveComparison {
 		}
 	}
 	if b == nil || r == nil || c.Current == nil {
-		out.Reasons = append(out.Reasons, "첫 실행과 새 재실행의 수집 근거가 모두 필요합니다")
+		out.Reasons = append(out.Reasons, locale.T("첫 실행과 새 재실행의 수집 근거가 모두 필요합니다", "最初の実行と新しい再実行の、両方の収集根拠が必要です"))
 		return out
 	}
 	if c.Status == "stopped" || c.Baseline.State != "current" || c.Current.State != "current" {
-		out.Reasons = append(out.Reasons, "실행이 중지됐거나 원본·연결 설정이 변경됐습니다")
+		out.Reasons = append(out.Reasons, locale.T("실행이 중지됐거나 원본·연결 설정이 변경됐습니다", "実行が停止されたか、元データ・接続設定が変更されました"))
 	}
 	if c.Baseline.CorrelationID == c.Current.CorrelationID || c.Baseline.ID == c.Current.ID || c.Baseline.Retest == nil || c.Current.Retest == nil || c.Baseline.Retest.FinishedAt == nil || !c.Current.CreatedAt.After(*c.Baseline.Retest.FinishedAt) {
-		out.Reasons = append(out.Reasons, "새 실행 ID와 기준 실행 이후의 독립 실행 시각이 확인되지 않았습니다")
+		out.Reasons = append(out.Reasons, locale.T("새 실행 ID와 기준 실행 이후의 독립 실행 시각이 확인되지 않았습니다", "新しい実行 ID と、基準実行より後の独立した実行時刻が確認できていません"))
 	}
 	for _, e := range []*DefenseExecution{c.Baseline, c.Current} {
 		if e.Retest == nil || e.Retest.Status != "completed" || e.Retest.Error != "" {
-			out.Reasons = append(out.Reasons, "ARTEX 실행이 정상 완료되지 않았습니다")
+			out.Reasons = append(out.Reasons, locale.T("ARTEX 실행이 정상 완료되지 않았습니다", "ARTEX の実行が正常に完了しませんでした"))
 			break
 		}
 	}
 	if b.Native == nil || r.Native == nil || b.Native.Detection == "inconclusive" || r.Native.Detection == "inconclusive" || shadowState(b.Shadow, false) == "inconclusive" || out.BaselineShadowDetection == "inconclusive" || out.CandidateShadowDetection == "inconclusive" {
-		out.Reasons = append(out.Reasons, "수집 범위 또는 탐지 판정 근거가 불완전합니다")
+		out.Reasons = append(out.Reasons, locale.T("수집 범위 또는 탐지 판정 근거가 불완전합니다", "収集範囲または検知判定の根拠が不完全です"))
 	}
 	out.Comparable = len(out.Reasons) == 0
-	out.Reasons = append(out.Reasons, "새 재실행의 같은 감사 로그에 두 규칙을 시험 평가합니다. 실제 경보 발생과 규칙 매칭은 별도 결과입니다", "경보 탐지 결과는 기존 모든 원격 탐지기의 결과이며, 후보 규칙 SHA가 일치하는 명시적 경보만 후보의 실제 탐지 근거로 구분합니다", "정상 트래픽의 정답 데이터와 독립 경보 시각이 없어 정확도·오탐률·MTTD는 산출하지 않습니다")
+	out.Reasons = append(out.Reasons, locale.T("새 재실행의 같은 감사 로그에 두 규칙을 시험 평가합니다. 실제 경보 발생과 규칙 매칭은 별도 결과입니다", "新しい再実行の同じ監査ログに対して、2 つのルールを試験評価します。実際のアラート発生とルールのマッチングは、別の結果です"), locale.T("경보 탐지 결과는 기존 모든 원격 탐지기의 결과이며, 후보 규칙 SHA가 일치하는 명시적 경보만 후보의 실제 탐지 근거로 구분합니다", "アラート検知結果は、既存のすべてのリモート検知器の結果であり、候補ルールの SHA が一致する明示的なアラートのみを、候補の実際の検知根拠として区別します"), locale.T("정상 트래픽의 정답 데이터와 독립 경보 시각이 없어 정확도·오탐률·MTTD는 산출하지 않습니다", "正常トラフィックの正解データと独立したアラート時刻がないため、精度・誤検知率・MTTD は算出しません"))
 	if c.Baseline.SourceKind == "file" {
-		out.Reasons = append(out.Reasons, "파일 평가는 업로더 출처·수집 범위 확인에 의존하며 Splunk 원격 규칙 실행이 아닙니다")
+		out.Reasons = append(out.Reasons, locale.T("파일 평가는 업로더 출처·수집 범위 확인에 의존하며 Splunk 원격 규칙 실행이 아닙니다", "ファイル評価は、アップロードした方による出所・収集範囲の確認に依存しており、Splunk のリモートルール実行ではありません"))
 	}
 	return out
 }
@@ -512,7 +513,7 @@ func lockLiveCycle(ctx context.Context, tx *sql.Tx, id int64) (*ClosedLoopLiveCy
 	return scanLiveCycle(tx.QueryRowContext(ctx, liveSelect+`WHERE id=$1 FOR UPDATE`, id))
 }
 func (d *DB) SetClosedLoopLiveCandidate(ctx context.Context, id, revision int64, rule closedloop.Rule, note string) (*ClosedLoopLiveCycle, error) {
-	note, err := defenseText(note, "개선 설명", 1, 8000)
+	note, err := defenseText(note, locale.T("개선 설명", "改善の説明"), 1, 8000)
 	if err != nil {
 		return nil, err
 	}
@@ -593,7 +594,7 @@ func (d *DB) RerunClosedLoopLiveCycle(ctx context.Context, id, revision int64) (
 		}
 		in.FileConfig = &cfg
 	}
-	r, conv, e, created, err := createFindingRetestTx(ctx, tx, c.FindingID, "Closed-loop 재실행: 원본 조건을 유지하고 새 실행 ID로 실제 재검증합니다. 규칙 개선은 별도 로그 판정으로 검증합니다.", &in)
+	r, conv, e, created, err := createFindingRetestTx(ctx, tx, c.FindingID, locale.T("Closed-loop 재실행: 원본 조건을 유지하고 새 실행 ID로 실제 재검증합니다. 규칙 개선은 별도 로그 판정으로 검증합니다.", "Closed-loop 再実行: 元の条件を維持したまま、新しい実行 ID で実際に再検証します。ルールの改善は、別のログ判定で検証します。"), &in)
 	if err != nil {
 		return nil, nil, nil, nil, false, err
 	}
@@ -817,7 +818,7 @@ func (d *DB) SuggestClosedLoopLiveCandidate(ctx context.Context, id int64) (*Clo
 	if o.Native == nil || o.Native.Evidence == nil {
 		return nil, ErrClosedLoopLiveConflict
 	}
-	out := &ClosedLoopLiveSuggestion{CandidateRule: closedloop.Rule{Name: "기준 감사 로그 후보", Any: []closedloop.Branch{}}, Warnings: []string{"기준 실행의 실제 감사 로그만 사용한 초안입니다. 재실행과 정상 트래픽 검증 전에는 운영 배포 또는 오탐률 개선을 주장할 수 없습니다"}, AuditEventIDs: []string{}}
+	out := &ClosedLoopLiveSuggestion{CandidateRule: closedloop.Rule{Name: locale.T("기준 감사 로그 후보", "基準監査ログの候補"), Any: []closedloop.Branch{}}, Warnings: []string{locale.T("기준 실행의 실제 감사 로그만 사용한 초안입니다. 재실행과 정상 트래픽 검증 전에는 운영 배포 또는 오탐률 개선을 주장할 수 없습니다", "基準実行の実際の監査ログのみを使った草案です。再実行と正常トラフィックの検証が済むまでは、本番への展開や誤検知率の改善を主張できません")}, AuditEventIDs: []string{}}
 	// Prefer the triggering request path plus method over IDs, IP memorization or labels.
 	allowed := map[string]bool{}
 	for _, f := range securitysource.ClosedLoopRuleFields(c.LogMapping) {
@@ -828,7 +829,7 @@ func (d *DB) SuggestClosedLoopLiveCandidate(ctx context.Context, id int64) (*Clo
 		return nil, ErrClosedLoopLiveConflict
 	}
 	if !o.Native.Evidence.Complete || !o.Shadow.Complete {
-		out.Warnings = append(out.Warnings, "기준 로그 수집이 불완전합니다. 이 후보는 일부 실제 감사 이벤트에만 근거합니다")
+		out.Warnings = append(out.Warnings, locale.T("기준 로그 수집이 불완전합니다. 이 후보는 일부 실제 감사 이벤트에만 근거합니다", "基準ログの収集が不完全です。この候補は、一部の実際の監査イベントのみに基づいています"))
 	}
 	// These rows are the adapter's original audit rows already checked against
 	// the immutable target/path/UUID/window; unrelated native audits are excluded.
@@ -868,7 +869,7 @@ func (d *DB) SuggestClosedLoopLiveCandidate(ctx context.Context, id int64) (*Clo
 		}
 	}
 	if len(out.CandidateRule.Any) == 0 {
-		return nil, fmt.Errorf("%w: 감사 로그에 후보 규칙을 만들 행동 필드가 없습니다. 필드 매핑을 확인하세요", closedloop.ErrInvalid)
+		return nil, fmt.Errorf(locale.T("%w: 감사 로그에 후보 규칙을 만들 행동 필드가 없습니다. 필드 매핑을 확인하세요", "%w: 監査ログに、候補ルールを作成するための行動フィールドがありません。フィールドマッピングを確認してください"), closedloop.ErrInvalid)
 	}
 	if err := liveRuleValid(out.CandidateRule, c.LogMapping); err != nil {
 		return nil, err
@@ -892,7 +893,7 @@ func (d *DB) StopClosedLoopLiveCycle(ctx context.Context, id int64) (*ClosedLoop
 	}
 	var conv *int64
 	if e != nil {
-		r, err := scanRetest(tx.QueryRowContext(ctx, `UPDATE finding_retests SET status='stopped',finished_at=clock_timestamp(),error='사용자가 Closed-loop 실행을 중지했습니다' WHERE id=$1 AND status IN ('pending','running') RETURNING `+retestCols, e.RetestID))
+		r, err := scanRetest(tx.QueryRowContext(ctx, `UPDATE finding_retests SET status='stopped',finished_at=clock_timestamp(),error=$2 WHERE id=$1 AND status IN ('pending','running') RETURNING `+retestCols, e.RetestID, locale.T("사용자가 Closed-loop 실행을 중지했습니다", "ユーザーが Closed-loop の実行を停止しました")))
 		if err != nil {
 			return nil, nil, err
 		}

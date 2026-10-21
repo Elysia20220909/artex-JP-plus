@@ -11,9 +11,10 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/defenseeval"
+	"github.com/Autumn-27/artex/locale"
 )
 
-var ErrDefenseReplayNotFound = errors.New("로그 재생 기록을 찾을 수 없습니다")
+var ErrDefenseReplayNotFound = errors.New(locale.T("로그 재생 기록을 찾을 수 없습니다", "ログ再生の記録が見つかりません"))
 
 type DefenseReplayInput struct {
 	PlanRevision              int64  `json:"plan_revision"`
@@ -69,16 +70,16 @@ func replayHash(value string) string {
 
 func normalizeDefenseReplay(in DefenseReplayInput) (DefenseReplayInput, error) {
 	if in.PlanRevision <= 0 || in.ExpectedEvidenceVersion == nil || *in.ExpectedEvidenceVersion < 0 {
-		return in, fmt.Errorf("%w: 계획 및 증거 버전을 확인해 주세요", ErrDefenseInvalid)
+		return in, fmt.Errorf(locale.T("%w: 계획 및 증거 버전을 확인해 주세요", "%w: 計画および証跡のバージョンを確認してください"), ErrDefenseInvalid)
 	}
 	if raw, err := hex.DecodeString(in.ExpectedSourceFingerprint); err != nil || len(raw) != 16 {
-		return in, fmt.Errorf("%w: 원본 증거 식별자를 확인해 주세요", ErrDefenseInvalid)
+		return in, fmt.Errorf(locale.T("%w: 원본 증거 식별자를 확인해 주세요", "%w: 元の証跡の識別子を確認してください"), ErrDefenseInvalid)
 	}
 	if len(in.TargetLogs)+len(in.ControlLogs) > defenseeval.MaxCombinedLogBytes {
-		return in, fmt.Errorf("%w: 두 로그의 합계는 1 MiB 이하여야 합니다", ErrDefenseInvalid)
+		return in, fmt.Errorf(locale.T("%w: 두 로그의 합계는 1 MiB 이하여야 합니다", "%w: 2 つのログの合計は 1 MiB 以下である必要があります"), ErrDefenseInvalid)
 	}
 	var err error
-	in.Notes, err = defenseText(in.Notes, "메모", 0, 4000)
+	in.Notes, err = defenseText(in.Notes, locale.T("메모", "メモ"), 0, 4000)
 	return in, err
 }
 
@@ -99,7 +100,7 @@ func (d *DB) RunDefenseReplay(ctx context.Context, findingID int64, in DefenseRe
 		return nil, ErrDefenseConflict
 	}
 	if state.Plan.RuleFormat != "event_filter" {
-		return nil, fmt.Errorf("%w: 로그 재생에는 event_filter 형식의 규칙이 필요합니다", ErrDefenseInvalid)
+		return nil, fmt.Errorf(locale.T("%w: 로그 재생에는 event_filter 형식의 규칙이 필요합니다", "%w: ログ再生には、event_filter 形式のルールが必要です"), ErrDefenseInvalid)
 	}
 	result, err := defenseeval.Evaluate(state.Plan.RuleText, in.TargetLogs, in.ControlLogs)
 	if err != nil {

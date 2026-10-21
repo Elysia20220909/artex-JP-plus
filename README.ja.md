@@ -109,7 +109,7 @@ cd web && NEXT_PUBLIC_LOCALE=ja npm run dev
 ```
 
 - 文言は `web/messages/ja.json` にあります。韓国語版 `web/messages/ko.json` と同じキー構成です。
-- バックエンドが返すエラー文言も、`ARTEX_LOCALE=ja` で日本語に切り替わります。
+- バックエンドが返すエラー文言・調査レポートの定型文・ログ通知なども、`ARTEX_LOCALE=ja` で日本語に切り替わります（バックエンドが対応するのは `ko` / `ja` のみで、それ以外の値は `ko` として動作します）。
 - エージェントの内部の推論プロンプトは、判断性能を保つため、言語によらず原文のままです。
 
 ## 実行とテスト
@@ -179,7 +179,7 @@ docker compose --env-file .env.local -f docker-compose.local.yml stop
 
 **よく使う引数：** `./start.sh -addr :8787 -proxy :8788` の `-addr` はフロントエンドと API を開き、`-proxy` はトラフィック記録プロキシのポートです。
 
-**UI の言語：**`ARTEX_LOCALE`（`ko` / `ja` / `zh`、既定は `ko`）。フロントエンドはビルド時、バックエンドは起動時に読み取ります。
+**UI の言語：**`ARTEX_LOCALE`（`ko` / `ja`、既定は `ko`。フロントエンドのみ `zh` にも対応）。フロントエンドはビルド時、バックエンドは起動時に読み取ります。
 
 ### モデルの選択と出力言語
 
