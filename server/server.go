@@ -3907,14 +3907,34 @@ func (s *Server) stopChat(w http.ResponseWriter, r *http.Request) {
 func fallbackCommand(msg string) (cmd, text string) {
 	m := strings.TrimSpace(msg)
 	lower := strings.ToLower(m)
+	// 한국어·일본어·중국어 명령어는 실행 언어와 무관하게 모두 받는다.
 	switch {
-	case strings.HasPrefix(m, "意图") || strings.HasPrefix(m, locale.T("의도", "意図")) || strings.HasPrefix(lower, "intent"):
-		return "intent", strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(m, "意图"), locale.T("의도", "意図")), "intent"))
-	case strings.HasPrefix(m, "提示") || strings.HasPrefix(m, locale.T("힌트", "ヒント")) || strings.HasPrefix(lower, "hint"):
-		return "hint", strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(strings.TrimPrefix(m, "提示"), locale.T("힌트", "ヒント")), "hint"))
+	case hasAnyPrefix(m, "意图", "의도", "意図") || strings.HasPrefix(lower, "intent"):
+		return "intent", strings.TrimSpace(trimAnyPrefix(m, "意图", "의도", "意図", "intent"))
+	case hasAnyPrefix(m, "提示", "힌트", "ヒント") || strings.HasPrefix(lower, "hint"):
+		return "hint", strings.TrimSpace(trimAnyPrefix(m, "提示", "힌트", "ヒント", "hint"))
 	default:
 		return "", m
 	}
+}
+
+func hasAnyPrefix(s string, prefixes ...string) bool {
+	for _, p := range prefixes {
+		if strings.HasPrefix(s, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// trimAnyPrefix removes the first matching prefix only.
+func trimAnyPrefix(s string, prefixes ...string) string {
+	for _, p := range prefixes {
+		if strings.HasPrefix(s, p) {
+			return strings.TrimPrefix(s, p)
+		}
+	}
+	return s
 }
 
 // fallbackChat is the no-LLM human-steering handler: simple命令 + 态势摘要.
