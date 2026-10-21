@@ -31,6 +31,8 @@ cd web && NEXT_PUBLIC_LOCALE=ja npm run dev  # 개발 서버만 일본어로
 
 `docker-compose.local.yml` 이 같은 값을 프런트엔드 빌드 인자(`NEXT_PUBLIC_LOCALE`)와 백엔드 환경 변수(`ARTEX_LOCALE`)로 넘깁니다. 언어를 바꾸면 UI 가 다시 빌드됩니다. 메시지 카탈로그는 `web/messages/{ko,ja,zh}.json` 입니다. 일본어 빌드 결과에 한국어가 남았는지는 `python3 -I scripts/check-web-cjk.py web/out --locale ja` 로 점검합니다.
 
+Go 테스트는 두 로캘 모두에서 통과해야 합니다: `go test ./...`(ko, 기본)와 `ARTEX_LOCALE=ja go test ./...`. 문구를 단언하는 테스트는 `locale.T(ko, ja)` 쌍으로 기대값을 적고, '한국어화/일본어화가 됐는가' 검사는 공용 도우미 `locale/localetest`(`Assert`·`ChineseLeak`)를 씁니다. PostgreSQL 통합 테스트(`ARTEX_PG_DSN`)는 패키지끼리 DB 를 공유하면 서로 간섭하므로, 패키지마다 새 DB 로 나눠 실행하세요.
+
 ## 운영 명령
 
 ```sh

@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // conversations.go 의 대화(채팅) API 에러 응답을 한국어로 유지하는 회귀 방어 테스트다.
@@ -113,8 +115,8 @@ func TestTranscriptErrorSummaryLocalized(t *testing.T) {
 		errm  string
 		want  string
 	}{
-		{"chat_turn", "", "connection reset", "(오류: connection reset)"},
-		{"main_agent", "메인 에이전트", "connection reset", "(메인 에이전트 오류: connection reset)"},
+		{"chat_turn", "", "connection reset", locale.T("(오류: connection reset)", "(エラー: connection reset)")},
+		{"main_agent", locale.T("메인 에이전트", "メインエージェント"), "connection reset", locale.T("(메인 에이전트 오류: connection reset)", "(メインエージェント エラー: connection reset)")},
 	}
 	for _, c := range cases {
 		got := transcriptErrorSummary(c.label, c.errm)
