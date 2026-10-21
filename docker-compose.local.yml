@@ -21,11 +21,14 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.local
+      args:
+        NEXT_PUBLIC_LOCALE: ${ARTEX_LOCALE:-ko}
     init: true
     depends_on:
       postgres:
         condition: service_healthy
     environment:
+      ARTEX_LOCALE: ${ARTEX_LOCALE:-ko}
       ARTEX_PG_DSN: postgres://artex:${POSTGRES_PASSWORD}@postgres:5432/artex?sslmode=disable
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}

@@ -14,6 +14,23 @@ Docker Desktop 또는 Docker Engine과 Compose v2를 실행한 뒤 저장소 루
 
 포트 8787과 기록 프록시 8788은 로컬 컴퓨터의 `127.0.0.1`에만 공개합니다. 다른 컨테이너는 별도 Compose 프로젝트이므로 이 구성으로 중지하거나 변경하지 않습니다.
 
+## UI 언어 선택
+
+UI 언어는 **빌드 시점**에 정해지며 기본값은 한국어(`ko`)입니다. 환경 변수 `ARTEX_LOCALE`로 고릅니다.
+
+| 값 | 언어 |
+| --- | --- |
+| `ko` (기본) | 한국어 |
+| `ja` | 일본어 ([README.ja.md](../README.ja.md) · [일본어 사용 가이드](USER_GUIDE_JA.md)) |
+| `zh` | 중국어(상류 원문 보존) |
+
+```sh
+ARTEX_LOCALE=ja ./scripts/local-start.sh   # 일본어 UI 로 다시 빌드·기동
+cd web && NEXT_PUBLIC_LOCALE=ja npm run dev  # 개발 서버만 일본어로
+```
+
+`docker-compose.local.yml` 이 같은 값을 프런트엔드 빌드 인자(`NEXT_PUBLIC_LOCALE`)와 백엔드 환경 변수(`ARTEX_LOCALE`)로 넘깁니다. 언어를 바꾸면 UI 가 다시 빌드됩니다. 메시지 카탈로그는 `web/messages/{ko,ja,zh}.json` 입니다. 일본어 빌드 결과에 한국어가 남았는지는 `python3 -I scripts/check-web-cjk.py web/out --locale ja` 로 점검합니다.
+
 ## 운영 명령
 
 ```sh
