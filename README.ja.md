@@ -225,6 +225,13 @@ docker compose --env-file .env.local -f docker-compose.local.yml stop
 
 ---
 
+## コミュニティ文書
+
+- [行動規範](CODE_OF_CONDUCT.ja.md)
+- [コントリビューションガイド](CONTRIBUTING.ja.md)
+- [セキュリティポリシー](SECURITY.ja.md)
+- [AGPL-3.0 ライセンス](LICENSE)：法的文書のため、翻訳せず英語の原文のままです。
+
 ## 原作のプロジェクト
 
 - 原作のリポジトリー：[Autumn-27/ARTEX](https://github.com/Autumn-27/ARTEX)

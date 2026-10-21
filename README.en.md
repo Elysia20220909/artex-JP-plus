@@ -1,5 +1,7 @@
 # AegisLoop: ARTEX-based attack and defense validation
 
+[한국어](README.md) · English · [日本語](README.ja.md)
+
 This extension builds on [ARTEX](https://github.com/Autumn-27/ARTEX) and [artex-ko](https://github.com/jiwoochris/artex-ko), retaining their attribution and [AGPL-3.0 license](LICENSE). One web app provides Overview, Offensive, independent Defensive cases, and Closed-loop workflows. The Korean [usage guide](docs/aegisloop.md) documents the current UI, APIs, and limitations; the ARTEX Korean-edition reference remains below.
 
 ## Run this extension from source
