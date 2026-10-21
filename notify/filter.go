@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // Filter 是 notification_channels.filter 这一 JSONB 列的契约：渠道实例的过滤条件。
@@ -61,7 +63,7 @@ func ValidMinSeverity(s string) bool {
 // 这样历史数据里已经存在的坏值不会让渠道整个读不出来。
 func (f Filter) Validate() error {
 	if !ValidMinSeverity(f.MinSeverity) {
-		return fmt.Errorf("올바르지 않은 최소 심각도입니다: %q. low / medium / high / critical 중에서 선택하거나, 비워 두면 제한하지 않습니다", f.MinSeverity)
+		return fmt.Errorf(locale.T("올바르지 않은 최소 심각도입니다: %q. low / medium / high / critical 중에서 선택하거나, 비워 두면 제한하지 않습니다", "最低深刻度が正しくありません: %q。low / medium / high / critical から選ぶか、空欄にすると制限しません"), f.MinSeverity)
 	}
 	return nil
 }
