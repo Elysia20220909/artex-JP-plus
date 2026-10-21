@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/locale"
 )
 
 // maxChatUpload caps a single chat-attachment upload request (memory + spill).
@@ -20,14 +21,14 @@ const maxChatUpload = 128 << 20 // 128 MiB
 // "값은 … 중 하나여야 합니다" 패턴, 作业 삭제 문구는 goals_api.go 와 같은 문형, "잘못된 id"
 // 는 workspace.go errWsIllegalPath("잘못된 경로입니다")와 같은 꼴이다. ...失败 세 종류는
 // task_archives.go:229 선례처럼 접두 상수 + err.Error() 로 이어 붙인다.
-const (
-	errChatUploadScopeInvalid = "scope 값은 task, session, staging 중 하나여야 합니다"
-	errChatUploadBadID        = "잘못된 id입니다"
-	errChatUploadTaskDeleting = "작업을 삭제하는 중이라 첨부 파일을 업로드할 수 없습니다"
-	errChatUploadMkdir        = "디렉터리를 만들지 못했습니다: "
-	errChatUploadParse        = "업로드를 해석하지 못했거나 크기 제한을 초과했습니다: "
-	errChatUploadNoFile       = "업로드할 파일이 없습니다(폼 필드 file)"
-	errChatUploadSaveFailed   = "저장하지 못했습니다: "
+var (
+	errChatUploadScopeInvalid = locale.T("scope 값은 task, session, staging 중 하나여야 합니다", "scope の値は task, session, staging のいずれかにしてください")
+	errChatUploadBadID        = locale.T("잘못된 id입니다", "id が正しくありません")
+	errChatUploadTaskDeleting = locale.T("작업을 삭제하는 중이라 첨부 파일을 업로드할 수 없습니다", "タスクを削除中のため、添付ファイルをアップロードできません")
+	errChatUploadMkdir        = locale.T("디렉터리를 만들지 못했습니다: ", "ディレクトリーを作成できませんでした: ")
+	errChatUploadParse        = locale.T("업로드를 해석하지 못했거나 크기 제한을 초과했습니다: ", "アップロードを解釈できなかった、またはサイズの上限を超えました: ")
+	errChatUploadNoFile       = locale.T("업로드할 파일이 없습니다(폼 필드 file)", "アップロードするファイルがありません(フォームフィールド file)")
+	errChatUploadSaveFailed   = locale.T("저장하지 못했습니다: ", "保存できませんでした: ")
 )
 
 // safeChatID guards the {id} path segment against traversal — task ids are numeric,

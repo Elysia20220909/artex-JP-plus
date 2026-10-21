@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/locale"
 )
 
 const maxChatMentions = 10
@@ -20,13 +21,13 @@ const maxChatMentions = 10
 // 정합). 보존 대상은 여기 없다: 와이어 토큰 라벨(chatMentionPattern·
 // chatMentionKinds)과 에이전트 입력 스냅샷 헤더·절단 표시(composeChatMentionMessage
 // 안)는 표시 문구가 아니라 두뇌 입력 형식이라 원문 그대로 둔다.
-const (
-	errChatMentionBadID       = "인용 ID 가 올바르지 않습니다. 다시 선택해 주세요"
-	errChatMentionTooMany     = "메시지 한 건에는 레코드를 최대 10개까지 인용할 수 있습니다"
-	errChatMentionBadSearch   = "인용 유형이 올바르지 않거나 검색어가 200자를 초과했습니다"
-	errChatMentionDataUnavail = "인용 데이터를 현재 사용할 수 없습니다"
-	errChatMentionTooLarge    = "인용한 내용이 너무 큽니다. 인용 레코드를 줄인 뒤 다시 시도해 주세요"
-	errChatMentionNotFoundFmt = "인용한 %s #%d 레코드가 존재하지 않거나 유형이 일치하지 않습니다. 제거한 뒤 다시 선택해 주세요"
+var (
+	errChatMentionBadID       = locale.T("인용 ID 가 올바르지 않습니다. 다시 선택해 주세요", "引用 ID が正しくありません。もう一度選択してください")
+	errChatMentionTooMany     = locale.T("메시지 한 건에는 레코드를 최대 10개까지 인용할 수 있습니다", "1件のメッセージで引用できるレコードは最大10件です")
+	errChatMentionBadSearch   = locale.T("인용 유형이 올바르지 않거나 검색어가 200자를 초과했습니다", "引用の種類が正しくないか、検索語が200文字を超えています")
+	errChatMentionDataUnavail = locale.T("인용 데이터를 현재 사용할 수 없습니다", "引用データは現在使えません")
+	errChatMentionTooLarge    = locale.T("인용한 내용이 너무 큽니다. 인용 레코드를 줄인 뒤 다시 시도해 주세요", "引用した内容が大きすぎます。引用するレコードを減らしてから、もう一度お試しください")
+	errChatMentionNotFoundFmt = locale.T("인용한 %s #%d 레코드가 존재하지 않거나 유형이 일치하지 않습니다. 제거한 뒤 다시 선택해 주세요", "引用した %s #%d のレコードが存在しない、または種類が一致しません。削除してから、もう一度選択してください")
 )
 
 // chatMentionKindLabel: 사용자 노출 오류에서만 쓰는 표시 전용 한국어 라벨.
@@ -34,8 +35,8 @@ const (
 // chatMentionKinds)과 에이전트 입력(ref.Name, composeChatMentionMessage 안)은
 // 중국어 라벨을 그대로 유지한다 — 프론트 멘션 칩 표시 i18n(F30)과 분리된 별건.
 var chatMentionKindLabel = map[string]string{
-	"finding": "취약점", "asset": "자산", "company": "기업", "endpoint": "엔드포인트",
-	"ip": "IP", "app": "앱", "root_domain": "도메인", "subdomain": "서브도메인", "service": "서비스",
+	"finding": locale.T("취약점", "脆弱性"), "asset": locale.T("자산", "資産"), "company": locale.T("기업", "企業"), "endpoint": locale.T("엔드포인트", "エンドポイント"),
+	"ip": "IP", "app": locale.T("앱", "アプリ"), "root_domain": locale.T("도메인", "ドメイン"), "subdomain": locale.T("서브도메인", "サブドメイン"), "service": locale.T("서비스", "サービス"),
 }
 
 // The visible token survives drafts, uploads, retries and conversation history.

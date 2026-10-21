@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/locale"
 )
 
 const maxBatchControlIDs = 100
@@ -18,18 +20,18 @@ const maxBatchControlIDs = 100
 // %w 래핑은 원문 그대로 둔다. applyTaskControlWithCause 의 문구는 단건(controlTask)·
 // 배치(controlTasksBatch) 제어 응답이 주 용도이며, 오케스트레이터 pause 도구
 // (orchestration.go)가 err.Error() 를 재참조할 때도 같은 문구가 쓰인다.
-const (
-	errTaskCtrlDeleting      = "작업을 삭제하는 중이라 제어할 수 없습니다"
-	errTaskCtrlTerminalPause = "종료된 작업은 일시정지할 수 없습니다"
-	errTaskCtrlAlreadyPaused = "작업이 이미 일시정지되어 있습니다"
-	errTaskCtrlBatchSizeFmt  = "task_ids 개수는 1~%d개여야 합니다"
+var (
+	errTaskCtrlDeleting      = locale.T("작업을 삭제하는 중이라 제어할 수 없습니다", "タスクを削除中のため、制御できません")
+	errTaskCtrlTerminalPause = locale.T("종료된 작업은 일시정지할 수 없습니다", "終了したタスクは一時停止できません")
+	errTaskCtrlAlreadyPaused = locale.T("작업이 이미 일시정지되어 있습니다", "タスクはすでに一時停止しています")
+	errTaskCtrlBatchSizeFmt  = locale.T("task_ids 개수는 1~%d개여야 합니다", "task_ids の件数は1~%d件にしてください")
 
-	errIntentCtrlInheritedReadonly = "상속된 의도는 읽기 전용이라 제어할 수 없습니다"
-	errIntentCtrlOnlyRunningPause  = "실행 중인 의도만 일시정지할 수 있습니다"
-	errIntentCtrlOnlyPausedResume  = "일시정지된 의도만 재개할 수 있습니다"
-	errIntentCtrlStateConflictFmt  = "%w: 의도가 더 이상 paused 상태가 아닙니다"
-	errIntentCtrlOnlyDeletable     = "대기 중·실행 중·일시정지 상태의 의도만 삭제할 수 있습니다"
-	errIntentCtrlReasonRequired    = "삭제 사유를 입력하세요"
+	errIntentCtrlInheritedReadonly = locale.T("상속된 의도는 읽기 전용이라 제어할 수 없습니다", "継承した意図は読み取り専用のため、制御できません")
+	errIntentCtrlOnlyRunningPause  = locale.T("실행 중인 의도만 일시정지할 수 있습니다", "実行中の意図のみ一時停止できます")
+	errIntentCtrlOnlyPausedResume  = locale.T("일시정지된 의도만 재개할 수 있습니다", "一時停止した意図のみ再開できます")
+	errIntentCtrlStateConflictFmt  = locale.T("%w: 의도가 더 이상 paused 상태가 아닙니다", "%w: 意図はもう paused の状態ではありません")
+	errIntentCtrlOnlyDeletable     = locale.T("대기 중·실행 중·일시정지 상태의 의도만 삭제할 수 있습니다", "待機中・実行中・一時停止の状態の意図のみ削除できます")
+	errIntentCtrlReasonRequired    = locale.T("삭제 사유를 입력하세요", "削除の理由を入力してください")
 )
 
 type taskControlResult struct {
@@ -122,18 +124,18 @@ func (s *Server) applyTaskControlWithCause(t *Task, action string, pauseCause er
 		defer s.concMu.Unlock()
 		current, exists := s.m.Task(t.ID)
 		if !exists || current != t || s.engine.IsDeleting(t.ID) {
-			return out, fmt.Errorf(errTaskCtrlDeleting)
+			return out, errors.New(errTaskCtrlDeleting)
 		}
 		if !s.engine.beginTaskOperation(t.ID) {
-			return out, fmt.Errorf(errTaskCtrlDeleting)
+			return out, errors.New(errTaskCtrlDeleting)
 		}
 		defer s.engine.decInflight(t.ID)
 		lifecycle := t.lifecycleSnapshot()
 		if isTerminalStatus(lifecycle.Status) {
-			return out, fmt.Errorf(errTaskCtrlTerminalPause)
+			return out, errors.New(errTaskCtrlTerminalPause)
 		}
 		if lifecycle.Paused {
-			return out, fmt.Errorf(errTaskCtrlAlreadyPaused)
+			return out, errors.New(errTaskCtrlAlreadyPaused)
 		}
 		wasQueued := lifecycle.Queued
 		wasEnginePaused := s.engine.IsPaused(t.ID)
@@ -163,7 +165,7 @@ func (s *Server) applyTaskControlWithCause(t *Task, action string, pauseCause er
 	default:
 		return out, fmt.Errorf("action must be pause|resume")
 	}
-	log.Printf("[task] #%s %s", t.ID, map[string]string{"pause": "일시정지됨", "resume": "재개됨"}[action])
+	log.Printf("[task] #%s %s", t.ID, map[string]string{"pause": locale.T("일시정지됨", "一時停止済み"), "resume": locale.T("재개됨", "再開済み")}[action])
 	return out, nil
 }
 
@@ -190,7 +192,7 @@ func (s *Server) applyIntentControl(ctx context.Context, t *Task, iid int64, act
 	}
 	if node == nil {
 		if inherited, sourceErr := t.Store.GetNodeWithSources(iid); sourceErr == nil && inherited != nil && inherited.Inherited {
-			return out, fmt.Errorf(errIntentCtrlInheritedReadonly)
+			return out, errors.New(errIntentCtrlInheritedReadonly)
 		}
 		return out, fmt.Errorf("intent not found")
 	}
@@ -200,7 +202,7 @@ func (s *Server) applyIntentControl(ctx context.Context, t *Task, iid int64, act
 	switch action {
 	case "pause":
 		if node.State != "running" {
-			return out, fmt.Errorf(errIntentCtrlOnlyRunningPause)
+			return out, errors.New(errIntentCtrlOnlyRunningPause)
 		}
 		if err := s.engine.ControlWork(ctx, iid, "pause"); err != nil {
 			return out, err
@@ -208,7 +210,7 @@ func (s *Server) applyIntentControl(ctx context.Context, t *Task, iid int64, act
 		out.State = "paused"
 	case "resume":
 		if node.State != "paused" {
-			return out, fmt.Errorf(errIntentCtrlOnlyPausedResume)
+			return out, errors.New(errIntentCtrlOnlyPausedResume)
 		}
 		changed, err := t.Store.CompareAndSetIntentState(iid, "paused", "open")
 		if err != nil {
@@ -227,11 +229,11 @@ func (s *Server) applyIntentControl(ctx context.Context, t *Task, iid int64, act
 		//     연쇄), 고아 데이터가 남지 않게 한다. 공유 노드·goal·작업 루트 사실은 보존한다.
 		// 두 모드 모두 cancelled 로 planner 에게 알려(의도 내용 + 삭제 사유), 그에 따라 다시 계획하게 한다.
 		if node.State != "running" && node.State != "paused" && node.State != "open" {
-			return out, fmt.Errorf(errIntentCtrlOnlyDeletable)
+			return out, errors.New(errIntentCtrlOnlyDeletable)
 		}
 		reason = strings.TrimSpace(reason)
 		if reason == "" {
-			return out, fmt.Errorf(errIntentCtrlReasonRequired)
+			return out, errors.New(errIntentCtrlReasonRequired)
 		}
 		if node.State == "running" {
 			if err := s.engine.ControlWork(ctx, iid, "cancel"); err != nil {

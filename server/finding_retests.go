@@ -15,6 +15,7 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/locale"
 	actool "github.com/Autumn-27/norma/tool"
 )
 
@@ -25,11 +26,11 @@ import (
 // actool.Errorf(153행 회차 미연결 안내)와 seedFindingRetester 의 DB 시드 에이전트
 // 이름(漏洞复测)·프로필·note(内置默认)는 에이전트가 읽는 두뇌 입력이거나 시드라
 // 원문을 보존한다(각 지점 주석 참조, F16 두뇌 경계 계열).
-const (
-	errFindingRetestNotesTooLong    = "재검증 보충 설명은 최대 4000자까지 입력할 수 있습니다"
-	errFindingRetestAgentMissing    = "취약점 재검증 에이전트가 없거나 비활성화되어 있습니다. 에이전트 관리에서 retester 를 설정하세요"
-	errFindingRetestToolRequired    = "재검증 에이전트에 도구를 활성화하고 연결하세요: "
-	errFindingRetestServiceStopping = "서비스가 종료 중입니다"
+var (
+	errFindingRetestNotesTooLong    = locale.T("재검증 보충 설명은 최대 4000자까지 입력할 수 있습니다", "再検証の補足説明は最大4000文字まで入力できます")
+	errFindingRetestAgentMissing    = locale.T("취약점 재검증 에이전트가 없거나 비활성화되어 있습니다. 에이전트 관리에서 retester 를 설정하세요", "脆弱性の再検証エージェントがないか、無効になっています。エージェント管理で retester を設定してください")
+	errFindingRetestToolRequired    = locale.T("재검증 에이전트에 도구를 활성화하고 연결하세요: ", "再検証エージェントにツールを有効にして関連付けてください: ")
+	errFindingRetestServiceStopping = locale.T("서비스가 종료 중입니다", "サービスは終了中です")
 )
 
 func (s *Server) listActiveFindingRetests(w http.ResponseWriter, r *http.Request) {

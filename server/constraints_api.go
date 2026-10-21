@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/locale"
 )
 
 // 总览「约束管理」的人工 CRUD 接口 + 注入范围开关的解析。操作约束(allow/deny)与 agent 侧的
@@ -24,12 +25,12 @@ const (
 // 用語: 约束→제약(ko.json 의 약속/제약 표기와 정합), 任务→작업. 추가/수정/삭제 문구는
 // goals_api.go 의 errGoalTaskDeleting* 와 같은 문형이고, kind 검증은 intercept.go 의
 // "값은 … 중 하나여야 합니다" 패턴을 따른다.
-const (
-	errConstraintTaskDeletingAdd    = "작업을 삭제하는 중이라 제약을 추가할 수 없습니다"
-	errConstraintTaskDeletingEdit   = "작업을 삭제하는 중이라 제약을 수정할 수 없습니다"
-	errConstraintTaskDeletingDelete = "작업을 삭제하는 중이라 제약을 삭제할 수 없습니다"
-	errConstraintTextEmpty          = "제약 내용은 비워 둘 수 없습니다"
-	errConstraintKindInvalid        = "kind 값은 allow 또는 deny 중 하나여야 합니다"
+var (
+	errConstraintTaskDeletingAdd    = locale.T("작업을 삭제하는 중이라 제약을 추가할 수 없습니다", "タスクを削除中のため、制約を追加できません")
+	errConstraintTaskDeletingEdit   = locale.T("작업을 삭제하는 중이라 제약을 수정할 수 없습니다", "タスクを削除中のため、制約を変更できません")
+	errConstraintTaskDeletingDelete = locale.T("작업을 삭제하는 중이라 제약을 삭제할 수 없습니다", "タスクを削除中のため、制約を削除できません")
+	errConstraintTextEmpty          = locale.T("제약 내용은 비워 둘 수 없습니다", "制約の内容は空にできません")
+	errConstraintKindInvalid        = locale.T("kind 값은 allow 또는 deny 중 하나여야 합니다", "kind の値は allow または deny のいずれかにしてください")
 )
 
 // constraintInjectPlanner / constraintInjectWorker 报告是否把操作约束注入对应 agent 的

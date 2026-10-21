@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/locale"
 )
 
 // 자산 가로채기 규칙 검증기(validateAssetInterceptRuleReq)가 돌려주는 사용자 노출
@@ -16,11 +17,11 @@ import (
 // 모두 writeErr 로 HTTP 400 을 돌려주는 사용자 전용 경로다(에이전트 도구를 거치지
 // 않는다). 필드명과 kind 열거값(pattern·exact_ip·cidr·kind)은 클라이언트가 그대로
 // 주고받는 와이어 식별자라 번역하지 않고 원문을 유지한다.
-const (
-	errAssetInterceptPatternEmpty      = "패턴을 입력하세요"
-	errAssetInterceptInvalidExactIPFmt = "exact_ip 는 올바른 IP 주소여야 합니다: %s"
-	errAssetInterceptInvalidCIDRFmt    = "cidr 는 올바른 네트워크 대역이어야 합니다(예: 192.168.0.0/16): %s"
-	errAssetInterceptInvalidKindFmt    = "kind 값이 올바르지 않습니다: %s"
+var (
+	errAssetInterceptPatternEmpty      = locale.T("패턴을 입력하세요", "パターンを入力してください")
+	errAssetInterceptInvalidExactIPFmt = locale.T("exact_ip 는 올바른 IP 주소여야 합니다: %s", "exact_ip は正しい IP アドレスにしてください: %s")
+	errAssetInterceptInvalidCIDRFmt    = locale.T("cidr 는 올바른 네트워크 대역이어야 합니다(예: 192.168.0.0/16): %s", "cidr は正しいネットワークのアドレス帯にしてください(例: 192.168.0.0/16): %s")
+	errAssetInterceptInvalidKindFmt    = locale.T("kind 값이 올바르지 않습니다: %s", "kind の値が正しくありません: %s")
 )
 
 // --- asset intercept rule CRUD ---

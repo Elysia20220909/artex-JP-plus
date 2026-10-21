@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/selfupdate"
 )
 
@@ -23,14 +24,14 @@ import (
 // 사용자에게 노출되는 업데이트 메시지(SSE 진행 메시지·검사 사유·에러 응답).
 // 프런트엔드(system/settings 의 update-card)가 progress.message·reason·writeErr
 // 본문을 그대로 렌더하므로 한국어로 둔다. 로그·중국어 주석은 Z2(로그 최하위)라 범위 밖.
-const (
-	updateMsgPreparing          = "준비 중…"
-	updateMsgFailed             = "업데이트 실패"
-	updateMsgStaged             = "새 버전이 준비되었습니다. 재시작 중…"
-	updateErrNotReleaseFmt      = "현재 버전 %q 은(는) 정식 릴리스 버전이 아니므로 원클릭 업데이트를 사용할 수 없습니다"
-	updateErrAlreadyLatestFmt   = "이미 최신 버전입니다 (%s)"
-	updateErrInProgress         = "이미 업데이트가 진행 중입니다"
-	updateErrRollbackInProgress = "업데이트가 진행 중이어서 롤백할 수 없습니다"
+var (
+	updateMsgPreparing          = locale.T("준비 중…", "準備中…")
+	updateMsgFailed             = locale.T("업데이트 실패", "アップデートに失敗しました")
+	updateMsgStaged             = locale.T("새 버전이 준비되었습니다. 재시작 중…", "新しいバージョンの準備ができました。再起動しています…")
+	updateErrNotReleaseFmt      = locale.T("현재 버전 %q 은(는) 정식 릴리스 버전이 아니므로 원클릭 업데이트를 사용할 수 없습니다", "現在のバージョン %q は正式なリリース版ではないため、ワンクリックアップデートは使えません")
+	updateErrAlreadyLatestFmt   = locale.T("이미 최신 버전입니다 (%s)", "すでに最新バージョンです (%s)")
+	updateErrInProgress         = locale.T("이미 업데이트가 진행 중입니다", "すでにアップデートが進行中です")
+	updateErrRollbackInProgress = locale.T("업데이트가 진행 중이어서 롤백할 수 없습니다", "アップデートが進行中のため、ロールバックできません")
 )
 
 // restartCh 在升级就绪或回滚完成后关闭，main 收到后以 ExitRestart 退出。
