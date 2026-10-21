@@ -10,6 +10,8 @@
 // 不允许把 webhook URL 之类的东西缓存进实现自身的字段。
 package notify
 
+import "github.com/Autumn-27/artex/locale"
+
 // 渠道类型标识。取值同时是 notification_channels.kind 的合法集合，由 server 侧
 // 白名单校验（与 findings.status 同理，不用 DB CHECK，方便后续加渠道）。
 const (
@@ -47,13 +49,13 @@ func SeverityRank(severity string) int { return severityRank[severity] }
 func SeverityLabel(severity string) string {
 	switch severity {
 	case "critical":
-		return "🔴 심각"
+		return locale.T("🔴 심각", "🔴 緊急")
 	case "high":
-		return "🟠 높음"
+		return locale.T("🟠 높음", "🟠 高")
 	case "medium":
-		return "🟡 중간"
+		return locale.T("🟡 중간", "🟡 中")
 	case "low":
-		return "🔵 낮음"
+		return locale.T("🔵 낮음", "🔵 低")
 	default:
 		return severity
 	}
@@ -63,23 +65,23 @@ func SeverityLabel(severity string) string {
 func StatusLabel(status string) string {
 	switch status {
 	case "pending":
-		return "처리 대기"
+		return locale.T("처리 대기", "対応待ち")
 	case "in_progress":
-		return "처리 중"
+		return locale.T("처리 중", "対応中")
 	case "confirmed":
-		return "확인됨"
+		return locale.T("확인됨", "確認済み")
 	case "resolved":
-		return "처리됨"
+		return locale.T("처리됨", "対応済み")
 	case "fixed":
-		return "수정됨"
+		return locale.T("수정됨", "修正済み")
 	case "false_positive":
-		return "오탐"
+		return locale.T("오탐", "誤検知")
 	case "ignored":
-		return "무시"
+		return locale.T("무시", "無視")
 	case "duplicate":
-		return "중복"
+		return locale.T("중복", "重複")
 	case "risk_accepted":
-		return "위험 수용"
+		return locale.T("위험 수용", "リスク受容")
 	default:
 		return status
 	}

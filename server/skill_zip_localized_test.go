@@ -2,9 +2,10 @@ package server
 
 import (
 	"fmt"
+	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/locale/localetest"
 	"strings"
 	"testing"
-	"unicode"
 )
 
 // TestSkillZipErrorsLocalized guards the F3b skill_zip.go bundle: every user-facing
@@ -25,18 +26,16 @@ func TestSkillZipErrorsLocalized(t *testing.T) {
 		t.Fatal("비-zip 입력은 오류를 반환해야 합니다")
 	} else {
 		assertKoreanError(t, "newSkillZipReader", err.Error())
-		if !strings.Contains(err.Error(), "압축 파일") {
-			t.Fatalf("parse error = %q, want '압축 파일' 안내", err.Error())
+		if want := locale.T("압축 파일", "圧縮ファイル"); !strings.Contains(err.Error(), want) {
+			t.Fatalf("parse error = %q, want %q 안내", err.Error(), want)
 		}
 	}
 
 	// No zip-method display name may carry a Chinese Han ideograph; the two
 	// translated ones (AES, unknown fallback) must be Korean.
 	for m, name := range zipMethodNames {
-		for _, r := range name {
-			if unicode.Is(unicode.Han, r) {
-				t.Fatalf("zipMethodNames[%d] = %q 에 중국어 한자가 남아 있습니다", m, name)
-			}
+		if r, ok := localetest.FirstLeak(name); ok {
+			t.Fatalf("zipMethodNames[%d] = %q 에 중국어 한자가 남아 있습니다(%q)", m, name, r)
 		}
 	}
 	assertKoreanError(t, "zipMethodName(AES)", zipMethodName(zipMethodAES))

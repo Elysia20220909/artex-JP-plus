@@ -1,9 +1,10 @@
 package agent
 
 import (
+	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/locale/localetest"
 	"strings"
 	"testing"
-	"unicode"
 )
 
 // A2: wrap-up / settlement 프롬프트 한국어화.
@@ -26,23 +27,10 @@ func TestWrapupPromptsLocalizedToKorean(t *testing.T) {
 		"plannerTaskTimeoutDefault": plannerTaskTimeoutDefault,
 	}
 
-	hasScript := func(s string, table *unicode.RangeTable) bool {
-		for _, r := range s {
-			if unicode.Is(table, r) {
-				return true
-			}
-		}
-		return false
-	}
-
+	// 도구 이름은 ASCII 라 번역 대상이 아니다. ko 에서는 한글이 있고 한자가 없어야 하고,
+	// ja 에서는 한글이 없고 간체자(중국어)가 섞이지 않아야 한다.
 	for name, p := range all {
-		if !hasScript(p, unicode.Hangul) {
-			t.Errorf("%s: 한글이 전혀 없어 한국어화되지 않았다", name)
-		}
-		// 도구 이름은 ASCII, 한글은 Hangul 블록이라 번역이 끝났다면 CJK 한자가 하나도 없어야 한다.
-		if hasScript(p, unicode.Han) {
-			t.Errorf("%s: CJK 한자 잔재가 남아 번역이 미완이다: %q", name, p)
-		}
+		localetest.Assert(t, name, p)
 	}
 
 	// 도구 이름은 식별자이므로 번역하지 않고 그대로 보존되어야 한다.
@@ -56,11 +44,11 @@ func TestWrapupPromptsLocalizedToKorean(t *testing.T) {
 		}
 	}
 	mustContain("settleWrapUpPrompt", settleWrapUpPrompt,
-		"insert_assets", "record_fact", "report_finding", "한 문장", "순수 텍스트")
+		"insert_assets", "record_fact", "report_finding", locale.T("한 문장", "1文"), locale.T("순수 텍스트", "純粋なテキスト"))
 	mustContain("workerTaskTimeoutDefault", workerTaskTimeoutDefault,
-		"insert_assets", "record_fact", "report_finding", "한 문장", "순수 텍스트")
-	mustContain("genericWrapUpDefault", genericWrapUpDefault, "한 문장", "순수 텍스트")
-	mustContain("mainAgentWrapUpDefault", mainAgentWrapUpDefault, "한 문장", "순수 텍스트")
+		"insert_assets", "record_fact", "report_finding", locale.T("한 문장", "1文"), locale.T("순수 텍스트", "純粋なテキスト"))
+	mustContain("genericWrapUpDefault", genericWrapUpDefault, locale.T("한 문장", "1文"), locale.T("순수 텍스트", "純粋なテキスト"))
+	mustContain("mainAgentWrapUpDefault", mainAgentWrapUpDefault, locale.T("한 문장", "1文"), locale.T("순수 텍스트", "純粋なテキスト"))
 	// planner 는 요약 문장을 내지 않고(판정만 하고 종료) 의도·목표·할일 도구를 유지한다.
 	mustContain("plannerWrapUpDefault", plannerWrapUpDefault, "add_intent", "prove_goal", "TodoWrite")
 	mustContain("plannerTaskTimeoutDefault", plannerTaskTimeoutDefault, "prove_goal")

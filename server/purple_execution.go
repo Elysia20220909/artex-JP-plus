@@ -12,6 +12,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/securitysource"
 )
 
@@ -81,7 +82,7 @@ func (s *Server) listDefenseExecutions(w http.ResponseWriter, r *http.Request) {
 func defenseExecutionID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	id, ok := pathInt(r, "executionID")
 	if !ok || id <= 0 {
-		writeErr(w, http.StatusBadRequest, "올바른 검증 실행 ID를 입력해 주세요")
+		writeErr(w, http.StatusBadRequest, locale.T("올바른 검증 실행 ID를 입력해 주세요", "正しい検証実行 ID を入力してください"))
 		return 0, false
 	}
 	return id, true
@@ -114,12 +115,12 @@ func (s *Server) exportDefenseExecution(w http.ResponseWriter, r *http.Request) 
 // alert: delayed audit records may still alter the independent prevention result.
 func defenseExecutionWindow(execution *db.DefenseExecution, now time.Time) (securitysource.Query, bool, error) {
 	if execution == nil || execution.Retest == nil || execution.Retest.FinishedAt == nil {
-		return securitysource.Query{}, false, errors.New("진단 실행이 종료된 뒤 증거를 수집해 주세요")
+		return securitysource.Query{}, false, errors.New(locale.T("진단 실행이 종료된 뒤 증거를 수집해 주세요", "診断の実行が終わったあとに、証跡を収集してください"))
 	}
 	switch execution.Retest.Status {
 	case "completed", "failed", "stopped":
 	default:
-		return securitysource.Query{}, false, errors.New("진단 실행이 종료된 뒤 증거를 수집해 주세요")
+		return securitysource.Query{}, false, errors.New(locale.T("진단 실행이 종료된 뒤 증거를 수집해 주세요", "診断の実行が終わったあとに、証跡を収集してください"))
 	}
 	start := execution.CreatedAt
 	if !execution.Retest.CreatedAt.IsZero() {
@@ -135,7 +136,7 @@ func defenseExecutionWindow(execution *db.DefenseExecution, now time.Time) (secu
 	}
 	start = start.Add(-30 * time.Second)
 	if !end.After(start) || end.Sub(start) > 24*time.Hour {
-		return securitysource.Query{}, false, errors.New("실행의 수집 시간 범위가 지원 범위를 벗어났습니다. 새 검증 실행을 시작해 주세요")
+		return securitysource.Query{}, false, errors.New(locale.T("실행의 수집 시간 범위가 지원 범위를 벗어났습니다. 새 검증 실행을 시작해 주세요", "実行の収集時間範囲が対応範囲を外れています。新しい検証実行を開始してください"))
 	}
 	return securitysource.Query{CorrelationID: execution.CorrelationID, Start: start, End: end}, complete, nil
 }
@@ -159,7 +160,7 @@ func (s *Server) collectDefenseExecution(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if execution.SourceKind == "file" {
-		writeErr(w, http.StatusConflict, "파일 연결 실행입니다. 감사·경보 로그 파일을 업로드해 주세요")
+		writeErr(w, http.StatusConflict, locale.T("파일 연결 실행입니다. 감사·경보 로그 파일을 업로드해 주세요", "ファイル接続の実行です。監査・アラートのログファイルをアップロードしてください"))
 		return
 	}
 	query, windowComplete, err := defenseExecutionWindow(execution, time.Now().UTC())
@@ -178,31 +179,31 @@ func (s *Server) collectDefenseExecution(w http.ResponseWriter, r *http.Request)
 	}
 	var sourceSnapshot db.SecuritySource
 	if json.Unmarshal(execution.SourceSnapshot, &sourceSnapshot) != nil || sourceSnapshot.ID != source.ID || sourceSnapshot.Revision != source.Revision || sourceSnapshot.Config != source.Config || source.Revision != execution.SourceRevision || !source.Enabled {
-		writeErr(w, http.StatusConflict, "보안 로그 연결이 변경됐습니다. 현재 설정으로 새 검증 실행을 시작해 주세요")
+		writeErr(w, http.StatusConflict, locale.T("보안 로그 연결이 변경됐습니다. 현재 설정으로 새 검증 실행을 시작해 주세요", "セキュリティログの接続が変更されました。現在の設定で新しい検証実行を開始してください"))
 		return
 	}
 	credentials, err := s.securitySourceCredentials(source)
 	if err != nil {
-		writeErr(w, http.StatusConflict, "저장된 보안 로그 인증 정보를 확인해 주세요")
+		writeErr(w, http.StatusConflict, locale.T("저장된 보안 로그 인증 정보를 확인해 주세요", "保存されたセキュリティログの認証情報を確認してください"))
 		return
 	}
 	select {
 	case defenseCollectSlots <- struct{}{}:
 		defer func() { <-defenseCollectSlots }()
 	default:
-		writeErr(w, http.StatusTooManyRequests, "다른 증거 수집이 진행 중입니다. 잠시 후 다시 시도해 주세요")
+		writeErr(w, http.StatusTooManyRequests, locale.T("다른 증거 수집이 진행 중입니다. 잠시 후 다시 시도해 주세요", "別の証跡収集が進行中です。しばらくしてから、もう一度お試しください"))
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	defer cancel()
 	evidence, err := securitysource.Fetch(ctx, source.Config, credentials, query)
 	if err != nil {
-		writeErr(w, http.StatusBadGateway, "보안 로그 증거를 수집하지 못했습니다. 연결 설정과 소스 상태를 확인해 주세요")
+		writeErr(w, http.StatusBadGateway, locale.T("보안 로그 증거를 수집하지 못했습니다. 연결 설정과 소스 상태를 확인해 주세요", "セキュリティログの証跡を収集できませんでした。接続設定とソースの状態を確認してください"))
 		return
 	}
 	if !windowComplete {
 		evidence.Complete = false
-		evidence.Warnings = append(evidence.Warnings, "진단 종료 후 60초의 관측 기간이 아직 끝나지 않았습니다. 이후 다시 수집해 주세요")
+		evidence.Warnings = append(evidence.Warnings, locale.T("진단 종료 후 60초의 관측 기간이 아직 끝나지 않았습니다. 이후 다시 수집해 주세요", "診断の終了後、60秒の観測期間がまだ終わっていません。終了後に、もう一度収集してください"))
 	}
 	assessment, err := pg.SaveDefenseAssessment(ctx, id, executionID, evidence)
 	if err != nil {
@@ -221,7 +222,7 @@ func (s *Server) compareDefenseExecutions(w http.ResponseWriter, r *http.Request
 	baselineID, baselineErr := strconv.ParseInt(r.URL.Query().Get("baseline_id"), 10, 64)
 	currentID, currentErr := strconv.ParseInt(r.URL.Query().Get("current_id"), 10, 64)
 	if baselineErr != nil || currentErr != nil || baselineID <= 0 || currentID <= 0 || baselineID == currentID {
-		writeErr(w, http.StatusBadRequest, "서로 다른 기준 실행과 개선 후 실행 ID를 입력해 주세요")
+		writeErr(w, http.StatusBadRequest, locale.T("서로 다른 기준 실행과 개선 후 실행 ID를 입력해 주세요", "異なる基準実行と改善後実行の ID を入力してください"))
 		return
 	}
 	pg := s.pg(w)

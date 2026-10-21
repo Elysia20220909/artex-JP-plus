@@ -12,6 +12,8 @@ import (
 
 	"github.com/klauspost/compress/zstd"
 	"golang.org/x/text/encoding/simplifiedchinese"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // Go 의 archive/zip 은 Store(0) 와 Deflate(8) 두 가지 해제기만 내장하고 있어서, 다른
@@ -47,24 +49,24 @@ var zipMethodNames = map[uint16]string{
 	zipMethodJPEG:      "JPEG",
 	zipMethodWavPack:   "WavPack",
 	zipMethodPPMd:      "PPMd",
-	zipMethodAES:       "AES 암호화",
+	zipMethodAES:       locale.T("AES 암호화", "AES 暗号化"),
 }
 
 // 사용자에게 노출되는 스킬 업로드 오류 응답 문구. fsUploadSkill 이
 // writeErr(400, err.Error()) 로 그대로 내보낸다(server_mgmt.go).
-const (
-	errSkillZipParse       = "압축 파일을 해석하지 못했습니다(zip 형식이어야 합니다): %w"
-	errSkillZipEncrypted   = "압축 파일이 암호화되어 있습니다(%s). 암호화하지 않은 zip 파일을 업로드하세요."
-	errSkillZipUnsupported = "지원하지 않는 압축 방식입니다: %s(method %d), 파일 %s. " +
-		"「저장(Store)」 또는 「Deflate」 방식으로 다시 압축해 주세요" +
-		"(7-Zip·WinRAR 에서는 압축 방식을 Deflate 로 선택하거나, 운영 체제 기본 압축 기능 또는 명령행 zip -r 를 사용하세요)."
+var (
+	errSkillZipParse       = locale.T("압축 파일을 해석하지 못했습니다(zip 형식이어야 합니다): %w", "圧縮ファイルを解釈できませんでした(zip 形式にしてください): %w")
+	errSkillZipEncrypted   = locale.T("압축 파일이 암호화되어 있습니다(%s). 암호화하지 않은 zip 파일을 업로드하세요.", "圧縮ファイルが暗号化されています(%s)。暗号化していない zip ファイルをアップロードしてください。")
+	errSkillZipUnsupported = locale.T("지원하지 않는 압축 방식입니다: %s(method %d), 파일 %s. ", "対応していない圧縮方式です: %s(method %d)、ファイル %s。") +
+		locale.T("「저장(Store)」 또는 「Deflate」 방식으로 다시 압축해 주세요", "「保存(Store)」または「Deflate」方式で、圧縮し直してください") +
+		locale.T("(7-Zip·WinRAR 에서는 압축 방식을 Deflate 로 선택하거나, 운영 체제 기본 압축 기능 또는 명령행 zip -r 를 사용하세요).", "(7-Zip・WinRAR では圧縮方式を Deflate に選ぶか、OS 標準の圧縮機能またはコマンドラインの zip -r を使ってください)。")
 )
 
 func zipMethodName(m uint16) string {
 	if n, ok := zipMethodNames[m]; ok {
 		return n
 	}
-	return "알 수 없음"
+	return locale.T("알 수 없음", "不明")
 }
 
 // newSkillZipReader parses an uploaded archive and registers the extra decompressors

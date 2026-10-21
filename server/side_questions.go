@@ -18,6 +18,7 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/llmrec"
+	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/sidequestion"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/Autumn-27/norma/transcript"
@@ -26,19 +27,19 @@ import (
 // User-facing side-question (곁질문) messages surfaced through the HTTP API and
 // the exchange status, localized to Korean (BRIEF 현지화 방침). "Worker" and
 // "메인 에이전트"/"메인 대화" match the UI terms; "[btw]" log lines stay as-is.
-const (
-	sideErrCtxNotSaved        = "곁질문 컨텍스트가 아직 저장되지 않았습니다. 다시 시도해 주세요."
-	sideErrModelConfigChanged = "모델 설정이 삭제되었거나 변경되었습니다. 먼저 메인 에이전트를 실행해 컨텍스트를 갱신해 주세요."
-	sideErrServiceUnavailable = "곁질문 서비스를 사용할 수 없습니다."
-	sideErrTaskArchived       = "작업이 보관되었거나 삭제되는 중입니다."
-	sideErrWorkerDeleted      = "Worker 가 삭제되었습니다."
-	sideErrBadQuestion        = "질문은 1–4000자여야 하며, 유효한 요청 ID 를 함께 보내야 합니다."
-	sideErrTaskArchiving      = "작업을 보관하거나 삭제하는 중입니다."
-	sideErrRequestIDReused    = "같은 요청 ID 를 서로 다른 질문에 사용할 수 없습니다."
-	sideErrNoSnapshot         = "아직 컨텍스트 스냅샷이 없습니다. 먼저 메인 에이전트를 실행해 주세요."
-	sideErrConcurrencyLimit   = "곁질문 요청이 동시 실행 상한에 도달했습니다. 잠시 후 다시 시도해 주세요."
-	sideErrAnswerStopped      = "답변이 중지되었습니다."
-	sideErrAnswerTimeout      = "곁질문 답변이 120초를 초과하여 중지되었습니다."
+var (
+	sideErrCtxNotSaved        = locale.T("곁질문 컨텍스트가 아직 저장되지 않았습니다. 다시 시도해 주세요.", "ちょっと質問のコンテキストがまだ保存されていません。もう一度お試しください。")
+	sideErrModelConfigChanged = locale.T("모델 설정이 삭제되었거나 변경되었습니다. 먼저 메인 에이전트를 실행해 컨텍스트를 갱신해 주세요.", "モデル設定が削除または変更されました。先にメインエージェントを実行して、コンテキストを更新してください。")
+	sideErrServiceUnavailable = locale.T("곁질문 서비스를 사용할 수 없습니다.", "ちょっと質問サービスは使えません。")
+	sideErrTaskArchived       = locale.T("작업이 보관되었거나 삭제되는 중입니다.", "タスクはアーカイブされた、または削除中です。")
+	sideErrWorkerDeleted      = locale.T("Worker 가 삭제되었습니다.", "Worker は削除されました。")
+	sideErrBadQuestion        = locale.T("질문은 1–4000자여야 하며, 유효한 요청 ID 를 함께 보내야 합니다.", "質問は1~4000文字にし、有効なリクエスト ID を一緒に送ってください。")
+	sideErrTaskArchiving      = locale.T("작업을 보관하거나 삭제하는 중입니다.", "タスクをアーカイブまたは削除しています。")
+	sideErrRequestIDReused    = locale.T("같은 요청 ID 를 서로 다른 질문에 사용할 수 없습니다.", "同じリクエスト ID を、別の質問には使えません。")
+	sideErrNoSnapshot         = locale.T("아직 컨텍스트 스냅샷이 없습니다. 먼저 메인 에이전트를 실행해 주세요.", "まだコンテキストのスナップショットがありません。先にメインエージェントを実行してください。")
+	sideErrConcurrencyLimit   = locale.T("곁질문 요청이 동시 실행 상한에 도달했습니다. 잠시 후 다시 시도해 주세요.", "ちょっと質問のリクエストが、同時実行の上限に達しました。しばらくしてから、もう一度お試しください。")
+	sideErrAnswerStopped      = locale.T("답변이 중지되었습니다.", "回答が停止されました。")
+	sideErrAnswerTimeout      = locale.T("곁질문 답변이 120초를 초과하여 중지되었습니다.", "ちょっと質問の回答が120秒を超えたため、停止しました。")
 )
 
 type sideRun struct {

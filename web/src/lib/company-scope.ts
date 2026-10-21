@@ -1,3 +1,4 @@
+import { byLocale } from "@/i18n/config";
 import type { CompanyScopeKind, CompanyScopeRule } from "@/lib/types";
 
 export const MAX_COMPANY_SCOPE_VALUE_LENGTH = 1024;
@@ -149,21 +150,33 @@ export function companyScopeRuleError(rule: CompanyScopeRule): CompanyScopeError
 export function companyScopeErrorText(code: CompanyScopeErrorCode | "" | undefined): string {
   switch (code) {
     case "empty":
-      return "범위 값을 입력해 주세요";
+      return byLocale("범위 값을 입력해 주세요", "範囲の値を入力してください");
     case "tooLong":
-      return `최대 ${MAX_COMPANY_SCOPE_VALUE_LENGTH}자까지 입력할 수 있습니다`;
+      return byLocale(
+        `최대 ${MAX_COMPANY_SCOPE_VALUE_LENGTH}자까지 입력할 수 있습니다`,
+        `最大 ${MAX_COMPANY_SCOPE_VALUE_LENGTH}文字まで入力できます`,
+      );
     case "domainSpace":
-      return "공백 없이 유효한 도메인 또는 URL을 입력해 주세요";
+      return byLocale(
+        "공백 없이 유효한 도메인 또는 URL을 입력해 주세요",
+        "空白を含めずに、有効なドメインまたは URL を入力してください",
+      );
     case "domainInvalid":
-      return "유효한 도메인 또는 URL을 입력해 주세요";
+      return byLocale("유효한 도메인 또는 URL을 입력해 주세요", "有効なドメインまたは URL を入力してください");
     case "ipInvalid":
-      return "유효한 IP를 입력해 주세요";
+      return byLocale("유효한 IP를 입력해 주세요", "有効な IP を入力してください");
     case "cidrInvalid":
-      return "유효한 CIDR 대역을 입력해 주세요";
+      return byLocale("유효한 CIDR 대역을 입력해 주세요", "有効な CIDR アドレス帯を入力してください");
     case "cidrPrefixV4":
-      return "IPv4 대역 프리픽스는 /16 ~ /32 범위여야 합니다";
+      return byLocale(
+        "IPv4 대역 프리픽스는 /16 ~ /32 범위여야 합니다",
+        "IPv4 アドレス帯のプレフィックスは /16 ～ /32 の範囲にしてください",
+      );
     case "cidrPrefixV6":
-      return "IPv6 대역 프리픽스는 /32 ~ /128 범위여야 합니다";
+      return byLocale(
+        "IPv6 대역 프리픽스는 /32 ~ /128 범위여야 합니다",
+        "IPv6 アドレス帯のプレフィックスは /32 ～ /128 の範囲にしてください",
+      );
     default:
       return "";
   }

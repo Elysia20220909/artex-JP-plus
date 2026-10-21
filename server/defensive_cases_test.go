@@ -14,6 +14,7 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/investigation"
+	"github.com/Autumn-27/artex/locale"
 )
 
 func defensiveAPIFixture(t *testing.T) (*Server, func(string, string, string) *httptest.ResponseRecorder) {
@@ -270,7 +271,7 @@ func TestDefensiveCaseMarkersGlobalWindowAndUntrustedValues(t *testing.T) {
 	if !c.Events[0].KnownARTEX || c.Events[1].KnownARTEX || c.Events[2].KnownARTEX || c.Stats.KnownARTEX != 1 || c.Stats.UnrecognizedMarkers != 2 {
 		t.Fatal("global marker classification ignored actual evidence window")
 	}
-	if len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], "전체 등록") || strings.Contains(c.Warnings[0], "같은 취약점") {
+	if len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0], locale.T("전체 등록", "すべての検証実行")) || strings.Contains(c.Warnings[0], locale.T("같은 취약점", "同じ脆弱性")) {
 		t.Fatal("standalone case misleadingly scoped marker to a finding")
 	}
 }

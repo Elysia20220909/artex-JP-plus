@@ -12,6 +12,8 @@ import (
 	"sync/atomic"
 
 	"github.com/Autumn-27/norma/llm"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // Member is one LLM profile in the chain, already built into a provider (wrapped
@@ -40,7 +42,7 @@ type Member struct {
 const RankActive = int(^uint(0)>>1) - 1
 
 // ErrExhausted is returned when every member of the chain failed.
-var ErrExhausted = errors.New("LLM 폴백 체인: 사용 가능한 설정이 없습니다")
+var ErrExhausted = errors.New(locale.T("LLM 폴백 체인: 사용 가능한 설정이 없습니다", "LLM フォールバックチェーン: 利用できる設定がありません"))
 
 // Pool is an llm.Provider that fails over across an ordered chain of members.
 // It is safe for concurrent use: members are immutable after construction and

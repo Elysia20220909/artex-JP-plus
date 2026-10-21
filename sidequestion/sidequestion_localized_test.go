@@ -3,6 +3,7 @@ package sidequestion
 import (
 	"errors"
 	"fmt"
+	"github.com/Autumn-27/artex/locale/localetest"
 	"testing"
 	"unicode"
 )
@@ -15,18 +16,7 @@ func assertKorean(t *testing.T, label, msg string) {
 	if msg == "" {
 		t.Fatalf("%s: 빈 메시지", label)
 	}
-	hangul := false
-	for _, r := range msg {
-		if unicode.Is(unicode.Han, r) {
-			t.Fatalf("%s: 중국어 한자가 남아 있습니다: %q", label, msg)
-		}
-		if unicode.Is(unicode.Hangul, r) {
-			hangul = true
-		}
-	}
-	if !hangul {
-		t.Fatalf("%s: 한글이 없습니다: %q", label, msg)
-	}
+	localetest.Fatal(t, label, msg)
 }
 
 // TestSideQuestionOutputsLocalized guards F21: every user-facing side-question

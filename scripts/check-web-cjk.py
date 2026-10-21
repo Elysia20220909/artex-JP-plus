@@ -48,8 +48,14 @@
 생기면, 그 글자를 아래 `ALLOWED_HAN` 에 추가하고 왜 남기는지 주석으로 적는다. 그래야
 게이트는 엄격하게 유지되면서도 의도된 예외만 좁게 통과시킬 수 있다.
 
+일본어판(`NEXT_PUBLIC_LOCALE=ja`) 검사
+-------------------------------------
+일본어 한자(漢字)는 정당한 화면 문자라 한자 블록을 금지할 수 없다. 대신 `--locale ja`
+(또는 환경변수 `NEXT_PUBLIC_LOCALE=ja`)를 주면 **한글** 누출을 탐지한다. 일본어판 빌드에
+한국어 문구가 하드코딩된 채 남으면 같은 방식으로 머지 게이트에서 막는다.
+
 표준 라이브러리만 쓰고 네트워크에 접속하지 않는다.
-실행: `python3 -I scripts/check-web-cjk.py [out 디렉터리]`
+실행: `python3 -I scripts/check-web-cjk.py [out 디렉터리] [--locale ja]`
 (기본값은 저장소 루트의 `web/out`. CI 는 `web` 작업 디렉터리에서
 `python3 -I ../scripts/check-web-cjk.py` 로 부른다.)
 """
@@ -63,19 +69,38 @@ import sys
 #       보충 평면 확장 B 이상(U+20000–U+2FFFF).
 HAN = re.compile(r"[㐀-鿿豈-﫿\U00020000-\U0002ffff]")
 
+# 일본어판 검사에서 탐지할 한글: 자모(U+1100–U+11FF), 호환 자모(U+3130–U+318F), 음절(U+AC00–U+D7A3).
+HANGUL = re.compile(r"[\u1100-\u11ff\u3130-\u318f\uac00-\ud7a3]")
+
 # 화면에 일부러 남기는 한자(예: 언어 스위처 `中文`). 지금은 비어 있다 —
 # 비우면 어떤 한자든 게이트에 걸린다. 예외를 더할 때는 글자와 사유를 함께 적는다.
 # 예) ALLOWED_HAN = {"中", "文"}  # 언어 스위처 '中文' 라벨(상류 대조용)
 ALLOWED_HAN: set = set()
 
 
-def find_out_dir() -> str:
+def parse_args():
+    """(out 디렉터리 인자 또는 None, locale) 을 돌려준다."""
+    locale = os.environ.get("NEXT_PUBLIC_LOCALE", "")
+    paths = []
+    args = sys.argv[1:]
+    i = 0
+    while i < len(args):
+        if args[i] == "--locale" and i + 1 < len(args):
+            locale = args[i + 1]
+            i += 2
+            continue
+        paths.append(args[i])
+        i += 1
+    return (paths[0] if paths else None), locale
+
+
+def find_out_dir(arg) -> str:
     """검사할 `out` 디렉터리를 정한다.
 
     인자로 경로를 주면 그것을, 없으면 git 저장소 루트의 `web/out` 를 쓴다.
     """
-    if len(sys.argv) > 1:
-        return os.path.abspath(sys.argv[1])
+    if arg:
+        return os.path.abspath(arg)
     root = subprocess.check_output(
         ["git", "rev-parse", "--show-toplevel"], text=True
     ).strip()
@@ -83,7 +108,12 @@ def find_out_dir() -> str:
 
 
 def main() -> int:
-    out_dir = find_out_dir()
+    arg, locale = parse_args()
+    japanese = locale == "ja"
+    leak = HANGUL if japanese else HAN
+    allowed = set() if japanese else ALLOWED_HAN
+    kind_name = "한글" if japanese else "중국어(한자)"
+    out_dir = find_out_dir(arg)
     if not os.path.isdir(out_dir):
         print(
             f"오류: 검사할 디렉터리가 없습니다 — {out_dir}\n"
@@ -101,7 +131,7 @@ def main() -> int:
             path = os.path.join(dirpath, name)
             with open(path, encoding="utf-8", errors="ignore") as fh:
                 text = fh.read()
-            found = [ch for ch in HAN.findall(text) if ch not in ALLOWED_HAN]
+            found = [ch for ch in leak.findall(text) if ch not in allowed]
             if found:
                 rel = os.path.relpath(path, out_dir)
                 kinds = "".join(sorted(set(found)))
@@ -109,19 +139,25 @@ def main() -> int:
 
     print(f"검사한 HTML {checked}개 (대상: {out_dir})")
     if offenders:
-        print(f"중국어(한자) 누출 {len(offenders)}개 파일 — 사용자 노출 HTML 에 한자가 있습니다:")
+        print(f"{kind_name} 누출 {len(offenders)}개 파일 — 사용자 노출 HTML 에 {kind_name}가 있습니다:")
         for rel, count, kinds in offenders:
             preview = kinds if len(kinds) <= 30 else kinds[:30] + "…"
-            print(f"  out/{rel}: 한자 {count}개 · 종류 {preview}")
-        print(
-            "\n한글로 번역하거나, 상류 보존이 꼭 필요한 의도적 한자라면 "
-            "scripts/check-web-cjk.py 의 ALLOWED_HAN 에 사유와 함께 추가하세요."
-        )
+            print(f"  out/{rel}: {kind_name} {count}개 · 종류 {preview}")
+        if japanese:
+            print("\n일본어로 번역하세요. 일본어판 HTML 에는 한국어 문구가 남으면 안 됩니다.")
+        else:
+            print(
+                "\n한글로 번역하거나, 상류 보존이 꼭 필요한 의도적 한자라면 "
+                "scripts/check-web-cjk.py 의 ALLOWED_HAN 에 사유와 함께 추가하세요."
+            )
         return 1
     if checked == 0:
         print("경고: 검사한 HTML 이 없습니다 — 빌드가 제대로 되었는지 확인하세요.")
         return 2
-    print("중국어(한자) 누출 0 — 사용자 노출 HTML 이 전부 한국어/비한자입니다.")
+    if japanese:
+        print("한글 누출 0 — 사용자 노출 HTML 에 한국어 문구가 남아 있지 않습니다.")
+    else:
+        print("중국어(한자) 누출 0 — 사용자 노출 HTML 이 전부 한국어/비한자입니다.")
     return 0
 
 

@@ -3,6 +3,8 @@ package notify
 import (
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 const ellipsis = "…"
@@ -133,7 +135,7 @@ func assetLine(assets []string, limit int) string {
 	if limit <= 0 || len(assets) <= limit {
 		return strings.Join(assets, ", ")
 	}
-	return strings.Join(assets[:limit], ", ") + " 등 " + itoa(len(assets)) + "개"
+	return strings.Join(assets[:limit], ", ") + locale.T(" 등 ", " ほか ") + itoa(len(assets)) + locale.T("개", "件")
 }
 
 // itoa 是 strconv.Itoa 的短别名，仅用于拼接展示文本，避免到处 import strconv。

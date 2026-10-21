@@ -277,6 +277,8 @@ func TestFallbackCommandParsing(t *testing.T) {
 	}{
 		{"korean-intent", "의도 SQLi 주입점 먼저 확인", "intent", "SQLi 주입점 먼저 확인"},
 		{"korean-hint", "힌트 로그인 폼부터 보라", "hint", "로그인 폼부터 보라"},
+		{"japanese-intent", "意図 SQLi の注入点を先に確認", "intent", "SQLi の注入点を先に確認"},
+		{"japanese-hint", "ヒント ログインフォームから見る", "hint", "ログインフォームから見る"},
 		{"chinese-intent", "意图 扫描端口", "intent", "扫描端口"}, // 하위 호환 보존
 		{"chinese-hint", "提示 看登录", "hint", "看登录"},       // 하위 호환 보존
 		{"english-intent", "intent scan ports", "intent", "scan ports"},

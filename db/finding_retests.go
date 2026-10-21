@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 const FindingRetestAgentKey = "retester"
@@ -18,9 +20,9 @@ const FindingRetestAgentKey = "retester"
 // 은 에이전트가 결론 없이 완료했을 때 caller 가 넘긴 사유를 덮어쓰는 폴백이고,
 // retestServiceRestartReason 은 재시작 복구(RecoverFindingRetests)가 미완 재검증을 봉인할 때 쓴다.
 // 작은따옴표 없는 상수라 SQL 리터럴 자리에 그대로 이어 붙여도 안전하다.
-const (
-	retestNoConclusionReason   = "에이전트가 재검증 결론을 저장하지 않았습니다. 대화를 확인한 뒤 다시 재검증해 주세요"
-	retestServiceRestartReason = "서비스가 재시작되어 재검증이 중단되었습니다. 다시 시작해 주세요"
+var (
+	retestNoConclusionReason   = locale.T("에이전트가 재검증 결론을 저장하지 않았습니다. 대화를 확인한 뒤 다시 재검증해 주세요", "エージェントが再検証の結論を保存しませんでした。会話を確認してから、再度再検証してください")
+	retestServiceRestartReason = locale.T("서비스가 재시작되어 재검증이 중단되었습니다. 다시 시작해 주세요", "サービスが再起動されたため、再検証が中断されました。再度開始してください")
 )
 
 var ErrRetestNotRunning = errors.New("本次复测已结束或尚未开始，请从漏洞详情发起新的复测")

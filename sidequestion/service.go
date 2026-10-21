@@ -6,6 +6,8 @@ import (
 	"strings"
 
 	"github.com/Autumn-27/norma/llm"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // User-facing side-question outputs are Korean. The agent-brain prompts
@@ -13,13 +15,13 @@ import (
 // benchmarked Chinese; only text and errors shown to the user are localized
 // (BRIEF 현지화 방침: 출력 언어만 한국어, 프롬프트 본문은 보존).
 var (
-	errSideModelInterrupted = errors.New("모델 응답이 중단되었습니다. 다시 질문해 주세요.")
-	errSideNoAnswer         = errors.New("모델이 답변을 반환하지 않았습니다.")
+	errSideModelInterrupted = errors.New(locale.T("모델 응답이 중단되었습니다. 다시 질문해 주세요.", "モデルの応答が中断されました。もう一度質問してください。"))
+	errSideNoAnswer         = errors.New(locale.T("모델이 답변을 반환하지 않았습니다.", "モデルが回答を返しませんでした。"))
 )
 
 // msgSideToolUnavailable is the answer text shown when a side question tries to
 // trigger a tool call: side questions cannot run tools.
-const msgSideToolUnavailable = "현재 곁질문에서는 도구 작업을 실행할 수 없습니다. 작업 요청은 메인 대화에서 보내 주세요."
+var msgSideToolUnavailable = locale.T("현재 곁질문에서는 도구 작업을 실행할 수 없습니다. 작업 요청은 메인 대화에서 보내 주세요.", "現在のちょっと質問では、ツールの操作を実行できません。作業のリクエストはメインの対話で送ってください。")
 
 // SideQuestionService has no harness, tool executor, transcript writer or model
 // failover chain. Answer is one completion; Respond adds bounded preparation

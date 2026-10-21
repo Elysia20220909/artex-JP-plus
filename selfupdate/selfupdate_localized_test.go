@@ -9,6 +9,7 @@ package selfupdate
 
 import (
 	"context"
+	"github.com/Autumn-27/artex/locale/localetest"
 	"io"
 	"net/http"
 	"strings"
@@ -24,14 +25,7 @@ func hasHangul(s string) bool {
 	return false
 }
 
-func hasHanzi(s string) bool {
-	for _, r := range s {
-		if r >= 0x4E00 && r <= 0x9FFF {
-			return true
-		}
-	}
-	return false
-}
+func hasHanzi(s string) bool { return localetest.ChineseLeak(s) }
 
 // assertKoreanError 는 오류가 존재하고, 한글을 포함하며, 중국어 한자가 없음을 단언한다.
 // %w 로 감싼 하부 stdlib 오류의 영어는 허용된다(한자만 금지).
@@ -40,13 +34,7 @@ func assertKoreanError(t *testing.T, label string, err error) {
 	if err == nil {
 		t.Fatalf("%s: 오류를 기대했으나 nil 이었습니다", label)
 	}
-	msg := err.Error()
-	if !hasHangul(msg) {
-		t.Errorf("%s: 한글이 없습니다: %q", label, msg)
-	}
-	if hasHanzi(msg) {
-		t.Errorf("%s: 중국어 한자가 남아 있습니다: %q", label, msg)
-	}
+	localetest.Assert(t, label, err.Error())
 }
 
 // rtFunc 로 http.Client 에 가짜 응답을 주입한다. GitHub 에 실제로 접속하지 않는다.

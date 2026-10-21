@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // TestTaskCategoryBatchRoute pins the contract of the batch move endpoint: it is
@@ -45,7 +47,7 @@ func TestTaskCategoryBatchRoute(t *testing.T) {
 
 	// An empty selection is rejected before any database work.
 	if rec := post(`{"task_ids":[],"category_id":null}`); rec.Code != http.StatusBadRequest ||
-		!strings.Contains(rec.Body.String(), "task_ids 개수는") {
+		!strings.Contains(rec.Body.String(), locale.T("task_ids 개수는", "task_ids の件数は")) {
 		t.Fatalf("empty task_ids: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 

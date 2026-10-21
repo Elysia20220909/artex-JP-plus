@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"sort"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/locale"
 )
 
 // admitPausedTask 재개 경로(requirePaused)의 사전 조건 검증 오류 문구다. 두 문구는
@@ -17,9 +19,9 @@ import (
 // 응답으로만 사용자에게 노출된다. 오케스트레이터 경로(orchestration.go:343)는 action="pause"
 // 로 고정이라 재개 검증에 닿지 않으므로 두뇌 입력이 아니다. 용어는 task_control.go 의
 // 종료 상태·일시정지 문구와 맞춘다(resume=재개).
-const (
-	errGoalResumeTerminal  = "종료된 작업은 재개할 수 없습니다"
-	errGoalResumeNotPaused = "일시정지된 작업만 재개할 수 있습니다"
+var (
+	errGoalResumeTerminal  = locale.T("종료된 작업은 재개할 수 없습니다", "終了したタスクは再開できません")
+	errGoalResumeNotPaused = locale.T("일시정지된 작업만 재개할 수 있습니다", "一時停止したタスクのみ再開できます")
 )
 
 type goalSpec struct {
@@ -38,11 +40,11 @@ type goalSpec struct {
 // 표시 전용 활동 요약(작업 단위·node_id 없음·전사에만 노출·되먹임 경로 미접촉).
 // 초기 목표 분해 라운드와 동시 실행 대기열 상태 안내다. 한국어화해도 두뇌 입력
 // (BRIEF 경계 #1)을 건드리지 않는다. 포맷 인자(%d)는 원형 보존. [[G132]]
-const (
-	goalBreakdownRound0Summary       = "0차 목표 분해"
-	queuedConcurrencyLimitSummaryFmt = "대기열 등록: 동시 실행 상한 %d개에 도달해, 빈자리가 나면 자동으로 시작합니다"
-	queuedNoLLMSummary               = "대기열 등록: 현재 실행 가능한 LLM 설정이 없어, 설정이 복구되면 자동으로 시작합니다"
-	queuedFIFOSummary                = "대기열 등록: 먼저 대기 중인 작업이 있어, FIFO 순서대로 자동으로 시작합니다"
+var (
+	goalBreakdownRound0Summary       = locale.T("0차 목표 분해", "0回目の目標分解")
+	queuedConcurrencyLimitSummaryFmt = locale.T("대기열 등록: 동시 실행 상한 %d개에 도달해, 빈자리가 나면 자동으로 시작합니다", "待機列に登録: 同時実行の上限%d件に達したため、空きができると自動で開始します")
+	queuedNoLLMSummary               = locale.T("대기열 등록: 현재 실행 가능한 LLM 설정이 없어, 설정이 복구되면 자동으로 시작합니다", "待機列に登録: 現在実行できる LLM 設定がないため、設定が復旧すると自動で開始します")
+	queuedFIFOSummary                = locale.T("대기열 등록: 먼저 대기 중인 작업이 있어, FIFO 순서대로 자동으로 시작합니다", "待機列に登録: 先に待機中のタスクがあるため、FIFO の順に自動で開始します")
 )
 
 func (s *Server) launchTask(t *Task, seedText string, seedFirstIntent bool) {
@@ -150,10 +152,10 @@ func (s *Server) admitTaskWhen(t *Task, mode string, requirePaused bool) (queued
 	lifecycle := t.lifecycleSnapshot()
 	if requirePaused {
 		if isTerminalStatus(lifecycle.Status) {
-			return false, fmt.Errorf(errGoalResumeTerminal)
+			return false, errors.New(errGoalResumeTerminal)
 		}
 		if !lifecycle.Paused {
-			return false, fmt.Errorf(errGoalResumeNotPaused)
+			return false, errors.New(errGoalResumeNotPaused)
 		}
 		mode = s.resumeAdmissionMode(t)
 	}

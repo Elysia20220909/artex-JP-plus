@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // Workspace file manager — browse / view / edit / download / upload / delete the
@@ -25,17 +27,17 @@ const (
 
 // 사용자에게 노출되는 오류 문구(한국어). 경로·페이로드·err.Error() 원문은 그대로 둔다.
 // workspace → "작업 공간"(용어집 정본).
-const (
-	errWsIllegalPath      = "잘못된 경로입니다"
-	errWsPathNotFound     = "경로가 존재하지 않습니다"
-	errWsNotDir           = "디렉터리가 아닙니다"
-	errWsFileNotFound     = "파일이 존재하지 않습니다"
-	errWsIsDir            = "디렉터리이므로 파일로 읽을 수 없습니다"
-	errWsTargetIsDir      = "대상 경로가 디렉터리입니다"
-	errWsCannotDeleteRoot = "작업 공간 루트 디렉터리는 삭제할 수 없습니다"
-	errWsUploadDirMissing = "대상 디렉터리가 존재하지 않습니다"
-	errWsUploadParse      = "업로드 처리에 실패했거나 크기 제한을 초과했습니다: " // 뒤에 err.Error() 를 이어 붙인다
-	errWsNoUploadFile     = "업로드할 파일이 없습니다(폼 필드 file)"
+var (
+	errWsIllegalPath      = locale.T("잘못된 경로입니다", "パスが正しくありません")
+	errWsPathNotFound     = locale.T("경로가 존재하지 않습니다", "パスが存在しません")
+	errWsNotDir           = locale.T("디렉터리가 아닙니다", "ディレクトリーではありません")
+	errWsFileNotFound     = locale.T("파일이 존재하지 않습니다", "ファイルが存在しません")
+	errWsIsDir            = locale.T("디렉터리이므로 파일로 읽을 수 없습니다", "ディレクトリーのため、ファイルとして読み取れません")
+	errWsTargetIsDir      = locale.T("대상 경로가 디렉터리입니다", "対象のパスはディレクトリーです")
+	errWsCannotDeleteRoot = locale.T("작업 공간 루트 디렉터리는 삭제할 수 없습니다", "ワークスペースのルートディレクトリーは削除できません")
+	errWsUploadDirMissing = locale.T("대상 디렉터리가 존재하지 않습니다", "対象のディレクトリーが存在しません")
+	errWsUploadParse      = locale.T("업로드 처리에 실패했거나 크기 제한을 초과했습니다: ", "アップロードの処理に失敗した、またはサイズの上限を超えました: ") // 뒤에 err.Error() 를 이어 붙인다
+	errWsNoUploadFile     = locale.T("업로드할 파일이 없습니다(폼 필드 file)", "アップロードするファイルがありません(フォームフィールド file)")
 )
 
 // wsResolve maps a user-supplied relative path to an absolute path INSIDE the work

@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // TestServerMgmtConstantsLocalized pins that every user-facing error/response
@@ -82,8 +85,17 @@ func TestServerMgmtAPIReturnedFormat(t *testing.T) {
 func TestServerMgmtSkillExistsSentinel(t *testing.T) {
 	msg := errMgmtSkillExistsPre + "my-skill" + errMgmtSkillExistsPost
 	assertKoreanError(t, "skillExists", msg)
-	if !strings.Contains(msg, "이미 존재") {
-		t.Fatalf("프론트 미러 마커 '이미 존재' 가 없습니다: %q", msg)
+	marker := locale.T("이미 존재", "すでに存在")
+	if !strings.Contains(msg, marker) {
+		t.Fatalf("프론트 미러 마커 %q 가 없습니다: %q", marker, msg)
+	}
+	// 마커가 프런트 소스(system/skills/page.tsx)에도 실제로 적혀 있어야 덮어쓰기 흐름이 켜진다.
+	src, err := os.ReadFile("../web/src/app/(main)/system/skills/page.tsx")
+	if err != nil {
+		t.Skipf("frontend source not available: %v", err)
+	}
+	if !strings.Contains(string(src), `msg.includes("`+marker+`")`) {
+		t.Fatalf("프런트 skills/page.tsx 에 마커 %q 검사가 없습니다 — 일본어판에서 덮어쓰기 확인이 동작하지 않습니다", marker)
 	}
 	if !strings.Contains(msg, "my-skill") {
 		t.Fatalf("스킬 이름이 메시지에 포함돼야 합니다: %q", msg)

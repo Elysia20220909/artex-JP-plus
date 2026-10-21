@@ -1,5 +1,7 @@
 package notify
 
+import "github.com/Autumn-27/artex/locale"
+
 // Snapshot 是 notification_events.snapshot 这一 JSONB 列的契约。写方是 db 层的
 // 漏洞落库事务，读方是 server 层的投递引擎与过滤匹配。定义放在本包是因为它是
 // 「通知领域」的载荷：db 只负责序列化，不理解字段含义。
@@ -51,7 +53,7 @@ func (i Item) Title() string {
 	if i.VulnClass != "" {
 		return i.VulnClass
 	}
-	return "(이름 없는 취약점)"
+	return locale.T("(이름 없는 취약점)", "(名前のない脆弱性)")
 }
 
 // Message 是一次渠道发送的完整内容。

@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // findings_groups.go 의 사용자 노출 문구를 한국어로 유지하는 회귀 방어 테스트다.
@@ -31,7 +33,7 @@ func TestDeepenFindingBodyTooLargeLocalized(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("응답 JSON 파싱 실패: %v (본문 %q)", err, rec.Body.String())
 	}
-	const want = "요청 본문이 너무 큽니다"
+	var want = locale.T("요청 본문이 너무 큽니다", "リクエスト本文が大きすぎます")
 	if resp.Error != want {
 		t.Fatalf("응답 문구 = %q, 기대 = %q", resp.Error, want)
 	}

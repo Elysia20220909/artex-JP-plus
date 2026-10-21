@@ -3,6 +3,7 @@ package llmpool
 import (
 	"context"
 	"errors"
+	"github.com/Autumn-27/artex/locale/localetest"
 	"strings"
 	"testing"
 	"unicode"
@@ -21,14 +22,7 @@ func hasHangul(s string) bool {
 }
 
 // hasHanzi reports whether s contains any CJK (Han) character.
-func hasHanzi(s string) bool {
-	for _, r := range s {
-		if unicode.Is(unicode.Han, r) {
-			return true
-		}
-	}
-	return false
-}
+func hasHanzi(s string) bool { return localetest.ChineseLeak(s) }
 
 // assertSurfacedExhaustion checks the error an exhausted chain hands back: it must
 // still wrap the ErrExhausted sentinel (callers rely on errors.Is), read as a
@@ -81,10 +75,5 @@ func TestExhaustedErrorLocalized(t *testing.T) {
 // assertKoreanErrText fails unless s contains Hangul and no Han character.
 func assertKoreanErrText(t *testing.T, label, s string) {
 	t.Helper()
-	if !hasHangul(s) {
-		t.Errorf("%s: 한글이 없습니다: %q", label, s)
-	}
-	if hasHanzi(s) {
-		t.Errorf("%s: 중국어 한자가 남아 있습니다: %q", label, s)
-	}
+	localetest.Assert(t, label, s)
 }

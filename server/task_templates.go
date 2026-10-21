@@ -10,18 +10,19 @@ import (
 	"unicode/utf8"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/locale"
 )
 
 const maxTaskTemplateRequestBytes = 512 << 10
 
 // 작업 템플릿 API 가 사용자에게 돌려주는 응답 문구. 식별자, JSON 필드명, 요청 본문
 // 키는 원문을 유지하고 사람이 읽는 메시지만 한국어로 둔다.
-const (
-	errTaskTemplateRequestTooLarge = "요청 본문이 너무 큽니다"
-	errTaskTemplateNameConflict    = "이미 존재하는 템플릿 이름입니다"
-	errTaskTemplateRuleInvalid     = "가로채기/허용 규칙이 올바르지 않습니다: "
-	errTaskTemplateNoFields        = "name, description, goal, category_id, intercept_rules 중 하나 이상을 제공해야 합니다"
-	errTaskTemplateFieldTooLongFmt = "%s 항목은 최대 %d자까지 입력할 수 있습니다"
+var (
+	errTaskTemplateRequestTooLarge = locale.T("요청 본문이 너무 큽니다", "リクエスト本文が大きすぎます")
+	errTaskTemplateNameConflict    = locale.T("이미 존재하는 템플릿 이름입니다", "すでに存在するテンプレート名です")
+	errTaskTemplateRuleInvalid     = locale.T("가로채기/허용 규칙이 올바르지 않습니다: ", "インターセプト/許可ルールが正しくありません: ")
+	errTaskTemplateNoFields        = locale.T("name, description, goal, category_id, intercept_rules 중 하나 이상을 제공해야 합니다", "name, description, goal, category_id, intercept_rules のうち1つ以上を指定してください")
+	errTaskTemplateFieldTooLongFmt = locale.T("%s 항목은 최대 %d자까지 입력할 수 있습니다", "%s は最大%d文字まで入力できます")
 )
 
 // taskTemplateRequest uses pointers so PATCH can distinguish omitted fields from

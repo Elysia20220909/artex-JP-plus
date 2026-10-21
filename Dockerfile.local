@@ -7,6 +7,10 @@ RUN --mount=type=cache,target=/root/.npm npm ci --include=dev
 COPY web/ ./
 
 FROM web-source AS web-build
+# UI 언어는 빌드 시점에 정해진다(ko 기본, ja 일본어, zh 상류 원문). docker-compose.local.yml 이
+# ARTEX_LOCALE 값을 이 인자로 넘긴다.
+ARG NEXT_PUBLIC_LOCALE=ko
+ENV NEXT_PUBLIC_LOCALE=${NEXT_PUBLIC_LOCALE}
 RUN npm run build:static
 
 FROM golang:1.26.3-bookworm AS go-source

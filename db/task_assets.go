@@ -7,14 +7,18 @@ import (
 	"net"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 const (
 	MaxTaskAssetMutationCount = 100
 	MaxTaskAssetSummaryRunes  = 500
 	defaultTaskAssetSource    = "system"
-	manualTaskScopeSummary    = "사용자가 테스트 자산 페이지에서 직접 추가"
 )
+
+// manualTaskScopeSummary는 locale 로 정해지므로 상수 블록 밖의 변수다.
+var manualTaskScopeSummary = locale.T("사용자가 테스트 자산 페이지에서 직접 추가", "ユーザーがテスト資産ページから直接追加")
 
 var (
 	ErrTaskAssetInvalid       = errors.New("invalid task asset association")
@@ -394,7 +398,7 @@ SELECT intent.id, asset.id, asset.type,
          ELSE '#' || asset.id::text
        END,
        COALESCE(link.source,'anchor'),
-       COALESCE(NULLIF(link.source_summary,''), '의도가 앵커로 연결한 자산'),
+       COALESCE(NULLIF(link.source_summary,''), $2::text),
        link.source_node_id, context.task_id, context.inherited
 FROM context
 JOIN exploration_nodes intent ON intent.exploration_id=context.exploration_id AND intent.kind='intent'
@@ -402,7 +406,7 @@ JOIN exploration_anchors anchor ON anchor.node_id=intent.id
 JOIN assets asset ON asset.id=anchor.asset_id
 LEFT JOIN task_asset_links link ON link.task_id=context.task_id AND link.asset_id=asset.id
 WHERE NOT context.inherited OR intent.state IN ('done','blocked','exhausted','stopped')
-ORDER BY context.inherited, intent.id DESC, asset.id`, taskID)
+ORDER BY context.inherited, intent.id DESC, asset.id`, taskID, locale.T("의도가 앵커로 연결한 자산", "意図がアンカーで関連付けた資産"))
 	if err != nil {
 		return nil, err
 	}

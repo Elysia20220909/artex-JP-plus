@@ -14,6 +14,7 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/norma/harness"
 	"github.com/Autumn-27/norma/llm"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -85,11 +86,11 @@ var errWorkControlConflict = errors.New("work control conflict")
 // (내부 상태 전이 로그) 문구는 두뇌 입력·로그라 성능 드리프트를 막기 위해 원문을 보존한다
 // (각 지점 주석 참조). 의도가 더 이상 paused 상태가 아니라는 재개 충돌 문구는 task_control.go
 // 의 errIntentCtrlStateConflictFmt 를 재사용해 단일 출처를 유지한다.
-const (
-	errWorkControlNoRunningWorkFmt = "%w: 의도 %d 에 실행 중인 Worker 가 없습니다 (이미 종료되었거나 아직 할당되지 않았을 수 있습니다)"
-	errWorkControlBusyFmt          = "%w: 의도 %d 에 대해 이미 %s 제어가 진행 중입니다"
-	errWorkControlWaitFmt          = "의도 %d 의 %s 마무리를 기다리는 중 오류가 발생했습니다: %w"
-	errDetachedWorkerNotReady      = "Worker 가 아직 준비되지 않았습니다"
+var (
+	errWorkControlNoRunningWorkFmt = locale.T("%w: 의도 %d 에 실행 중인 Worker 가 없습니다 (이미 종료되었거나 아직 할당되지 않았을 수 있습니다)", "%w: 意図 %d には実行中の Worker がありません(すでに終了しているか、まだ割り当てられていない可能性があります)")
+	errWorkControlBusyFmt          = locale.T("%w: 의도 %d 에 대해 이미 %s 제어가 진행 중입니다", "%w: 意図 %d には、すでに %s の制御が進行中です")
+	errWorkControlWaitFmt          = locale.T("의도 %d 의 %s 마무리를 기다리는 중 오류가 발생했습니다: %w", "意図 %d の %s の締めくくりを待っている間にエラーが発生しました: %w")
+	errDetachedWorkerNotReady      = locale.T("Worker 가 아직 준비되지 않았습니다", "Worker はまだ準備できていません")
 )
 
 // retryableWorkerModelError excludes errors already handled by the task router.
@@ -667,9 +668,9 @@ func (e *Engine) Broadcaster() *Broadcaster { return e.bc }
 // get_worker_output 도구)는 intent 범위(node_id)로 'result'/'text' 활동만 고르는데,
 // 이 요약들은 node_id 를 달지 않는다. 그래서 한국어화해도 두뇌 입력(BRIEF 경계 #1)을
 // 건드리지 않는다. 포맷 인자(%d)는 원형 보존. [[G132]]
-const (
-	goallessTaskDoneSummary = "모든 목표를 달성했고 직접 투입한 의도의 실행도 끝나, 작업을 종료합니다"
-	plannerRoundSummaryFmt  = "%d차 계획 수립"
+var (
+	goallessTaskDoneSummary = locale.T("모든 목표를 달성했고 직접 투입한 의도의 실행도 끝나, 작업을 종료합니다", "すべての目標を達成し、直接投入した意図の実行も終わったため、タスクを終了します")
+	plannerRoundSummaryFmt  = locale.T("%d차 계획 수립", "%d回目の計画策定")
 )
 
 func (e *Engine) emitActivity(t *Task, r db.Activity) db.Activity {

@@ -1,8 +1,8 @@
 package db
 
 import (
+	"github.com/Autumn-27/artex/locale/localetest"
 	"testing"
-	"unicode"
 )
 
 // assertRetestReasonKorean 은 재검증 사유 상수가 한글을 포함하고 중국어 한자가 없음을
@@ -13,18 +13,7 @@ func assertRetestReasonKorean(t *testing.T, name, s string) {
 	if s == "" {
 		t.Fatalf("%s: 빈 문자열", name)
 	}
-	hasHangul := false
-	for _, r := range s {
-		if unicode.Is(unicode.Han, r) {
-			t.Fatalf("%s: 중국어 한자가 남아 있습니다: %q", name, s)
-		}
-		if unicode.Is(unicode.Hangul, r) {
-			hasHangul = true
-		}
-	}
-	if !hasHangul {
-		t.Fatalf("%s: 한글이 없습니다: %q", name, s)
-	}
+	localetest.Fatal(t, name, s)
 }
 
 // TestFindingRetestReasonsLocalized 는 finding_retests.error 컬럼에 저장돼 재검증 패널

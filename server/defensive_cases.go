@@ -11,6 +11,7 @@ import (
 
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/investigation"
+	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/securitysource"
 )
 
@@ -54,7 +55,7 @@ func defensiveCaseError(w http.ResponseWriter, err error) {
 
 func validateDefensiveCaseRequest(in defensiveCaseRequest) error {
 	if in.SourceKind != "file" && in.SourceKind != "splunk" {
-		return fmt.Errorf("로그 연결 방식을 선택해 주세요")
+		return errors.New(locale.T("로그 연결 방식을 선택해 주세요", "ログ接続の方式を選んでください"))
 	}
 	if err := investigation.ValidateScope(in.Scope, time.Now()); err != nil {
 		return err
@@ -63,24 +64,24 @@ func validateDefensiveCaseRequest(in defensiveCaseRequest) error {
 		return err
 	}
 	if len([]rune(in.Title)) > 200 || len([]rune(in.Question)) > 4000 || strings.ContainsRune(in.Title+in.Question, 0) {
-		return fmt.Errorf("제목은 200자, 조사 질문은 4000자 이내로 입력해 주세요")
+		return errors.New(locale.T("제목은 200자, 조사 질문은 4000자 이내로 입력해 주세요", "タイトルは200文字、調査の質問は4000文字以内で入力してください"))
 	}
 	if in.FindingID > 0 {
 		if in.ExpectedEvidenceVersion == nil || *in.ExpectedEvidenceVersion < 0 || len(in.ExpectedSourceFingerprint) != 32 {
-			return fmt.Errorf("연결할 취약점 근거를 새로고침해 주세요")
+			return errors.New(locale.T("연결할 취약점 근거를 새로고침해 주세요", "関連付ける脆弱性の根拠を再読み込みしてください"))
 		}
 	} else if in.FindingID < 0 || in.ExpectedEvidenceVersion != nil || in.ExpectedSourceFingerprint != "" {
-		return fmt.Errorf("취약점 연결 없이 근거 버전을 지정할 수 없습니다")
+		return errors.New(locale.T("취약점 연결 없이 근거 버전을 지정할 수 없습니다", "脆弱性の関連付けなしに、根拠のバージョンを指定できません"))
 	}
 	if in.SourceKind == "file" {
 		if in.SourceID != 0 || in.ExpectedSourceRevision != 0 || len(in.Sourcetypes) > 0 {
-			return fmt.Errorf("파일 조사에는 Splunk 연결을 지정하지 않습니다")
+			return errors.New(locale.T("파일 조사에는 Splunk 연결을 지정하지 않습니다", "ファイル調査には Splunk の接続を指定しません"))
 		}
 		if len([]rune(strings.TrimSpace(in.FileLabel))) < 1 || len([]rune(in.FileLabel)) > 120 || strings.ContainsRune(in.FileLabel, 0) {
-			return fmt.Errorf("파일 로그 출처 이름을 1~120자로 입력해 주세요")
+			return errors.New(locale.T("파일 로그 출처 이름을 1~120자로 입력해 주세요", "ファイルのログの出所の名前を1~120文字で入力してください"))
 		}
 	} else if in.SourceID <= 0 || in.ExpectedSourceRevision <= 0 || len(in.Files) > 0 {
-		return fmt.Errorf("활성 Splunk 연결을 선택하고 파일은 별도로 조사해 주세요")
+		return errors.New(locale.T("활성 Splunk 연결을 선택하고 파일은 별도로 조사해 주세요", "有効な Splunk の接続を選び、ファイルは別途調査してください"))
 	}
 	return nil
 }
@@ -130,7 +131,7 @@ func (s *Server) previewDefensiveCase(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if in.SourceKind != "splunk" {
-		writeErr(w, 400, "검색 미리보기는 Splunk 연결에서 사용할 수 있습니다")
+		writeErr(w, 400, locale.T("검색 미리보기는 Splunk 연결에서 사용할 수 있습니다", "検索のプレビューは Splunk の接続で使えます"))
 		return
 	}
 	pg := s.pg(w)
@@ -185,7 +186,7 @@ func (s *Server) createDefensiveCase(w http.ResponseWriter, r *http.Request) {
 	}
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
-		title = "로그 기반 방어 조사"
+		title = locale.T("로그 기반 방어 조사", "ログに基づく防御調査")
 	}
 	out := db.DefensiveCase{Title: title, Question: in.Question, Scope: in.Scope, Mapping: in.Mapping, SourceKind: in.SourceKind, SourceID: in.SourceID, SourceRevision: in.ExpectedSourceRevision, FindingID: in.FindingID, SourceFingerprint: in.ExpectedSourceFingerprint}
 	if in.ExpectedEvidenceVersion != nil {
@@ -240,7 +241,7 @@ func boundDefensiveCaseMarkers(c *investigation.Collection, runs []db.Investigat
 	originalWarnings := len(c.Warnings)
 	boundInvestigationMarkers(c, runs)
 	if len(c.Warnings) > originalWarnings && c.Stats.KnownARTEX > 0 {
-		c.Warnings[len(c.Warnings)-1] = "ARTEX 구분은 전체 등록 검증 실행 ID와 실제 실행 시간 구간 일치에 근거합니다. 표식은 인증 수단이 아니므로 원본 요청·점검 일정과 대조하세요."
+		c.Warnings[len(c.Warnings)-1] = locale.T("ARTEX 구분은 전체 등록 검증 실행 ID와 실제 실행 시간 구간 일치에 근거합니다. 표식은 인증 수단이 아니므로 원본 요청·점검 일정과 대조하세요.", "ARTEX の区別は、登録されたすべての検証実行 ID と、実際の実行時間の区間が一致することに基づきます。目印は認証手段ではないため、元のリクエスト・点検スケジュールと照らし合わせてください。")
 	}
 }
 
@@ -256,7 +257,7 @@ func defensiveCasePreview(in *db.DefensiveCase) *db.DefensiveCase {
 func (s *Server) readDefensiveCase(w http.ResponseWriter, r *http.Request) (*db.DefensiveCase, bool) {
 	id, ok := pathInt(r, "id")
 	if !ok || id <= 0 {
-		writeErr(w, 400, "사건 ID를 확인해 주세요")
+		writeErr(w, 400, locale.T("사건 ID를 확인해 주세요", "案件 ID を確認してください"))
 		return nil, false
 	}
 	pg := s.pg(w)

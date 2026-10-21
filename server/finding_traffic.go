@@ -16,6 +16,7 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/evidence"
+	"github.com/Autumn-27/artex/locale"
 	actool "github.com/Autumn-27/norma/tool"
 )
 
@@ -25,11 +26,11 @@ import (
 // readEvidencePreview 의 errors.New(offset/length 검증)·이진 본문 플레이스홀더와
 // roTool("get_finding_traffic") 도구 설명은 에이전트가 읽는 두뇌 입력이라 원문을
 // 보존한다(각 지점 주석 참조, F16 두뇌 경계 계열).
-const (
-	errFindingTrafficInheritedReadonly  = "상속된 취약점은 읽기 전용이라 출처 작업에서 수정해야 합니다"
-	errFindingTrafficSelectRequired     = "트래픽을 선택하세요"
-	errFindingTrafficVersionRequired    = "version 과 유효한 요청 본문은 필수입니다"
-	errFindingTrafficBindingIDsRequired = "binding_ids 는 필수입니다"
+var (
+	errFindingTrafficInheritedReadonly  = locale.T("상속된 취약점은 읽기 전용이라 출처 작업에서 수정해야 합니다", "継承した脆弱性は読み取り専用のため、出典タスクで修正してください")
+	errFindingTrafficSelectRequired     = locale.T("트래픽을 선택하세요", "トラフィックを選択してください")
+	errFindingTrafficVersionRequired    = locale.T("version 과 유효한 요청 본문은 필수입니다", "version と有効なリクエスト本文は必須です")
+	errFindingTrafficBindingIDsRequired = locale.T("binding_ids 는 필수입니다", "binding_ids は必須です")
 )
 
 func (s *Server) evidenceStore() *evidence.Store {

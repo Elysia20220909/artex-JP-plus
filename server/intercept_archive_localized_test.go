@@ -1,9 +1,9 @@
 package server
 
 import (
+	"github.com/Autumn-27/artex/locale/localetest"
 	"net/url"
 	"testing"
-	"unicode"
 )
 
 // assertKoreanError fails when msg is empty, still carries a CJK Han ideograph
@@ -14,18 +14,7 @@ func assertKoreanError(t *testing.T, label, msg string) {
 	if msg == "" {
 		t.Fatalf("%s: 빈 메시지", label)
 	}
-	hasHangul := false
-	for _, r := range msg {
-		if unicode.Is(unicode.Han, r) {
-			t.Fatalf("%s: 중국어 한자가 남아 있습니다: %q", label, msg)
-		}
-		if unicode.Is(unicode.Hangul, r) {
-			hasHangul = true
-		}
-	}
-	if !hasHangul {
-		t.Fatalf("%s: 한글이 없습니다: %q", label, msg)
-	}
+	localetest.Fatal(t, label, msg)
 }
 
 // TestInterceptArchiveErrorsLocalized guards the F3 first bundle: every

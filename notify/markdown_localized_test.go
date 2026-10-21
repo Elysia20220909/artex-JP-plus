@@ -3,6 +3,8 @@ package notify
 import (
 	"strings"
 	"testing"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // hanFreeItems 는 CJK 한자가 없는 항목(ASCII 제목·유형·요약)만 만든다.
@@ -30,13 +32,13 @@ func TestMarkdownTitleLocalized(t *testing.T) {
 	// 다건(汇总): "취약점 요약 · 총 N건"
 	got := markdownTitle(Message{Batch: true, Items: hanFreeItems(3)})
 	assertKorean(t, "markdownTitle(batch)", got)
-	if !strings.Contains(got, "취약점 요약") || !strings.Contains(got, "총 3건") {
+	if !strings.Contains(got, locale.T("취약점 요약", "脆弱性のまとめ")) || !strings.Contains(got, locale.T("총 3건", "全3件")) {
 		t.Errorf("다건 제목이 '취약점 요약 · 총 3건' 형태여야 합니다, 받은 값 %q", got)
 	}
 	// 항목 없음: "취약점 알림"
 	empty := markdownTitle(Message{})
 	assertKorean(t, "markdownTitle(empty)", empty)
-	if empty != "취약점 알림" {
+	if empty != locale.T("취약점 알림", "脆弱性の通知") {
 		t.Errorf("빈 메시지 제목은 '취약점 알림' 이어야 합니다, 받은 값 %q", empty)
 	}
 }
@@ -52,7 +54,7 @@ func TestMarkdownBatchIntroLocalized(t *testing.T) {
 	if hasHan(win) {
 		t.Errorf("시간창 머리말에 중국어 한자가 남았습니다: %q", win)
 	}
-	if !strings.Contains(win, "최근 30분간") || !strings.Contains(win, "신규 취약점 3건") {
+	if !strings.Contains(win, locale.T("최근 30분간", "直近30分間")) || !strings.Contains(win, locale.T("신규 취약점 3건", "新規脆弱性 3件")) {
 		t.Errorf("시간창 머리말이 '최근 30분간 신규 취약점 3건' 형태여야 합니다, 받은 값 %q", win)
 	}
 
@@ -61,7 +63,7 @@ func TestMarkdownBatchIntroLocalized(t *testing.T) {
 	if hasHan(noWin) {
 		t.Errorf("머리말에 중국어 한자가 남았습니다: %q", noWin)
 	}
-	if !strings.Contains(noWin, "신규 취약점 3건") || strings.Contains(noWin, "분간") {
+	if !strings.Contains(noWin, locale.T("신규 취약점 3건", "新規脆弱性 3件")) || strings.Contains(noWin, locale.T("분간", "分間")) {
 		t.Errorf("시간창 없는 머리말은 '신규 취약점 3건'(분간 표기 없음)이어야 합니다, 받은 값 %q", noWin)
 	}
 
@@ -70,7 +72,7 @@ func TestMarkdownBatchIntroLocalized(t *testing.T) {
 	if hasHan(trunc) {
 		t.Errorf("초과 안내에 중국어 한자가 남았습니다: %q", trunc)
 	}
-	for _, want := range []string{"앞 3건만", "나머지 2건", "다음 메시지에서"} {
+	for _, want := range []string{locale.T("앞 3건만", "先頭の3件のみ"), locale.T("나머지 2건", "残りの2件"), locale.T("다음 메시지에서", "次のメッセージで")} {
 		if !strings.Contains(trunc, want) {
 			t.Errorf("초과 안내에 %q 가 있어야 합니다, 받은 값 %q", want, trunc)
 		}
@@ -96,11 +98,11 @@ func TestWriteItemLabelsLocalized(t *testing.T) {
 
 	assertKorean(t, "writeItem(single)", got)
 	for _, want := range []string{
-		"**상태 변경**: 처리 대기 → 수정됨",
-		"**유형**: SQLi",
-		"**자산**: a.example.com",
-		"**개요**: SQL injection via q param",
-		"[상세 보기](https://platform.example/finding/1)",
+		locale.T("**상태 변경**: 처리 대기 → 수정됨", "**状態変更**: 対応待ち → 修正済み"),
+		locale.T("**유형**: SQLi", "**種類**: SQLi"),
+		locale.T("**자산**: a.example.com", "**資産**: a.example.com"),
+		locale.T("**개요**: SQL injection via q param", "**概要**: SQL injection via q param"),
+		locale.T("[상세 보기](https://platform.example/finding/1)", "[詳細を見る](https://platform.example/finding/1)"),
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("단건 렌더에 %q 가 있어야 합니다:\n%s", want, got)
@@ -116,7 +118,7 @@ func TestMarkdownBodyFooterLocalized(t *testing.T) {
 	if kept != 2 {
 		t.Fatalf("한도 없음(0)이면 2건 모두 담겨야 합니다, 받은 값 %d", kept)
 	}
-	if !strings.Contains(body, "[플랫폼에서 전체 보기](https://platform.example)") {
+	if !strings.Contains(body, locale.T("[플랫폼에서 전체 보기](https://platform.example)", "[プラットフォームで全体を見る](https://platform.example)")) {
 		t.Errorf("본문 끝에 '플랫폼에서 전체 보기' 링크가 있어야 합니다:\n%s", body)
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strconv"
 	"time"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // Task is a row in the task registry (1:1 with an exploration).
@@ -267,13 +269,13 @@ WITH requested(company_id, position) AS (
     FROM unnest($2::bigint[]) WITH ORDINALITY AS requested(company_id, position)
 ), inserted AS (
     INSERT INTO task_scope(task_id, kind, company_id, source, reason)
-    SELECT $1, 'company', companies.id, 'manual', '작업 생성 시 연결된 회사'
+    SELECT $1, 'company', companies.id, 'manual', $3::text
     FROM requested
     JOIN companies ON companies.id=requested.company_id
     ORDER BY requested.position
     RETURNING company_id
 )
-SELECT count(*) FROM inserted`, taskID, companyIDs).Scan(&inserted)
+SELECT count(*) FROM inserted`, taskID, companyIDs, locale.T("작업 생성 시 연결된 회사", "タスク作成時に関連付けられた会社")).Scan(&inserted)
 	if err != nil {
 		return err
 	}
@@ -295,7 +297,7 @@ WHERE company_id=ANY($2::bigint[])`, taskID, companyIDs); err != nil {
 	}
 	if _, err := tx.Exec(`
 INSERT INTO task_asset_links(task_id, asset_id, source, source_summary)
-SELECT $1, asset.id, $3, '작업 생성 시 연결된 회사: ' || company.name
+SELECT $1, asset.id, $3, $4::text || company.name
 FROM assets asset
 JOIN companies company ON company.id=asset.company_id
 WHERE asset.company_id=ANY($2::bigint[])
@@ -303,7 +305,7 @@ WHERE asset.company_id=ANY($2::bigint[])
 ON CONFLICT (task_id, asset_id) DO UPDATE
 SET source=EXCLUDED.source,
     source_summary=EXCLUDED.source_summary,
-    source_node_id=NULL`, taskID, companyIDs, taskCompanyAssetSource); err != nil {
+    source_node_id=NULL`, taskID, companyIDs, taskCompanyAssetSource, locale.T("작업 생성 시 연결된 회사: ", "タスク作成時に関連付けられた会社: ")); err != nil {
 		return err
 	}
 	return nil

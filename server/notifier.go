@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/notify"
 )
 
@@ -77,15 +78,15 @@ var notifyBackoff = []time.Duration{
 // 전달 실패·지연 사유. notification_deliveries.last_error 에 저장되어
 // notify_api.go 의 전달 이력 응답을 거쳐 알림 페이지 「전달 기록」 표(delivery-list.tsx)에
 // 그대로 표시된다. 따라서 사용자 노출 문구라 한국어로 둔다(진단 로그 log.Printf 는 원문 보존, Z2).
-const (
-	errDeliveryChannelKindUnregistered = "등록되지 않은 채널 유형입니다: %q"
-	errDeliverySnapshotUnrenderable    = "이벤트 스냅샷을 해석하지 못해 이 취약점을 메시지로 만들지 못했습니다"
-	errDeliveryChannelLengthCapped     = "이 메시지가 채널 길이 상한에 도달해 앞의 %d건만 전송했고, 나머지는 다음 배치로 미룹니다"
-	errDeliveryNoDeliveredCount        = "채널이 전송 건수를 보고하지 않았습니다(delivered=%d)"
-	errDeliveryRetryExhausted          = "%d회 재시도 후에도 실패했습니다: %s"
-	errDeliverySnapshotEmpty           = "전달 항목 #%d 의 이벤트 스냅샷이 비어 있습니다"
-	errDeliverySnapshotParse           = "전달 항목 #%d 의 이벤트 스냅샷을 해석하지 못했습니다: %w"
-	errDeliveryBatchAllUnparseable     = "요약 배치의 전달 %d건을 모두 해석하지 못했습니다"
+var (
+	errDeliveryChannelKindUnregistered = locale.T("등록되지 않은 채널 유형입니다: %q", "登録されていないチャンネルの種類です: %q")
+	errDeliverySnapshotUnrenderable    = locale.T("이벤트 스냅샷을 해석하지 못해 이 취약점을 메시지로 만들지 못했습니다", "イベントのスナップショットを解釈できず、この脆弱性をメッセージにできませんでした")
+	errDeliveryChannelLengthCapped     = locale.T("이 메시지가 채널 길이 상한에 도달해 앞의 %d건만 전송했고, 나머지는 다음 배치로 미룹니다", "このメッセージがチャンネルの長さの上限に達したため、先頭の%d件だけ送信し、残りは次のバッチに回します")
+	errDeliveryNoDeliveredCount        = locale.T("채널이 전송 건수를 보고하지 않았습니다(delivered=%d)", "チャンネルが送信件数を報告しませんでした(delivered=%d)")
+	errDeliveryRetryExhausted          = locale.T("%d회 재시도 후에도 실패했습니다: %s", "%d回再試行しても失敗しました: %s")
+	errDeliverySnapshotEmpty           = locale.T("전달 항목 #%d 의 이벤트 스냅샷이 비어 있습니다", "配信項目 #%d のイベントのスナップショットが空です")
+	errDeliverySnapshotParse           = locale.T("전달 항목 #%d 의 이벤트 스냅샷을 해석하지 못했습니다: %w", "配信項目 #%d のイベントのスナップショットを解釈できませんでした: %w")
+	errDeliveryBatchAllUnparseable     = locale.T("요약 배치의 전달 %d건을 모두 해석하지 못했습니다", "まとめバッチの配信%d件を、すべて解釈できませんでした")
 )
 
 // Notifier 是漏洞推送的投递引擎。

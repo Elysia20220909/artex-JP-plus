@@ -16,6 +16,7 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/sidequestion"
 )
 
@@ -33,28 +34,28 @@ const (
 // convAttachmentTitle 로 분리했고(F8), 재검증 사유·트랜스크립트 오류 문구는 아래
 // convRetest* 상수·transcriptErrorSummary 로 분리했다(F9). 트리거 메시지 골격은 아직
 // 이 묶음 밖이다(F10·저널 참조). 로그·주석은 BRIEF 방침상 최하위.
-const (
-	convErrRequestTooLarge = "요청 본문이 너무 큽니다"
-	convErrAgentKeyEmpty   = "agent_key 는 비어 있을 수 없습니다"
-	convErrAgentKeyTooLong = "agent_key 는 최대 %d자까지 입력할 수 있습니다"
-	convErrAgentNotFound   = "에이전트를 찾을 수 없습니다"
-	convErrLLMProfile      = "지정한 LLM 설정이 존재하지 않거나 API Key 가 설정되지 않았습니다"
-	convErrTitleTooLong    = "제목은 최대 %d자까지 입력할 수 있습니다"
-	convErrTitleOrPinned   = "title 또는 pinned 중 하나 이상을 제공해야 합니다"
-	convErrTitleEmpty      = "제목은 비어 있을 수 없습니다"
-	convErrBadConvID       = "대화 id 가 올바르지 않습니다"
-	convErrIDsCount        = "ids 개수는 1에서 %d 사이여야 합니다"
-	convErrMessageEmpty    = "메시지는 비어 있을 수 없습니다"
-	convErrBusy            = "이 대화가 이전 메시지를 처리하고 있습니다. 잠시 기다려 주세요"
+var (
+	convErrRequestTooLarge = locale.T("요청 본문이 너무 큽니다", "リクエスト本文が大きすぎます")
+	convErrAgentKeyEmpty   = locale.T("agent_key 는 비어 있을 수 없습니다", "agent_key は空にできません")
+	convErrAgentKeyTooLong = locale.T("agent_key 는 최대 %d자까지 입력할 수 있습니다", "agent_key は最大%d文字まで入力できます")
+	convErrAgentNotFound   = locale.T("에이전트를 찾을 수 없습니다", "エージェントが見つかりません")
+	convErrLLMProfile      = locale.T("지정한 LLM 설정이 존재하지 않거나 API Key 가 설정되지 않았습니다", "指定した LLM 設定が存在しないか、API Key が設定されていません")
+	convErrTitleTooLong    = locale.T("제목은 최대 %d자까지 입력할 수 있습니다", "タイトルは最大%d文字まで入力できます")
+	convErrTitleOrPinned   = locale.T("title 또는 pinned 중 하나 이상을 제공해야 합니다", "title または pinned のどちらかを指定してください")
+	convErrTitleEmpty      = locale.T("제목은 비어 있을 수 없습니다", "タイトルは空にできません")
+	convErrBadConvID       = locale.T("대화 id 가 올바르지 않습니다", "対話 id が正しくありません")
+	convErrIDsCount        = locale.T("ids 개수는 1에서 %d 사이여야 합니다", "ids の件数は1~%d件にしてください")
+	convErrMessageEmpty    = locale.T("메시지는 비어 있을 수 없습니다", "メッセージは空にできません")
+	convErrBusy            = locale.T("이 대화가 이전 메시지를 처리하고 있습니다. 잠시 기다려 주세요", "この対話は、前のメッセージを処理しています。しばらくお待ちください")
 )
 
 // 대화 기본 제목. convDefaultTitle 은 표시 문구이자 센티넬이다. 대화를 만들 때 제목으로
 // 쓰고, 첫 사용자 메시지가 오면 제목이 비었거나 이 값일 때만 자동 제목으로 덮어쓴다
 // (sendConversationMessage). 대입하는 쪽과 비교하는 쪽이 어긋나면 자동 제목 분기가
 // 깨지므로 한 상수로 묶는다. convAttachmentTitle 은 첨부만 보낸 첫 메시지의 기본 제목이다.
-const (
-	convDefaultTitle    = "새 대화"
-	convAttachmentTitle = "첨부 메시지"
+var (
+	convDefaultTitle    = locale.T("새 대화", "新しい対話")
+	convAttachmentTitle = locale.T("첨부 메시지", "添付メッセージ")
 )
 
 // 재검증(finding_retest) 종결 사유. runConversationTurn 이 재검증 대화를 봉인할 때 쓰고,
@@ -62,10 +63,10 @@ const (
 // 그대로 노출된다(사용자 노출). db/finding_retests.go 의 형제 사유(결론 미저장·서비스 재시작)도
 // 같은 컬럼·패널이라 그 파일에서 함께 한국어로 둔다. 종결 상태 값("failed"/"stopped"/
 // "completed")은 StatusLabel 로 한국어 라벨에 매핑되는 센티넬이라 ASCII 로 유지한다(F9).
-const (
-	convRetestFailedToStart    = "재검증을 시작하지 못했습니다"
-	convRetestStatusReadFailed = "재검증 상태를 읽지 못했습니다. 다시 시작해 주세요"
-	convRetestStoppedOrClosed  = "재검증이 중지되었거나 서비스가 종료되었습니다"
+var (
+	convRetestFailedToStart    = locale.T("재검증을 시작하지 못했습니다", "再検証を開始できませんでした")
+	convRetestStatusReadFailed = locale.T("재검증 상태를 읽지 못했습니다. 다시 시작해 주세요", "再検証の状態を読み取れませんでした。もう一度開始してください")
+	convRetestStoppedOrClosed  = locale.T("재검증이 중지되었거나 서비스가 종료되었습니다", "再検証が停止された、またはサービスが終了しました")
 )
 
 // isDefaultConversationTitle 은 대화가 아직 자동 생성된 기본 제목(빈 값 또는
@@ -551,7 +552,7 @@ func transcriptErrorSummary(label, errMsg string) string {
 	if label != "" {
 		label += " "
 	}
-	return "(" + label + "오류: " + errMsg + ")"
+	return "(" + label + locale.T("오류: ", "エラー: ") + errMsg + ")"
 }
 
 func (s *Server) runConversationTurn(ctx context.Context, cancel context.CancelCauseFunc, c *db.Conversation, msg, busyKey string) {
