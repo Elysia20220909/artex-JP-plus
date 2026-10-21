@@ -23,9 +23,9 @@ import (
 // 반환되고 에이전트 도구 경로(findingRetestTools 의 roTool/wrTool 설명·파라미터 설명·
 // actool.Errorf)에는 닿지 않으므로 한국어로 번역한다. 반대로 도구 설명
 // (get_finding_retest_context·record_finding_retest_result)·파라미터 설명·
-// actool.Errorf(153행 회차 미연결 안내)와 seedFindingRetester 의 DB 시드 에이전트
-// 이름(漏洞复测)·프로필·note(内置默认)는 에이전트가 읽는 두뇌 입력이거나 시드라
-// 원문을 보존한다(각 지점 주석 참조, F16 두뇌 경계 계열).
+// actool.Errorf(153행 회차 미연결 안내)는 에이전트가 읽는 두뇌 입력이라 원문을 보존한다
+// (각 지점 주석 참조, F16 두뇌 경계 계열). seedFindingRetester 의 DB 시드 에이전트 이름·설명·note 는
+// 화면에만 표시되는 값이라 ARTEX_LOCALE=ja 일 때만 일본어로 바꾸고 ko 에서는 원문(漏洞复测·内置默认)을 유지한다.
 var (
 	errFindingRetestNotesTooLong    = locale.T("재검증 보충 설명은 최대 4000자까지 입력할 수 있습니다", "再検証の補足説明は最大4000文字まで入力できます")
 	errFindingRetestAgentMissing    = locale.T("취약점 재검증 에이전트가 없거나 비활성화되어 있습니다. 에이전트 관리에서 retester 를 설정하세요", "脆弱性の再検証エージェントがないか、無効になっています。エージェント管理で retester を設定してください")
@@ -256,15 +256,17 @@ func (s *Server) seedFindingRetester() error {
 	}
 	var id int64
 	err = tx.QueryRow(`INSERT INTO agents(key,name,description,role,builtin,enabled)
-	VALUES ($1,'漏洞复测','从漏洞详情手动启动，读取原证据并保存独立复测结论。','assistant',false,true)
-	ON CONFLICT (key) DO NOTHING RETURNING id`, db.FindingRetestAgentKey).Scan(&id)
+	VALUES ($1,$2,$3,'assistant',false,true)
+	ON CONFLICT (key) DO NOTHING RETURNING id`, db.FindingRetestAgentKey,
+		locale.T("漏洞复测", "脆弱性の再検証"),
+		locale.T("从漏洞详情手动启动，读取原证据并保存独立复测结论。", "脆弱性の詳細画面から手動で起動し、元の証跡を読み取って、独立した再検証の結論を保存します。")).Scan(&id)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	if id > 0 {
 		var pid int64
 		if err = tx.QueryRow(`INSERT INTO agent_prompts(agent_id,version,template_text,note,updated_by)
-		VALUES ($1,1,$2,'内置默认','system') RETURNING id`, id, agent.RetesterDefaultPrompt).Scan(&pid); err != nil {
+		VALUES ($1,1,$2,$3,'system') RETURNING id`, id, agent.RetesterDefaultPrompt, locale.T("内置默认", "組み込みの既定")).Scan(&pid); err != nil {
 			return err
 		}
 		if _, err = tx.Exec(`UPDATE agents SET current_prompt_id=$1 WHERE id=$2`, pid, id); err != nil {
