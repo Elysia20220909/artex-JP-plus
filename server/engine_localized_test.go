@@ -9,24 +9,24 @@ import (
 	"github.com/Autumn-27/artex/db"
 )
 
-// engine.go 의 작업 제어·의도 개입 오류 중 "사용자 노출" 문구를 한국어로 유지하는 회귀
-// 방어 테스트다. 한국어 판정은 F3a 가 만든 assertKoreanError(한글 포함·중국어 한자 0)를
-// 재사용한다.
+// engine.go のタスク制御・意図介入のエラーのうち「利用者に見える」文言を韓国語のまま保つ回帰
+// 防御テストである。韓国語の判定は F3a が作った assertKoreanError（ハングルを含む・中国語の漢字 0）を
+// 再利用する。
 //
-// 호출 그래프 판정(engine.go 상수 블록 주석 참조):
-//   - ControlWork 의 네 오류(실행 중 work 없음·이미 제어 중·마무리 대기 취소·마무리 대기
-//     타임아웃) → applyIntentControl(task_control.go) → controlIntent(server.go:1236) →
-//     writeErr 409. 사용자 전용이며 에이전트 도구(actool) 경로에 닿지 않는다.
-//   - runDetachedIntent 의 두 오류(Worker 미준비·재개 CAS 충돌) →
-//     sendWorkerMessage(intent_intervention.go:147) → writeErr. 사용자 전용이다.
-//   - 반대로 SteerWork·KillWork(steer_work·kill_work 도구 actool.Errorf)·
-//     transitionIntentState(내부 상태 전이 로그)의 중국어는 두뇌 입력·로그라 보존하며 이
-//     테스트의 대상이 아니다.
+// 呼び出しグラフの判定（engine.go の定数ブロックのコメントを参照）:
+//   - ControlWork の四つのエラー（実行中の work なし・すでに制御中・仕上げ待ちの取り消し・仕上げ待ちの
+//     タイムアウト）→ applyIntentControl（task_control.go）→ controlIntent（server.go:1236）→
+//     writeErr 409。利用者専用であり、エージェントツール（actool）の経路には届かない。
+//   - runDetachedIntent の二つのエラー（Worker 未準備・再開の CAS 衝突）→
+//     sendWorkerMessage（intent_intervention.go:147）→ writeErr。利用者専用である。
+//   - 反対に SteerWork・KillWork（steer_work・kill_work ツールの actool.Errorf）と
+//     transitionIntentState（内部の状態遷移ログ）の中国語は頭脳入力・ログなので保ち、この
+//     テストの対象ではない。
 
-// TestControlWorkNoRunningWorkErrorLocalized 는 실행 중 work 가 없을 때 ControlWork 가
-// 실제로 한국어 오류를 반환하는지 DB·엔진 없이 직접 구동한다. run==nil 분기는 e.work 맵만
-// 보므로 NewEngine(nil) 로 끝까지 도달한다. %w 로 errWorkControlConflict 센티넬을 감싸므로
-// errors.Is 관계가 함께 보존되는지도 확인한다. 누군가 이 리터럴을 중국어로 되돌리면 실패한다.
+// TestControlWorkNoRunningWorkErrorLocalized は、実行中の work がないとき ControlWork が
+// 実際に韓国語のエラーを返すかを、DB・エンジンなしで直接動かす。run==nil の分岐は e.work マップだけを
+// 見るので NewEngine(nil) で最後まで到達する。%w で errWorkControlConflict センチネルを包むので、
+// errors.Is の関係も一緒に保たれるかを確認する。誰かがこのリテラルを中国語に戻すと失敗する。
 func TestControlWorkNoRunningWorkErrorLocalized(t *testing.T) {
 	e := NewEngine(nil)
 	err := e.ControlWork(context.Background(), 42, "pause")
@@ -39,9 +39,9 @@ func TestControlWorkNoRunningWorkErrorLocalized(t *testing.T) {
 	assertKoreanError(t, "control_work_no_running", err.Error())
 }
 
-// TestEngineUserFacingErrorsLocalized 는 엔진/DB 게이트나 고루틴 타이밍 뒤에 있어 끝까지
-// 구동하기 어려운 나머지 사용자 노출 형식 문자열을 핀 고정한다(finding_retests·
-// finding_traffic 의 게이트 뒤 경로와 같은 방식). 형식 문자열은 대표 인자로 채운 뒤 판정한다.
+// TestEngineUserFacingErrorsLocalized は、エンジン/DB ゲートやゴルーチンのタイミングの後ろにあって最後まで
+// 動かしにくい、残りの利用者向け書式文字列をピンする（finding_retests・
+// finding_traffic のゲート後の経路と同じやり方）。書式文字列は代表引数で埋めてから判定する。
 func TestEngineUserFacingErrorsLocalized(t *testing.T) {
 	for _, c := range []struct {
 		label, msg string
