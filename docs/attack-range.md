@@ -1,19 +1,21 @@
-# 공식 Splunk Attack Range 로컬 설치
+# 公式 Splunk Attack Range のローカルインストール
 
-이 구성은 공식 [Splunk Attack Range](https://github.com/splunk/attack_range)의 **관리 웹 화면·API**를 별도 Docker Compose 프로젝트로 설치합니다. 기존 AegisLoop·PostgreSQL과 [Juice Shop·WAF·Splunk 실습 환경](purple-lab.md)은 각자의 구성으로 유지합니다.
+> 韓国語版は [attack-range.ko.md](attack-range.ko.md) です。
 
-**관리 서비스 설치와 실제 실습 서버 구축은 별개입니다.** 이 Compose를 실행해도 Windows·Linux 대상 서버나 새로운 Splunk 서버가 로컬 Docker에 생성되지 않습니다. 공식 Attack Range는 템플릿과 Terraform·Ansible로 AWS·Azure·GCP 대상 환경을 구축하고, 대상 서버에서 Atomic Red Team 등으로 행위를 실행합니다. 클라우드 선택·자원 규모·예산·전용 접근 권한을 정한 뒤 별도 구축해야 합니다. 이 로컬 설치는 사용자의 기존 클라우드 로그인과 자격 증명을 연결하지 않습니다.
+この構成は、公式 [Splunk Attack Range](https://github.com/splunk/attack_range) の **管理ウェブ画面と API** を、別の Docker Compose プロジェクトとしてインストールします。既存の AegisLoop・PostgreSQL と [Juice Shop・WAF・Splunk の演習環境](purple-lab.md) は、それぞれの構成のまま維持します。
 
-## 실행
+**管理サービスのインストールと、実際の演習サーバの構築は別です。** この Compose を実行しても、Windows・Linux の対象サーバや新しい Splunk サーバがローカル Docker に作られることはありません。公式 Attack Range はテンプレートと Terraform・Ansible で AWS・Azure・GCP の対象環境を構築し、対象サーバで Atomic Red Team などにより行為を実行します。クラウドの選択、資源規模、予算、専用のアクセス権限を決めたあと、別に構築する必要があります。このローカルインストールは、利用者の既存のクラウドログインと資格情報を接続しません。
 
-Docker Compose, Git, Python 3가 필요합니다. 제품 기본 설치에는 Attack Range가 필요하지 않습니다.
+## 実行
+
+Docker Compose、Git、Python 3 が必要です。製品の既定インストールに Attack Range は不要です。
 
 ```sh
-# 고정 공식 소스 준비 → 이미지 빌드 → 관리 서비스 시작 → 조회 확인
+# 固定した公式ソースの準備 → イメージビルド → 管理サービスの開始 → 照会確認
 ./scripts/attack-range.sh install
 ```
 
-단계를 나누어 실행할 수도 있습니다.
+段階を分けて実行することもできます。
 
 ```sh
 ./scripts/attack-range.sh init
@@ -23,100 +25,100 @@ Docker Compose, Git, Python 3가 필요합니다. 제품 기본 설치에는 Att
 ./scripts/attack-range.sh status
 ```
 
-| 항목 | 주소·경로 |
+| 項目 | アドレス・パス |
 | --- | --- |
-| 관리 웹 화면 | <http://localhost:4321> |
-| 관리 API | <http://localhost:4000> |
-| OpenAPI JSON 문서 | <http://localhost:4000/openapi/openapi.json> |
-| 공식 고정 소스 | `.local-runtime/attack-range/upstream/` |
-| 개인 설정·SSH 키 | `.local-runtime/attack-range/config/`, `ssh_keys/` |
-| 설치 증거 | `.local-runtime/attack-range/installation.json` |
-| 조회 확인 증거 | `.local-runtime/attack-range/doctor.json` |
+| 管理ウェブ画面 | <http://localhost:4321> |
+| 管理 API | <http://localhost:4000> |
+| OpenAPI JSON 文書 | <http://localhost:4000/openapi/openapi.json> |
+| 公式の固定ソース | `.local-runtime/attack-range/upstream/` |
+| 個人設定・SSH 鍵 | `.local-runtime/attack-range/config/`、`ssh_keys/` |
+| インストールの証拠 | `.local-runtime/attack-range/installation.json` |
+| 照会確認の証拠 | `.local-runtime/attack-range/doctor.json` |
 
-4000·4321 포트는 공식 소스의 브라우저 CORS 허용값에 맞춰 사용합니다. 다른 프로그램이 포트를 사용 중이면 먼저 충돌을 확인하세요. 관리 포트는 `127.0.0.1`에만 공개하며, 인증이 없는 공식 관리 API를 외부 네트워크에 공개하지 않습니다.
+4000・4321 ポートは、公式ソースのブラウザ CORS 許可値に合わせて使います。他のプログラムがポートを使っている場合は、先に衝突を確認してください。管理ポートは `127.0.0.1` にだけ公開し、認証のない公式管理 API を外部ネットワークに公開しないでください。
 
-첫 빌드는 공식 Dockerfile이 Python·Node·Terraform·AWS CLI·Azure CLI·Google Cloud CLI 및 프로젝트 의존성을 다운로드하므로 시간이 걸리고 네트워크가 필요합니다. API·앱 이미지 빌드는 메모리 부담을 줄이기 위해 순차 실행합니다. 이미지 빌드 시에는 해당 도구의 공급자에 접근하지만 클라우드 계정 인증이나 서버 생성은 수행하지 않습니다. API 런타임 메모리는 1 GiB, UI는 512 MiB로 제한했습니다. 기존 Splunk 실습 환경을 함께 실행하면 Docker 메모리 사용량을 확인하세요.
+最初のビルドは、公式 Dockerfile が Python・Node・Terraform・AWS CLI・Azure CLI・Google Cloud CLI およびプロジェクト依存をダウンロードするため、時間がかかりネットワークが必要です。API・アプリのイメージビルドは、メモリ負荷を減らすため順に実行します。イメージビルド時にはそのツールの提供者へ到達しますが、クラウドアカウントの認証やサーバ作成は行いません。API のランタイムメモリは 1 GiB、UI は 512 MiB に制限しています。既存の Splunk 演習環境を一緒に動かす場合は、Docker のメモリ使用量を確認してください。
 
-## 재현성과 기존 상태 보존
+## 再現性と既存状態の保存
 
-[upstream.json](../lab/attack-range/upstream.json)에 공식 저장소와 커밋 `fc9b9e719d8835da0bbb5c20d46c52a9778d64e2`를 기록했습니다. 공식 API·앱 Dockerfile을 변경하지 않고 그 소스로 빌드합니다. 새 소스는 임시 폴더에서 다운로드·검증한 뒤에만 `upstream/`으로 옮기므로, 다운로드 실패 후에는 같은 명령으로 다시 시도할 수 있습니다. 로컬 소스가 다른 커밋이거나 수정된 상태이면 초기화·빌드가 중단되며 자동 덮어쓰기하지 않습니다. 기존 개인 설정·SSH 키도 교체하거나 삭제하지 않습니다.
+[upstream.json](../lab/attack-range/upstream.json) に、公式リポジトリとコミット `fc9b9e719d8835da0bbb5c20d46c52a9778d64e2` を記録しています。公式 API・アプリの Dockerfile は変えず、そのソースでビルドします。新しいソースは一時フォルダでダウンロードと検証をしたあとだけ `upstream/` へ移すため、ダウンロード失敗のあとは同じコマンドで再試行できます。ローカルソースが別のコミットである、または変更された状態なら、初期化とビルドは中断し、自動では上書きしません。既存の個人設定と SSH 鍵も置き換えたり削除したりしません。
 
-상류 README는 v5를 설명하지만 API health는 `1.0.0`, Python 프로젝트 메타데이터는 `3.1.2`를 표기합니다. 버전 문자열 하나로 설치 결과를 판정하지 않습니다. `installation.json`에는 고정 소스 커밋·Compose SHA-256·실제 빌드 이미지 ID를 기록합니다. 기반 이미지와 일부 다운로드는 상류 Dockerfile 자체에서 가변 버전을 사용하므로 같은 소스 커밋의 재빌드가 항상 동일한 이미지 바이트를 만든다는 보장은 없습니다.
+上流 README は v5 を説明しますが、API の health は `1.0.0`、Python プロジェクトのメタデータは `3.1.2` と表記します。バージョン文字列一つでインストール結果を判定しないでください。`installation.json` には、固定ソースのコミット、Compose の SHA-256、実際にビルドしたイメージ ID を記録します。ベースイメージと一部のダウンロードは上流 Dockerfile 自身が可変バージョンを使うため、同じソースコミットの再ビルドが常に同一のイメージバイトを作る保証はありません。
 
-개인 설정과 원본 체크아웃은 Git 제외 경로인 `.local-runtime/`에만 저장합니다. 공개 저장소에는 Compose·래퍼·고정 커밋 정보·설명만 포함합니다. 별도 관리 네트워크를 사용하며 AegisLoop·실습 대상 네트워크에 자동 연결하지 않습니다.
+個人設定と原本チェックアウトは、Git 除外パスの `.local-runtime/` にだけ保存します。公開リポジトリには Compose、ラッパー、固定コミット情報、説明だけを含めます。別の管理ネットワークを使い、AegisLoop や演習対象のネットワークへ自動接続しません。
 
-## `doctor`가 확인하는 범위
+## `doctor` が確認する範囲
 
-`doctor`는 다음 GET 요청만 수행합니다.
+`doctor` は次の GET リクエストだけを行います。
 
-- `/health`: API 준비 상태
-- `/templates`: 템플릿 목록
-- `/configs`: 저장 설정 목록
-- `/attack-range/list`: 실습 목록
-- `/openapi/openapi.json`: API 문서 형식과 경로 개수
-- UI `/`: 웹 화면 응답
+- `/health`: API の準備状態
+- `/templates`: テンプレート一覧
+- `/configs`: 保存設定の一覧
+- `/attack-range/list`: 演習一覧
+- `/openapi/openapi.json`: API 文書の形式とパス数
+- UI `/`: ウェブ画面の応答
 
-확인 결과에는 목록 개수와 고정 커밋 등만 남깁니다. 응답 원문·설정 본문·접속 비밀번호·VPN 설정은 기록하지 않습니다. `doctor`는 cloud build·simulate·destroy API를 호출하지 않습니다.
+確認結果には一覧の件数と固定コミットなどだけを残します。応答原文、設定本文、接続パスワード、VPN 設定は記録しません。`doctor` は cloud build・simulate・destroy API を呼び出しません。
 
-상류 안내의 `/openapi/swagger`는 이 공식 Dockerfile로 빌드한 이미지에서는 404를 반환합니다. 현재 상류 의존성에는 Swagger UI 추가 패키지가 없으므로, 설치 검증은 정상 제공되는 OpenAPI JSON 문서를 사용합니다.
+上流案内の `/openapi/swagger` は、この公式 Dockerfile でビルドしたイメージでは 404 を返します。現在の上流依存には Swagger UI の追加パッケージがないため、インストール検証は正常に提供される OpenAPI JSON 文書を使います。
 
-조회는 GET으로 제한하지만, 상류 `/attack-range/list` 구현은 오래된 구축 상태를 오류 상태로 갱신할 수 있습니다. 상류 내부 설정의 완전한 불변성을 보장하는 검사는 아니며, 저장 설정이 없는 첫 설치에는 이 상태 갱신이 적용되지 않습니다.
+照会は GET に限定しますが、上流の `/attack-range/list` 実装は古い構築状態をエラー状態へ更新することがあります。上流内部設定の完全な不変性を保証する検査ではなく、保存設定のない初回インストールにはこの状態更新は適用されません。
 
-**템플릿의 `provider_available: true`는 인증 검증 결과가 아닙니다.** 이 고정 소스는 해당 표시에 실제 CLI·자격 증명 확인을 수행하지 않습니다. 웹 화면이 열리는 것과 클라우드 실습 환경이 구축되는 것을 구분하세요.
+**テンプレートの `provider_available: true` は認証検証の結果ではありません。** この固定ソースは、その表示に実際の CLI や資格情報の確認を行いません。ウェブ画面が開くことと、クラウド演習環境が構築されることを区別してください。
 
-클라우드 인증 경로는 비어 있는 전용 `.local-runtime/attack-range/cloud-disabled/` 폴더에만 연결합니다. 사용자 `~/.aws`, `~/.azure`, `~/.config/gcloud`와 호스트 Docker 소켓·특권 모드는 사용하지 않습니다. AWS 인스턴스 메타데이터를 통한 자격 증명 조회도 비활성화했습니다. 이 구성에서는 UI의 클라우드 생성 버튼을 눌러도 사용할 계정이 연결되어 있지 않습니다.
+クラウド認証のパスは、空の専用フォルダ `.local-runtime/attack-range/cloud-disabled/` にだけ接続します。利用者の `~/.aws`、`~/.azure`、`~/.config/gcloud` と、ホストの Docker ソケット・特権モードは使いません。AWS インスタンスメタデータ経由の資格情報照会も無効にしています。この構成では、UI のクラウド作成ボタンを押しても、使えるアカウントは接続されていません。
 
-## 기존 AWS CLI 인증 사용
+## 既存の AWS CLI 認証を使う
 
-이미 로컬 AWS CLI 프로필로 인증했다면 다시 로그인할 필요가 없습니다. 현재 실습에서는 로컬 `attack-range` 프로필의 인증을 사용합니다. 사용하려는 프로필의 계정과 역할은 다음 읽기 전용 명령으로 확인합니다.
+すでにローカルの AWS CLI プロファイルで認証しているなら、再ログインは不要です。現在の演習では、ローカルの `attack-range` プロファイルの認証を使います。使いたいプロファイルのアカウントとロールは、次の読み取り専用コマンドで確認します。
 
 ```sh
 aws sts get-caller-identity --profile <your-profile>
 ```
 
-`<your-profile>`을 자신의 프로필 이름으로 바꾸세요. 응답의 계정·역할이 실습 대상으로 맞는지 확인하고, 응답 원문이나 임시 자격 증명을 공개 저장소에 넣지 않습니다. 인증 성공과 EC2·VPC·IAM 등의 생성·삭제 권한은 별도로 확인합니다.
+`<your-profile>` を自分のプロファイル名に置き換えてください。応答のアカウントとロールが演習対象に合うかを確認し、応答原文や一時資格情報を公開リポジトリに入れないでください。認証の成功と、EC2・VPC・IAM などの作成・削除権限は別に確認します。
 
-로컬 인증은 조회·계획·적용·정리를 위한 **일회성 컨테이너**에만 전달합니다. 실행 후 컨테이너를 제거하며, 계속 실행 중인 Attack Range 관리 API·UI에는 호스트 인증을 연결하지 않습니다. 기존 호스트 프로필·키·세션을 이 프로젝트의 SSO 폴더로 복사하거나 변경할 필요도 없습니다.
+ローカル認証は、照会・計画・適用・整理のための **一回限りのコンテナ** にだけ渡します。実行後にコンテナを削除し、動き続ける Attack Range 管理 API・UI にはホスト認証を接続しません。既存のホストプロファイル・鍵・セッションを、このプロジェクトの SSO フォルダへコピーしたり変更したりする必要もありません。
 
-## 선택적 AWS SSO 로그인 준비
+## 任意の AWS SSO ログイン準備
 
-[AWS 준비안](attack-range-aws-plan.md)에 계정 정보 확인 위치, Windows 구성, 실제 가격표 기반 비용 계산과 재구축·후속 실습 순서를 정리했습니다. 현재 수동 운영 환경의 실제 설치·로그 수집 검증은 [AWS 구축 기록](evidence/attack-range-aws-deployment-2026-10-11.md)에 있습니다.
+[AWS 準備案](attack-range-aws-plan.md) に、アカウント情報の確認場所、Windows 構成、実際の価格表に基づく費用計算、再構築と後続演習の順序をまとめています。現在の手動運用環境での実際のインストールとログ収集の検証は、[AWS 構築記録](evidence/attack-range-aws-deployment-2026-10-11.md)（韓国語）にあります。
 
-AWS 콘솔에서 **IAM Identity Center → Dashboard → Settings summary**를 열고 **AWS access portal URL**을 확인합니다. SSO 시작 주소는 보통 `https://d-xxxxxxxxxx.awsapps.com/start` 형태입니다. 같은 IAM Identity Center 화면의 리전을 SSO 리전으로 사용합니다. 이 위치는 [AWS 공식 안내](https://docs.aws.amazon.com/singlesignon/latest/userguide/howtochangeURL.html)에 설명돼 있습니다. 주소를 사용자 지정하거나 설정을 변경할 필요는 없습니다.
+AWS コンソールで **IAM Identity Center → Dashboard → Settings summary** を開き、**AWS access portal URL** を確認します。SSO 開始アドレスは通常 `https://d-xxxxxxxxxx.awsapps.com/start` の形です。同じ IAM Identity Center 画面のリージョンを SSO リージョンとして使います。この場所は [AWS 公式案内](https://docs.aws.amazon.com/singlesignon/latest/userguide/howtochangeURL.html) に説明されています。アドレスを利用者指定したり、設定を変えたりする必要はありません。
 
-포털 주소가 없고 활성화 안내가 보이면 기존 SSO가 준비되지 않은 상태입니다. 조직 계정은 관리자에게 기존 접속 주소와 실습 계정 권한을 확인하고, 개인 계정은 로그인 방식과 SSO 준비 여부부터 확인합니다. 계정 권한 선택은 로그인 후 진행하며, 실제 구축에는 선택한 실습 계정에서 EC2·VPC 자원을 생성·조회·삭제할 권한이 필요합니다. 공식 S3 backend를 사용할 때는 S3 상태 관리 권한도 필요하지만 현재 수동 운영은 로컬 상태를 사용합니다. 이 설치가 새 IAM 권한을 자동 부여하지는 않습니다.
+ポータルアドレスがなく有効化の案内だけが見える場合は、既存の SSO が準備されていない状態です。組織アカウントは管理者に既存の接続アドレスと演習アカウント権限を確認し、個人アカウントはログイン方式と SSO の準備有無から確認します。アカウント権限の選択はログイン後に行い、実際の構築には、選んだ演習アカウントで EC2・VPC 資源を作成・照会・削除する権限が必要です。公式の S3 backend を使うときは S3 の状態管理権限も必要ですが、現在の手動運用はローカル状態を使います。このインストールが新しい IAM 権限を自動付与することはありません。
 
-로컬 CLI 인증이 없고 이 프로젝트의 별도 SSO 프로필을 사용하려는 경우에만 아래 래퍼를 실행합니다. AWS IAM Identity Center의 **SSO 시작 URL과 SSO 리전**을 준비합니다. SSO 리전은 이후 대상 서버를 설치할 AWS 리전과 다를 수 있습니다. 계정·Permission Set을 선택할 권한이 있는 사용자로 브라우저에 직접 로그인해야 합니다. 장기 Access Key를 채팅이나 공개 설정 파일에 입력하지 않습니다.
+ローカル CLI 認証がなく、このプロジェクトの別 SSO プロファイルを使いたい場合にだけ、下のラッパーを実行します。AWS IAM Identity Center の **SSO 開始 URL と SSO リージョン** を用意します。SSO リージョンは、以後対象サーバを置く AWS リージョンと異なることがあります。アカウントと Permission Set を選ぶ権限のある利用者として、ブラウザに直接ログインする必要があります。長期の Access Key をチャットや公開設定ファイルに入力しないでください。
 
 ```sh
-# 공식 API 이미지에 포함된 AWS CLI를 별도 임시 컨테이너로 실행
+# 公式 API イメージに含まれる AWS CLI を、別の一時コンテナで実行
 ./scripts/attack-range.sh sso-configure
 
-# 설정한 aegisloop 프로필의 세션이 만료됐을 때 다시 로그인
+# 設定した aegisloop プロファイルのセッションが切れたときに再ログイン
 ./scripts/attack-range.sh sso-login
 ```
 
-설정 마법사에서 SSO 시작 주소·SSO 리전·계정·역할을 직접 선택합니다. `CLI profile name`에는 **`aegisloop`**를 입력하세요. `--use-device-code --no-browser`를 사용하므로 터미널에 표시된 AWS 인증 URL을 브라우저에서 열어 로그인·승인을 완료합니다. 옵션은 AWS 공식 [configure sso](https://docs.aws.amazon.com/cli/latest/reference/configure/sso.html)와 [sso login](https://docs.aws.amazon.com/cli/latest/reference/sso/login.html) 문서에 따른 것입니다.
+設定ウィザードで SSO 開始アドレス、SSO リージョン、アカウント、ロールを直接選びます。`CLI profile name` には **`aegisloop`** を入力してください。`--use-device-code --no-browser` を使うため、ターミナルに表示された AWS 認証 URL をブラウザで開き、ログインと承認を完了します。オプションは AWS 公式の [configure sso](https://docs.aws.amazon.com/cli/latest/reference/configure/sso.html) と [sso login](https://docs.aws.amazon.com/cli/latest/reference/sso/login.html) の文書に従っています。
 
-SSO 설정·세션 캐시는 `.local-runtime/attack-range/aws-sso/`에만 저장하며 Git에서 제외됩니다. 이 폴더 하나만 임시 CLI 컨테이너의 `/root/.aws`에 연결하고 호스트의 기존 `~/.aws`는 읽거나 변경하지 않습니다. 기존 SSO 설정과 캐시는 래퍼가 삭제하지 않으며 AWS CLI가 설정·로그인 과정에서 갱신합니다. 임시 컨테이너는 종료 후 제거되고 메모리 512 MiB·CPU 1개로 제한합니다.
+SSO 設定とセッションキャッシュは `.local-runtime/attack-range/aws-sso/` にだけ保存し、Git から除外します。このフォルダ一つだけを一時 CLI コンテナの `/root/.aws` に接続し、ホストの既存 `~/.aws` は読んだり変更したりしません。既存の SSO 設定とキャッシュはラッパーが削除せず、AWS CLI が設定とログインの過程で更新します。一時コンテナは終了後に削除し、メモリ 512 MiB・CPU 1 個に制限します。
 
-**이 단계는 AWS 로그인과 임시 자격 증명 준비까지만 수행합니다.** EC2·S3·VPC 생성, Attack Range 구축·공격 시뮬레이션, 관리 API에 자격 증명 연결은 포함하지 않습니다. 클라우드 비용 한도와 대상 구성을 별도로 확인한 뒤 다음 구축 단계에 진행합니다.
+**この段階は AWS ログインと一時資格情報の準備までです。** EC2・S3・VPC の作成、Attack Range の構築と攻撃シミュレーション、管理 API への資格情報の接続は含みません。クラウド費用の上限と対象構成を別に確認したあと、次の構築段階へ進みます。
 
-## AegisLoop 테스트에 사용할 순서
+## AegisLoop のテストに使う順序
 
-1. 현재 Docker 웹 실습에서 실제 요청·정상 활동·WAF·Splunk 근거 수집을 확인합니다.
-2. Attack Range의 템플릿과 지원 OS·로그 수집 구성을 검토합니다.
-3. 클라우드 공급자·예산·자원 규모·종료 기준을 정하고 전용 접근 권한으로 대상 서버를 구축합니다.
-4. 구축한 Splunk에 AegisLoop의 검색 연결을 등록하거나 원본 로그를 내보내 조사에 사용합니다. 이 연동은 자동 등록되지 않습니다.
-5. 실행 기록·대상 상태로 공격 행위를 확인한 뒤 실제 경보와 조사 결과를 비교합니다. 관리 화면 설치 성공만으로 공격 재현·탐지 성능을 입증하지 않습니다.
+1. 現在の Docker ウェブ演習で、実際のリクエスト、正常活動、WAF、Splunk 根拠の収集を確認します。
+2. Attack Range のテンプレートと、対応 OS・ログ収集の構成を検討します。
+3. クラウド提供者、予算、資源規模、終了基準を定め、専用のアクセス権限で対象サーバを構築します。
+4. 構築した Splunk に AegisLoop の検索接続を登録するか、原本ログを書き出して調査に使います。この連動は自動登録されません。
+5. 実行記録と対象状態で攻撃行為を確認したあと、実際のアラートと調査結果を比較します。管理画面のインストール成功だけでは、攻撃の再現や検知性能を証明しません。
 
-Windows AD·Sysmon 등 실제 Windows 동작을 검증하려면 해당 Windows 대상 서버가 필요합니다. 이 macOS Docker 관리 설치는 Windows 서버 실행을 대신하지 않습니다.
+Windows AD・Sysmon など実際の Windows 動作を検証するには、その Windows 対象サーバが必要です。この macOS Docker の管理インストールは、Windows サーバの実行の代わりにはなりません。
 
-## 중지와 단위 검증
+## 停止と単体検証
 
 ```sh
 ./scripts/attack-range.sh stop
 python3 -m unittest discover -s lab/attack-range/tests -v
 ```
 
-`stop`은 `aegis-attack-range` 프로젝트만 중지하고 소스·개인 상태를 보존합니다. 단위 검증은 모의 응답을 사용하여 소스 변경 보호, 개인 키 보존, 조회 경로 제한, 자격 증명 없는 집계 기록을 검사하며 클라우드와 Docker를 실행하지 않습니다.
+`stop` は `aegis-attack-range` プロジェクトだけを停止し、ソースと個人状態は残します。単体検証は模擬応答を使い、ソース変更の保護、個人鍵の保存、照会パスの制限、資格情報のない集計記録を検査し、クラウドと Docker は実行しません。

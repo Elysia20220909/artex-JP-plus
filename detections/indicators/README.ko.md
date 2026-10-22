@@ -1,3 +1,5 @@
+> 이 저장소의 기본 문서는 일본어입니다. 한국어 UI 는 `ARTEX_LOCALE=ko`（프론트엔드는 `NEXT_PUBLIC_LOCALE=ko`）로 고릅니다.
+
 # ARTEX 침해지표 (기계가 읽는)
 
 한국어 · [English](README.md)

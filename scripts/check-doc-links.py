@@ -183,20 +183,20 @@ def main() -> int:
                             broken_anchors.append((md, lineno, target, target_md))
 
     print(
-        f"추적 마크다운 {len(md_files)}개 · 파일 참조 {checked_files}개 · "
-        f"앵커 참조 {checked_anchors}개 검사"
+        f"追跡マークダウン {len(md_files)} 件 · ファイル参照 {checked_files} 件 · "
+        f"アンカー参照 {checked_anchors} 件を検査"
     )
     if broken_files:
-        print(f"깨진 파일 참조 {len(broken_files)}개 — 가리키는 파일이 저장소에 없습니다:")
+        print(f"壊れたファイル参照 {len(broken_files)} 件 — 指しているファイルがリポジトリにありません:")
         for md, lineno, target in broken_files:
             print(f"  {md}:{lineno} -> {target}")
     if broken_anchors:
-        print(f"깨진 앵커 참조 {len(broken_anchors)}개 — 대상 문서에 그 헤딩이 없습니다:")
+        print(f"壊れたアンカー参照 {len(broken_anchors)} 件 — 対象文書にその見出しがありません:")
         for md, lineno, target, target_md in broken_anchors:
-            print(f"  {md}:{lineno} -> {target}  (대상: {target_md})")
+            print(f"  {md}:{lineno} -> {target}  (対象: {target_md})")
     if broken_files or broken_anchors:
         return 1
-    print("깨진 참조 0 — 모든 내부 링크·이미지·앵커가 실존 대상을 가리킵니다.")
+    print("壊れた参照 0 — すべての内部リンク・画像・アンカーが実在する対象を指しています。")
     return 0
 
 

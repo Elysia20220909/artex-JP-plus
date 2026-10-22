@@ -211,14 +211,14 @@ def probe(url: str, timeout: float, retries: int, delay: float):
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="추적 마크다운의 외부 링크 생존 점검")
+    ap = argparse.ArgumentParser(description="追跡マークダウンの外部リンク生存点検")
     ap.add_argument("--strict", action="store_true",
-                    help="DOWN 이 하나라도 있으면 종료 코드 1 (주기/릴리스 점검용)")
+                    help="DOWN が一つでもあれば終了コード 1（定期／リリース点検用）")
     ap.add_argument("--list", action="store_true",
-                    help="네트워크 호출 없이 점검 대상 URL 과 출처만 출력")
-    ap.add_argument("--timeout", type=float, default=15.0, help="요청 타임아웃(초)")
-    ap.add_argument("--retries", type=int, default=2, help="네트워크 오류·5xx·429 재시도 횟수")
-    ap.add_argument("--delay", type=float, default=0.5, help="호출 간·재시도 간 기본 지연(초)")
+                    help="ネットワーク呼び出しなしで、点検対象 URL と出典だけを出力")
+    ap.add_argument("--timeout", type=float, default=15.0, help="リクエストのタイムアウト（秒）")
+    ap.add_argument("--retries", type=int, default=2, help="ネットワークエラー・5xx・429 の再試行回数")
+    ap.add_argument("--delay", type=float, default=0.5, help="呼び出し間・再試行間の基本遅延（秒）")
     args = ap.parse_args()
 
     root = subprocess.check_output(
@@ -230,7 +230,7 @@ def main() -> int:
     allow = load_allowlist(root)
     found = extract(root, md_files)
     urls = sorted(found)
-    print(f"추적 마크다운 {len(md_files)}개에서 점검 대상 외부 URL {len(urls)}개 수집")
+    print(f"追跡マークダウン {len(md_files)} 件から、点検対象の外部 URL {len(urls)} 件を収集")
 
     if args.list:
         for url in urls:
@@ -250,23 +250,23 @@ def main() -> int:
         print(f"  [{verdict:10}] {url} — {detail}")
 
     print(
-        f"\n요약: OK {len(results['OK'])} · RESTRICTED {len(results['RESTRICTED'])} · "
+        f"\n要約: OK {len(results['OK'])} · RESTRICTED {len(results['RESTRICTED'])} · "
         f"ALLOWED {len(results['ALLOWED'])} · DOWN {len(results['DOWN'])}"
     )
     if results["RESTRICTED"]:
-        print("RESTRICTED(호스트 생존·확인 방법이 막힘, 깨진 링크 아님):")
+        print("RESTRICTED（ホストは生存、確認方法が拒否された。壊れたリンクではない）:")
         for url, detail in results["RESTRICTED"]:
             print(f"  {url} — {detail}")
     if results["ALLOWED"]:
-        print("ALLOWED(allowlist 에 적힌 알려진 DOWN — 우리가 고칠 수 없어 strict 제외):")
+        print("ALLOWED（allowlist に記した既知の DOWN。直せないため strict から除外）:")
         for url, detail in results["ALLOWED"]:
             where = ", ".join(f"{f}:{ln}" for f, ln in found[url])
-            print(f"  {url} — {detail}  (참조: {where})")
+            print(f"  {url} — {detail}  (参照: {where})")
     if results["DOWN"]:
-        print("DOWN(깨졌을 가능성 높음 — 확인 필요):")
+        print("DOWN（壊れている可能性が高い。確認が必要）:")
         for url, detail in results["DOWN"]:
             where = ", ".join(f"{f}:{ln}" for f, ln in found[url])
-            print(f"  {url} — {detail}  (참조: {where})")
+            print(f"  {url} — {detail}  (参照: {where})")
 
     if args.strict and results["DOWN"]:
         return 1

@@ -57,34 +57,34 @@ def main() -> int:
         missing = sorted(set(ko) - set(other))
         extra = sorted(set(other) - set(ko))
         for key in missing:
-            print(f"[{name}] 누락: {key}")
+            print(f"[{name}] 欠落: {key}")
         for key in extra:
-            print(f"[{name}] 불필요: {key}")
+            print(f"[{name}] 余分: {key}")
         problems += len(missing) + len(extra)
 
         # zh 원문은 자리표시자 구성이 다를 수 있어(상류 보존) 키 집합만 본다.
         if name != "ja":
-            print(f"[{name}] 키 {len(other)}개 (기준 {len(ko)}개)")
+            print(f"[{name}] キー {len(other)} 件（基準 {len(ko)} 件）")
             continue
         for key in sorted(set(ko) & set(other)):
             src, dst = ko[key], other[key]
             if not isinstance(src, str) or not isinstance(dst, str):
                 continue
             if sorted(PLACEHOLDER.findall(src)) != sorted(PLACEHOLDER.findall(dst)):
-                print(f"[{name}] 자리표시자 불일치: {key}")
+                print(f"[{name}] プレースホルダ不一致: {key}")
                 problems += 1
             if sorted(TAG.findall(src)) != sorted(TAG.findall(dst)):
-                print(f"[{name}] 태그 불일치: {key}")
+                print(f"[{name}] タグ不一致: {key}")
                 problems += 1
             if HANGUL.search(dst):
-                print(f"[{name}] 한글 잔존: {key}")
+                print(f"[{name}] ハングル残存: {key}")
                 problems += 1
-        print(f"[{name}] 키 {len(other)}개 (기준 {len(ko)}개)")
+        print(f"[{name}] キー {len(other)} 件（基準 {len(ko)} 件）")
 
     if problems:
-        print(f"\n문제 {problems}건")
+        print(f"\n問題 {problems} 件")
         return 1
-    print("카탈로그가 ko.json 과 일치합니다.")
+    print("カタログは ko.json と一致しています。")
     return 0
 
 

@@ -1,4 +1,4 @@
 {
-  "name": "합성 예제: 기존 경로만 확인",
+  "name": "合成例: 既存パスのみを確認",
   "any": [{"all": [{"field": "path", "op": "equals", "value": "/private/legacy.csv", "case_sensitive": true}]}]
 }
