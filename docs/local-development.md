@@ -1,5 +1,7 @@
 # 로컬 Docker 개발
 
+> 일본어판: [local-development.ja.md](local-development.ja.md)
+
 이 프로젝트는 ARTEX 한국어판을 기반으로 방어 검증과 에이전트 침해 조사를 추가한 소스입니다. 기본 배포는 **ARTEX와 PostgreSQL만** 실행합니다. 현재 소스의 한국어 UI와 Go 백엔드를 직접 빌드하며, 상류 ARTEX 이미지가 필요하지 않습니다. Juice Shop과 Splunk는 설치하지 않습니다.
 
 ## 실행
@@ -16,22 +18,24 @@ Docker Desktop 또는 Docker Engine과 Compose v2를 실행한 뒤 저장소 루
 
 ## UI 언어 선택
 
-UI 언어는 **빌드 시점**에 정해지며 기본값은 한국어(`ko`)입니다. 환경 변수 `ARTEX_LOCALE`로 고릅니다.
+UI 언어는 **빌드 시점**에 정해지며 기본값은 일본어(`ja`)입니다. 환경 변수 `ARTEX_LOCALE`로 고릅니다(한국어는 `ARTEX_LOCALE=ko`).
 
 | 값 | 언어 |
 | --- | --- |
-| `ko` (기본) | 한국어 |
-| `ja` | 일본어 ([README.ja.md](../README.ja.md) · [일본어 사용 가이드](USER_GUIDE_JA.md)) |
+| `ja` (기본) | 일본어 ([README.ja.md](../README.ja.md) · [일본어 사용 가이드](USER_GUIDE_JA.md)) |
+| `ko` | 한국어 |
 | `zh` | 중국어(상류 원문 보존) |
 
 ```sh
-ARTEX_LOCALE=ja ./scripts/local-start.sh   # 일본어 UI 로 다시 빌드·기동
-cd web && NEXT_PUBLIC_LOCALE=ja npm run dev  # 개발 서버만 일본어로
+./scripts/local-start.sh                      # 기본(일본어) UI 로 빌드·기동
+ARTEX_LOCALE=ko ./scripts/local-start.sh      # 한국어 UI 로 다시 빌드·기동
+cd web && npm run dev                         # 개발 서버(기본 일본어)
+cd web && NEXT_PUBLIC_LOCALE=ko npm run dev   # 개발 서버만 한국어로
 ```
 
-`docker-compose.local.yml` 이 같은 값을 프런트엔드 빌드 인자(`NEXT_PUBLIC_LOCALE`)와 백엔드 환경 변수(`ARTEX_LOCALE`)로 넘깁니다. 언어를 바꾸면 UI 가 다시 빌드됩니다. 메시지 카탈로그는 `web/messages/{ko,ja,zh}.json` 입니다. 일본어 빌드 결과에 한국어가 남았는지는 `python3 -I scripts/check-web-cjk.py web/out --locale ja` 로 점검합니다.
+`docker-compose.local.yml` 이 같은 값을 프런트엔드 빌드 인자(`NEXT_PUBLIC_LOCALE`)와 백엔드 환경 변수(`ARTEX_LOCALE`)로 넘깁니다. 언어를 바꾸면 UI 가 다시 빌드됩니다. 메시지 카탈로그는 `web/messages/{ko,ja,zh}.json` 입니다. 기본(일본어) 빌드 결과에 한국어가 남았는지는 `python3 -I scripts/check-web-cjk.py web/out`(locale 기본값 ja)로, 한국어 빌드에 중국어가 남았는지는 `--locale ko` 로 점검합니다.
 
-Go 테스트는 두 로캘 모두에서 통과해야 합니다: `go test ./...`(ko, 기본)와 `ARTEX_LOCALE=ja go test ./...`. 문구를 단언하는 테스트는 `locale.T(ko, ja)` 쌍으로 기대값을 적고, '한국어화/일본어화가 됐는가' 검사는 공용 도우미 `locale/localetest`(`Assert`·`ChineseLeak`)를 씁니다. PostgreSQL 통합 테스트(`ARTEX_PG_DSN`)는 패키지끼리 DB 를 공유하면 서로 간섭하므로, 패키지마다 새 DB 로 나눠 실행하세요.
+Go 테스트는 두 로캘 모두에서 통과해야 합니다: `go test ./...`(기본 ja)와 `ARTEX_LOCALE=ko go test ./...`. 문구를 단언하는 테스트는 `locale.T(ko, ja)` 쌍으로 기대값을 적고, '한국어화/일본어화가 됐는가' 검사는 공용 도우미 `locale/localetest`(`Assert`·`ChineseLeak`)를 씁니다. PostgreSQL 통합 테스트(`ARTEX_PG_DSN`)는 패키지끼리 DB 를 공유하면 서로 간섭하므로, 패키지마다 새 DB 로 나눠 실행하세요.
 
 ## 운영 명령
 

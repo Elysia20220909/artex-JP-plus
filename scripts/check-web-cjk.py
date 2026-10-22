@@ -48,15 +48,17 @@
 생기면, 그 글자를 아래 `ALLOWED_HAN` 에 추가하고 왜 남기는지 주석으로 적는다. 그래야
 게이트는 엄격하게 유지되면서도 의도된 예외만 좁게 통과시킬 수 있다.
 
-일본어판(`NEXT_PUBLIC_LOCALE=ja`) 검사
--------------------------------------
-일본어 한자(漢字)는 정당한 화면 문자라 한자 블록을 금지할 수 없다. 대신 `--locale ja`
-(또는 환경변수 `NEXT_PUBLIC_LOCALE=ja`)를 주면 **한글** 누출을 탐지한다. 일본어판 빌드에
-한국어 문구가 하드코딩된 채 남으면 같은 방식으로 머지 게이트에서 막는다.
+로케일별 누출 검사(기본 ja)
+---------------------------
+이 포크의 기본 로케일은 ja 이므로, 이 게이트도 **기본적으로 일본어판**을 검사한다:
+일본어 한자(漢字)는 정당한 화면 문자라 금지할 수 없으니, 대신 **한글** 누출을 탐지한다
+(일본어판 빌드에 한국어 문구가 하드코딩된 채 남으면 막는다). 한국어판 빌드를 검사하려면
+`--locale ko`(또는 환경변수 `NEXT_PUBLIC_LOCALE=ko`)를 줘서 **한자(중국어)** 누출 검사로
+전환한다. locale 이 비면 기본값(ja)으로 떨어진다.
 
 표준 라이브러리만 쓰고 네트워크에 접속하지 않는다.
-실행: `python3 -I scripts/check-web-cjk.py [out 디렉터리] [--locale ja]`
-(기본값은 저장소 루트의 `web/out`. CI 는 `web` 작업 디렉터리에서
+실행: `python3 -I scripts/check-web-cjk.py [out 디렉터리] [--locale ko|ja]`
+(기본값은 저장소 루트의 `web/out`, locale 기본값은 ja. CI 는 `web` 작업 디렉터리에서
 `python3 -I ../scripts/check-web-cjk.py` 로 부른다.)
 """
 import os
@@ -80,7 +82,7 @@ ALLOWED_HAN: set = set()
 
 def parse_args():
     """(out 디렉터리 인자 또는 None, locale) 을 돌려준다."""
-    locale = os.environ.get("NEXT_PUBLIC_LOCALE", "")
+    locale = os.environ.get("NEXT_PUBLIC_LOCALE", "ja")
     paths = []
     args = sys.argv[1:]
     i = 0
