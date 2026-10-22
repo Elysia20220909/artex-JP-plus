@@ -128,9 +128,9 @@ def main():
     try:
         write_artifacts(session, args.output)
     except (ValueError, TypeError, OSError):
-        print('TTL 자료 생성 실패: 세션·기한·출력 폴더를 확인하세요.')
+        print('TTL 資料の生成に失敗しました。セッション、期限、出力フォルダを確認してください。')
         return 1
-    print('검토용 IAM·Lambda·예약 자료 생성 완료. AWS 호출·권한 부여·자원 생성은 수행하지 않았습니다.')
+    print('レビュー用の IAM・Lambda・スケジュール資料の生成が完了しました。AWS の呼び出し、権限付与、リソース作成は行っていません。')
     return 0
 
 

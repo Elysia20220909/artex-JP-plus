@@ -7,14 +7,14 @@ import (
 	"testing"
 )
 
-// goals_api.go 의 목표 관리 API 에러 응답을 한국어로 유지하는 회귀 방어 테스트다.
-// 한국어 판정은 F3a 가 만든 assertKoreanError(한글 포함·중국어 한자 0)를, 응답 본문
-// 추출은 task_categories 테스트의 decodeErrorField 를 재사용한다(같은 package server).
+// goals_api.go の目標管理 API エラー応答を韓国語のまま保つ回帰防御テストである。
+// 韓国語の判定は F3a が作った assertKoreanError（ハングルを含む・中国語の漢字 0）、応答本文の
+// 取り出しは task_categories テストの decodeErrorField を再利用する（同じ package server）。
 
-// TestGoalErrorConstantsLocalized 는 응답 상수 7종이 전부 한국어임을 단언한다. 목표
-// 조회·저장(目标不存在·읽기 실패)은 Store·DB 를 거쳐야 도달하므로 DB 없는 이 호스트에서
-// 끝까지 못 몰아, 그 문구들은 상수 자체를 단언한다(intent_intervention 선례). 입력 검증·
-// 삭제 장벽 경로는 아래 HTTP 테스트가 응답 본문까지 확인한다.
+// TestGoalErrorConstantsLocalized は、応答定数 7 種がすべて韓国語であることを断言する。目標の
+// 照会・保存（目标不存在・読み取り失敗）は Store・DB を通らないと届かないので、DB のないこのホストでは
+// 最後まで進めず、その文言は定数そのものを断言する（intent_intervention の先例）。入力検証と
+// 削除の障壁の経路は、下の HTTP テストが応答本文まで確認する。
 func TestGoalErrorConstantsLocalized(t *testing.T) {
 	cases := map[string]string{
 		"task_deleting_add":    errGoalTaskDeletingAdd,
@@ -30,18 +30,18 @@ func TestGoalErrorConstantsLocalized(t *testing.T) {
 	}
 }
 
-// TestGoalHandlersResponsesLocalized 는 DB 를 건드리지 않고 끝나는 핸들러 경로를 실제
-// HTTP 응답 본문까지 검사해, 상수가 응답에 실제로 실리는 연결을 확인한다. 세 핸들러 모두
-// s.m.Task(맵 조회) → s.engine.beginTaskOperation(sync.Map 기반 삭제 장벽) → 요청 본문
-// 검증 순이라, tasks 맵에 작업 하나와 빈 Engine 만 있으면 Store·DB 없이 돌아간다.
+// TestGoalHandlersResponsesLocalized は、DB に触れずに終わるハンドラー経路を実際の
+// HTTP 応答本文まで検査し、定数が応答に実際に載るつながりを確認する。三つのハンドラーはすべて
+// s.m.Task（マップ照会）→ s.engine.beginTaskOperation（sync.Map ベースの削除障壁）→ リクエスト本文
+// 検証の順なので、tasks マップにタスク一つと空の Engine があれば Store・DB なしで動く。
 func TestGoalHandlersResponsesLocalized(t *testing.T) {
-	// deleting 장벽이 세워진 서버: beginTaskOperation 이 false 를 돌려 409 를 낸다.
+	// deleting の障壁が立ったサーバー: beginTaskOperation が false を返し 409 を出す。
 	deletingServer := func() *Server {
 		s := &Server{m: &Manager{tasks: map[string]*Task{"t1": {ID: "t1"}}}, engine: &Engine{}}
 		s.engine.deleting.Store("t1", true)
 		return s
 	}
-	// 장벽이 없는 서버: beginTaskOperation 이 true 를 돌려 입력 검증까지 진행한다.
+	// 障壁のないサーバー: beginTaskOperation が true を返し、入力検証まで進む。
 	liveServer := func() *Server {
 		return &Server{m: &Manager{tasks: map[string]*Task{"t1": {ID: "t1"}}}, engine: &Engine{}}
 	}

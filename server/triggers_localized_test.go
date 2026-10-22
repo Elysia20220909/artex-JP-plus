@@ -2,10 +2,10 @@ package server
 
 import "testing"
 
-// triggers.go 의 트리거 설정 검증 오류 문구를 한국어로 유지하는 회귀 방어 테스트다.
-// 한국어 판정은 F3a 가 만든 assertKoreanError(한글 포함·중국어 한자 0)를 재사용한다.
+// triggers.go のトリガー設定検証エラー文言を韓国語のまま維持する回帰防御テスト。
+// 韓国語判定は F3a が作った assertKoreanError（ハングルを含み、中国語の漢字は 0）を再利用する。
 
-// TestTriggerErrorConstantsLocalized 는 오류 상수 3종이 전부 한국어임을 단언한다.
+// TestTriggerErrorConstantsLocalized は、エラー定数 3 種がすべて韓国語であることを断言する。
 func TestTriggerErrorConstantsLocalized(t *testing.T) {
 	cases := []struct {
 		name string
@@ -20,9 +20,9 @@ func TestTriggerErrorConstantsLocalized(t *testing.T) {
 	}
 }
 
-// TestValidateTriggerLocalized 는 validateTrigger 순수 함수를 실제로 호출해, 조건 누락·도구
-// 미선택 경로가 한국어 상수를 돌려주고 유효 입력은 빈 문자열을 돌려줌을 확인한다. 이 반환값은
-// pgCreateTrigger·pgUpdateTrigger 가 writeErr(400, msg) 로 사용자에게 그대로 노출한다.
+// TestValidateTriggerLocalized は validateTrigger 純関数を実際に呼び出し、条件の欠落・ツール
+// 未選択の経路が韓国語の定数を返し、有効な入力は空文字列を返すことを確認する。この戻り値は
+// pgCreateTrigger・pgUpdateTrigger が writeErr(400, msg) でユーザーにそのまま出す。
 func TestValidateTriggerLocalized(t *testing.T) {
 	if msg := validateTrigger(&triggerReq{}); msg != errTriggerNoCondition {
 		t.Fatalf("조건 누락 문구 = %q, 기대 = %q", msg, errTriggerNoCondition)

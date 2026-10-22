@@ -26,14 +26,14 @@ const (
 	maxConversationTitleRunes    = 200
 )
 
-// 대화(채팅) 엔드포인트가 HTTP 응답으로 돌려주는 사용자 노출 문구다. 한국어 UI 에서
-// 요청이 실패하면 이 문구가 그대로 토스트로 뜨므로 한국어로 둔다. 요청 필드명
-// (agent_key·title·pinned·ids·id)·식별자(LLM·API Key·token)는 사용자가 요청을 고치는 데
-// 쓰는 값이라 원문 그대로 둔다. 用語: 配置→설정(B4c-5), agent→에이전트. %d 가 든 상수는
-// fmt.Sprintf 형식 문자열이다. 기본 대화 제목·센티넬은 아래 convDefaultTitle·
-// convAttachmentTitle 로 분리했고(F8), 재검증 사유·트랜스크립트 오류 문구는 아래
-// convRetest* 상수·transcriptErrorSummary 로 분리했다(F9). 트리거 메시지 골격은 아직
-// 이 묶음 밖이다(F10·저널 참조). 로그·주석은 BRIEF 방침상 최하위.
+// 対話（チャット）エンドポイントが HTTP 応答で返す、利用者に見える文言である。韓国語 UI で
+// リクエストが失敗すると、この文言がそのままトーストに出るので韓国語のままにする。リクエストのフィールド名
+// （agent_key・title・pinned・ids・id）と識別子（LLM・API Key・token）は、利用者がリクエストを直すのに
+// 使う値なので原文のままにする。用語: 配置→설정(B4c-5)、agent→エージェント。%d を含む定数は
+// fmt.Sprintf の書式文字列である。既定の対話タイトルとセンチネルは下の convDefaultTitle・
+// convAttachmentTitle に分け（F8）、再検証の理由とトランスクリプトのエラー文言は下の
+// convRetest* 定数と transcriptErrorSummary に分けた（F9）。トリガーメッセージの骨格はまだ
+// この束の外である（F10・ジャーナル参照）。ログとコメントは BRIEF 方針上、優先度が最も低い。
 var (
 	convErrRequestTooLarge = locale.T("요청 본문이 너무 큽니다", "リクエスト本文が大きすぎます")
 	convErrAgentKeyEmpty   = locale.T("agent_key 는 비어 있을 수 없습니다", "agent_key は空にできません")
@@ -49,29 +49,29 @@ var (
 	convErrBusy            = locale.T("이 대화가 이전 메시지를 처리하고 있습니다. 잠시 기다려 주세요", "この対話は、前のメッセージを処理しています。しばらくお待ちください")
 )
 
-// 대화 기본 제목. convDefaultTitle 은 표시 문구이자 센티넬이다. 대화를 만들 때 제목으로
-// 쓰고, 첫 사용자 메시지가 오면 제목이 비었거나 이 값일 때만 자동 제목으로 덮어쓴다
-// (sendConversationMessage). 대입하는 쪽과 비교하는 쪽이 어긋나면 자동 제목 분기가
-// 깨지므로 한 상수로 묶는다. convAttachmentTitle 은 첨부만 보낸 첫 메시지의 기본 제목이다.
+// 対話の既定タイトル。convDefaultTitle は表示文言でありセンチネルでもある。対話を作るときのタイトルに
+// 使い、最初のユーザーメッセージが来たとき、タイトルが空かこの値のときだけ自動タイトルで上書きする
+// （sendConversationMessage）。代入する側と比較する側がずれると自動タイトルの分岐が
+// 壊れるので、一つの定数にまとめる。convAttachmentTitle は添付だけを送った最初のメッセージの既定タイトルである。
 var (
 	convDefaultTitle    = locale.T("새 대화", "新しい対話")
 	convAttachmentTitle = locale.T("첨부 메시지", "添付メッセージ")
 )
 
-// 재검증(finding_retest) 종결 사유. runConversationTurn 이 재검증 대화를 봉인할 때 쓰고,
-// finding_retests.error 컬럼에 저장돼 재검증 패널(finding-retest-panel) 의 item.error 로
-// 그대로 노출된다(사용자 노출). db/finding_retests.go 의 형제 사유(결론 미저장·서비스 재시작)도
-// 같은 컬럼·패널이라 그 파일에서 함께 한국어로 둔다. 종결 상태 값("failed"/"stopped"/
-// "completed")은 StatusLabel 로 한국어 라벨에 매핑되는 센티넬이라 ASCII 로 유지한다(F9).
+// 再検証（finding_retest）の終了理由。runConversationTurn が再検証の対話を封じるときに使い、
+// finding_retests.error 列に保存され、再検証パネル（finding-retest-panel）の item.error として
+// そのまま見える（利用者向け）。db/finding_retests.go の兄弟理由（結論未保存・サービス再起動）も
+// 同じ列・パネルなので、そのファイルで一緒に韓国語のままにする。終了状態の値（"failed"/"stopped"/
+// "completed"）は StatusLabel で韓国語ラベルに写されるセンチネルなので ASCII のままにする（F9）。
 var (
 	convRetestFailedToStart    = locale.T("재검증을 시작하지 못했습니다", "再検証を開始できませんでした")
 	convRetestStatusReadFailed = locale.T("재검증 상태를 읽지 못했습니다. 다시 시작해 주세요", "再検証の状態を読み取れませんでした。もう一度開始してください")
 	convRetestStoppedOrClosed  = locale.T("재검증이 중지되었거나 서비스가 종료되었습니다", "再検証が停止された、またはサービスが終了しました")
 )
 
-// isDefaultConversationTitle 은 대화가 아직 자동 생성된 기본 제목(빈 값 또는
-// convDefaultTitle)을 달고 있는지 알려준다. 이 경우 첫 사용자 메시지가 제목을 자동으로
-// 덮어쓴다. 생성 기본값과 이 판정이 같은 상수를 쓰므로 둘이 어긋날 수 없다.
+// isDefaultConversationTitle は、対話がまだ自動生成の既定タイトル（空、または
+// convDefaultTitle）を持っているかを返す。このとき最初のユーザーメッセージがタイトルを自動で
+// 上書きする。生成時の既定値とこの判定が同じ定数を使うので、両者がずれることはない。
 func isDefaultConversationTitle(title string) bool {
 	return title == "" || title == convDefaultTitle
 }
@@ -544,10 +544,10 @@ func (s *Server) conversationRunContext(id int64, busyKey string) (context.Conte
 	return ctx, cancel
 }
 
-// transcriptErrorSummary 는 실행이 실패했을 때 활동 전사(transcript)에 남기는 오류 요약을
-// 만든다. label 은 실패한 주체를 가리키며, 채팅 턴은 빈 문자열, 작업 메인 에이전트는
-// "메인 에이전트"를 넣는다. 두 전사 모두 "(…오류: …)" 형태로 같게 렌더되도록 한 곳에 모은다.
-// err 원문은 그대로 보존하고 바깥 라벨만 한국어로 둔다(F9).
+// transcriptErrorSummary は、実行が失敗したときに活動トランスクリプトへ残すエラー要約を
+// 作る。label は失敗した主体を指し、チャットのターンは空文字、タスクのメインエージェントは
+// 「メインエージェント」を入れる。二つのトランスクリプトがどちらも「(…エラー: …)」の形で描かれるよう、一箇所に集める。
+// err の原文はそのまま残し、外側のラベルだけを韓国語にする（F9）。
 func transcriptErrorSummary(label, errMsg string) string {
 	if label != "" {
 		label += " "
@@ -757,19 +757,19 @@ func (s *Server) nextTriggerRun(agentKey string, cfg triggerBehavior) triggeredR
 	return mergeTriggeredRuns(group)
 }
 
-// [F10/F19 경계 판정 · 두뇌 입력 보존] 아래 P3 트리거 메시지 합성부(taskContextHeader·
-// finalTriggerMessage·mergeTriggeredRuns·mergeAllRuns)가 만드는 중국어 문구는 번역하지 않고
-// 원문을 보존한다. 조립된 message 는 runTriggeredRun 에서 finalTriggerMessage(item) →
-// ca.Chat 의 user 메시지로 들어가는 에이전트 입력(두뇌)이자, 동시에 AppendConvActivity
-// (kind="user")로 전사에 노출되는 이중 용도 문자열이다. 대상: `【任务 …】`(작업 컨텍스트
-// 헤더)·`【本会话合并了…请一并处理】`(합병 안내)·`── 触发 N ──`(구분선). BRIEF 경계 #1
-// (에이전트 두뇌는 번역하지 않는다 — TSecBench 벤치마크 동작 보존)에 해당하고, 표시만
-// 한국어로 가르려면 두뇌용·전사용 두 문자열을 따로 나르도록 구조를 바꿔야 해(F16 동형)
-// 고위험·저가치라 보류한다. 합병 run 의 conversation 제목(`合并触发 · …`)은 ca.Chat 에
-// 안 들어가는 표시 전용이지만, 그 본문(위 보존 대상)이 중국어로 고정되므로 제목만 바꾸면
-// 한 대화에서 제목=한국어·본문=중국어로 섞인다(F7·F8·F12 혼재 금지) — 가치도 낮아 함께 보존.
-// 회귀 가드: trigger_merge_test.go 가 `【任务 #`·`── 触发 `·`共 N 个任务`·`【本会话合并了`·
-// `（目标：` 프레이밍을 핀한다(우발 한국어화 시 FAIL).
+// [F10/F19 境界判定 · 頭脳入力の保持] 下の P3 トリガーメッセージ合成部（taskContextHeader・
+// finalTriggerMessage・mergeTriggeredRuns・mergeAllRuns）が作る中国語の文言は翻訳せず、
+// 原文を保つ。組み立てた message は runTriggeredRun で finalTriggerMessage(item) →
+// ca.Chat の user メッセージとして入るエージェント入力（頭脳）であり、同時に AppendConvActivity
+// （kind="user"）でトランスクリプトに出る二重用途の文字列である。対象: `【任务 …】`（タスクのコンテキスト
+// ヘッダー）・`【本会话合并了…请一并处理】`（合併の案内）・`── 触发 N ──`（区切り線）。BRIEF 境界 #1
+// （エージェントの頭脳は翻訳しない — TSecBench ベンチマークの動作を保つ）に当たり、表示だけを
+// 韓国語に分けるには頭脳用とトランスクリプト用の二つの文字列を別々に運ぶよう構造を変える必要があり（F16 と同型）、
+// 高リスク・低価値なので見送る。合併 run の conversation タイトル（`合并触发 · …`）は ca.Chat に
+// 入らない表示専用だが、その本文（上の保持対象）が中国語で固定されるので、タイトルだけ変えると
+// 一つの対話でタイトル=韓国語・本文=中国語と混ざる（F7・F8・F12 の混在禁止）。価値も低いので一緒に保つ。
+// 回帰ガード: trigger_merge_test.go が `【任务 #`・`── 触发 `・`共 N 个任务`・`【本会话合并了`・
+// `（目标：` のフレーミングをピンする（誤って韓国語化すると FAIL）。
 //
 // taskContextHeader renders a task's description/goal once. Same-task fires share
 // this block, so the scheduler no longer repeats it per event (a long task goal

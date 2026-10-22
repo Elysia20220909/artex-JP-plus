@@ -48,7 +48,7 @@ def initialize(accept=False):
             value = str(uuid.uuid4()) if name == 'hec-token' else secrets.token_hex(32)
             path.write_text(value + '\n')
         if not path.read_text().strip():
-            raise RuntimeError('기존 실습 비밀 파일이 비어 있습니다. 자동 교체하지 않습니다.')
+            raise RuntimeError('既存の演習秘密ファイルが空です。自動では置き換えません。')
         path.chmod(0o600)
     if accept:
         save_json(STATE / 'terms-acceptance.json', {
@@ -61,7 +61,7 @@ def initialize(accept=False):
         modefile.write_text('DetectionOnly\n')
     mode = modefile.read_text().strip()
     if mode not in ('DetectionOnly', 'On'):
-        raise RuntimeError('실습 WAF 모드 파일을 확인하세요.')
+        raise RuntimeError('演習 WAF のモードファイルを確認してください。')
     accepted = (STATE / 'terms-acceptance.json').exists()
     entries = {
         'LAB_SPLUNK_PASSWORD': (STATE / 'splunk-admin-password').read_text().strip(),
@@ -90,18 +90,18 @@ def bootstrap(*args):
 def start(accept=False):
     initialize(accept)
     if not (STATE / 'terms-acceptance.json').exists():
-        raise RuntimeError('Splunk 약관 확인 후 start --accept-splunk-terms로 실행하세요. init은 약관에 동의하지 않습니다.')
+        raise RuntimeError('Splunk の利用規約を確認したあと、start --accept-splunk-terms で実行してください。init は利用規約に同意しません。')
     compose('up', '-d', 'juice-shop', 'waf', 'splunk')
     # Docker creates the parent of the read-only metadata file as root. Only
     # this volume directory must be writable for Splunk's REST-created ACLs;
     # the shipped default.meta and app configuration remain read-only.
     compose('exec', '-T', '--user', '0', 'splunk', 'chown',
             'splunk:splunk', '/opt/splunk/etc/apps/artex_lab/metadata')
-    print('Splunk 초기화를 기다립니다. Apple Silicon에서는 첫 실행이 오래 걸릴 수 있습니다.', flush=True)
+    print('Splunk の初期化を待っています。Apple Silicon では初回の実行に時間がかかることがあります。', flush=True)
     bootstrap('configure', '--trust-local-new-instance')
     compose('up', '-d', 'collector')
-    print('실습 대상 http://localhost:18790 / Splunk http://localhost:18000')
-    print('다음: ./scripts/purple-lab.sh connect 그리고 새 WAF 대상에서 ARTEX 진단')
+    print('演習対象 http://localhost:18790 / Splunk http://localhost:18000')
+    print('次: ./scripts/purple-lab.sh connect を実行し、新しい WAF 対象で ARTEX 診断')
 
 
 def status():
@@ -110,9 +110,9 @@ def status():
     path = EVIDENCE / 'logs/collector-status.json'
     if path.exists():
         data = json.loads(path.read_text())
-        print('수집기:', json.dumps({k: data.get(k) for k in
+        print('コレクタ:', json.dumps({k: data.get(k) for k in
               ('updated_at', 'healthy', 'hec_healthy', 'pending_count')}, ensure_ascii=False))
-    print('계정 정보는 .local-runtime/purple-lab/의 비공개 파일에만 보관합니다.')
+    print('アカウント情報は .local-runtime/purple-lab/ の非公開ファイルにだけ保管します。')
 
 
 def mode(value):
@@ -122,7 +122,7 @@ def mode(value):
     initialize()
     compose('up', '-d', '--no-deps', '--force-recreate', 'waf')
     wait_for_waf()
-    print('WAF 모드:', selected, '(전환 전후 수집 구간을 하나로 합치지 마세요.)')
+    print('WAF モード:', selected, '（切り替え前後の収集区間を 1 つにまとめないでください。）')
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -143,7 +143,7 @@ def wait_for_waf():
         except (OSError, urllib.error.URLError, http.client.HTTPException):
             pass
         time.sleep(1)
-    raise RuntimeError('모드 변경 후 WAF가 준비되지 않았습니다. 실습 상태를 확인하세요.')
+    raise RuntimeError('モード変更後、WAF の準備ができていません。演習の状態を確認してください。')
 
 
 def artex_request(path, data=None):
@@ -174,7 +174,7 @@ def connect():
         subprocess.run(['docker', 'network', 'connect', 'artex-purple-lab-front',
                         'artex-local-artex-1'], check=True)
     sources = artex_request('/api/purple/sources').get('sources', [])
-    matching = [s for s in sources if s.get('name') == '로컬 Purple 실습 Splunk']
+    matching = [s for s in sources if s.get('name') == 'ローカル Purple 演習用 Splunk']
     expected = {'base_url': 'https://purple-lab-splunk:8089',
                 'index': 'artex_lab', 'audit_sourcetype': 'artex:lab:audit',
                 'alert_sourcetype': 'artex:lab:alert',
@@ -182,25 +182,25 @@ def connect():
                 'tls_fingerprint': pin}
     if not matching:
         source = artex_request('/api/purple/sources', {
-            'name': '로컬 Purple 실습 Splunk', 'enabled': True,
+            'name': 'ローカル Purple 演習用 Splunk', 'enabled': True,
             'config': expected,
             'username': 'artex_lab_search', 'password': password})
         source_id = source['id']
     else:
         if len(matching) != 1 or matching[0].get('config') != expected or not matching[0].get('enabled') or not matching[0].get('credential_set'):
-            raise RuntimeError('같은 이름의 기존 실습 연결이 현재 설정과 다릅니다. 연결 관리에서 확인하세요.')
+            raise RuntimeError('同名の既存演習接続が現在の設定と異なります。接続管理で確認してください。')
         source_id = matching[0]['id']
     if artex_request(f'/api/purple/sources/{source_id}/test', {}).get('ok') is not True:
-        raise RuntimeError('ARTEX에서 실습 Splunk 연결 확인에 실패했습니다.')
+        raise RuntimeError('ARTEX で演習用 Splunk の接続確認に失敗しました。')
     asset = artex_request('/api/assets', {'assets': [{'type': 'service',
         'url': TARGET, 'page_title': 'Purple lab: Juice Shop via WAF'}]})
     rows = asset.get('results', [])
     if asset.get('errors') or len(rows) != 1 or rows[0].get('type') != 'service' or not str(rows[0].get('id', '')).isdigit() or int(rows[0]['id']) <= 0:
-        raise RuntimeError('실습 WAF 자산 등록에 실패했습니다. ARTEX 자산 목록을 확인하세요.')
+        raise RuntimeError('演習 WAF 資産の登録に失敗しました。ARTEX の資産一覧を確認してください。')
     save_json(STATE / 'artex-connection.json', {'source_id': source_id, 'target': TARGET,
                'asset_result': asset})
-    print('ARTEX에 새 실습 Splunk 연결과 WAF 자산을 등록했습니다. source_id=', source_id)
-    print('새 작업의 점검 대상:', TARGET, '(기존 취약점의 대상은 변경하지 않습니다.)')
+    print('ARTEX に新しい演習用 Splunk 接続と WAF 資産を登録しました。source_id=', source_id)
+    print('新しい作業の点検対象:', TARGET, '（既存の脆弱性の対象は変更しません。）')
 
 
 def export_logs(verification_id, start, end):
@@ -210,9 +210,9 @@ def export_logs(verification_id, start, end):
     first = datetime.fromisoformat(start.replace('Z', '+00:00'))
     last = datetime.fromisoformat(end.replace('Z', '+00:00'))
     if first.tzinfo is None or last.tzinfo is None or not first < last:
-        raise RuntimeError('시작·종료 시각은 시간대가 있는 ISO 8601 형식이어야 합니다.')
+        raise RuntimeError('開始時刻と終了時刻は、タイムゾーン付きの ISO 8601 形式でなければなりません。')
     if (last - first).total_seconds() > 86400 or last.timestamp() > time.time():
-        raise RuntimeError('방어 검증 내보내기는 과거 24시간 이내 구간으로 나누세요.')
+        raise RuntimeError('防御検証のエクスポートは、過去 24 時間以内の区間に分けてください。')
     client = Client('https://127.0.0.1:18089',
         (STATE / 'splunk-management.sha256').read_text().strip(), 'artex_lab_search',
         (STATE / 'splunk-search-password').read_text().strip())
@@ -225,9 +225,9 @@ def export_logs(verification_id, start, end):
         search = f'search index=artex_lab sourcetype="artex:lab:{kind}" | fields _raw _time | spath | where artex_verification_id="{identifier}" | head 10001'
         rows, warnings = client.export(search, first.timestamp(), last.timestamp())
         if warnings or len(rows) > 10000:
-            raise RuntimeError('Splunk 내보내기에 경고 또는 이벤트 한도 초과가 있습니다.')
+            raise RuntimeError('Splunk のエクスポートに警告、またはイベント上限の超過があります。')
         if any(not isinstance(row.get('_raw'), str) for row in rows):
-            raise RuntimeError('Splunk 검색 결과에 원문이 없습니다.')
+            raise RuntimeError('Splunk 検索結果に原文がありません。')
         raw = ''.join(row['_raw'] + '\n' for row in rows)
         file = folder / (kind + '.jsonl')
         file.write_text(raw)
@@ -235,12 +235,12 @@ def export_logs(verification_id, start, end):
         metadata['files'][kind] = {'count': len(rows),
              'sha256': hashlib.sha256(raw.encode()).hexdigest()}
     save_json(folder / 'manifest.json', metadata)
-    print('실제 감사·Splunk 경보 파일:', folder)
-    print('원본 수집·기간·수집기 상태를 확인한 뒤 전체 내보내기 확인을 선택하세요.')
+    print('実際の監査・Splunk アラートファイル:', folder)
+    print('原本の収集、期間、コレクタの状態を確認したあと、エクスポート全体の確認を選択してください。')
 
 
 def main():
-    parser = argparse.ArgumentParser(description='별도 Juice Shop·WAF·Splunk 실습 환경')
+    parser = argparse.ArgumentParser(description='別個の Juice Shop・WAF・Splunk 演習環境')
     commands = parser.add_subparsers(dest='command', required=True)
     commands.add_parser('init')
     commands.add_parser('start').add_argument('--accept-splunk-terms', action='store_true')
@@ -250,7 +250,7 @@ def main():
     commands.add_parser('check').add_argument('--waf-only', action='store_true')
     commands.add_parser('mode').add_argument('value', choices=['detection', 'blocking'])
     commands.add_parser('alerts').add_argument('value', choices=['on', 'off'])
-    commands.add_parser('loop-rule', help='격리된 로컬 실습 Splunk에 구조화 규칙 배포').add_argument('arguments', nargs=argparse.REMAINDER)
+    commands.add_parser('loop-rule', help='隔離されたローカル演習用 Splunk への構造化ルールの適用').add_argument('arguments', nargs=argparse.REMAINDER)
     p = commands.add_parser('export')
     p.add_argument('--uuid', required=True)
     p.add_argument('--start', required=True)
@@ -259,7 +259,7 @@ def main():
     try:
         if args.command == 'init':
             initialize()
-            print('로컬 실습 비밀·폴더 준비 완료. 아직 컨테이너를 실행하지 않았습니다.')
+            print('ローカル演習の秘密情報とフォルダの準備が完了しました。まだコンテナは実行していません。')
         elif args.command == 'start': start(args.accept_splunk_terms)
         elif args.command == 'stop': compose('stop')
         elif args.command == 'status': status()
@@ -275,7 +275,7 @@ def main():
     except (OSError, ValueError, RuntimeError, LabError, urllib.error.URLError, subprocess.SubprocessError) as exc:
         # Never print server bodies, subprocess output or credentials.
         if isinstance(exc, (RuntimeError, LabError)): print(str(exc), file=sys.stderr)
-        else: print('실습 작업에 실패했습니다. 실행 상태·권한·연결을 확인하세요.', file=sys.stderr)
+        else: print('演習の作業に失敗しました。実行状態、権限、接続を確認してください。', file=sys.stderr)
         return 1
     return 0
 

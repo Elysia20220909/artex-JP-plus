@@ -31,7 +31,7 @@ class ControlTests(unittest.TestCase):
                 return result(' M api/app.py\n')
 
             with patch.object(control, 'SOURCE', source), patch.object(control, 'git', fake_git):
-                with self.assertRaisesRegex(control.RangeError, '로컬 변경'):
+                with self.assertRaisesRegex(control.RangeError, 'ローカル変更'):
                     control.verify_source()
             self.assertEqual(len(calls), 3)
             self.assertFalse(any('fetch' in c or 'checkout' in c for c in calls))
@@ -41,7 +41,7 @@ class ControlTests(unittest.TestCase):
             source = Path(folder)
             (source / '.git').mkdir()
             with patch.object(control, 'SOURCE', source), patch.object(control, 'git', return_value=result('0' * 40)) as git:
-                with self.assertRaisesRegex(control.RangeError, '커밋'):
+                with self.assertRaisesRegex(control.RangeError, 'コミット'):
                     control.verify_source()
             self.assertEqual(git.call_count, 1)
 
@@ -187,7 +187,7 @@ class ControlTests(unittest.TestCase):
 
         opener = Opener()
         with patch.object(control.urllib.request, 'build_opener', return_value=opener) as builder:
-            with self.assertRaisesRegex(control.RangeError, '한도'):
+            with self.assertRaisesRegex(control.RangeError, '上限'):
                 control.get('/health')
         self.assertEqual(opener.request.get_method(), 'GET')
         self.assertEqual(opener.request.full_url, 'http://127.0.0.1:4000/health')
@@ -240,7 +240,7 @@ class ControlTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             state = Path(folder) / 'state'
             with patch.object(control, 'STATE', state), patch.object(control, 'run', return_value=result()) as run:
-                with self.assertRaisesRegex(control.RangeError, '프로필'):
+                with self.assertRaisesRegex(control.RangeError, 'プロファイル'):
                     control.sso('login')
                 run.assert_not_called()
                 config = state / 'aws-sso/config'

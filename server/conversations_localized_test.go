@@ -11,12 +11,12 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// conversations.go 의 대화(채팅) API 에러 응답을 한국어로 유지하는 회귀 방어 테스트다.
-// 한국어 판정은 F3a 가 만든 assertKoreanError(한글 포함·중국어 한자 0)를 재사용한다.
+// conversations.go の対話（チャット）API エラー応答を韓国語のまま保つ回帰防御テストである。
+// 韓国語の判定は F3a が作った assertKoreanError（ハングルを含む・中国語の漢字 0）を再利用する。
 
-// TestConversationErrorConstantsLocalized 는 응답 상수 12종이 전부 한국어임을 단언한다.
-// 핸들러는 s.pg(w)(DB)를 먼저 거쳐 DB 없는 이 호스트에서 끝까지 못 도므로, 상수 자체를
-// 단언한다(auth.go 선례). %d 가 든 형식 문자열은 실제 인자로 채워 최종 문구를 검사한다.
+// TestConversationErrorConstantsLocalized は、応答定数 12 種がすべて韓国語であることを断言する。
+// ハンドラーは s.pg(w)（DB）を先に通るので、DB のないこのホストでは最後まで進めず、定数そのものを
+// 断言する（auth.go の先例）。%d を含む書式文字列は実際の引数で埋めて、最終文言を検査する。
 func TestConversationErrorConstantsLocalized(t *testing.T) {
 	cases := []struct {
 		name string
@@ -40,12 +40,12 @@ func TestConversationErrorConstantsLocalized(t *testing.T) {
 	}
 }
 
-// TestDecodeConversationRequestTooLargeLocalized 는 요청 본문 초과 경로를 실제 HTTP 응답
-// 본문까지 검사한다. decodeConversationRequest 는 Server(DB)를 거치지 않는 패키지 함수라
-// DB 없이 돌 수 있고, 상수가 응답에 실제로 실리는 연결까지 확인한다(요청 본문 초과 →
-// 413 + 한국어 문구).
+// TestDecodeConversationRequestTooLargeLocalized は、リクエスト本文の超過経路を実際の HTTP 応答
+// 本文まで検査する。decodeConversationRequest は Server（DB）を通らないパッケージ関数なので
+// DB なしで動け、定数が応答に実際に載るつながりまで確認する（リクエスト本文の超過 →
+// 413 + 韓国語の文言）。
 func TestDecodeConversationRequestTooLargeLocalized(t *testing.T) {
-	// 64KB 한도를 넘기는 유효 JSON 본문. MaxBytesReader 가 읽기 도중 한도 초과를 돌려준다.
+	// 64KB の上限を超える有効な JSON 本文。MaxBytesReader が読み取りの途中で上限超過を返す。
 	body := `{"title":"` + strings.Repeat("a", maxConversationRequestBytes+1024) + `"}`
 	req := httptest.NewRequest(http.MethodPost, "/api/conversations", strings.NewReader(body))
 	rec := httptest.NewRecorder()
@@ -70,9 +70,9 @@ func TestDecodeConversationRequestTooLargeLocalized(t *testing.T) {
 	assertKoreanError(t, "decode.too_large.response", resp.Error)
 }
 
-// TestConversationDefaultTitlesLocalized 는 대화 기본 제목 두 상수(F8)가 한국어이고 서로
-// 구별됨을 단언한다. convDefaultTitle 은 생성 기본값이자 자동 제목 분기의 센티넬이므로,
-// 중국어 "新对话" 로 되돌아가면 사용자가 대화 목록·삭제 다이얼로그에서 중국어를 보게 된다.
+// TestConversationDefaultTitlesLocalized は、対話の既定タイトル二つの定数（F8）が韓国語であり、互いに
+// 区別されることを断言する。convDefaultTitle は生成時の既定値であり自動タイトル分岐のセンチネルなので、
+// 中国語の「新对话」に戻ると、利用者が対話一覧と削除ダイアログで中国語を見ることになる。
 func TestConversationDefaultTitlesLocalized(t *testing.T) {
 	assertKoreanError(t, "default_title", convDefaultTitle)
 	assertKoreanError(t, "attachment_title", convAttachmentTitle)
@@ -81,9 +81,9 @@ func TestConversationDefaultTitlesLocalized(t *testing.T) {
 	}
 }
 
-// TestIsDefaultConversationTitle 는 자동 제목 분기의 판정을 핀 고정한다. 생성 기본값
-// (convDefaultTitle)과 빈 제목은 자동 제목 대상이고, 사용자가 지은 제목은 아니다. 생성
-// 기본값과 센티넬이 같은 상수라 둘이 어긋나 자동 제목이 안 붙는 회귀를 막는다.
+// TestIsDefaultConversationTitle は、自動タイトル分岐の判定をピンする。生成時の既定値
+// （convDefaultTitle）と空のタイトルは自動タイトルの対象で、利用者が付けたタイトルは対象ではない。生成時の
+// 既定値とセンチネルが同じ定数なので、両者がずれて自動タイトルが付かない回帰を防ぐ。
 func TestIsDefaultConversationTitle(t *testing.T) {
 	if !isDefaultConversationTitle("") {
 		t.Fatal("빈 제목은 자동 제목 대상이어야 한다")
@@ -96,18 +96,18 @@ func TestIsDefaultConversationTitle(t *testing.T) {
 	}
 }
 
-// TestConversationRetestReasonsLocalized 는 재검증 종결 사유 세 상수(F9)가 한국어임을
-// 단언한다. 이 값들은 finding_retests.error 컬럼에 저장돼 재검증 패널 item.error 로
-// 노출되므로, 중국어로 되돌아가면 사용자가 패널에서 중국어 사유를 보게 된다.
+// TestConversationRetestReasonsLocalized は、再検証の終了理由三つ（F9）が韓国語であることを
+// 断言する。これらの値は finding_retests.error 列に保存され、再検証パネルの item.error として
+// 出るので、中国語に戻ると利用者がパネルで中国語の理由を見ることになる。
 func TestConversationRetestReasonsLocalized(t *testing.T) {
 	assertKoreanError(t, "retest_failed_to_start", convRetestFailedToStart)
 	assertKoreanError(t, "retest_status_read_failed", convRetestStatusReadFailed)
 	assertKoreanError(t, "retest_stopped_or_closed", convRetestStoppedOrClosed)
 }
 
-// TestTranscriptErrorSummaryLocalized 는 활동 전사 오류 래퍼(F9)를 핀 고정한다. 채팅 턴
-// (라벨 없음)과 작업 메인 에이전트("메인 에이전트") 두 호출이 같은 "(…오류: …)" 형태로
-// 나오고, 안쪽 err 원문은 그대로 보존되며 래퍼에 중국어 한자·전각 부호가 없어야 한다.
+// TestTranscriptErrorSummaryLocalized は、活動トランスクリプトのエラーラッパー（F9）をピンする。チャットのターン
+// （ラベルなし）とタスクのメインエージェント（「メインエージェント」）の二つの呼び出しが同じ「(…エラー: …)」の形で
+// 出て、内側の err 原文はそのまま残り、ラッパーに中国語の漢字と全角記号があってはならない。
 func TestTranscriptErrorSummaryLocalized(t *testing.T) {
 	cases := []struct {
 		name  string
@@ -126,12 +126,12 @@ func TestTranscriptErrorSummaryLocalized(t *testing.T) {
 		if !strings.Contains(got, c.errm) {
 			t.Fatalf("%s: err 원문이 보존되지 않았습니다: %q", c.name, got)
 		}
-		// 전각 괄호·콜론이 ASCII 로 치환됐는지 확인한다(F1·fluent-korean 방침).
+		// 全角の括弧・コロンが ASCII に置き換わったかを確認する（F1・fluent-korean 方針）。
 		if strings.ContainsAny(got, "（）：") {
 			t.Fatalf("%s: 전각 부호가 남아 있습니다: %q", c.name, got)
 		}
-		// 래퍼 라벨에 한글이 있고 중국어 한자가 없어야 한다(err 원문은 검사 대상이 아니라
-		// ASCII 로 고정). 라벨이 없는 채팅 턴도 "오류" 한글을 포함한다.
+		// ラッパーのラベルにハングルがあり、中国語の漢字があってはならない（err の原文は検査対象ではなく
+		// ASCII に固定する）。ラベルのないチャットのターンもハングルの「오류」を含む。
 		wrapper := strings.ReplaceAll(got, c.errm, "")
 		assertKoreanError(t, c.name+".wrapper", wrapper)
 	}

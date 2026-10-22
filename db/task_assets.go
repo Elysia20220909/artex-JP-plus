@@ -17,7 +17,7 @@ const (
 	defaultTaskAssetSource    = "system"
 )
 
-// manualTaskScopeSummary는 locale 로 정해지므로 상수 블록 밖의 변수다.
+// manualTaskScopeSummary は locale で決まるので、定数ブロックの外の変数である。
 var manualTaskScopeSummary = locale.T("사용자가 테스트 자산 페이지에서 직접 추가", "ユーザーがテスト資産ページから直接追加")
 
 var (

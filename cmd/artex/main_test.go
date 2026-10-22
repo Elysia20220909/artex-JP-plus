@@ -36,7 +36,7 @@ func TestPrintBannerLocalized(t *testing.T) {
 	if ok := strings.TrimSpace(out) != ""; !ok {
 		t.Fatal("배너가 비어 있다")
 	}
-	// ASCII 아트 줄은 제외하고, 문구가 있는 줄만 현재 로캘 기준으로 검사한다.
+	// ASCII アートの行は除き、文言のある行だけを現在のロケール基準で検査する。
 	for _, line := range strings.Split(out, "\n") {
 		if strings.ContainsFunc(line, func(r rune) bool { return r > 0x2FF }) {
 			localetest.Assert(t, "배너", line)

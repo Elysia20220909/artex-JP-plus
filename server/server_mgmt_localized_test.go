@@ -59,7 +59,7 @@ func TestServerMgmtConstantsLocalized(t *testing.T) {
 		"errMgmtTmplSyntax":         errMgmtTmplSyntax,
 		"errMgmtTmplVarPre":         errMgmtTmplVarPre,
 		"errMgmtTmplVarPost":        errMgmtTmplVarPost,
-		// 형식 문자열은 실제 포매팅 결과로 검사한다(한국어 + verb 보존).
+		// 書式文字列は実際の整形結果で検査する（韓国語 + verb の保持）。
 		"errMgmtAPIReturned": fmt.Sprintf(errMgmtAPIReturned, 404, "detail"),
 	}
 	for label, msg := range cases {
@@ -79,8 +79,8 @@ func TestServerMgmtAPIReturnedFormat(t *testing.T) {
 }
 
 // TestServerMgmtSkillExistsSentinel guards the cross-stack contract: the server's
-// duplicate-skill message must carry the "이미 존재" marker that
-// web/src/app/(main)/system/skills/page.tsx greps (msg.includes("이미 존재")) to
+// duplicate-skill message must carry the "すでに存在" marker that
+// web/src/app/(main)/system/skills/page.tsx greps (msg.includes("すでに存在")) to
 // switch into the overwrite-confirm flow. Drift here silently disables overwrite.
 func TestServerMgmtSkillExistsSentinel(t *testing.T) {
 	msg := errMgmtSkillExistsPre + "my-skill" + errMgmtSkillExistsPost
@@ -89,7 +89,7 @@ func TestServerMgmtSkillExistsSentinel(t *testing.T) {
 	if !strings.Contains(msg, marker) {
 		t.Fatalf("프론트 미러 마커 %q 가 없습니다: %q", marker, msg)
 	}
-	// 마커가 프런트 소스(system/skills/page.tsx)에도 실제로 적혀 있어야 덮어쓰기 흐름이 켜진다.
+	// マーカーがフロントのソース（system/skills/page.tsx）にも実際に書いてあり、上書きフローがオンになる。
 	src, err := os.ReadFile("../web/src/app/(main)/system/skills/page.tsx")
 	if err != nil {
 		t.Skipf("frontend source not available: %v", err)

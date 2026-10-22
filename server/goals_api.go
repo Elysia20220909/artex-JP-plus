@@ -10,9 +10,9 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// goals_api.go 가 사용자에게 돌려주는 오류 응답 문구. 명령·요청 필드명(text·vulnclass·
-// gid)·enum 은 원문 그대로 두고, 사람이 읽는 메시지만 한국어로 둔다. 영어 writeErr
-// (task not found·invalid JSON·bad goal id)는 F3b 중국어 전용 범위라 보존한다.
+// goals_api.go が利用者へ返すエラー応答の文言。コマンドとリクエストのフィールド名（text・vulnclass・
+// gid）と enum は原文のままにし、人が読むメッセージだけを韓国語にする。英語の writeErr
+// （task not found・invalid JSON・bad goal id）は F3b の中国語専用の範囲なので保つ。
 var (
 	errGoalTaskDeletingAdd    = locale.T("작업을 삭제하는 중이라 목표를 추가할 수 없습니다", "タスクを削除中のため、目標を追加できません")
 	errGoalTaskDeletingEdit   = locale.T("작업을 삭제하는 중이라 목표를 수정할 수 없습니다", "タスクを削除中のため、目標を変更できません")

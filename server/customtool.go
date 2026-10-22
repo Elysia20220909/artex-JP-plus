@@ -43,9 +43,9 @@ type customToolReq struct {
 
 var reToolKey = reAgentKey // 同 agent key 规则:小写字母开头 + 小写字母/数字/下划线
 
-// 사용자 지정 도구 CRUD·시험 실행 엔드포인트가 writeErr 로 사용자에게 돌려주는 검증
-// 오류 응답을 한국어로 고정한다. 에이전트가 읽는 도구 실행 결과(actool.Errorf)와 도구
-// 스키마 description 은 두뇌 경계라 중국어 원문을 보존한다(BRIEF 성능 보존 방침).
+// ユーザー定義ツールの CRUD・試験実行エンドポイントが writeErr で利用者へ返す検証
+// エラー応答を韓国語に固定する。エージェントが読むツール実行結果（actool.Errorf）とツール
+// スキーマの description は頭脳境界なので、中国語の原文を保つ（BRIEF の性能保全方針）。
 var (
 	errCustomToolKeyFormat          = locale.T("key는 소문자로 시작하고 소문자·숫자·밑줄만 사용할 수 있습니다", "key は小文字で始め、小文字・数字・アンダースコアのみ使えます")
 	errCustomToolKindInvalid        = locale.T("kind 값은 command, script, http, shell 중 하나여야 합니다", "kind の値は command, script, http, shell のいずれかにしてください")

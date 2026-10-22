@@ -355,19 +355,19 @@ export default function SkillsPage() {
       .agents()
       .then(setAgents)
       .catch(() => {
-        /* 조회 실패는 무시하고 기본 상태를 유지한다 */
+        /* 取得失敗は無視し、既定の状態を保つ */
       });
     api
       .mcpServers()
       .then(setMcpOptions)
       .catch(() => {
-        /* 조회 실패는 무시하고 기본 상태를 유지한다 */
+        /* 取得失敗は無視し、既定の状態を保つ */
       });
     api
       .missingSkills()
       .then(setMissing)
       .catch(() => {
-        /* 조회 실패는 무시하고 기본 상태를 유지한다 */
+        /* 取得失敗は無視し、既定の状態を保つ */
       });
     api
       .skills()
@@ -378,12 +378,12 @@ export default function SkillsPage() {
             .skillVisibility(s.name)
             .then((ids) => setVisibility((v) => ({ ...v, [s.name]: ids })))
             .catch(() => {
-              /* 가시성 조회 실패는 무시한다 */
+              /* 可視性の取得失敗は無視する */
             });
         });
       })
       .catch(() => {
-        /* 조회 실패는 무시하고 기본 상태를 유지한다 */
+        /* 取得失敗は無視し、既定の状態を保つ */
       });
   }, []);
 
@@ -401,7 +401,7 @@ export default function SkillsPage() {
     } catch (e) {
       const msg = (e as Error).message;
       // offer overwrite when the skill already exists
-      // (server_mgmt.go errMgmtSkillExistsPre 와 짝 맞춘 교차 스택 마커. 일본어판은 "すでに存在")
+      // (server_mgmt.go の errMgmtSkillExistsPre と対になるクロススタックのマーカー。日本語版は「すでに存在」)
       if (!overwrite && (msg.includes("이미 존재") || msg.includes("すでに存在"))) {
         if (window.confirm(t("overwriteConfirm", { msg }))) {
           await uploadZip(file, true);

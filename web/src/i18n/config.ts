@@ -1,19 +1,19 @@
-// 지원 locale 과 기본값. 이 저장소는 ARTEX 한국어판이므로 기본 locale 은 "ko" 이고,
-// 원문 대조(상류 업데이트 비교)를 위해 중국어 "zh" 를, 일본어판 빌드를 위해 "ja" 를 함께 둔다.
+// 対応ロケールと既定値。このリポジトリの既定 UI は日本語 "ja"。
+// 韓国語 "ko" は NEXT_PUBLIC_LOCALE=ko で選べる。上流との照合用に中国語 "zh" も残す。
 export const LOCALES = ["ko", "zh", "ja"] as const;
 export type Locale = (typeof LOCALES)[number];
-export const DEFAULT_LOCALE: Locale = "ko";
+export const DEFAULT_LOCALE: Locale = "ja";
 
-// 활성 locale 을 빌드 시점에 결정한다. 정적 내보내기(next.config 의 output: "export")와
-// 호환되어야 하므로 cookies()·headers() 같은 동적 API 를 쓰지 않고 환경변수만 읽는다.
-// NEXT_PUBLIC_LOCALE 이 비었거나 지원 목록 밖이면 기본값(ko)으로 떨어진다.
+// 有効ロケールはビルド時に決める。静的エクスポート（next.config の output: "export"）と
+// 両立させるため、cookies()・headers() のような動的 API は使わず環境変数だけを読む。
+// NEXT_PUBLIC_LOCALE が空、または対応リスト外なら既定の ja に落ちる。
 export function resolveLocale(): Locale {
   const raw = process.env.NEXT_PUBLIC_LOCALE;
   return LOCALES.includes(raw as Locale) ? (raw as Locale) : DEFAULT_LOCALE;
 }
 
-// 날짜·시각 서식에 쓰는 BCP 47 태그. 한국어판 화면이 "ko-KR" 로 고정해 두던 값을
-// 활성 locale 에 맞춰 바꾼다. 빌드 시점에 정해지므로 정적 내보내기와 호환된다.
+// 日付・時刻の書式に使う BCP 47 タグ。有効ロケールに合わせて選ぶ。
+// ビルド時に決まるので、静的エクスポートと両立する。
 const DATE_LOCALE_BY_LOCALE: Record<Locale, string> = {
   ko: "ko-KR",
   zh: "zh-CN",
@@ -22,8 +22,8 @@ const DATE_LOCALE_BY_LOCALE: Record<Locale, string> = {
 
 export const DATE_LOCALE = DATE_LOCALE_BY_LOCALE[resolveLocale()];
 
-// React 밖(lib/·API 계층)에서 쓰는 문구 분기. next-intl 의 훅을 쓸 수 없는 곳에서만 쓰고,
-// 화면 문구는 messages/*.json 에 둔다. zh 는 원문 보존 대상이라 ko 문구로 떨어진다.
+// React の外（lib/・API 層）で使う文言の分岐。next-intl のフックが使えない場所だけで使い、
+// 画面文言は messages/*.json に置く。zh は原文保存の対象なので、ko の文言に落ちる。
 export function byLocale(ko: string, ja: string): string {
   return resolveLocale() === "ja" ? ja : ko;
 }

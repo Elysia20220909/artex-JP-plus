@@ -10,9 +10,9 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// asciiStatusChangeItem 은 한자가 없는(ASCII) 상태 변경 항목을 만든다.
-// 라벨이 중국어로 되돌아가면 렌더 결과에 한자가 생기므로, 데이터가 한자 0 일 때만
-// "출력 전체 한자 0" 단언이 라벨 회귀를 정확히 잡아낸다.
+// asciiStatusChangeItem は漢字のない（ASCII）状態変更項目を作る。
+// ラベルが中国語に戻ると描画結果に漢字が出るので、データが漢字 0 のときだけ
+// 「出力全体が漢字 0」という断定がラベルの回帰を正確に捉えられる。
 func asciiStatusChangeItem() Item {
 	return Item{
 		FindingID:  7,
@@ -36,10 +36,10 @@ func mustJSON(t *testing.T, v any) string {
 	return string(b)
 }
 
-// TestFeishuItemLinesLocalized 는 飞书 카드 단건 본문의 필드 라벨(상태 변경·유형·
-// 자산·개요)이 한국어이고 markdown.go(F4②)와 글자까지 같은지 검사한다. feishu.go 는
-// 이 라벨의 자기 복사본(markdown 3채널 공유 함수가 아님)을 쓰므로, 공유 함수 회귀와
-// 별개로 이 핀이 있어야 飞书 본문만 중국어로 되돌아가는 회귀를 잡는다.
+// TestFeishuItemLinesLocalized は 飞书 カード単件本文のフィールドラベル（状態変更・種類・
+// 資産・概要）が韓国語で、markdown.go（F4②）と字面まで同じかを検査する。feishu.go は
+// このラベルの自分用コピー（markdown の 3 チャネル共有関数ではない）を使うので、共有関数の回帰とは
+// 別にこのピンがないと、飞书 の本文だけが中国語に戻る回帰を捉えられない。
 func TestFeishuItemLinesLocalized(t *testing.T) {
 	got := feishuItemLines(asciiStatusChangeItem())
 	assertKorean(t, "feishuItemLines", got)
@@ -55,10 +55,10 @@ func TestFeishuItemLinesLocalized(t *testing.T) {
 	}
 }
 
-// TestFeishuCardButtonsLocalized 는 飞书 카드 버튼 라벨(상세 보기·플랫폼에서 전체 보기)이
-// 한국어인지, 카드 전체에 중국어 한자가 없는지(ASCII 데이터 기준) 검사한다.
+// TestFeishuCardButtonsLocalized は 飞书 カードのボタンラベル（詳細を見る・プラットフォームで全体を見る）が
+// 韓国語か、カード全体に中国語の漢字がないか（ASCII データ基準）を検査する。
 func TestFeishuCardButtonsLocalized(t *testing.T) {
-	// 단건: "상세 보기" 버튼(DetailURL 있을 때)
+	// 単件: 「詳細を見る」ボタン（DetailURL があるとき）
 	single, _ := feishuCard(Message{Items: []Item{asciiStatusChangeItem()}})
 	singleJSON := mustJSON(t, single)
 	if hasHan(singleJSON) {
@@ -68,7 +68,7 @@ func TestFeishuCardButtonsLocalized(t *testing.T) {
 		t.Errorf("단건 飞书 카드에 '상세 보기' 버튼이 있어야 합니다:\n%s", singleJSON)
 	}
 
-	// 다건: "플랫폼에서 전체 보기" 버튼(HomeURL 있을 때)
+	// 複数件: 「プラットフォームで全体を見る」ボタン（HomeURL があるとき）
 	batch, _ := feishuCard(Message{Batch: true, HomeURL: "https://platform.example", Items: hanFreeItems(2)})
 	batchJSON := mustJSON(t, batch)
 	if hasHan(batchJSON) {
@@ -79,8 +79,8 @@ func TestFeishuCardButtonsLocalized(t *testing.T) {
 	}
 }
 
-// TestDingTalkActionCardButtonLocalized 는 钉钉 ActionCard 의 "상세 보기" 버튼(singleTitle)이
-// 한국어인지 실제 Send 경로(가짜 수신단)로 검사한다.
+// TestDingTalkActionCardButtonLocalized は 钉钉 ActionCard の「詳細を見る」ボタン（singleTitle）が
+// 韓国語かを、実際の Send 経路（偽の受信端）で検査する。
 func TestDingTalkActionCardButtonLocalized(t *testing.T) {
 	var singleTitle string
 	srv := capturePost(t, `{"errcode":0,"errmsg":"ok"}`, func(_ *testing.T, body map[string]any, _ *http.Request) {
@@ -96,8 +96,8 @@ func TestDingTalkActionCardButtonLocalized(t *testing.T) {
 	}
 }
 
-// TestChinaPlatformValidateLocalized 는 钉钉·飞书·企业微信 설정 검증 오류가 한국어이고
-// "Webhook" 표기를 유지하는지 검사한다(알림 설정 저장·테스트 API 가 사용자에게 노출).
+// TestChinaPlatformValidateLocalized は 钉钉・飞书・企业微信 の設定検証エラーが韓国語で、
+// "Webhook" 表記を保つかを検査する（通知設定の保存・テスト API がユーザーに見える）。
 func TestChinaPlatformValidateLocalized(t *testing.T) {
 	for _, kind := range []string{KindDingTalk, KindFeishu, KindWeCom} {
 		ch, ok := Get(kind)
@@ -105,7 +105,7 @@ func TestChinaPlatformValidateLocalized(t *testing.T) {
 			t.Fatalf("%s 채널이 등록되어 있지 않습니다", kind)
 		}
 
-		// 빈 설정: "Webhook 주소가 없습니다"
+		// 空の設定: 「Webhook のアドレスがありません」
 		missing := ch.Validate(map[string]any{})
 		if missing == nil {
 			t.Fatalf("%s: 빈 설정은 검증에 실패해야 합니다", kind)
@@ -115,7 +115,7 @@ func TestChinaPlatformValidateLocalized(t *testing.T) {
 			t.Errorf("%s: 누락 오류는 'Webhook 주소가 없습니다' 여야 합니다, 받은 값 %q", kind, missing)
 		}
 
-		// 잘못된 주소(ftp): "Webhook 주소가 올바르지 않습니다: …"
+		// 不正なアドレス（ftp）: 「Webhook のアドレスが正しくありません: …」
 		bad := ch.Validate(map[string]any{"webhook": "ftp://x"})
 		if bad == nil {
 			t.Fatalf("%s: ftp 주소는 검증에 실패해야 합니다", kind)
@@ -129,12 +129,12 @@ func TestChinaPlatformValidateLocalized(t *testing.T) {
 	}
 }
 
-// TestChinaPlatformSendErrorsLocalized 는 钉钉·飞书·企业微信 발송 실패 사유가 한국어로
-// 투递 이력(last_error)에 남는지 검사한다. 플랫폼 이름은 UI 채널 라벨(DingTalk/Feishu/
-// WeCom)과 맞춘다. 서버 errmsg 는 ASCII 이므로 오류에 한자가 보이면 골격 문구가
-// 중국어로 회귀한 것이다.
+// TestChinaPlatformSendErrorsLocalized は 钉钉・飞书・企业微信 の送信失敗理由が韓国語で
+// 配信履歴（last_error）に残るかを検査する。プラットフォーム名は UI のチャネルラベル（DingTalk/Feishu/
+// WeCom）に合わせる。サーバーの errmsg は ASCII なので、エラーに漢字が見えれば骨格の文言が
+// 中国語に回帰したことになる。
 func TestChinaPlatformSendErrorsLocalized(t *testing.T) {
-	// 업무 오류 코드(HTTP 200 + body 의 errcode/code != 0) 경로.
+	// 業務エラーコード（HTTP 200 + body の errcode/code != 0）の経路。
 	bizCases := []struct {
 		kind     string
 		resp     string
@@ -165,7 +165,7 @@ func TestChinaPlatformSendErrorsLocalized(t *testing.T) {
 		}
 	}
 
-	// 응답이 JSON 이 아닐 때의 파싱 실패 경로: "<플랫폼> 응답을 해석하지 못했습니다".
+	// 応答が JSON でないときの解析失敗経路: 「<プラットフォーム> のレスポンスを解釈できませんでした」。
 	parseCases := []struct {
 		kind     string
 		platform string

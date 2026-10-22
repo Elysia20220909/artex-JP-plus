@@ -14,28 +14,28 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// 취약점 페이지의 「내보내기」용 렌더링: 여러 건의 findings 테이블 행을 요약 Markdown,
-// 개별 Markdown, 또는 CSV 로 렌더링한다. JSON 은 server 계층이 DTO 로 직접 직렬화하므로
-// 여기서는 다루지 않는다.
+// 脆弱性ページの「エクスポート」用レンダリング。複数件の findings テーブル行を要約 Markdown、
+// 個別 Markdown、または CSV にレンダリングする。JSON は server 層が DTO で直接直列化するため
+// ここでは扱わない。
 
-// sortFindingsForExport 는 심각도 내림차순, 그다음 시각 역순으로 정렬한다. 요약 보고서의 그룹화와 동일하다.
+// sortFindingsForExport は深刻度の降順、その次に時刻の逆順で並べる。要約レポートのグループ化と同じである。
 func sortFindingsForExport(fs []*db.DBFinding) {
 	sort.SliceStable(fs, func(i, j int) bool {
 		ri, rj := sevRank[fs[i].Severity], sevRank[fs[j].Severity]
 		if ri != rj {
-			return ri < rj // sevRank 는 값이 작을수록 심각하다
+			return ri < rj // sevRank は値が小さいほど深刻である
 		}
 		return fs[i].CreatedAt.After(fs[j].CreatedAt)
 	})
 }
 
-// findingTitle 은 취약점의 사람이 읽을 수 있는 제목을 고른다: 이름 → 유형 → 「미분류」.
+// findingTitle は脆弱性の人が読める題名を選ぶ。名前 → 種類 → 「未分類」。
 func findingTitle(f *db.DBFinding) string {
 	return nz(f.Name, nz(f.VulnClass, locale.T("미분류", "未分類")))
 }
 
-// FindingsMarkdown 은 여러 건의 findings 를 하나의 요약 보고서로 통합한다(요약 + 심각도별
-// 그룹화, 각 건은 유형/상태/소속 작업/증거/상세 보고서를 포함).
+// FindingsMarkdown は複数件の findings を一つの要約レポートにまとめる（要約 + 深刻度別の
+// グループ化。各件は種類／状態／所属タスク／証跡／詳細レポートを含む）。
 func FindingsMarkdown(fs []*db.DBFinding, generatedAt time.Time) string {
 	items := append([]*db.DBFinding(nil), fs...)
 	sortFindingsForExport(items)
@@ -45,7 +45,7 @@ func FindingsMarkdown(fs []*db.DBFinding, generatedAt time.Time) string {
 	fmt.Fprintf(&b, locale.T("- **생성 시각**: %s\n", "- **作成日時**: %s\n"), generatedAt.Format("2006-01-02 15:04:05"))
 	fmt.Fprintf(&b, locale.T("- **취약점 총계**: %d건\n\n", "- **脆弱性の合計**: %d件\n\n"), len(items))
 
-	// 요약: 심각도별 집계.
+	// 要約: 深刻度別の集計。
 	counts := map[string]int{}
 	for _, f := range items {
 		counts[f.Severity]++
@@ -92,7 +92,7 @@ func FindingsMarkdown(fs []*db.DBFinding, generatedAt time.Time) string {
 	return b.String()
 }
 
-// SingleFindingMarkdown 은 개별 취약점을 독립된 Markdown 한 건으로 렌더링한다(「취약점 하나당 파일 하나」 묶음에 사용).
+// SingleFindingMarkdown は個別の脆弱性を独立した Markdown 一件にレンダリングする（「脆弱性一件につきファイル一つ」の束で使う）。
 func SingleFindingMarkdown(f *db.DBFinding, generatedAt time.Time) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# [%s] %s\n\n", strings.ToUpper(nz(f.Severity, "info")), findingTitle(f))
@@ -123,8 +123,8 @@ func SingleFindingMarkdown(f *db.DBFinding, generatedAt time.Time) string {
 
 var unsafeFilenameChars = regexp.MustCompile(`[^\p{Han}\p{L}\p{N}._-]+`)
 
-// FindingFilename 은 「취약점 하나당 파일 하나」를 위해 안전한 .md 파일 이름을 생성한다.
-// 예: `critical_SQL주입_#123.md`. 경로 구분자와 제어 문자를 제거하여 zip 내 비정상 경로를 막는다.
+// FindingFilename は「脆弱性一件につきファイル一つ」のために安全な .md ファイル名を生成する。
+// 例: `critical_SQLインジェクション_#123.md`。パス区切りと制御文字を除き、zip 内の異常なパスを防ぐ。
 func FindingFilename(f *db.DBFinding) string {
 	sev := nz(f.Severity, "info")
 	title := findingTitle(f)
@@ -134,7 +134,7 @@ func FindingFilename(f *db.DBFinding) string {
 	if name == "" {
 		name = fmt.Sprintf("finding_%d", f.ID)
 	}
-	// 방어적 처리: 경로를 한 번 더 벗겨 zip slip 을 차단한다.
+	// 防御的な処理: パスをもう一度剥がして zip slip を遮断する。
 	name = path.Base(name)
 	if len(name) > 120 {
 		name = name[:120]
@@ -142,9 +142,9 @@ func FindingFilename(f *db.DBFinding) string {
 	return name + ".md"
 }
 
-// FindingsCSV 는 여러 건의 findings 를 CSV 로 렌더링한다(UTF-8 BOM 포함, Excel 이 한글을
-// 올바르게 인식하도록). 긴 report/evidence 전문은 담지 않고 요약 성격의 필드만 넣는다.
-// 전문이 필요하면 Markdown/JSON 으로 내보낸다.
+// FindingsCSV は複数件の findings を CSV にレンダリングする（UTF-8 BOM 付き。Excel がハングルを
+// 正しく認識するように）。長い report/evidence の全文は入れず、要約向きのフィールドだけを入れる。
+// 全文が必要なら Markdown/JSON で書き出す。
 func FindingsCSV(fs []*db.DBFinding) []byte {
 	items := append([]*db.DBFinding(nil), fs...)
 	sortFindingsForExport(items)

@@ -2,15 +2,15 @@ package server
 
 import "testing"
 
-// asset_intercept.go·task_intercept.go 의 가로채기 규칙 검증기가 돌려주는 사용자 노출
-// 오류 문구를 한국어로 유지하는 회귀 방어 테스트다. 두 검증기
-// (validateAssetInterceptRuleReq·validateTaskInterceptRuleReq)는 DB 를 쓰지 않는 순수
-// 함수라, 상수 핀 고정에 더해 실제 오류 경로를 직접 호출해 반환 문구까지 검증한다.
-// 한국어 판정은 F3a 가 만든 assertKoreanError(한글 포함·중국어 한자 0)를 재사용한다.
-// 필드명·열거값(pattern·exact_ip·cidr·kind·action·block·allow)은 와이어 식별자라 ASCII 로
-// 남으며 한자 판정에서 걸리지 않는다. 누군가 둘러싼 설명을 중국어로 되돌리면 실패한다.
+// asset_intercept.go・task_intercept.go の横取りルール検証器が返す、利用者に見える
+// エラー文言を韓国語のまま保つ回帰防御テストである。二つの検証器
+// （validateAssetInterceptRuleReq・validateTaskInterceptRuleReq）は DB を使わない純粋
+// 関数なので、定数のピンに加えて実際のエラー経路を直接呼び、返る文言まで検証する。
+// 韓国語の判定は F3a が作った assertKoreanError（ハングルを含む・中国語の漢字 0）を再利用する。
+// フィールド名と列挙値（pattern・exact_ip・cidr・kind・action・block・allow）はワイヤー識別子なので ASCII の
+// まま残り、漢字判定には掛からない。誰かが周りの説明を中国語に戻すと失敗する。
 func TestAssetInterceptErrorsLocalized(t *testing.T) {
-	// 상수 핀 고정
+	// 定数をピンする
 	for _, c := range []struct{ label, msg string }{
 		{"pattern_empty", errAssetInterceptPatternEmpty},
 		{"bad_exact_ip", errAssetInterceptInvalidExactIPFmt},
@@ -21,7 +21,7 @@ func TestAssetInterceptErrorsLocalized(t *testing.T) {
 		assertKoreanError(t, c.label, c.msg)
 	}
 
-	// 실제 경로: validateAssetInterceptRuleReq 의 네 거부 분기
+	// 実際の経路: validateAssetInterceptRuleReq の四つの拒否分岐
 	for _, c := range []struct {
 		label string
 		req   assetInterceptRuleReq
@@ -39,13 +39,13 @@ func TestAssetInterceptErrorsLocalized(t *testing.T) {
 		assertKoreanError(t, c.label, err.Error())
 	}
 
-	// 유효 입력은 거부되지 않는다
+	// 有効な入力は拒否されない
 	okReq := assetInterceptRuleReq{Kind: "cidr", Pattern: "192.168.0.0/16"}
 	if err := validateAssetInterceptRuleReq(&okReq); err != nil {
 		t.Fatalf("유효한 CIDR 가 거부되었습니다: %v", err)
 	}
 
-	// 실제 경로: validateTaskInterceptRuleReq 의 action 거부 분기
+	// 実際の経路: validateTaskInterceptRuleReq の action 拒否分岐
 	badAction := taskInterceptRuleReq{Action: "nope", Kind: "exact_domain", Pattern: "example.com"}
 	if err := validateTaskInterceptRuleReq(&badAction); err == nil {
 		t.Fatalf("bad_action_path: 오류가 없습니다(검증을 통과함)")
@@ -53,7 +53,7 @@ func TestAssetInterceptErrorsLocalized(t *testing.T) {
 		assertKoreanError(t, "bad_action_path", err.Error())
 	}
 
-	// action 공란은 block 기본값으로 정규화되어 통과한다
+	// action が空なら block を既定値として正規化され、通る
 	defaultAction := taskInterceptRuleReq{Action: "", Kind: "exact_domain", Pattern: "example.com"}
 	if err := validateTaskInterceptRuleReq(&defaultAction); err != nil {
 		t.Fatalf("기본 action 정규화에 실패했습니다: %v", err)

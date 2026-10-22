@@ -7,27 +7,27 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// 이 파일은 F4 ③(이메일 본문·HTML 템플릿) 한국어화를 회귀로부터 지킨다.
-// html.go 의 라벨과 email.go 의 검증 오류가 중국어로 되돌아가면 잡아낸다.
-// 헬퍼 hasHan·hasHangul·assertKorean 은 notify_localized_test.go 에 있다(같은 패키지).
+// このファイルは F4 ③（メール本文・HTML テンプレート）の韓国語化を回帰から守る。
+// html.go のラベルと email.go の検証エラーが中国語に戻れば捉える。
+// ヘルパー hasHan・hasHangul・assertKorean は notify_localized_test.go にある（同じパッケージ）。
 //
-// 데이터(제목·유형·자산·개요)는 전부 ASCII 로 둔다. 그래야 "출력 전체에 한자 0"
-// 이라는 단언이 콘텐츠가 아니라 골격 라벨의 회귀만 정확히 포착한다. 심각도·상태
-// 라벨은 F4 ①에서 이미 한국어라 출력에 한글로 나오며(한자 아님) 단언을 통과한다.
+// データ（件名・種類・資産・概要）はすべて ASCII にする。そうすれば「出力全体が漢字 0」
+// という断定が、コンテンツではなく骨格ラベルの回帰だけを正確に捉えられる。深刻度・状態の
+// ラベルは F4 ①ですでに韓国語なので、出力にハングルとして現れ（漢字ではない）、断定を通過する。
 
-// TestHTMLItemLabelsLocalized 는 단건 이메일 본문의 모든 라벨 분기를 켠 뒤
-// 골격이 한국어이고 중국어 한자가 없음을 확인한다.
+// TestHTMLItemLabelsLocalized は単件メール本文のすべてのラベル分岐をオンにしたあと、
+// 骨格が韓国語で中国語の漢字がないことを確認する。
 func TestHTMLItemLabelsLocalized(t *testing.T) {
 	m := Message{
 		HomeURL: "https://example.com/panel",
 		Items: []Item{{
 			Name:       "sqli-login", // Title() = Name
-			VulnClass:  "injection",  // Title() 과 달라야 유형 줄이 렌더됨
-			Severity:   "high",       // SeverityLabel → 높음(한글)
+			VulnClass:  "injection",  // Title() と異なるときだけ種類の行が描画される
+			Severity:   "high",       // SeverityLabel の結果はハングル（漢字ではない）
 			Summary:    "login form is injectable",
 			Assets:     []string{"host-a.example.com"},
 			DetailURL:  "https://example.com/f/1",
-			FromStatus: "pending", // IsStatusChange()=true → 상태 변경 줄
+			FromStatus: "pending", // IsStatusChange()=true → 状態変更の行
 			ToStatus:   "fixed",
 		}},
 	}
@@ -44,8 +44,8 @@ func TestHTMLItemLabelsLocalized(t *testing.T) {
 	}
 }
 
-// TestHTMLBatchIntroLocalized 는 다건(digest) 머리말의 두 분기(시간창 유무)가
-// 한국어로 렌더되는지 확인한다.
+// TestHTMLBatchIntroLocalized は複数件（digest）前文の二つの分岐（時間窓の有無）が
+// 韓国語で描画されることを確認する。
 func TestHTMLBatchIntroLocalized(t *testing.T) {
 	items := []Item{{Name: "a", Severity: "high"}, {Name: "b", Severity: "low"}}
 
@@ -67,9 +67,9 @@ func TestHTMLBatchIntroLocalized(t *testing.T) {
 	}
 }
 
-// TestEmailValidateLocalized 는 SMTP 설정 검증 오류 네 가지가 한국어이고,
-// 각 오류가 어떤 필드가 문제인지 알려 주는지 확인한다. 이 메시지는 알림 채널을
-// 설정하는 사용자에게 그대로 표시된다.
+// TestEmailValidateLocalized は SMTP 設定の検証エラー四種が韓国語で、
+// 各エラーがどのフィールドの問題かを伝えることを確認する。このメッセージは通知チャネルを
+// 設定するユーザーにそのまま表示される。
 func TestEmailValidateLocalized(t *testing.T) {
 	cases := []struct {
 		name   string

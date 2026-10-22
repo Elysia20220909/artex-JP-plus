@@ -41,14 +41,14 @@ class PlanError(RuntimeError):
 
 def private_dir(path):
     if path.is_symlink():
-        raise PlanError('비공개 작업 폴더에 심볼릭 링크를 사용할 수 없습니다.')
+        raise PlanError('非公開の作業フォルダにシンボリックリンクは使えません。')
     path.mkdir(parents=True, exist_ok=True)
     path.chmod(0o700)
 
 
 def private_write(path, content):
     if path.is_symlink():
-        raise PlanError('비공개 파일에 심볼릭 링크를 사용할 수 없습니다.')
+        raise PlanError('非公開ファイルにシンボリックリンクは使えません。')
     private_dir(path.parent)
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     flags |= getattr(os, 'O_NOFOLLOW', 0)
@@ -67,7 +67,7 @@ def utc_text(value):
 
 def read_json(path):
     if path.is_symlink() or not path.is_file() or path.stat().st_size > MAX_JSON:
-        raise PlanError('JSON 파일 경로·크기를 확인하세요.')
+        raise PlanError('JSON ファイルのパスとサイズを確認してください。')
     return json.loads(path.read_bytes())
 
 
@@ -84,16 +84,16 @@ def verify_source():
     value = read_json(MANIFEST)
     commit = value.get('commit', '')
     if value.get('repository') != 'https://github.com/splunk/attack_range.git' or not re.fullmatch(r'[0-9a-f]{40}', commit):
-        raise PlanError('공식 저장소·고정 커밋을 확인하세요.')
+        raise PlanError('公式リポジトリと固定コミットを確認してください。')
     if value.get('api_image') != 'aegis-attack-range-api:' + commit[:12]:
-        raise PlanError('공식 API 이미지 태그가 고정 커밋과 다릅니다.')
+        raise PlanError('公式 API のイメージタグが固定コミットと異なります。')
     if SOURCE.is_symlink() or not (SOURCE / '.git').is_dir():
-        raise PlanError('고정 공식 소스를 먼저 설치하세요.')
+        raise PlanError('固定した公式ソースを先にインストールしてください。')
     git = lambda *args: run('git', '-C', str(SOURCE), *args).stdout.strip()
     if git('rev-parse', 'HEAD') != commit or git('remote', 'get-url', 'origin') != value['repository']:
-        raise PlanError('공식 소스의 커밋 또는 저장소가 다릅니다.')
+        raise PlanError('公式ソースのコミットまたはリポジトリが異なります。')
     if git('status', '--porcelain=v1', '--untracked-files=all'):
-        raise PlanError('공식 소스에 변경이 있습니다. 원본을 자동으로 교체하지 않습니다.')
+        raise PlanError('公式ソースに変更があります。原本を自動では置き換えません。')
     return value
 
 
@@ -101,7 +101,7 @@ def load_template(image):
     """Parse the public pinned YAML using the already installed official image."""
     path = SOURCE / TEMPLATE
     if path.is_symlink() or not path.is_file():
-        raise PlanError('고정 Windows 템플릿이 없습니다.')
+        raise PlanError('固定の Windows テンプレートがありません。')
     script = 'import json,sys,yaml; print(json.dumps(yaml.safe_load(sys.stdin.read())))'
     result = run('docker', 'run', '--rm', '-i', '--network', 'none', '--read-only',
                  '--memory', '512m', '--cpus', '1', '--cap-drop', 'ALL',
@@ -109,7 +109,7 @@ def load_template(image):
                  'python', image, '-c', script, input=path.read_text())
     value = json.loads(result.stdout)
     if not isinstance(value, dict):
-        raise PlanError('공식 템플릿 형식이 올바르지 않습니다.')
+        raise PlanError('公式テンプレートの形式が正しくありません。')
     return value
 
 
@@ -117,31 +117,31 @@ def whitelist(value):
     try:
         network = ipaddress.ip_network(value, strict=True)
     except ValueError as exc:
-        raise PlanError('허용 주소는 공개 IPv4 한 개의 /32 형식이어야 합니다.') from exc
+        raise PlanError('許可アドレスは、パブリック IPv4 1 つの /32 形式でなければなりません。') from exc
     address = network.network_address
     if (network.version != 4 or network.prefixlen != 32 or not address.is_global
             or address.is_multicast or address.is_reserved):
-        raise PlanError('허용 주소는 공개 IPv4 한 개의 /32 형식이어야 합니다.')
+        raise PlanError('許可アドレスは、パブリック IPv4 1 つの /32 形式でなければなりません。')
     return str(network)
 
 
 def exact_version(value):
     if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', value):
-        raise PlanError('공급자·모듈 버전은 X.Y.Z 고정값이어야 합니다.')
+        raise PlanError('プロバイダとモジュールのバージョンは X.Y.Z の固定値でなければなりません。')
     return value
 
 
 def checked_region(value):
     if value not in ALLOWED_REGIONS:
-        raise PlanError('지원 리전은 Frankfurt(eu-central-1) 또는 서울(ap-northeast-2)입니다.')
+        raise PlanError('対応リージョンは Frankfurt(eu-central-1) またはソウル(ap-northeast-2)です。')
     return value
 
 
 def checked_lifecycle(mode, hours):
     if mode not in LIFECYCLE_MODES or type(hours) is not int:
-        raise PlanError('종료 방식과 계획 기간을 확인하세요.')
+        raise PlanError('終了方式と計画期間を確認してください。')
     if (mode == 'automatic' and hours != 4) or (mode == 'manual' and not 1 <= hours <= 168):
-        raise PlanError('자동 종료 계획은 4시간, 수동 종료 계획은 최대 168시간입니다.')
+        raise PlanError('自動終了の計画は 4 時間、手動終了の計画は最大 168 時間です。')
     return {
         'lifecycle_mode': mode, 'planned_session_hours': hours,
         'manual_cleanup_required': mode == 'manual',
@@ -153,7 +153,7 @@ def checked_lifecycle(mode, hours):
 
 def checked_windows_instance(value):
     if value not in WINDOWS_INSTANCE_TYPES:
-        raise PlanError('Windows 대상 타입은 t3.large 또는 t3.medium만 허용합니다.')
+        raise PlanError('Windows 対象のタイプは t3.large または t3.medium のみ許可します。')
     return value
 
 
@@ -167,7 +167,7 @@ def preparation_options(preparation):
                   'cleanup_responsibility', 'planned_end_semantics'):
         value = preparation.get(field, defaults[field])
         check(type(value) is type(options[field]) and value == options[field],
-              '준비 자료의 종료 책임·계획 기간 설명이 일치하지 않습니다.')
+              '準備資料の終了責任と計画期間の説明が一致しません。')
     return options, checked_windows_instance(preparation.get('windows_instance_type', 't3.large'))
 
 
@@ -199,25 +199,25 @@ def replace_passwords(value, password):
 def checked_template(value, *, windows_instance_type='t3.large'):
     hosts = value.get('attack_range')
     if not isinstance(hosts, list) or len(hosts) != 2:
-        raise PlanError('공식 Windows 단일 대상 구성이 아닙니다.')
+        raise PlanError('公式の Windows 単一対象の構成ではありません。')
     expected = {'splunk': ('t3.xlarge', True, False, 10),
                 'win': (checked_windows_instance(windows_instance_type), False, True, 11)}
     for host in hosts:
         if not isinstance(host, dict) or host.get('name') not in expected:
-            raise PlanError('허용하지 않은 대상 서버입니다.')
+            raise PlanError('許可していない対象サーバーです。')
         instance, linux, windows, octet = expected.pop(host['name'])
         if (host.get('instance_type') != instance or bool(host.get('linux')) != linux
                 or bool(host.get('windows')) != windows or host.get('ip_last_octet') != octet
                 or host.get('network', 'mgmt') != 'mgmt' or host.get('zeek') or host.get('zeek_monitor')):
-            raise PlanError('공식 Windows 단일 대상의 서버 조건이 다릅니다.')
+            raise PlanError('公式の Windows 単一対象のサーバー条件が異なります。')
     if expected or value.get('general', {}).get('cloud_provider') != 'aws':
-        raise PlanError('AWS 단일 Windows 템플릿을 사용하세요.')
+        raise PlanError('AWS の単一 Windows テンプレートを使ってください。')
 
 
 def patch_once(text, pattern, replacement):
     changed, count = re.subn(pattern, replacement, text, count=0)
     if count != 1:
-        raise PlanError('고정 소스의 수정 위치가 예상과 다릅니다.')
+        raise PlanError('固定ソースの修正位置が想定と異なります。')
     return changed
 
 
@@ -238,7 +238,7 @@ def prepare(allowed_ip, aws_version, vpc_version, *, region=REGION, ttl_hours=4,
     password = 'Aa1!' + secrets.token_hex(20)  # Safe in both stock shell and PowerShell user_data.
     template, password_fields = replace_passwords(template, password)
     if password_fields < 6 or 'changeme123!' in json.dumps(template):
-        raise PlanError('기본 암호가 모두 교체되지 않았습니다.')
+        raise PlanError('既定パスワードがすべて置き換えられていません。')
     now = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     expires = now + timedelta(hours=ttl_hours)
     range_id = str(uuid.uuid4())
@@ -264,17 +264,17 @@ def prepare(allowed_ip, aws_version, vpc_version, *, region=REGION, ttl_hours=4,
         for relative in filter(None, tracked):
             rel = Path(relative)
             if rel.is_absolute() or '..' in rel.parts or rel.parts[:2] != ('terraform', 'aws'):
-                raise PlanError('소스 경로가 예상과 다릅니다.')
+                raise PlanError('ソースパスが想定と異なります。')
             if rel.name in ('backend.tf', 'versions.tf'):
-                raise PlanError('고정 상류 소스에 예상하지 않은 backend/versions 파일이 있습니다.')
+                raise PlanError('固定の上流ソースに、想定外の backend/versions ファイルがあります。')
             source = SOURCE / rel
             if source.is_symlink() or not source.is_file():
-                raise PlanError('소스 파일에 심볼릭 링크를 사용할 수 없습니다.')
+                raise PlanError('ソースファイルにシンボリックリンクは使えません。')
             destination = tfdir / rel.relative_to('terraform/aws')
             private_write(destination, source.read_bytes())
             original[str(destination.relative_to(tfdir))] = sha256(source)
         if not original:
-            raise PlanError('Terraform 소스를 복사하지 못했습니다.')
+            raise PlanError('Terraform ソースをコピーできませんでした。')
         network = tfdir / 'modules/network/resources.tf'
         text = patch_once(network.read_text(),
                           r'(source\s*=\s*"terraform-aws-modules/vpc/aws")',
@@ -331,7 +331,7 @@ def prepare(allowed_ip, aws_version, vpc_version, *, region=REGION, ttl_hours=4,
         }
         private_write(temporary / 'prepare.json', json_bytes(preparation))
         if final.exists():
-            raise PlanError('기존 준비 상태를 교체하지 않습니다.')
+            raise PlanError('既存の準備状態は置き換えません。')
         temporary.rename(final)
         return final / 'prepare.json'
     except BaseException:
@@ -345,46 +345,46 @@ def verify_preparation(path, *, require_dependencies=True):
     _, windows_instance_type = preparation_options(preparation)
     root = path.parent.resolve()
     if preparation.get('root') != str(root) or preparation.get('terraform_dir') != str(root / 'terraform'):
-        raise PlanError('준비 자료의 경로가 일치하지 않습니다.')
+        raise PlanError('準備資料のパスが一致しません。')
     verify_source()
     if preparation.get('upstream_commit') != read_json(MANIFEST).get('commit'):
-        raise PlanError('준비 자료의 상류 커밋이 다릅니다.')
+        raise PlanError('準備資料の上流コミットが異なります。')
     tfdir = root / 'terraform'
     for relative, digest in preparation.get('source_sha256', {}).items():
         rel = Path(relative)
         if rel.is_absolute() or '..' in rel.parts:
-            raise PlanError('준비 소스의 경로가 올바르지 않습니다.')
+            raise PlanError('準備ソースのパスが正しくありません。')
         item = tfdir / rel
         if item.is_symlink() or not item.is_file() or sha256(item) != digest:
-            raise PlanError('준비 이후 Terraform 소스가 변경되었습니다.')
+            raise PlanError('準備のあと Terraform ソースが変更されています。')
     tfvars = root / 'terraform.tfvars.json'
     if tfvars.is_symlink() or sha256(tfvars) != preparation.get('tfvars_sha256'):
-        raise PlanError('준비 이후 Terraform 변수가 변경되었습니다.')
+        raise PlanError('準備のあと Terraform 変数が変更されています。')
     variables = read_json(tfvars)
     if variables.get('aws', {}).get('region') != region:
-        raise PlanError('준비 자료와 Terraform 변수의 AWS 리전이 다릅니다.')
+        raise PlanError('準備資料と Terraform 変数の AWS リージョンが異なります。')
     checked_template(variables, windows_instance_type=windows_instance_type)
     for item in tfdir.glob('*.tf'):
         if re.search(r'backend\s+"', item.read_text()):
-            raise PlanError('사전 plan에 원격 backend를 사용할 수 없습니다.')
+            raise PlanError('事前 plan にリモート backend は使えません。')
     allowed = set(preparation.get('source_sha256', {}))
     actual = {str(item.relative_to(tfdir)) for item in tfdir.rglob('*.tf')
               if '.terraform' not in item.relative_to(tfdir).parts}
     if not actual.issubset(allowed):
-        raise PlanError('준비 이후 추가 Terraform 소스가 발견되었습니다.')
+        raise PlanError('準備のあと、追加の Terraform ソースが見つかりました。')
     if require_dependencies:
         lock = tfdir / '.terraform.lock.hcl'
         if not lock.is_file() or lock.is_symlink():
-            raise PlanError('Terraform 공급자 lock 파일이 없습니다.')
+            raise PlanError('Terraform プロバイダの lock ファイルがありません。')
         pattern = r'provider "registry\.terraform\.io/hashicorp/aws"\s*\{([^}]+)\}'
         match = re.search(pattern, lock.read_text())
         version = re.search(r'version\s*=\s*"([^"]+)"', match.group(1)) if match else None
         if not version or version.group(1) != preparation.get('aws_provider_version'):
-            raise PlanError('AWS 공급자 lock 버전이 준비 자료와 다릅니다.')
+            raise PlanError('AWS プロバイダの lock バージョンが準備資料と異なります。')
         modules = read_json(tfdir / '.terraform/modules/modules.json')
         vpc = [item for item in modules.get('Modules', []) if item.get('Key') == 'networkModule.vpc']
         if len(vpc) != 1 or vpc[0].get('Version') != preparation.get('vpc_module_version') or vpc[0].get('Source') != 'registry.terraform.io/terraform-aws-modules/vpc/aws':
-            raise PlanError('VPC 모듈 설치 버전이 준비 자료와 다릅니다.')
+            raise PlanError('VPC モジュールのインストールバージョンが準備資料と異なります。')
     return preparation
 
 
@@ -460,38 +460,38 @@ def validate_plan(plan, preparation, *, now=None):
         expires = datetime.fromisoformat(preparation['expires_at'].replace('Z', '+00:00'))
         created = datetime.fromisoformat(preparation['prepared_at'].replace('Z', '+00:00'))
     except (KeyError, ValueError, TypeError) as exc:
-        raise PlanError('준비 자료의 만료 시간이 올바르지 않습니다.') from exc
+        raise PlanError('準備資料の有効期限が正しくありません。') from exc
     check(expires.tzinfo is not None and created.tzinfo is not None,
-          '준비 자료의 시간대가 없습니다.')
+          '準備資料にタイムゾーンがありません。')
     check(utc_text(expires) == preparation['expires_at'] and utc_text(created) == preparation['prepared_at'],
-          '준비 자료의 시간은 UTC Z 형식이어야 합니다.')
+          '準備資料の時刻は UTC Z 形式でなければなりません。')
     check(created <= now < expires and expires - created == timedelta(hours=lifecycle['planned_session_hours']),
-          '준비 자료가 만료됐거나 명시한 계획 기간과 다릅니다.')
+          '準備資料が期限切れか、明示した計画期間と異なります。')
     region = checked_region(preparation.get('region'))
     whitelist(preparation.get('whitelist', ''))
     check(plan.get('terraform_version') == preparation.get('terraform_version') == TERRAFORM_VERSION,
-          'Terraform 실행 버전이 고정값과 다릅니다.')
-    check(str(plan.get('format_version', '')).startswith('1.'), 'Terraform JSON plan 형식을 확인하세요.')
+          'Terraform の実行バージョンが固定値と異なります。')
+    check(str(plan.get('format_version', '')).startswith('1.'), 'Terraform JSON plan の形式を確認してください。')
     check(plan.get('errored') is not True and plan.get('complete') is not False,
-          '완전한 정상 Terraform plan이 아닙니다.')
-    check(not plan.get('deferred_changes'), '아직 확정되지 않은 자원 변경이 있습니다.')
+          '完全で正常な Terraform plan ではありません。')
+    check(not plan.get('deferred_changes'), 'まだ確定していないリソース変更があります。')
     variables = plan.get('variables', {})
     expected_tags = {TAGS[0]: 'AegisLoop', TAGS[1]: preparation.get('range_id'),
                      TAGS[2]: preparation['expires_at']}
     check(variables.get('aws', {}).get('value', {}).get('region') == region,
-          'plan의 AWS 리전이 준비 자료와 다릅니다.')
+          'plan の AWS リージョンが準備資料と異なります。')
     general = variables.get('general', {}).get('value', {})
     check(general.get('attack_range_id') == preparation.get('range_id') and
           general.get('key_name') == preparation.get('range_id') and
           general.get('ip_whitelist') == preparation.get('whitelist'),
-          'plan의 대상 UUID·키 이름·허용 주소가 다릅니다.')
+          'plan の対象 UUID、キー名、許可アドレスが異なります。')
     hosts = variables.get('attack_range', {}).get('value')
-    check(isinstance(hosts, list), 'plan의 대상 서버 변수가 없습니다.')
+    check(isinstance(hosts, list), 'plan に対象サーバーの変数がありません。')
     checked_template({'general': {'cloud_provider': 'aws'}, 'attack_range': hosts},
                      windows_instance_type=windows_instance_type)
-    check('changeme123!' not in json.dumps(variables), 'plan에 상류 기본 암호가 남아 있습니다.')
+    check('changeme123!' not in json.dumps(variables), 'plan に上流の既定パスワードが残っています。')
     changes = plan.get('resource_changes')
-    check(isinstance(changes, list), '자원 변경 목록이 없는 plan입니다.')
+    check(isinstance(changes, list), 'リソース変更の一覧がない plan です。')
     amis = ami_metadata(plan)
     counts = {}
     seen = set()
@@ -525,115 +525,115 @@ def validate_plan(plan, preparation, *, now=None):
     for resource in changes:
         if resource.get('mode') == 'data':
             continue
-        check(resource.get('mode') == 'managed', '알 수 없는 자원 모드입니다.')
+        check(resource.get('mode') == 'managed', '不明なリソースモードです。')
         address, kind = resource.get('address'), resource.get('type')
-        check(isinstance(address, str) and address not in seen, '중복되거나 잘못된 자원 주소입니다.')
+        check(isinstance(address, str) and address not in seen, '重複しているか、正しくないリソースアドレスです。')
         seen.add(address)
         change = resource.get('change', {})
-        check(change.get('actions') == ['create'], '기존 자원 변경·삭제·교체는 고정된 범위가 아닙니다.')
+        check(change.get('actions') == ['create'], '既存リソースの変更・削除・置き換えは、固定された範囲ではありません。')
         after, unknown = change.get('after'), change.get('after_unknown', {})
-        check(isinstance(after, dict) and isinstance(unknown, dict), '자원 계획 값이 올바르지 않습니다.')
+        check(isinstance(after, dict) and isinstance(unknown, dict), 'リソースの計画値が正しくありません。')
         counts[kind] = counts.get(kind, 0) + 1
         if kind == 'aws_instance':
-            check(address in specs, '허용하지 않은 EC2 서버가 추가되었습니다.')
+            check(address in specs, '許可していない EC2 サーバーが追加されています。')
             instance, size, public, private_ip = specs[address]
-            check(known(after, unknown, 'instance_type', 'EC2 타입이 미확정입니다.') == instance, 'EC2 타입이 고정된 구성과 다릅니다.')
-            check(known(after, unknown, 'associate_public_ip_address', 'EC2 공인 IP 조건이 미확정입니다.') is public,
-                  'Router 이외 EC2에 공인 IP가 설정됐습니다.')
-            check(known(after, unknown, 'disable_api_termination', 'EC2 종료 보호 조건이 미확정입니다.') is False,
-                  'EC2 종료 보호가 켜져 있으면 계획한 자원 정리를 수행할 수 없습니다.')
-            check(known(after, unknown, 'private_ip', 'EC2 사설 IP가 미확정입니다.') == private_ip,
-                  'EC2 사설 IP가 고정된 구성과 다릅니다.')
-            ami = known(after, unknown, 'ami', '실제 AMI가 미확정입니다.')
+            check(known(after, unknown, 'instance_type', 'EC2 タイプが未確定です。') == instance, 'EC2 タイプが固定された構成と異なります。')
+            check(known(after, unknown, 'associate_public_ip_address', 'EC2 のパブリック IP 条件が未確定です。') is public,
+                  'Router 以外の EC2 にパブリック IP が設定されています。')
+            check(known(after, unknown, 'disable_api_termination', 'EC2 の終了保護の条件が未確定です。') is False,
+                  'EC2 の終了保護が有効だと、計画したリソースの削除を実行できません。')
+            check(known(after, unknown, 'private_ip', 'EC2 のプライベート IP が未確定です。') == private_ip,
+                  'EC2 のプライベート IP が固定された構成と異なります。')
+            ami = known(after, unknown, 'ami', '実際の AMI が未確定です。')
             check(isinstance(ami, str) and re.fullmatch(r'ami-[0-9a-f]{8,17}', ami) and only_root_ami(amis.get(ami)),
-                  '선택된 AMI 또는 AMI 디스크 조건을 확인할 수 없습니다.')
+                  '選択された AMI、または AMI のディスク条件を確認できません。')
             blocks = after.get('root_block_device')
-            check(isinstance(blocks, list) and len(blocks) == 1, 'EC2 루트 디스크 조건이 미확정입니다.')
+            check(isinstance(blocks, list) and len(blocks) == 1, 'EC2 ルートディスクの条件が未確定です。')
             block = blocks[0]
             block_unknown = unknown.get('root_block_device', [{}])
-            check(block_unknown is not True, 'EC2 루트 디스크가 미확정입니다.')
+            check(block_unknown is not True, 'EC2 ルートディスクが未確定です。')
             if isinstance(block_unknown, list):
                 block_unknown = block_unknown[0] if block_unknown else {}
-            check(isinstance(block_unknown, dict), 'EC2 루트 디스크 조건을 확인하세요.')
+            check(isinstance(block_unknown, dict), 'EC2 ルートディスクの条件を確認してください。')
             for field in ('volume_size', 'volume_type', 'encrypted', 'delete_on_termination'):
-                known(block, block_unknown, field, 'EC2 루트 디스크 필수 조건이 미확정입니다.')
+                known(block, block_unknown, field, 'EC2 ルートディスクの必須条件が未確定です。')
             check(block.get('volume_size') == size and block.get('volume_type') == 'gp3'
                   and block.get('encrypted') is True and block.get('delete_on_termination') is True,
-                  'EC2 디스크 용량·종류·암호화·종료 삭제 조건이 다릅니다.')
-            check(not after.get('ebs_block_device'), '추가 EBS 디스크는 고정된 범위가 아닙니다.')
+                  'EC2 ディスクの容量・種類・暗号化・終了時削除の条件が異なります。')
+            check(not after.get('ebs_block_device'), '追加の EBS ディスクは固定された範囲ではありません。')
             if unknown.get('ebs_block_device'):
                 # AWS marks the optional/computed EBS set unknown on a fresh
                 # instance. The already resolved AMI mappings must prove that
                 # it contains only the separately checked root volume.
                 check(only_root_ami(amis.get(after.get('ami'))),
-                      'AMI의 추가 디스크 여부가 미확정입니다.')
-            volume_tags = known(after, unknown, 'volume_tags', 'EC2 디스크 소유 태그가 미확정입니다.')
+                      'AMI の追加ディスクの有無が未確定です。')
+            volume_tags = known(after, unknown, 'volume_tags', 'EC2 ディスクの所有タグが未確定です。')
             check(isinstance(volume_tags, dict) and all(volume_tags.get(key) == value for key, value in expected_tags.items()),
-                  'EC2 디스크 소유·만료 태그가 누락되었습니다.')
+                  'EC2 ディスクの所有タグまたは有効期限タグが欠落しています。')
             instance_summary.append({'name': address, 'instance_type': instance, 'root_gib': size,
                                      'public_ip_associated': public, 'resolved_ami_id': ami})
         elif kind == 'aws_security_group':
-            check(address in sg_specs, '허용하지 않은 보안 그룹입니다.')
-            ingress = known(after, unknown, 'ingress', '수신 규칙이 미확정입니다.')
-            check(isinstance(ingress, list) and len(ingress) == len(sg_specs[address]), '수신 규칙 수가 다릅니다.')
+            check(address in sg_specs, '許可していないセキュリティグループです。')
+            ingress = known(after, unknown, 'ingress', '受信ルールが未確定です。')
+            check(isinstance(ingress, list) and len(ingress) == len(sg_specs[address]), '受信ルールの数が異なります。')
             actual_rules = []
             for rule in ingress:
                 cidrs = rule.get('cidr_blocks')
                 check(isinstance(cidrs, list) and len(cidrs) == 1 and not rule.get('ipv6_cidr_blocks')
                       and not rule.get('prefix_list_ids') and not rule.get('security_groups') and not rule.get('self'),
-                      '허용하지 않은 수신 출처가 포함되었습니다.')
+                      '許可していない受信元が含まれています。')
                 actual_rules.append((rule.get('from_port'), rule.get('to_port'), rule.get('protocol'), cidrs[0]))
-            check(set(actual_rules) == set(sg_specs[address]), '공개 또는 사설 수신 규칙이 고정된 범위와 다릅니다.')
+            check(set(actual_rules) == set(sg_specs[address]), 'パブリックまたはプライベートの受信ルールが、固定された範囲と異なります。')
         else:
             prefix = 'module.networkModule.module.vpc.'
             check(address.startswith(prefix) and address[len(prefix):] in network_names and kind in network_limits,
-                  '승인하지 않은 추가 자원입니다.')
-            check(counts[kind] <= network_limits[kind], '네트워크 자원 수가 고정된 범위를 넘습니다.')
+                  '承認していない追加リソースです。')
+            check(counts[kind] <= network_limits[kind], 'ネットワークリソースの数が固定された範囲を超えています。')
             if kind == 'aws_vpc':
-                check(known(after, unknown, 'cidr_block', 'VPC CIDR가 미확정입니다.') == VPC_CIDR,
-                      'VPC CIDR가 고정된 구성과 다릅니다.')
+                check(known(after, unknown, 'cidr_block', 'VPC CIDR が未確定です。') == VPC_CIDR,
+                      'VPC CIDR が固定された構成と異なります。')
             if kind == 'aws_subnet':
-                cidr = known(after, unknown, 'cidr_block', '서브넷 CIDR가 미확정입니다.')
+                cidr = known(after, unknown, 'cidr_block', 'サブネット CIDR が未確定です。')
                 expected_cidr = '10.0.1.0/24' if address.endswith('public[0]') else '10.0.2.0/24'
-                check(cidr == expected_cidr, '승인하지 않은 서브넷입니다.')
-                check(known(after, unknown, 'map_public_ip_on_launch', '서브넷 공인 IP 조건이 미확정입니다.') is False,
-                      '서브넷의 자동 공인 IP 할당이 켜져 있습니다.')
+                check(cidr == expected_cidr, '承認していないサブネットです。')
+                check(known(after, unknown, 'map_public_ip_on_launch', 'サブネットのパブリック IP 条件が未確定です。') is False,
+                      'サブネットのパブリック IP 自動割り当てが有効です。')
                 check(after.get('assign_ipv6_address_on_creation') in (False, None) and
-                      not unknown.get('assign_ipv6_address_on_creation'), 'IPv6 자동 할당은 고정된 범위가 아닙니다.')
+                      not unknown.get('assign_ipv6_address_on_creation'), 'IPv6 の自動割り当ては固定された範囲ではありません。')
             if kind == 'aws_route':
-                check(known(after, unknown, 'destination_cidr_block', '라우트 범위가 미확정입니다.') == '0.0.0.0/0'
-                      and not after.get('destination_ipv6_cidr_block'), '승인하지 않은 라우트입니다.')
+                check(known(after, unknown, 'destination_cidr_block', 'ルートの範囲が未確定です。') == '0.0.0.0/0'
+                      and not after.get('destination_ipv6_cidr_block'), '承認していないルートです。')
             if kind == 'aws_eip':
-                check(known(after, unknown, 'domain', 'EIP 종류가 미확정입니다.') == 'vpc', 'EIP 종류가 다릅니다.')
+                check(known(after, unknown, 'domain', 'EIP の種類が未確定です。') == 'vpc', 'EIP の種類が異なります。')
             if kind == 'aws_nat_gateway':
-                check(known(after, unknown, 'connectivity_type', 'NAT 종류가 미확정입니다.') == 'public', 'NAT 종류가 다릅니다.')
+                check(known(after, unknown, 'connectivity_type', 'NAT の種類が未確定です。') == 'public', 'NAT の種類が異なります。')
             if kind in ('aws_default_security_group', 'aws_default_network_acl', 'aws_default_route_table'):
                 # Default network objects must not expand public connectivity.
                 if kind == 'aws_default_security_group':
-                    check(not after.get('ingress') and not unknown.get('ingress'), 'VPC 기본 보안 그룹 수신 규칙이 추가되었습니다.')
+                    check(not after.get('ingress') and not unknown.get('ingress'), 'VPC のデフォルトセキュリティグループに受信ルールが追加されています。')
         if kind not in ('aws_route', 'aws_route_table_association'):
             # AWS routes and route-table associations do not support tags.
             tags = after.get('tags_all')
             unknown_tags = unknown.get('tags_all', {})
             check(unknown_tags is not True and isinstance(tags, dict) and
                   all(tags.get(key) == value for key, value in expected_tags.items()),
-                  '식별·만료 태그가 누락됐거나 미확정입니다.')
+                  '識別タグまたは有効期限タグが欠落しているか、未確定です。')
             if isinstance(unknown_tags, dict):
-                check(not any(unknown_tags.get(key) for key in expected_tags), '필수 소유 태그가 미확정입니다.')
+                check(not any(unknown_tags.get(key) for key in expected_tags), '必須の所有タグが未確定です。')
     for kind, count in {'aws_instance': 3, 'aws_security_group': 3, 'aws_vpc': 1, 'aws_subnet': 2,
                         'aws_internet_gateway': 1, 'aws_eip': 1, 'aws_nat_gateway': 1,
                         'aws_route_table': 2, 'aws_route': 2, 'aws_route_table_association': 2}.items():
-        check(counts.get(kind) == count, '필수 자원 수가 고정된 구성과 다릅니다: ' + kind)
-    check(set(specs).issubset(seen) and set(sg_specs).issubset(seen), '필수 서버·보안 그룹이 없습니다.')
-    warnings = ['구조 검토는 IAM 생성 권한이나 실제 비용 상한을 입증하지 않습니다.',
-                'SSH 키·S3 backend는 아직 생성하지 않은 사전 plan입니다.',
-                '공식 build는 이 saved plan을 자동으로 적용하지 않습니다.']
+        check(counts.get(kind) == count, '必須リソースの数が固定された構成と異なります: ' + kind)
+    check(set(specs).issubset(seen) and set(sg_specs).issubset(seen), '必須のサーバーまたはセキュリティグループがありません。')
+    warnings = ['構造レビューは、IAM 作成権限や実際のコスト上限を証明しません。',
+                'SSH キーと S3 backend はまだ作成していない事前 plan です。',
+                '公式 build は、この saved plan を自動では適用しません。']
     if lifecycle['lifecycle_mode'] == 'manual':
-        warnings.append('수동 종료 계획입니다. 만료 태그는 종료 예약이 아니며 사용자가 전체 자원을 직접 정리해야 합니다.')
+        warnings.append('手動終了の計画です。有効期限タグは終了予約ではなく、ユーザーが全リソースを直接削除する必要があります。')
     else:
-        warnings.append('만료 태그만으로 자원이 종료되지 않습니다. 종료 장치를 별도로 검증하세요.')
+        warnings.append('有効期限タグだけではリソースは終了しません。終了の仕組みを別途検証してください。')
     if windows_instance_type == 't3.medium':
-        warnings.append('Windows 4 GiB 구성의 역할 설치·성능은 실제 호스트에서 별도로 검증해야 합니다.')
+        warnings.append('Windows 4 GiB 構成のロール導入と性能は、実際のホストで別途検証する必要があります。')
     return {
         'checked_at': utc_text(now), 'range_id': preparation['range_id'], 'region': region,
         'structural_plan_checks_passed': True, 'resource_counts': counts,
@@ -649,7 +649,7 @@ def validate_plan(plan, preparation, *, now=None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='AWS Windows 단일 대상의 비공개 사전 plan 준비·검토')
+    parser = argparse.ArgumentParser(description='AWS Windows 単一対象の非公開な事前 plan の準備とレビュー')
     commands = parser.add_subparsers(dest='command', required=True)
     initial = commands.add_parser('prepare')
     initial.add_argument('--whitelist', required=True)
@@ -669,8 +669,8 @@ def main():
                            region=args.region, ttl_hours=args.session_hours,
                            lifecycle_mode=args.lifecycle_mode,
                            windows_instance_type=args.windows_instance_type)
-            print('비공개 준비 자료:', path)
-            print('Terraform·AWS 작업은 실행하지 않았습니다. plan 검증과 종료 방식 확인이 필요합니다.')
+            print('非公開の準備資料:', path)
+            print('Terraform と AWS の操作は実行していません。plan の検証と終了方式の確認が必要です。')
         else:
             preparation = verify_preparation(args.preparation)
             report = validate_plan(read_json(args.plan_json), preparation)
@@ -678,11 +678,11 @@ def main():
             report['provider_lock_sha256'] = sha256(args.preparation.parent / 'terraform/.terraform.lock.hcl')
             output = args.preparation.parent / ('review-' + secrets.token_hex(4) + '.json')
             private_write(output, json_bytes(report))
-            print('사전 plan 구조 검토 통과. 서버 3대, gp3 총 150 GiB, NAT 1개.')
-            print('비공개 검토 기록:', output)
-            print('자원 생성·비용 상한·자동 종료가 검증된 상태는 아닙니다.')
+            print('事前 plan の構造レビューに合格しました。サーバー 3 台、gp3 合計 150 GiB、NAT 1 個。')
+            print('非公開のレビュー記録:', output)
+            print('リソース作成、コスト上限、自動終了が検証された状態ではありません。')
     except (PlanError, OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError) as exc:
-        print(str(exc) if isinstance(exc, PlanError) else '준비·검토에 실패했습니다. 비공개 파일과 고정 소스를 확인하세요.', file=sys.stderr)
+        print(str(exc) if isinstance(exc, PlanError) else '準備とレビューに失敗しました。非公開ファイルと固定ソースを確認してください。', file=sys.stderr)
         return 1
     return 0
 

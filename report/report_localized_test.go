@@ -11,8 +11,8 @@ import (
 	"github.com/Autumn-27/artex/db"
 )
 
-// containsHan 은 문자열에 CJK 한자(중국어)가 섞여 있으면 true 를 돌려준다.
-// 한글(unicode.Hangul)·영문·숫자·기호는 한자가 아니므로 걸리지 않는다.
+// containsHan は文字列に CJK 漢字（中国語）が混ざっていれば true を返す。
+// ハングル（unicode.Hangul）・英字・数字・記号は漢字ではないので引っかからない。
 func containsHan(s string) (rune, bool) { return localetest.FirstLeak(s) }
 
 func sampleFindingNode(t *testing.T) *db.Node {
@@ -58,8 +58,8 @@ func sampleDBFinding() *db.DBFinding {
 	}
 }
 
-// TestReportMarkdownLocalized 는 탐색 그래프 보고서(report.Markdown)의 골격이 한국어이고
-// 중국어 한자가 전혀 없음을 검증한다.
+// TestReportMarkdownLocalized は探索グラフのレポート（report.Markdown）の骨格が韓国語で、
+// 中国語の漢字がまったくないことを検証する。
 func TestReportMarkdownLocalized(t *testing.T) {
 	out := Markdown(Input{
 		Title:       "데모 작업",
@@ -86,7 +86,7 @@ func TestReportMarkdownLocalized(t *testing.T) {
 	}
 }
 
-// TestReportMarkdownEmptyLocalized 는 취약점이 없을 때의 안내 문구가 한국어임을 검증한다.
+// TestReportMarkdownEmptyLocalized は脆弱性がないときの案内文言が韓国語であることを検証する。
 func TestReportMarkdownEmptyLocalized(t *testing.T) {
 	out := Markdown(Input{Title: "빈 작업", GeneratedAt: time.Now()})
 	if r, ok := containsHan(out); ok {
@@ -97,8 +97,8 @@ func TestReportMarkdownEmptyLocalized(t *testing.T) {
 	}
 }
 
-// TestFindingsMarkdownLocalized 는 취약점 요약/상세 Markdown 익스포트 골격과 심각도 라벨이
-// 한국어이고 중국어 한자가 없음을 검증한다.
+// TestFindingsMarkdownLocalized は脆弱性の要約／詳細 Markdown エクスポートの骨格と深刻度ラベルが
+// 韓国語で、中国語の漢字がないことを検証する。
 func TestFindingsMarkdownLocalized(t *testing.T) {
 	f := sampleDBFinding()
 	out := FindingsMarkdown([]*db.DBFinding{f}, time.Date(2026, 10, 4, 2, 30, 0, 0, time.UTC))
@@ -111,7 +111,7 @@ func TestFindingsMarkdownLocalized(t *testing.T) {
 		locale.T("- **취약점 총계**: 1건", "- **脆弱性の合計**: 1件"),
 		locale.T("## 요약", "## 要約"),
 		locale.T("| 심각도 | 개수 |", "| 深刻度 | 件数 |"),
-		locale.T("| 심각 |", "| 緊急 |"), locale.T("| 높음 |", "| 高 |"), locale.T("| 중간 |", "| 中 |"), locale.T("| 낮음 |", "| 低 |"), // 심각도 라벨(UI status.severity 와 동일)
+		locale.T("| 심각 |", "| 緊急 |"), locale.T("| 높음 |", "| 高 |"), locale.T("| 중간 |", "| 中 |"), locale.T("| 낮음 |", "| 低 |"), // 深刻度ラベル（UI status.severity と同じ）
 		locale.T("## 취약점 상세", "## 脆弱性の詳細"),
 		locale.T("- **유형**: ", "- **種類**: ") + "SQL Injection",
 		locale.T("- **상태**: ", "- **状態**: ") + "confirmed",
@@ -145,8 +145,8 @@ func TestFindingsMarkdownLocalized(t *testing.T) {
 	}
 }
 
-// TestFindingsCSVLocalized 는 CSV 익스포트 헤더가 한국어이고 중국어 한자가 없음을 검증한다.
-// (BOM 뒤 헤더 행만 한국어면 된다. 데이터 값은 원본 그대로 둔다.)
+// TestFindingsCSVLocalized は CSV エクスポートのヘッダーが韓国語で、中国語の漢字がないことを検証する。
+// （BOM の後ろのヘッダー行だけが韓国語であればよい。データの値は原文のまま残す。）
 func TestFindingsCSVLocalized(t *testing.T) {
 	raw := FindingsCSV([]*db.DBFinding{sampleDBFinding()})
 	out := strings.TrimPrefix(string(raw), "\xEF\xBB\xBF")

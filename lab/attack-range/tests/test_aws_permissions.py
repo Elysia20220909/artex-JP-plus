@@ -116,7 +116,7 @@ class ControllerPolicyTests(unittest.TestCase):
         self.assertEqual(quota[0]['Condition']['StringEquals']['servicequotas:service'], 'ec2')
         self.assertEqual(quota[0]['Condition']['StringEquals']['aws:RequestedRegion'], SESSION['region'])
         self.assertLessEqual(docs['controller-review.json']['managed_policy_compact_character_count'], 6144)
-        self.assertIn('고객 관리형', docs['admin-instructions.txt'])
+        self.assertIn('カスタマー管理型', docs['admin-instructions.txt'])
 
     def test_entire_role_permission_inventory_is_exact_role_scoped_and_required(self):
         docs = permissions.documents(SESSION)

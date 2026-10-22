@@ -37,25 +37,25 @@ def manifest():
     value = json.loads(MANIFEST.read_text())
     sha = value.get('commit', '')
     if value.get('repository') != 'https://github.com/splunk/attack_range.git' or not re.fullmatch(r'[0-9a-f]{40}', sha):
-        raise RangeError('공식 저장소와 고정 커밋 정보를 확인하세요.')
+        raise RangeError('公式リポジトリと固定コミットの情報を確認してください。')
     for service in ('api', 'app'):
         if value.get(service + '_image') != f'aegis-attack-range-{service}:{sha[:12]}':
-            raise RangeError('이미지 태그와 고정 커밋이 일치하지 않습니다.')
+            raise RangeError('イメージタグと固定コミットが一致しません。')
     if value.get('api_url') != 'http://127.0.0.1:4000' or value.get('app_url') != 'http://127.0.0.1:4321':
-        raise RangeError('관리 주소는 지정된 localhost 포트만 사용할 수 있습니다.')
+        raise RangeError('管理アドレスは、指定された localhost ポートだけを使えます。')
     return value
 
 
 def private_dir(path):
     if path.is_symlink():
-        raise RangeError('런타임 폴더의 심볼릭 링크는 사용할 수 없습니다.')
+        raise RangeError('ランタイムフォルダにシンボリックリンクは使えません。')
     path.mkdir(parents=True, exist_ok=True)
     path.chmod(0o700)
 
 
 def private_json(path, value):
     if path.is_symlink():
-        raise RangeError('런타임 기록의 심볼릭 링크는 사용할 수 없습니다.')
+        raise RangeError('ランタイム記録にシンボリックリンクは使えません。')
     private_dir(path.parent)
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n')
     path.chmod(0o600)
@@ -76,17 +76,17 @@ def verify_source(value=None, source=None):
     value = value or manifest()
     source = source or SOURCE
     if source.is_symlink() or not (source / '.git').is_dir():
-        raise RangeError('Attack Range 소스가 없습니다. init을 먼저 실행하세요.')
+        raise RangeError('Attack Range のソースがありません。先に init を実行してください。')
     if git('rev-parse', 'HEAD', source=source).stdout.strip() != value['commit']:
-        raise RangeError('기존 Attack Range 소스의 커밋이 다릅니다. 자동 교체하지 않습니다.')
+        raise RangeError('既存の Attack Range ソースのコミットが異なります。自動では置き換えません。')
     if git('remote', 'get-url', 'origin', source=source).stdout.strip() != value['repository']:
-        raise RangeError('기존 Attack Range 소스의 origin이 공식 저장소와 다릅니다.')
+        raise RangeError('既存の Attack Range ソースの origin が公式リポジトリと異なります。')
     if git('status', '--porcelain=v1', '--untracked-files=all', source=source).stdout.strip():
-        raise RangeError('Attack Range 소스에 로컬 변경이 있습니다. 덮어쓰거나 빌드하지 않습니다.')
+        raise RangeError('Attack Range ソースにローカル変更があります。上書きやビルドはしません。')
     for relative in ('api/Dockerfile', 'app/Dockerfile'):
         path = source / relative
         if not path.is_file() or path.is_symlink():
-            raise RangeError('고정 소스의 공식 Dockerfile이 없습니다.')
+            raise RangeError('固定ソースの公式 Dockerfile がありません。')
     return value
 
 
@@ -106,7 +106,7 @@ def initialize():
             git('checkout', '--detach', value['commit'], source=temporary_source)
             verify_source(value, source=temporary_source)
             if SOURCE.exists() or SOURCE.is_symlink():
-                raise RangeError('설치 중 기존 소스 경로가 생겼습니다. 자동 교체하지 않습니다.')
+                raise RangeError('インストール中に既存のソースパスが現れました。自動では置き換えません。')
             temporary_source.rename(SOURCE)
         finally:
             if temporary_source.exists():
@@ -118,7 +118,7 @@ def initialize():
                  'cloud-disabled', 'cloud-disabled/aws',
                  'cloud-disabled/azure', 'cloud-disabled/gcloud'):
         private_dir(STATE / name)
-    print('Attack Range 공식 고정 소스와 비공개 런타임 폴더 준비 완료.')
+    print('Attack Range の公式固定ソースと非公開ランタイムフォルダの準備が完了しました。')
 
 
 def compose(*args, capture=False):
@@ -138,7 +138,7 @@ def build():
         tag = value[service + '_image']
         image = run('docker', 'image', 'inspect', '--format', '{{.Id}}', tag, capture=True).stdout.strip()
         if not re.fullmatch(r'sha256:[0-9a-f]{64}', image):
-            raise RangeError('빌드 이미지 ID를 확인할 수 없습니다.')
+            raise RangeError('ビルドイメージ ID を確認できません。')
         images[service] = {'tag': tag, 'image_id': image}
     private_json(STATE / 'installation.json', {
         'recorded_at': datetime.now(timezone.utc).isoformat(),
@@ -153,7 +153,7 @@ def start():
     initialize()
     compose('up', '-d', '--no-build', '--wait', '--wait-timeout', '180', 'api', 'app')
     print('Attack Range UI: http://localhost:4321 / API: http://localhost:4000')
-    print('관리 서비스가 준비됐습니다. 클라우드 실습 서버는 아직 구축하지 않았습니다.')
+    print('管理サービスを準備しました。クラウドの演習サーバーはまだ構築していません。')
 
 
 def sso(action):
@@ -164,26 +164,26 @@ def sso(action):
     """
     os.umask(0o077)
     if action not in ('configure', 'login'):
-        raise RangeError('지원하는 AWS SSO 작업이 아닙니다.')
+        raise RangeError('サポートしている AWS SSO 操作ではありません。')
     private_dir(STATE)
     auth_dir = STATE / 'aws-sso'
     private_dir(auth_dir)
     if action == 'login':
         config = auth_dir / 'config'
         if config.is_symlink() or not config.is_file():
-            raise RangeError('SSO 프로필이 없습니다. sso-configure로 aegisloop 프로필을 먼저 설정하세요.')
+            raise RangeError('SSO プロファイルがありません。sso-configure で aegisloop プロファイルを先に設定してください。')
     cli_args = (['configure', 'sso'] if action == 'configure'
                 else ['sso', 'login', '--profile', 'aegisloop'])
-    print('브라우저에서 AWS SSO 로그인과 계정·역할 선택을 직접 완료하세요.', flush=True)
+    print('ブラウザで AWS SSO ログインと、アカウントおよびロールの選択を直接完了してください。', flush=True)
     if action == 'configure':
-        print('CLI profile name 입력에는 aegisloop를 사용하세요.', flush=True)
+        print('CLI profile name の入力には aegisloop を使ってください。', flush=True)
     run('docker', 'run', '--rm', '-it', '--memory', '512m', '--cpus', '1',
         '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
         '--env', 'AWS_EC2_METADATA_DISABLED=true',
         '--mount', f'type=bind,source={auth_dir},target=/root/.aws',
         '--entrypoint', 'aws', manifest()['api_image'],
         *cli_args, '--use-device-code', '--no-browser')
-    print('AWS SSO 로그인 단계가 종료됐습니다. 클라우드 서버 생성이나 API 자격 증명 연결은 수행하지 않았습니다.')
+    print('AWS SSO ログインの段階が終了しました。クラウドサーバーの作成や API 資格情報の接続は行っていません。')
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -193,21 +193,21 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 
 def get(path, *, ui=False, expect_json=True):
     if (ui and path != '/') or (not ui and path not in READ_PATHS):
-        raise RangeError('doctor는 지정된 조회 경로만 사용할 수 있습니다.')
+        raise RangeError('doctor は指定された照会パスだけを使えます。')
     value = manifest()
     base = value['app_url' if ui else 'api_url']
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     req = urllib.request.Request(base + path, method='GET')
     with opener.open(req, timeout=30) as response:
         if response.status != 200:
-            raise RangeError('관리 조회가 정상 응답하지 않았습니다.')
+            raise RangeError('管理照会が正常に応答しませんでした。')
         body = response.read(MAX_RESPONSE + 1)
     if len(body) > MAX_RESPONSE:
-        raise RangeError('관리 조회 응답이 한도를 초과했습니다.')
+        raise RangeError('管理照会の応答が上限を超えました。')
     if expect_json:
         decoded = json.loads(body)
         if not isinstance(decoded, dict):
-            raise RangeError('관리 조회 JSON 형식이 올바르지 않습니다.')
+            raise RangeError('管理照会の JSON 形式が正しくありません。')
         return decoded
     return len(body)
 
@@ -215,7 +215,7 @@ def get(path, *, ui=False, expect_json=True):
 def list_count(value, field):
     items = value.get(field)
     if not isinstance(items, list):
-        raise RangeError('관리 조회의 목록 형식이 올바르지 않습니다.')
+        raise RangeError('管理照会の一覧形式が正しくありません。')
     return len(items)
 
 
@@ -223,7 +223,7 @@ def openapi_route_count(value):
     version = value.get('openapi')
     paths = value.get('paths')
     if not isinstance(version, str) or not re.fullmatch(r'3\.\d+\.\d+', version) or not isinstance(paths, dict):
-        raise RangeError('관리 API의 OpenAPI 문서 형식이 올바르지 않습니다.')
+        raise RangeError('管理 API の OpenAPI ドキュメント形式が正しくありません。')
     return len(paths)
 
 
@@ -231,7 +231,7 @@ def doctor():
     value = verify_source()
     health = get('/health')
     if health.get('status') != 'healthy':
-        raise RangeError('Attack Range API health가 healthy가 아닙니다.')
+        raise RangeError('Attack Range API の health が healthy ではありません。')
     templates = get('/templates')
     configs = get('/configs')
     ranges = get('/attack-range/list')
@@ -253,15 +253,15 @@ def doctor():
         'checked_paths': list(READ_PATHS) + ['UI /'],
     }
     private_json(STATE / 'doctor.json', report)
-    print('관리 API·템플릿·설정 목록·실습 목록·OpenAPI 문서·웹 UI 조회 확인 완료.')
-    print('템플릿:', report['template_count'], '/ 저장 설정:', report['saved_config_count'],
-          '/ 실습 목록:', report['listed_range_count'])
-    print('available 표시는 클라우드 인증·서버 구축 증명이 아닙니다.')
+    print('管理 API、テンプレート、設定一覧、演習一覧、OpenAPI ドキュメント、ウェブ UI の照会を確認しました。')
+    print('テンプレート:', report['template_count'], '/ 保存済み設定:', report['saved_config_count'],
+          '/ 演習一覧:', report['listed_range_count'])
+    print('available の表示は、クラウド認証やサーバー構築の証明ではありません。')
     return report
 
 
 def main():
-    parser = argparse.ArgumentParser(description='선택적 공식 Attack Range 로컬 관리 서비스')
+    parser = argparse.ArgumentParser(description='任意の公式 Attack Range ローカル管理サービス')
     parser.add_argument('command', choices=['init', 'build', 'start', 'status', 'stop', 'doctor', 'install', 'sso-configure', 'sso-login'])
     args = parser.parse_args()
     try:
@@ -281,7 +281,7 @@ def main():
         if isinstance(exc, RangeError):
             print(str(exc), file=sys.stderr)
         else:
-            print('Attack Range 작업에 실패했습니다. Docker·네트워크·고정 소스 상태를 확인하세요.', file=sys.stderr)
+            print('Attack Range の操作に失敗しました。Docker、ネットワーク、固定ソースの状態を確認してください。', file=sys.stderr)
         return 1
     return 0
 

@@ -2,7 +2,7 @@ package locale
 
 import "testing"
 
-func TestTFallsBackToKorean(t *testing.T) {
+func TestTReturnsKoreanWhenKO(t *testing.T) {
 	restore := SetForTest(KO)
 	defer restore()
 	if got := T("한국어", "日本語"); got != "한국어" {
@@ -18,14 +18,20 @@ func TestTSwitchesToJapanese(t *testing.T) {
 	}
 }
 
-func TestResolveUnknownFallsBackToKorean(t *testing.T) {
-	if resolve("fr") != KO {
-		t.Fatalf("unknown locale should fall back to ko")
+func TestResolveDefaultsToJapanese(t *testing.T) {
+	if resolve("") != JA {
+		t.Fatalf("empty locale should fall back to ja")
 	}
-	if resolve("") != KO {
-		t.Fatalf("empty locale should fall back to ko")
+	if resolve("fr") != JA {
+		t.Fatalf("unknown locale should fall back to ja")
+	}
+	if resolve("zh") != JA {
+		t.Fatalf("unsupported locale should fall back to ja")
 	}
 	if resolve("ja") != JA {
 		t.Fatalf("ja should resolve to JA")
+	}
+	if resolve("ko") != KO {
+		t.Fatalf("explicit ko should resolve to KO")
 	}
 }

@@ -1,4 +1,4 @@
-# Build the Korean UI and backend from source; no upstream ARTEX image required.
+# Build the Japanese UI and backend from source; no upstream ARTEX image required.
 FROM node:22-bookworm-slim AS web-source
 WORKDIR /src/web
 ENV NEXT_TELEMETRY_DISABLED=1 HUSKY=0 NODE_OPTIONS=--max-old-space-size=3072
@@ -7,9 +7,9 @@ RUN --mount=type=cache,target=/root/.npm npm ci --include=dev
 COPY web/ ./
 
 FROM web-source AS web-build
-# UI 언어는 빌드 시점에 정해진다(ko 기본, ja 일본어, zh 상류 원문). docker-compose.local.yml 이
-# ARTEX_LOCALE 값을 이 인자로 넘긴다.
-ARG NEXT_PUBLIC_LOCALE=ko
+# UI の言語はビルド時に決まる（既定 ja、ko は韓国語、zh は上流の原文）。
+# docker-compose.local.yml が ARTEX_LOCALE をこの引数へ渡す。
+ARG NEXT_PUBLIC_LOCALE=ja
 ENV NEXT_PUBLIC_LOCALE=${NEXT_PUBLIC_LOCALE}
 RUN npm run build:static
 

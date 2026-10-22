@@ -297,8 +297,8 @@ func canonicalNumber(value json.Number) string {
 	return sign + trimmed + "e" + exponent.String()
 }
 
-// invalidMsg는 서식 인자가 없는 검증 오류용이다. 문구가 locale.T 로 정해지는 런타임 값이라
-// invalid 의 서식 문자열 자리에 넣으면 go vet 이 거부하므로 %s 인자로 감싼다.
+// invalidMsg は書式引数のない検証エラー用である。文言が locale.T で決まる実行時の値なので
+// invalid の書式文字列の位置に置くと go vet が拒否する。そのため %s 引数で包む。
 func invalidMsg(msg string) error {
 	return fmt.Errorf("%w: %s", ErrInvalid, msg)
 }

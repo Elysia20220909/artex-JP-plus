@@ -30,26 +30,26 @@ def literal(value):
 
 def validate(rule):
     if not isinstance(rule, dict) or set(rule) != {'name', 'any'}:
-        raise LabError('규칙은 name과 any만 포함해야 합니다')
+        raise LabError('ルールは name と any だけを含む必要があります')
     if not isinstance(rule['name'], str) or not 1 <= len(rule['name']) <= 120:
-        raise LabError('규칙 이름은 1~120자여야 합니다')
+        raise LabError('ルール名は 1〜120 文字でなければなりません')
     branches = rule['any']
     if not isinstance(branches, list) or not 1 <= len(branches) <= 24:
-        raise LabError('규칙 분기는 1~24개여야 합니다')
+        raise LabError('ルールの分岐は 1〜24 個でなければなりません')
     for branch in branches:
         if not isinstance(branch, dict) or set(branch) != {'all'} or not isinstance(branch['all'], list) or not 1 <= len(branch['all']) <= 12:
-            raise LabError('각 분기는 all 조건 1~12개를 포함해야 합니다')
+            raise LabError('各分岐は all 条件を 1〜12 個含む必要があります')
         for c in branch['all']:
             if not isinstance(c, dict) or set(c) != {'field', 'op', 'value', 'case_sensitive'}:
-                raise LabError('조건 필드 구성이 올바르지 않습니다')
+                raise LabError('条件フィールドの構成が正しくありません')
             if not isinstance(c['field'], str) or c['field'] not in FIELDS or c['op'] not in ('equals', 'contains'):
-                raise LabError('실습의 관측 필드와 equals/contains만 사용할 수 있습니다')
+                raise LabError('演習の観測フィールドと equals/contains だけを使えます')
             if not isinstance(c['value'], str) or not 1 <= len(c['value']) <= 256 or any(ord(ch) < 32 for ch in c['value']):
-                raise LabError('조건 값은 제어문자 없는 1~256자여야 합니다')
+                raise LabError('条件の値は、制御文字のない 1〜256 文字でなければなりません')
             if not isinstance(c['case_sensitive'], bool):
-                raise LabError('case_sensitive는 boolean이어야 합니다')
+                raise LabError('case_sensitive は boolean でなければなりません')
             if re.search(r'(?i)AEGIS_VERIFY_|X-ARTEX-Verification|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', c['value']):
-                raise LabError('실행 식별자는 탐지 규칙의 조건으로 사용할 수 없습니다')
+                raise LabError('実行識別子は検知ルールの条件として使えません')
     return rule
 
 
@@ -91,7 +91,7 @@ def digest(rule):
 
 def saved_name(value):
     if not re.fullmatch(r'[a-z0-9][a-z0-9_-]{0,39}', value):
-        raise LabError('배포 이름은 영문 소문자·숫자·밑줄·하이픈 1~40자여야 합니다')
+        raise LabError('適用名は英小文字、数字、アンダースコア、ハイフンの 1〜40 文字でなければなりません')
     return PREFIX + value
 
 
@@ -143,14 +143,14 @@ def lookup(client, name):
         raise
     row = content(response)
     if not row.get('description', '').startswith(OWNER):
-        raise LabError('같은 이름의 규칙 소유자를 확인할 수 없어 변경하지 않습니다')
+        raise LabError('同名ルールの所有者を確認できないため、変更しません')
     return row
 
 
 def deploy(client, rule, name, now=None):
     validate(rule)
     if not name.startswith(PREFIX) or saved_name(name[len(PREFIX):]) != name:
-        raise LabError('관리하는 실습 규칙 이름만 배포할 수 있습니다')
+        raise LabError('管理する演習ルール名だけを適用できます')
     previous = lookup(client, name)
     settings = values(rule, name, time.time() if now is None else now)
     if previous is None:
@@ -160,7 +160,7 @@ def deploy(client, rule, name, now=None):
     ensure_saved_search_acl(client, resource(name))
     actual = lookup(client, name)
     if actual is None or actual.get('disabled') not in (False, 0, '0', 'false', 'False') or any(str(actual.get(k, '')) != str(settings[k]) for k in ('search', 'description', 'actions')):
-        raise LabError('원격 규칙의 검색식·활성 상태를 확인하지 못했습니다')
+        raise LabError('リモートルールの検索式と有効状態を確認できませんでした')
     return {'saved_search': name, 'rule_sha256': digest(rule), 'enabled': True,
             'scope': 'isolated_local_lab', 'remote_search_verified': True}
 
@@ -169,7 +169,7 @@ def duplicate_safe(pairs):
     out = {}
     for key, value in pairs:
         if key in out:
-            raise LabError('규칙 JSON에 중복 키가 있습니다')
+            raise LabError('ルール JSON に重複キーがあります')
         out[key] = value
     return out
 
@@ -185,7 +185,7 @@ def main():
         rule = None
         if args.operation == 'deploy':
             if args.rule is None or args.rule.stat().st_size > 65536:
-                raise LabError('64 KiB 이하의 구조화 규칙 JSON 파일을 지정하세요')
+                raise LabError('64 KiB 以下の構造化ルール JSON ファイルを指定してください')
             rule = validate(json.loads(args.rule.read_text(), object_pairs_hook=duplicate_safe))
         client = Client('https://127.0.0.1:18089', private_read(STATE/'splunk-management.sha256'), 'admin', private_read(STATE/'splunk-admin-password'))
         if args.operation == 'deploy':
@@ -194,16 +194,16 @@ def main():
         else:
             actual = lookup(client, name)
             if actual is None:
-                raise LabError('관리하는 실습 규칙을 찾을 수 없습니다')
+                raise LabError('管理する演習ルールが見つかりません')
             if args.operation == 'disable':
                 client.request('POST', resource(name), {'disabled': '1'})
                 actual = lookup(client, name)
             result = {'saved_search': name, 'enabled': str(actual.get('disabled')) in ('0', 'False', 'false'), 'scope': 'isolated_local_lab'}
             if args.operation == 'disable' and result['enabled']:
-                raise LabError('실습 규칙 비활성화를 확인하지 못했습니다')
+                raise LabError('演習ルールの無効化を確認できませんでした')
         print(json.dumps(result, ensure_ascii=False))
     except (LabError, OSError, ValueError, TypeError, KeyError):
-        print('실습 규칙 작업에 실패했습니다. 규칙 형식·실습 Splunk 상태·사설 인증 파일을 확인하세요.')
+        print('演習ルールの作業に失敗しました。ルール形式、演習用 Splunk の状態、非公開の認証ファイルを確認してください。')
         return 1
     return 0
 

@@ -97,25 +97,25 @@ export function AgentEditor({ agentKey, onSaved }: { agentKey: string; onSaved?:
       .mcpServers()
       .then(setMcp)
       .catch(() => {
-        /* 조회 실패는 무시하고 기본 상태를 유지한다 */
+        /* 取得失敗は無視し、既定の状態を保つ */
       });
     api
       .skills()
       .then(setSkills)
       .catch(() => {
-        /* 조회 실패는 무시하고 기본 상태를 유지한다 */
+        /* 取得失敗は無視し、既定の状態を保つ */
       });
     api
       .tools()
       .then(setTools)
       .catch(() => {
-        /* 조회 실패는 무시하고 기본 상태를 유지한다 */
+        /* 取得失敗は無視し、既定の状態を保つ */
       });
     api
       .settings()
       .then(setSettings)
       .catch(() => {
-        /* 조회 실패는 무시하고 기본 상태를 유지한다 */
+        /* 取得失敗は無視し、既定の状態を保つ */
       });
   }, []);
   // global gates: traffic tools need 流量捕获, web search needs the master switch.
@@ -294,7 +294,7 @@ export function AgentEditor({ agentKey, onSaved }: { agentKey: string; onSaved?:
         .tools()
         .then(setTools)
         .catch(() => {
-          /* 재조회 실패는 무시한다 */
+          /* 再取得の失敗は無視する */
         });
     }
   }

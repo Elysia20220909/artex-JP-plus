@@ -1,113 +1,108 @@
-# ARTEX host triage
+[韓国語](README.ko.md) · 日本語 · [English](README.en.md)
 
-English · [한국어](README.ko.md)
+# ARTEX ホストのトリアージ
 
-> 한국어: [`artex_host_triage.py`](artex_host_triage.py) 는 ARTEX 가 돌았다고 의심되는 **호스트 한 대에서 직접**
-> 돌리는 읽기 전용 분류(triage) 스크립트입니다. SIEM(Sigma)·네트워크 센서(Suricata)·위협 인텔리전스
-> 플랫폼(지표 CSV·MISP)을 쓰는 방어자 말고, SIEM 없이 의심 호스트의 셸 앞에 선 대응자를 위한 것입니다.
-> 리슨 포트·기록 프록시 아티팩트·로그 마커·PostgreSQL 스키마를 저장소 소스에 근거해 점검하고, 각 발견에
-> 같은 한계(포트는 바꿀 수 있음, CA 파일명은 단독 mitmproxy 와 공유됨 등)를 함께 적습니다. 자신이 소유하거나
-> 서면 허가를 받은 호스트에만 사용하십시오. 한국어 전체 문서는 **[README.ko.md](README.ko.md)** 를 보십시오.
+> このリポジトリの正本は日本語です。韓国語 UI は `ARTEX_LOCALE=ko`（フロントエンドは `NEXT_PUBLIC_LOCALE=ko`）で選びます。
 
-A read-only triage helper you run **on a single suspected host** to answer "did ARTEX run here?" from
-local state. The rest of this directory serves defenders who run a SIEM ([Sigma](../sigma/)), a network
-sensor ([Suricata](../suricata/)), or a threat-intelligence platform (the [indicators](../indicators/)).
-This script serves the other responder: the one at a host's shell, with no SIEM, who needs a quick,
-defensible answer from what is on the box.
+[`artex_host_triage.py`](artex_host_triage.py) は、ARTEX が実行された様子が疑われる**ホスト一台で直接**
+回す、読み取り専用のトリアージスクリプトです。このディレクトリの残りの資料は、SIEM（[Sigma](../sigma/)）・ネットワーク
+センサー（[Suricata](../suricata/)）・脅威インテリジェンスのプラットフォーム（[侵害指標](../indicators/)）を運用する防御者のための
+ものです。このスクリプトはそれとは別の対応者、つまり SIEM なしに不審なホストのシェルの前に立ち、ローカルの状態だけで「ここで
+ARTEX が動いたか」に、速く根拠を持って答えなければならない人のためのものです。
 
-It operationalizes the same fingerprints the rest of the directory ships, **plus the three host/DB
-indicators the [indicator list](../indicators/artex_indicators.csv) deliberately carries without a Sigma
-rule** because they are not log- or network-observable and can only be checked on the host itself
-(`server-listen-port`, `recording-proxy-endpoint`, `postgres-exploration-schema`).
+このスクリプトは、ディレクトリのほかの資料が含む指紋をそのまま点検し、それに加えて **[侵害指標
+一覧](../indicators/artex_indicators.csv) が意図的に Sigma ルールなしで置いた三つのホスト・DB 指標**まで
+点検します。その三つの指標はログやネットワークでは観測されず、ホストで直接確認するほかないものです
+（`server-listen-port`、`recording-proxy-endpoint`、`postgres-exploration-schema`）。
 
-## What it checks
+## 何を点検するか
 
-Every check is grounded in a string or path verified in this repository's source, and every finding
-carries the same honest caveat as the matching Sigma rule or indicator row.
+すべての点検項目は、このリポジトリのソースで確認した文字列またはパスに根拠を置き、各発見には対応する Sigma ルールまたは
+侵害指標の行と同じ限界を一緒に記します。
 
-- **Listening ports** — `:8787` (admin UI) and `127.0.0.1:8788` (recording proxy), the defaults of the
-  `--addr` / `--proxy` flags in [`cmd/artex/main.go`](../../cmd/artex/main.go). Parsed from `ss`/`netstat`/`lsof`
-  on the live host, or from a file you pass with `--ports-from`.
-- **Recording-proxy artifacts** — the MITM CA the recorder writes on first start,
-  `<data-dir>/traffic/_ca/mitmproxy-ca-cert.pem`, and the sibling `_index/index.sqlite` and `_blobs/`
-  ([`traffic/traffic.go`](../../traffic/traffic.go); the data directory default is `data/` next to the binary).
-  The CA is the trust anchor of an adversary-in-the-middle traffic recorder (ATT&CK T1557).
-- **Log markers** — the enrichment prober UA `artex-enrich/1.0` ([`enrich/enrich.go`](../../enrich/enrich.go)),
-  the self-update egress UA `artex-selfupdate` ([`selfupdate/github.go`](../../selfupdate/github.go)), and
-  the platform-guard audit marker ([`guard/guard.go`](../../guard/guard.go); kept verbatim, including the
-  non-ASCII framing, so the grep matches) in the log file(s) you point it at. Rotated logs compressed as
-  `.gz`/`.bz2`/`.xz` are decompressed and scanned too, so the host's log history is covered; a format with
-  no standard-library codec (`.zst`/`.lz4`) is reported as **skipped** rather than silently treated as
-  clean — decompress it first or `grep` it by hand.
-- **PostgreSQL exploration schema** — the dual-graph tables (`exploration_nodes`/`_edges`/`_anchors` with
-  `assets`/`companies`/`activity` and the `agent_prompts` seed) in the ARTEX store
-  ([`db/schema.sql`](../../db/schema.sql)). Run against a DSN with `psql` if available; otherwise the
-  script prints the exact read-only query for you to run by hand.
-- **Process env injection** — a running process whose environment carries a proxy var (`HTTP_PROXY` /
-  `HTTPS_PROXY` / `ALL_PROXY`) **together with** a toolchain CA-trust var (`SSL_CERT_FILE` /
-  `CURL_CA_BUNDLE` / `REQUESTS_CA_BUNDLE` / `GIT_SSL_CAINFO` / `NODE_EXTRA_CA_CERTS`) pointing at a
-  `mitmproxy-ca-cert.pem`. ARTEX injects exactly these into every worker tool it spawns
-  ([`agent/worker.go`](../../agent/worker.go) `proxyEnv`, asserted by
-  [`agent/proxyenv_test.go`](../../agent/proxyenv_test.go)). The variable **names are hard-coded** in the
-  source (only the values are configurable), so this tell survives an operator renaming the binary or
-  changing the ports — a stronger signal than the bare listen port. Read from `/proc` on the live Linux
-  host, or from a captured dump with `--proc-from`. A proxy and a mitmproxy CA together are reported high;
-  a mitmproxy CA alone, or the ARTEX default proxy endpoint (`127.0.0.1:8788`) alone, is medium; a
-  corporate proxy with no mitmproxy CA is deliberately not flagged.
+- **リッスンポート**: `:8787`（管理 UI）と `127.0.0.1:8788`（記録プロキシ）を確認します。二つの値は
+  [`cmd/artex/main.go`](../../cmd/artex/main.go) の `--addr`・`--proxy` フラグの既定値です。実行中の
+  ホストでは `ss`・`netstat`・`lsof` の出力をパースし、`--ports-from` で渡したファイルから読むこともできます。
+- **記録プロキシのアーティファクト**: 記録器が最初の実行で作る中間者（MITM）CA ファイル
+  `<データディレクトリ>/traffic/_ca/mitmproxy-ca-cert.pem` と、その隣の `_index/index.sqlite`・`_blobs/` を
+  確認します（[`traffic/traffic.go`](../../traffic/traffic.go)。データディレクトリの既定値は実行ファイルの隣の
+  `data/` です）。この CA は、行き来する HTTP(S) を復号して記録する中間者トラフィック記録器の信頼アンカーです
+  （MITRE ATT&CK T1557）。
+- **ログマーカー**: ログファイルから、エンリッチメントプローブの User-Agent `artex-enrich/1.0`
+  （[`enrich/enrich.go`](../../enrich/enrich.go)）、自己更新の送信の User-Agent `artex-selfupdate`
+  （[`selfupdate/github.go`](../../selfupdate/github.go)）、プラットフォームガードの監査マーカー
+  （[`guard/guard.go`](../../guard/guard.go)）を探します。ガードマーカーは非 ASCII のフレーミングまで原文のまま
+  残し、grep が実際に一致するようにしました。ログローテーションで `.gz`・`.bz2`・`.xz` に圧縮された過去のログも解いて
+  一緒に検査するので、ホストのログ履歴まで含みます。ただし Python 標準ライブラリにコーデックがない形式
+  （`.zst`・`.lz4`）は検査せず、**飛ばしたファイルとして報告**します。静かにきれいだったことにはしないので、そういう
+  ファイルは先に解凍するか、手で `grep` して別に確認してください。
+- **PostgreSQL の探索スキーマ**: ARTEX リポジトリの二重グラフのテーブル（`exploration_nodes`・`_edges`・`_anchors` と
+  `assets`・`companies`・`activity`、そして `agent_prompts` のシード）を確認します
+  （[`db/schema.sql`](../../db/schema.sql)）。DSN を渡すと `psql` で問い合わせ、`psql` がなければ手で回せる
+  読み取り専用クエリをそのまま出力します。
+- **実行中プロセスの環境変数注入**: プロキシ変数（`HTTP_PROXY`・`HTTPS_PROXY`・`ALL_PROXY`）と、mitmproxy
+  CA（`mitmproxy-ca-cert.pem`）を指すツールチェインの CA 信頼変数（`SSL_CERT_FILE`・`CURL_CA_BUNDLE`・
+  `REQUESTS_CA_BUNDLE`・`GIT_SSL_CAINFO`・`NODE_EXTRA_CA_CERTS`）を**一緒に**持つプロセスを探します。ARTEX は
+  生成するすべての worker ツールへ、まさにこれらの変数を注入します（[`agent/worker.go`](../../agent/worker.go) の
+  `proxyEnv`。[`agent/proxyenv_test.go`](../../agent/proxyenv_test.go) がアサート）。**変数名がソースにハードコード**
+  されているため（値だけは変えられる）、この指紋は運用者がバイナリ名を変えたりポートを変えたりしても残り、リッスンポート一つより
+  特異です。実行中の Linux ホストでは `/proc` を読み、オフライン・フォレンジックイメージでは `--proc-from` で
+  キャプチャした環境変数ダンプを読みます。プロキシと CA が一緒なら高い重大度、mitmproxy CA 一つまたは ARTEX 既定のプロキシ
+  エンドポイント（`127.0.0.1:8788`）一つだけなら中程度の重大度で報告しますが、mitmproxy CA がない社内プロキシは
+  手がかりに上げません。
 
-A hit is a **triage lead, not an attribution**, and the absence of every finding is **not** a clean bill
-of health: an operator can rename the binary, move the data directory, or change the ports.
+発見は**トリアージのための手がかりであり、断定ではありません。** また、どの項目も掛からなかったからといって安全だという意味では
+ありません。運用者はバイナリ名を変えたり、データディレクトリを移したり、ポートを変えたりできるからです。
 
-## Platform support
+## プラットフォーム対応
 
-The script is pure Python 3 (standard library only), so it runs wherever Python 3 does — verified on
-Linux (the CI self-test) and macOS. Two checks are OS-specific, and both degrade cleanly rather than
-failing:
+このスクリプトは純粋な Python 3（標準ライブラリのみ）なので、Python 3 が動くところならどこでも動作し、Linux（CI
+の自己テスト）と macOS で実際に回して確認しました。OS に依存する点検は二つで、どちらも失敗せず
+きれいに縮小します。
 
-- **Live port scan** — tries `ss`, then `netstat`, then `lsof`, and uses the first that produces output.
-  On Linux that is `ss`/`netstat`; on macOS/BSD, where `ss` is absent and `netstat` does not take the
-  Linux `-ltnp` flags (it exits with empty output), it falls through to `lsof -nP -iTCP -sTCP:LISTEN`,
-  parsed the same way. Pass `--ports-from` to read a saved listing instead of scanning live.
-- **Live process-env scan** — reads `/proc`, so it runs only on Linux. On a host without `/proc`
-  (macOS/BSD) it is reported as **skipped**, not clean; capture a dump on the Linux host and pass it with
-  `--proc-from` (see Usage).
+- **実行中のポート点検**: `ss` → `netstat` → `lsof` の順に試し、出力が出る最初のツールを使います。Linux では
+  `ss`・`netstat` が使われ、`ss` がなく `netstat` が Linux 式の `-ltnp` フラグを受け付けない macOS・BSD（この場合
+  出力なしで終了）では `lsof -nP -iTCP -sTCP:LISTEN` へ移り、同じ方式でパースします。リアルタイムに走査する
+  代わりに保存しておいた一覧を読むには `--ports-from` を使ってください。
+- **実行中プロセスの環境変数点検**: `/proc` を読むので Linux でだけ動きます。`/proc` がないホスト
+  （macOS・BSD）では、きれいだったことではなく**スキップ**として報告するので、Linux ホストでダンプを取って `--proc-from` で
+  渡してください（使い方を参照）。
 
-The remaining checks — recording-proxy artifacts, log markers, and the PostgreSQL schema — read the
-filesystem, log files, and (with a DSN) `psql`, so they are OS-independent.
+残りの点検（記録プロキシのアーティファクト・ログマーカー・PostgreSQL スキーマ）はファイルシステム・ログファイル・（DSN があれば）
+`psql` を読むので、OS にはよりません。
 
-## Usage
+## 使い方
 
 ```sh
-# check a host end to end
+# ホストを最初から最後まで点検します
 detections/triage/artex_host_triage.py \
     --data-dir /opt/artex/data \
     --log /var/log/syslog --log-dir /var/log/artex \
     --pg-dsn "$ARTEX_PG_DSN"
 
-# machine-readable findings, and exit non-zero if anything fired
+# 機械が読む形式で出力し、一つでも掛かれば非 0 で終了します
 detections/triage/artex_host_triage.py --data-dir /opt/artex/data --json --exit-code
 
-# offline / forensic image: read a captured process-environment dump
-#   make the dump on the host with:
+# オフライン・フォレンジックイメージ: キャプチャしたプロセス環境変数のダンプを読みます
+#   ホストでダンプを作る方法:
 #   for p in /proc/[0-9]*; do echo "# $p"; tr '\0' '\n' < "$p/environ"; echo; done > proc_env_dump.txt
 detections/triage/artex_host_triage.py --proc-from proc_env_dump.txt
 
-# reproducible fixture test (no host state touched)
+# 再現可能なフィクスチャの自己テスト（ホストの状態には触れません）
 detections/triage/artex_host_triage.py --self-test
 ```
 
-The script is pure Python 3 standard library: no install, no network, and it writes nothing anywhere
-except the `--self-test`'s own temporary directory. It reads host state (open ports, a data directory,
-log files, and — only if you pass a DSN — the database) and prints what it found. Exit code is `0` by
-default (triage, not a gate); pass `--exit-code` to make it `1` when any indicator fired.
+このスクリプトは純粋な Python 3 の標準ライブラリだけを使います。インストールは不要で、ネットワークも使わず、
+`--self-test` が使う自分の一時ディレクトリ以外にはどこにも書きません。ホストの状態（開いているポート、データ
+ディレクトリ、ログファイル、そして DSN を渡したときだけのデータベース）を読んで、発見した内容を出力します。終了コードは
+既定では `0` です（ゲートではなくトリアージ用途です）。`--exit-code` を付けると、指標が一つでも掛かったときに `1`
+で終了します。
 
-## How this stays honest
+## どう正直さを保つか
 
-The `--self-test` builds a synthetic host — a data directory with a planted CA, index, and blob store; a
-log containing each marker; a port listing; and a captured process-environment dump — and asserts every
-check fires on it, then asserts a clean host, a benign log, and a corporate-proxy process produce **zero**
-findings (no false positives). It is wired into the
-[`detections` CI workflow](../../.github/workflows/detections.yml) and re-run by
-[`detections/tests/run-all.sh`](../tests/run-all.sh), so a change that breaks a check, or that drifts an
-indicator away from the source string it greps for, fails the merge gate. A detection you cannot run is
-only a claim.
+`--self-test` は合成ホストを作ります。仕込んだ CA・索引・ブロブストアがあるデータディレクトリ、各マーカーが入った
+ログ、ポート一覧、キャプチャしたプロセス環境変数のダンプを作ったあと、すべての点検がその上で発火するかをアサートし、続いて
+きれいなホスト・正常なログ・社内プロキシのプロセスでは発見が **0** 件か（誤検知がないか）をアサートします。この自己テストは [`detections` の CI
+ワークフロー](../../.github/workflows/detections.yml) に繋がっており、[`detections/tests/run-all.sh`](../tests/run-all.sh)
+が再び回します。そのため、どの点検が壊れたり、指標が grep するソース文字列からずれたりすると、マージゲートで
+失敗します。回して確かめられない検知は主張にすぎない、という原則に従います。

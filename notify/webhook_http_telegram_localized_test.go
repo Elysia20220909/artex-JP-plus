@@ -11,29 +11,29 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// 이 파일은 F4 ④⑤(telegram·webhook·공용 HTTP 전송 계층) 한국어화를 회귀로부터
-// 지킨다. telegram.go 의 메시지 라벨·배치 제목, webhook.go 의 설정 검증 오류,
-// http.go 의 전송 오류, 그리고 다섯 채널이 공유하는 validateHTTPURL 이 중국어로
-// 되돌아가면 잡아낸다. 헬퍼 hasHan·hasHangul·assertKorean 은
-// notify_localized_test.go 에 있다(같은 패키지).
+// このファイルは F4 ④⑤（telegram・webhook・共通 HTTP 転送層）の韓国語化を回帰から
+// 守る。telegram.go のメッセージラベル・バッチ件名、webhook.go の設定検証エラー、
+// http.go の転送エラー、そして五チャネルが共有する validateHTTPURL が中国語に
+// 戻れば捉える。ヘルパー hasHan・hasHangul・assertKorean は
+// notify_localized_test.go にある（同じパッケージ）。
 //
-// 데이터(제목·유형·자산·개요)는 전부 ASCII 로 둔다. 그래야 "출력 전체에 한자 0"
-// 이라는 단언이 콘텐츠가 아니라 골격 라벨의 회귀만 정확히 포착한다. 심각도·상태
-// 라벨은 F4 ①에서 이미 한국어라 출력에 한글로 나오며(한자 아님) 단언을 통과한다.
+// データ（件名・種類・資産・概要）はすべて ASCII にする。そうすれば「出力全体が漢字 0」
+// という断定が、コンテンツではなく骨格ラベルの回帰だけを正確に捉えられる。深刻度・状態の
+// ラベルは F4 ①ですでに韓国語なので、出力にハングルとして現れ（漢字ではない）、断定を通過する。
 
-// TestTelegramItemLabelsLocalized 는 단건 Telegram 메시지의 모든 라벨 분기를 켠 뒤
-// 골격이 한국어이고 중국어 한자가 없음을 확인한다.
+// TestTelegramItemLabelsLocalized は単件 Telegram メッセージのすべてのラベル分岐をオンにしたあと、
+// 骨格が韓国語で中国語の漢字がないことを確認する。
 func TestTelegramItemLabelsLocalized(t *testing.T) {
 	m := Message{
 		HomeURL: "https://example.com/panel",
 		Items: []Item{{
 			Name:       "sqli-login", // Title() = Name
-			VulnClass:  "injection",  // Title() 과 달라야 유형 줄이 렌더됨
-			Severity:   "high",       // SeverityLabel → 높음(한글)
+			VulnClass:  "injection",  // Title() と異なるときだけ種類の行が描画される
+			Severity:   "high",       // SeverityLabel の結果はハングル（漢字ではない）
 			Summary:    "login form is injectable",
 			Assets:     []string{"host-a.example.com"},
 			DetailURL:  "https://example.com/f/1",
-			FromStatus: "pending", // IsStatusChange()=true → 상태 변경 줄
+			FromStatus: "pending", // IsStatusChange()=true → 状態変更の行
 			ToStatus:   "fixed",
 		}},
 	}
@@ -51,13 +51,13 @@ func TestTelegramItemLabelsLocalized(t *testing.T) {
 	}
 }
 
-// TestTelegramBatchTitleLocalized 는 배치(digest) 제목의 넘침·시간창 분기가
-// 한국어로 렌더되는지 확인한다. markdownTitle 과 글자까지 맞춰야 채널 간 혼재가
-// 생기지 않는다.
+// TestTelegramBatchTitleLocalized はバッチ（digest）件名のあふれ・時間窓の分岐が
+// 韓国語で描画されることを確認する。markdownTitle と字面まで揃えなければチャネル間で混在が
+// 生じる。
 func TestTelegramBatchTitleLocalized(t *testing.T) {
 	items := []Item{{Name: "a", Severity: "high"}, {Name: "b", Severity: "low"}}
 
-	// 넘침 있음 + 시간창: 요약·총건수·앞 N건·나머지·다음 메시지·최근 N분간.
+	// あふれあり + 時間窓: 要約・総件数・先頭 N 件・残り・次のメッセージ・直近 N 分間。
 	over := telegramBatchTitle(Message{WindowMinutes: 30}, items, 5)
 	assertKorean(t, "telegramBatchTitle(넘침)", over)
 	for _, want := range []string{locale.T("취약점 요약 · 총 5건", "脆弱性のまとめ · 全5件"), locale.T("앞 2건만 표시", "先頭の2件のみ表示"), locale.T("나머지 3건", "残りの3件"), locale.T("다음 메시지", "次のメッセージ"), locale.T("최근 30분간", "直近30分間")} {
@@ -66,7 +66,7 @@ func TestTelegramBatchTitleLocalized(t *testing.T) {
 		}
 	}
 
-	// 넘침 없음 + 시간창 없음: 다음 메시지 안내가 없어야 한다.
+	// あふれなし + 時間窓なし: 次のメッセージ案内があってはならない。
 	full := telegramBatchTitle(Message{}, items, 2)
 	assertKorean(t, "telegramBatchTitle(전량)", full)
 	if !strings.Contains(full, locale.T("취약점 요약 · 총 2건", "脆弱性のまとめ · 全2件")) {
@@ -77,8 +77,8 @@ func TestTelegramBatchTitleLocalized(t *testing.T) {
 	}
 }
 
-// TestTelegramValidateLocalized 는 필수 필드 누락 오류가 한국어이고 어떤 필드가
-// 비었는지 알려 주는지 확인한다. 기술 용어 Bot Token·Chat ID 는 그대로 보존한다.
+// TestTelegramValidateLocalized は必須フィールド欠落のエラーが韓国語で、どのフィールドが
+// 空かを伝えることを確認する。技術用語 Bot Token・Chat ID はそのまま保つ。
 func TestTelegramValidateLocalized(t *testing.T) {
 	if err := (telegramChannel{}).Validate(map[string]any{}); err == nil {
 		t.Fatal("bot_token 누락은 검증 실패여야 합니다")
@@ -98,8 +98,8 @@ func TestTelegramValidateLocalized(t *testing.T) {
 	}
 }
 
-// TestWebhookValidateLocalized 는 범용 Webhook 설정 검증 오류 세 가지가 한국어이고
-// 각 오류가 문제의 원인을 알려 주는지 확인한다.
+// TestWebhookValidateLocalized は汎用 Webhook 設定の検証エラー三種が韓国語で、
+// 各エラーが問題の原因を伝えることを確認する。
 func TestWebhookValidateLocalized(t *testing.T) {
 	if err := (webhookChannel{}).Validate(map[string]any{}); err == nil {
 		t.Fatal("url 누락은 검증 실패여야 합니다")
@@ -109,7 +109,7 @@ func TestWebhookValidateLocalized(t *testing.T) {
 			t.Errorf("대상 URL 누락을 알려줘야 합니다: %q", err.Error())
 		}
 	}
-	// 지원하지 않는 메서드: 한국어 + 허용 목록 노출.
+	// 非対応のメソッド: 韓国語 + 許可リストの露出。
 	if err := (webhookChannel{}).Validate(map[string]any{"url": "https://example.com/hook", "method": "DELETE"}); err == nil {
 		t.Fatal("DELETE 는 검증 실패여야 합니다")
 	} else {
@@ -118,7 +118,7 @@ func TestWebhookValidateLocalized(t *testing.T) {
 			t.Errorf("허용 메서드 목록을 알려줘야 합니다: %q", err.Error())
 		}
 	}
-	// 템플릿 문법 오류: 한국어(래핑된 원인은 Go 템플릿 오류라 한자가 없다).
+	// テンプレート文法エラー: 韓国語（包んだ原因は Go テンプレートエラーなので漢字がない）。
 	if err := (webhookChannel{}).Validate(map[string]any{"url": "https://example.com/hook", "body_template": "{{"}); err == nil {
 		t.Fatal("깨진 템플릿은 검증 실패여야 합니다")
 	} else {
@@ -129,11 +129,11 @@ func TestWebhookValidateLocalized(t *testing.T) {
 	}
 }
 
-// TestValidateHTTPURLLocalized 는 다섯 채널(telegram·webhook·dingtalk·feishu·wecom)이
-// 공유하는 URL 검증 헬퍼의 오류가 한국어인지 확인한다. 이 헬퍼가 중국어로 남아 있으면
-// 한국어 접두("API 주소가 올바르지 않습니다: ...")와 섞여 반한반중이 된다.
+// TestValidateHTTPURLLocalized は五チャネル（telegram・webhook・dingtalk・feishu・wecom）が
+// 共有する URL 検証ヘルパーのエラーが韓国語かを確認する。このヘルパーが中国語のままだと
+// 韓国語の接頭辞（「API のアドレスが正しくありません: ...」）と混ざり、韓国語と中国語が半々になる。
 func TestValidateHTTPURLLocalized(t *testing.T) {
-	// 지원하지 않는 스킴.
+	// 非対応のスキーム。
 	if err := validateHTTPURL("ftp://example.com/x"); err == nil {
 		t.Fatal("ftp 스킴은 거부되어야 합니다")
 	} else {
@@ -142,7 +142,7 @@ func TestValidateHTTPURLLocalized(t *testing.T) {
 			t.Errorf("지원 스킴(http/https)을 알려줘야 합니다: %q", err.Error())
 		}
 	}
-	// 호스트 이름 없음.
+	// ホスト名がない。
 	if err := validateHTTPURL("http://"); err == nil {
 		t.Fatal("호스트 없는 주소는 거부되어야 합니다")
 	} else {
@@ -150,10 +150,10 @@ func TestValidateHTTPURLLocalized(t *testing.T) {
 	}
 }
 
-// TestHTTPLocalTargetBlockedLocalized 는 로컬/링크 로컬 주소 차단 오류가 한국어이고
-// 우회 방법(환경 변수)을 알려 주는지 확인한다.
+// TestHTTPLocalTargetBlockedLocalized はローカル／リンクローカルアドレスの遮断エラーが韓国語で、
+// 回避方法（環境変数）を伝えることを確認する。
 func TestHTTPLocalTargetBlockedLocalized(t *testing.T) {
-	t.Setenv(AllowLocalTargetsEnv, "") // 명시적으로 꺼서 차단 경로를 탄다
+	t.Setenv(AllowLocalTargetsEnv, "") // 明示的にオフにして遮断経路を通す
 	err := blockInternalDial("tcp", "127.0.0.1:25", nil)
 	if err == nil {
 		t.Fatal("로컬 주소는 기본적으로 차단되어야 합니다")
@@ -164,13 +164,13 @@ func TestHTTPLocalTargetBlockedLocalized(t *testing.T) {
 	}
 }
 
-// TestHTTPRedactHelpersLocalized 는 주소 탈감(redact) 자리표시자와 전송 오류의
-// "알 수 없는 오류" 분기가 한국어인지 확인한다.
+// TestHTTPRedactHelpersLocalized はアドレス伏字化（redact）のプレースホルダと転送エラーの
+// 「不明なエラー」分岐が韓国語かを確認する。
 func TestHTTPRedactHelpersLocalized(t *testing.T) {
 	if got := redactRequestTarget(""); !strings.Contains(got, locale.T("해석할 수 없", "解釈できません")) {
 		t.Errorf("해석 불가 주소는 한국어 자리표시자여야 합니다, 받은 값 %q", got)
 	}
-	// *url.Error 의 Err 가 nil 인 분기.
+	// *url.Error の Err が nil の分岐。
 	got := redactTransportError(&url.Error{Op: "Get", URL: "http://api.example", Err: nil})
 	if hasHan(got) {
 		t.Errorf("전송 오류 탈감 결과에 한자가 남았습니다: %q", got)
@@ -180,9 +180,9 @@ func TestHTTPRedactHelpersLocalized(t *testing.T) {
 	}
 }
 
-// TestHTTPStatusErrorsLocalized 는 실제 doJSON 왕복으로 상태코드 분류(거부/서버
-// 오류/제한)의 사용자 노출 오류가 한국어인지 확인한다. 127.0.0.1 httptest 로의
-// 전송은 기본 차단이라 이 테스트에서만 명시적으로 허용한다.
+// TestHTTPStatusErrorsLocalized は実際の doJSON 往復で、ステータスコード分類（拒否／サーバー
+// エラー／制限）のユーザー向けエラーが韓国語かを確認する。127.0.0.1 の httptest への
+// 転送は既定で遮断されるので、このテストだけ明示的に許可する。
 func TestHTTPStatusErrorsLocalized(t *testing.T) {
 	t.Setenv(AllowLocalTargetsEnv, "1")
 	cases := []struct {

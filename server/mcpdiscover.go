@@ -22,14 +22,14 @@ type mcpClient interface {
 	Close() error
 }
 
-// connectMCP 이 돌려주는 전송 설정 검증 오류 네 가지는 사용자 노출이다 —
-// pgRefreshMCP(server_mgmt.go) 가 discoverAndCacheMCP 실패를
-// writeErr(502, errMgmtToolDiscoverFail+err.Error()) 로 응답 본문에 그대로 싣는다.
-// 다른 호출처(assembly.go 의 에이전트 조립·discoverEmptyMCPsOnStartup 시작 자동 발견·
-// sync_scopesentry.go 동기화·pgSaveMCP 추가 직후 발견)는 전부 log.Printf 로만 남기거나
-// 버려서 에이전트 두뇌 입력이 아니다. 그래서 한국어화한다. 전송 방식 enum
-// (stdio/http/sse)과 URL 은 와이어 식별자라 원문을 유지하고, UI mcpPage(전송 방식·명령·
-// 원격 URL)와 표기를 맞춘다.
+// connectMCP が返す転送設定の検証エラー四つは、利用者に見える。
+// pgRefreshMCP（server_mgmt.go）が discoverAndCacheMCP の失敗を
+// writeErr(502, errMgmtToolDiscoverFail+err.Error()) で応答本文にそのまま載せる。
+// ほかの呼び出し元（assembly.go のエージェント組み立て・discoverEmptyMCPsOnStartup の起動時自動発見・
+// sync_scopesentry.go の同期・pgSaveMCP の追加直後の発見）はすべて log.Printf に残すか
+// 捨てるだけで、エージェントの頭脳入力ではない。だから韓国語にする。転送方式の enum
+// （stdio/http/sse）と URL はワイヤー識別子なので原文を維持し、UI の mcpPage（転送方式・コマンド・
+// リモート URL）と表記を合わせる。
 var (
 	errMCPStdioNoCommand      = locale.T("stdio 전송 방식에 명령이 없습니다", "stdio の転送方式にコマンドがありません")
 	errMCPHTTPNoURL           = locale.T("http 전송 방식에 URL 이 없습니다", "http の転送方式に URL がありません")

@@ -6,25 +6,25 @@ import (
 	"testing"
 )
 
-// task_archive_package.go 의 보관 패키지 삭제 준비 오류 문구를 한국어로 유지하는 회귀 방어
-// 테스트다. 한국어 판정은 F3a 가 만든 assertKoreanError(한글 포함·중국어 한자 0)를 재사용한다.
-// 누군가 이 리터럴을 중국어로 되돌리면 이 테스트가 실패한다.
+// task_archive_package.go のアーカイブパッケージ削除準備のエラー文言を韓国語のまま維持する回帰防御
+// テストである。韓国語判定は F3a が作った assertKoreanError（ハングルを含み、中国語の漢字は 0）を再利用する。
+// 誰かがこのリテラルを中国語に戻すと、このテストは失敗する。
 //
-// 호출 그래프 판정(errArchiveStagedAndOriginalCoexist 상수 주석 참조): 이 오류는 백그라운드
-// 아카이브 워커 runOneTaskArchiveJob(task_archives.go:102)이 FailTaskArchiveJob 으로
-// task_archives.error 컬럼에 저장하고, tasks/page.tsx 의 TaskArchivesPanel 이 {archive.error}
-// 로 화면에 직접 표시하는 사용자 노출 전용이다(actool·planner 되먹임 0). 같은 전파 경로의
-// 형제 오류(archiveTask·validateArchivePath)도 이미 한국어라 이 번역은 그와 정합한다.
+// 呼び出しグラフの判定（errArchiveStagedAndOriginalCoexist 定数のコメントを参照）: このエラーはバックグラウンドの
+// アーカイブワーカー runOneTaskArchiveJob（task_archives.go:102）が FailTaskArchiveJob で
+// task_archives.error カラムに保存し、tasks/page.tsx の TaskArchivesPanel が {archive.error}
+// で画面に直接表示する、ユーザー露出専用である（actool・planner のフィードバックは 0）。同じ伝播経路の
+// 兄弟エラー（archiveTask・validateArchivePath）もすでに韓国語なので、この翻訳はそれと整合する。
 //
-// stageTaskArchivePackageDelete 는 DB 에 닿지 않는 순수 파일 함수라, DB 없는 이 호스트에서
-// 원본 파일과 삭제 임시 파일(.deleting-N)을 동시에 만들어 실제 모순 분기를 구동할 수 있다.
+// stageTaskArchivePackageDelete は DB に触れない純粋なファイル関数なので、DB のないこのホストで
+// 元のファイルと削除用一時ファイル（.deleting-N）を同時に作り、実際の矛盾分岐を駆動できる。
 func TestTaskArchiveStagedAndOriginalCoexistErrorLocalized(t *testing.T) {
 	dataDir := t.TempDir()
 	archivePath := taskArchivePath(dataDir, 21, "42")
 	if err := os.MkdirAll(filepath.Dir(archivePath), archiveDirMode); err != nil {
 		t.Fatal(err)
 	}
-	// 원본 보관 패키지와 삭제 임시 파일이 모두 존재하는 모순 상태를 만든다.
+	// 元のアーカイブパッケージと削除用一時ファイルがどちらも存在する矛盾状態を作る。
 	if err := os.WriteFile(archivePath, []byte("original"), archiveFileMode); err != nil {
 		t.Fatal(err)
 	}

@@ -1,6 +1,8 @@
+> 이 저장소의 기본 문서는 일본어입니다. 정본은 일본어 [README.md](README.md) 입니다. 한국어 UI 는 `ARTEX_LOCALE=ko`（프론트엔드는 `NEXT_PUBLIC_LOCALE=ko`）로 고릅니다.
+
 # ARTEX ATT&CK 커버리지
 
-한국어 · [English](README.md)
+한국어 · [English](README.en.md) · [日本語](README.md)
 
 이 저장소의 탐지 규칙이 태그하는 [MITRE ATT&CK](https://attack.mitre.org/)(Enterprise) 기법을
 Navigator 레이어로 정리한 것입니다. [Sigma 규칙](../sigma/)의 `attack.*` 태그에서 손으로 만들었고,
@@ -76,4 +78,4 @@ detections/tests/attack/run.sh
 
 규칙을 추가하거나 다시 태그하면 이 레이어도 맞춰 갱신하십시오. 규칙의 기법이 레이어에 없거나
 레이어의 기법이 규칙에 없으면 테스트가 실패합니다. [`../README.ko.md`](../README.ko.md)와
-[`../../CONTRIBUTING.md`](../../CONTRIBUTING.md)를 참조하십시오.
+[`../../CONTRIBUTING.ko.md`](../../CONTRIBUTING.ko.md)를 참조하십시오.

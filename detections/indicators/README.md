@@ -1,115 +1,106 @@
-# ARTEX indicators (machine-readable)
+[韓国語](README.ko.md) · 日本語 · [English](README.en.md)
 
-English · [한국어](README.ko.md)
+# ARTEX 侵害指標（機械可読）
 
-> 한국어: [`artex_indicators.csv`](artex_indicators.csv) 는 ARTEX 가 실제로 내보내는 고유 지문(침해지표,
-> IoC)을 한 파일로 모은 것입니다. 위협 인텔리전스 플랫폼·SIEM 조회 테이블·호스트 분류 작업에 바로
-> 넣을 수 있게 기계가 읽는 CSV 로 둡니다. 모든 값은 이 저장소 소스에서 확인한 문자열이며, 각 행의
-> 출처 파일과 탐지 규칙을 함께 적습니다. 배경 설명은 [방어·탐지 가이드(docs/defense-ko.md)](../../docs/defense-ko.md)
-> 2절 "방어자가 관측할 수 있는 지문"에 있습니다. 자신이 소유하거나 서면 허가를 받은 시스템을 지키는
-> **방어·탐지 목적에만** 사용하십시오. 한국어 전체 문서는 **[README.ko.md](README.ko.md)** 를
-> 보십시오.
+> このリポジトリの正本は日本語です。韓国語 UI は `ARTEX_LOCALE=ko`（フロントエンドは `NEXT_PUBLIC_LOCALE=ko`）で選びます。
 
-A single, machine-readable list of the unique fingerprints ARTEX itself emits, for defenders who want the
-atomic indicators rather than the detection logic: drop [`artex_indicators.csv`](artex_indicators.csv)
-into a threat-intelligence platform, a SIEM lookup table, or a host-triage checklist. Every value is a
-string verified in this repository's source — the same grounding the
-[detection rules](../README.md) and the defense guide
-([Korean](../../docs/defense-ko.md) · [English](../../docs/defense-en.md), section 2) rely on — and each
-row records where it comes from and which rule (if any) is built on it.
+ARTEX が自分で外へ出す固有の指紋を一ファイルに集めた、機械が読む一覧です。検知ロジックではなく
+原子指標そのものが欲しい防御者のためのものです。[`artex_indicators.csv`](artex_indicators.csv) を
+脅威インテリジェンスのプラットフォームや SIEM のルックアップテーブル、ホストのトリアージ用チェックリストへそのまま入れてください。
+すべての値は、このリポジトリのソースで確認した文字列です。[検知ルール](../README.md) と防御ガイド
+（[defense.md](../../docs/defense.md)（日本語の正本）。韓国語は [defense-ko.md](../../docs/defense-ko.md)、英語は [defense-en.md](../../docs/defense-en.md)。第2節）が根拠にする、まさに
+その文字列です。各行は、その値がどこから来るかと、（あれば）その上に立てたルールを記します。
 
-## Columns
+## 列の構成
 
-- **`id`** — a stable slug for the indicator.
-- **`type`** — the kind of indicator: `http.user-agent`, `string` (a literal to hunt for in logs/files),
-  `port`, `ip-dst|port`, or `other` (a host artifact that fits none of the above, e.g. a database schema
-  object name). These map onto the equivalent MISP/STIX attribute types.
-- **`value`** — the exact indicator. Preserved verbatim, including the non-ASCII guard marker.
-- **`perspective`** — `target` (observable in traffic *toward* a system ARTEX probes) or `forensic`
-  (observable *on* a host where ARTEX ran or was relayed through). The defense guide keeps these apart on
-  purpose; mixing them produces false conclusions.
-- **`source`** — the repository-relative source file(s) that emit the value, `;`-separated. This is the
-  grounding: if an upstream re-sync changes the emitter, the indicator here must change with it.
-- **`rule`** — the detection rule(s) built on the exact value, `;`-separated, or empty for host-forensic
-  indicators that are triaged directly rather than shipped as a (noisy) rule.
-- **`description`** — a one-line note, including the honest caveat where one applies.
+- **`id`**: 指標の安定したスラッグです。
+- **`type`**: 指標の種類です。`http.user-agent`、`string`（ログやファイルで探すリテラル）、`port`、
+  `ip-dst|port`、`other`（上の範疇に入らないホストのアーティファクト。例: データベースのスキーマオブジェクト名）。
+  これらは対応する MISP/STIX の属性型に対応付けます。
+- **`value`**: 正確な指標です。非 ASCII のガードマーカーを含め、原文のまま保ちます。
+- **`perspective`**: `target`（ARTEX が探るシステム*へ向かう*トラフィックで観測）または
+  `forensic`（ARTEX が実行されたか、経由したホスト*の上で*観測）です。防御ガイドはこの二つをあえて
+  分けます。混ぜると誤った結論になります。
+- **`source`**: その値を出す、リポジトリ基準の相対パスのソースファイルです（`;` 区切り）。これが
+  根拠です。上流の再同期が出す側を変えたら、ここの指標も一緒に変わらなければなりません。
+- **`rule`**: その正確な値の上に立てた検知ルールです（`;` 区切り）。（騒がしい）ルールとしては出さず、
+  直接トリアージするホストのフォレンジック指標は空です。
+- **`description`**: 一行の説明で、当てはまる場合は正直な注意も一緒に書きます。
 
-## MISP event export
+## MISP イベントのエクスポート
 
-The same indicators ship as a ready-to-import [MISP](https://www.misp-project.org/) event,
-[`artex_indicators.misp.json`](artex_indicators.misp.json), so a defender running a MISP instance (or a
-threat-intelligence platform that ingests the MISP format) can import the fingerprints directly instead of
-mapping the CSV columns by hand. STIX 2.1 is then one export away using MISP's own converter, so the
-repository does not hand-roll a second, lossy format.
+同じ指標を、そのまま取り込める [MISP](https://www.misp-project.org/) イベント
+[`artex_indicators.misp.json`](artex_indicators.misp.json) でも提供します。MISP インスタンスを運用する
+（または MISP 形式を読み込む脅威インテリジェンスのプラットフォームを使う）防御者は、CSV の列を手で対応付けずに
+指紋をそのまま取り込めます。STIX 2.1 は MISP 自身の変換器で一度書き出せばよいので、リポジトリが
+欠落のある第二の形式を別に作りません。
 
-- **Type mapping.** Each CSV `type` becomes the equivalent MISP attribute type: `http.user-agent` →
-  `user-agent`, the guard marker `string` → `pattern-in-file` (category *Artifacts dropped*), `port` →
-  `port`, `ip-dst|port` → `ip-dst|port` (the composite value uses MISP's `ip|port` form, so
-  `127.0.0.1:8788` is stored as `127.0.0.1|8788`), and the exploration-graph schema fingerprint `other` →
-  `other` (category *Other*).
-- **`to_ids` follows the `rule` column, honestly.** A row that a detection rule is built on is an actionable
-  indicator and is flagged `to_ids: true`. A host-forensic row with no rule — the default listen port, the
-  loopback proxy endpoint, and the exploration-graph schema fingerprint — is a triage hint, not a blocking
-  IoC, so it is `to_ids: false` with `disable_correlation: true` (a common port, `127.0.0.1`, or a generic
-  table name should not pollute MISP correlations). This is the same distinction the CSV `rule` column and
-  the caveats below already carry.
-- **Import.** `MISPEvent().load_file("artex_indicators.misp.json")` with
-  [pymisp](https://github.com/MISP/PyMISP), the *Add event → Populate from … → MISP format* UI, or the REST
-  API. The event is unpublished and tagged `tlp:clear`; set the distribution and publish state your instance
-  needs on import.
+- **型の対応。** 各 CSV の `type` は、対応する MISP 属性型になります。`http.user-agent` →
+  `user-agent`、ガードマーカーの `string` → `pattern-in-file`（カテゴリ *Artifacts dropped*）、`port` →
+  `port`、`ip-dst|port` → `ip-dst|port`（合成値は MISP の `ip|port` 形式を使うので `127.0.0.1:8788`
+  は `127.0.0.1|8788` として保存されます）、探索グラフのスキーマ指紋 `other` → `other`（カテゴリ *Other*）。
+- **`to_ids` は `rule` 列に正直に従います。** 検知ルールが立っている行は対処できる指標なので
+  `to_ids: true` と示します。ルールがないホストのフォレンジック行（既定の待受ポートとループバックプロキシの
+  エンドポイント、そして探索グラフのスキーマ指紋）は遮断用 IoC ではなくトリアージのヒントなので
+  `to_ids: false` かつ `disable_correlation: true` にします（ありふれたポートや `127.0.0.1`、または汎用のテーブル
+  名が MISP の相関を汚してはいけません）。これは CSV の `rule` 列と下の注意がすでに含んでいるのと
+  同じ区別です。
+- **取り込み。** [pymisp](https://github.com/MISP/PyMISP) で
+  `MISPEvent().load_file("artex_indicators.misp.json")`、または *Add event → Populate from … → MISP
+  format* の UI、または REST API で取り込みます。イベントは未発行で、`tlp:clear` タグが付いて
+  います。取り込むときに、インスタンスに合う配布範囲と発行状態を設定してください。
 
-## How to read this honestly
+## この一覧を正直に読む
 
-- **These are changeable fingerprints, not proof of safety.** An operator can set a different User-Agent
-  or change a default port, so the *absence* of any value here does **not** mean ARTEX is absent. The
-  durable signal is behaviour — see the correlation rules and sections 1, 2, and 4.1–4.2 of the defense
-  guide.
-- **Generic hunting leads are deliberately excluded.** Destructive shell/DB commands (`rm -rf`, `DROP
-  DATABASE`, …) are *not* ARTEX fingerprints — legitimate administrators run them too. They are a hunting
-  lead, not an import-ready indicator, so they live in
-  [`destructive_command_hunting.yml`](../sigma/destructive_command_hunting.yml) and the defense guide, not
-  in this list. Importing them as blocking indicators would cause false positives.
-- **The norma WebFetch User-Agent is a wire signature, not an atomic indicator.** The worker's page-fetch
-  tool sends `norma/0.4` during the attack phase, and Suricata sid 1000003 fires on the `norma/` prefix, but
-  that string is the norma SDK's own hardcoded User-Agent (`github.com/Autumn-27/norma/tool/webfetch.go`), shared by every tool built on
-  norma rather than an ARTEX-unique fingerprint. Importing it here as a blocking indicator would alert on all
-  norma-SDK traffic — the same false-positive trap the destructive commands sit in — so it is deliberately
-  kept out of this list and shipped only as the network rule
-  ([`../suricata/README.md`](../suricata/README.md), sid 1000003). It is also grounded in a pinned dependency
-  (`github.com/Autumn-27/norma`), not this repository's own source, so the source-of-truth test below cannot
-  re-read it the way it re-reads ARTEX's own emitters.
-- **Host-forensic ports are for triage, not blocking.** `:8787` and `127.0.0.1:8788` describe a host that
-  may be running ARTEX; check them with `ss`/`netstat`, do not firewall them blindly.
-- **The exploration-graph schema fingerprint is for DB inspection, not a network/file IoC.** The
-  `exploration_nodes` table is the core of the exploration graph ARTEX keeps in PostgreSQL. Do not conclude
-  from a single hit; confirm that the sibling tables (`exploration_edges`, `exploration_anchors`, `assets`,
-  `companies`, `activity`) and the `agent_prompts` seed sit in the same database. An operator can rename or
-  drop tables, so absence does not mean safety.
-- **The host/DB rows with no `rule` have a runner.** The three indicators triaged directly rather than
-  shipped as a Sigma rule — the listen ports, the recording-proxy endpoint, and this schema fingerprint —
-  are all checked by the [host-triage script](../triage/) on a suspected host, so a responder with
-  shell access but no SIEM does not have to run `ss`/`netstat`/`psql` by hand.
+- **これらは変わり得る指紋であり、安全の証拠ではありません。** 運用者が User-Agent を別の値に
+  設定したり、既定のポートを変えたりできるため、ここにある値が*ない*からといって ARTEX がないという意味では
+  **ありません**。長く残る信号は行動です。相関ルールと防御ガイド第1・2・4.1〜4.2節を参照してください。
+- **一般的なハンティングの手がかりは意図的に外しました。** 破壊的なシェル・DB コマンド（`rm -rf`、`DROP DATABASE`、…）は ARTEX
+  の指紋では*ありません*。正当な管理者も実行します。取り込み用の指標ではなくハンティングの手がかりなので、この
+  一覧ではなく [`destructive_command_hunting.yml`](../sigma/destructive_command_hunting.yml) と防御
+  ガイドに置きます。これらを遮断用の指標として取り込むと誤検知が起きます。
+- **norma の WebFetch User-Agent はネットワーク署名であり、取り込み用の原子指標ではありません。** ワーカーの
+  ページ取得ツールは攻撃段階で `norma/0.4` を送り、Suricata ルール sid 1000003 が `norma/`
+  接頭辞で発火しますが、その文字列は norma SDK にハードコードされた独自の User-Agent（`github.com/Autumn-27/norma/tool/webfetch.go`）であり、
+  norma の上に立てたすべてのツールが同じように出す値で、ARTEX 固有の指紋ではありません。この値を遮断用
+  指標としてこの一覧に入れると、すべての norma SDK トラフィックで警報が鳴ります。これは破壊的コマンドを外したのと同じ
+  誤検知の落とし穴です。そのため norma UA はこの一覧から意図的に外し、ネットワークルールとしてだけ載せます
+  （[`../suricata/README.md`](../suricata/README.md)、sid 1000003）。またこの値は、このリポジトリの
+  ソースではなく固定した依存（`github.com/Autumn-27/norma`）に根拠を置くため、下の根拠テストが
+  ARTEX 自身が出す文字列を読み直すようには、この値を読み直せません。
+- **ホストのフォレンジック用ポートは遮断ではなくトリアージ用です。** `:8787` と `127.0.0.1:8788` は、ARTEX を
+  動かしているかもしれないホストを指します。`ss`・`netstat` で確認し、むやみにファイアウォールを掛けないで
+  ください。
+- **探索グラフのスキーマ指紋は、ネットワークやファイルの IoC ではなく DB 調査用です。** `exploration_nodes`
+  テーブルは、ARTEX が PostgreSQL に置く探索グラフの中心テーブルです。単独のヒットで断定せず、
+  兄弟テーブル（`exploration_edges`・`exploration_anchors`・`assets`・`companies`・`activity`）と
+  `agent_prompts` のシードが同じデータベースに一緒にあるかで確認してください。運用者がテーブルを変えたり
+  消したりできるため、ないことが安全を意味するわけではありません。
+- **`rule` が空のホスト・DB の行には、実行するものがあります。** Sigma ルールとしては載せず、直接トリアージする三つの
+  指標、つまりリッスンポート・記録プロキシのエンドポイント・このスキーマ指紋は、[ホストのトリアージスクリプト](../triage/) が不審な
+  ホストですべて点検します。そのため、シェルには届くが SIEM がない対応者が `ss`・`netstat`・`psql`
+  を手で回さなくても済みます。
 
-## Verification
+## 検証
 
-The list is covered by the [indicator source-of-truth test](../tests/indicators/run.sh): it re-reads this
-CSV and asserts, for every row, that the value is still present in the cited source file(s) and pinned in
-the cited rule(s), and that every indicator the test grounds appears in the list. A row that drifts from
-the source, or a known fingerprint dropped from the list, fails the test. Run it with:
+この一覧は [指標の根拠（source-of-truth）テスト](../tests/indicators/run.sh) が覆います。この CSV を読み
+直し、すべての行について、その値が引用したソースファイルにまだあり、引用したルールに固定されているか、そして
+テストが根拠にするすべての指標が一覧に現れるかをアサートします。ソースからずれた行や、一覧から抜けた
+既知の指紋があるとテストが失敗します。次で回してください。
 
 ```sh
 detections/tests/indicators/run.sh
 ```
 
-The MISP event is covered by its own [MISP export consistency test](../tests/misp/run.sh): it loads the
-event under pymisp (so every attribute type is a real MISP type a server accepts) and asserts it stays
-row-for-row in sync with this CSV — same values, the intended type/category, and the `to_ids` flag matching
-the `rule` column. The event is maintained by hand alongside the CSV — it also carries curated per-attribute
-comments, stable UUIDs, and event-level tags that the CSV does not hold, so there is no generator that would
-overwrite them with lossy defaults. When you add, remove, or retype a CSV row, edit
-[`artex_indicators.misp.json`](artex_indicators.misp.json) to match in the same commit (give a new attribute a
-fresh `uuid` and a grounding `comment`); this test fails until the two agree, so the update cannot be silently
-forgotten. Run it with:
+MISP イベントは、専用の [MISP エクスポート一貫性テスト](../tests/misp/run.sh) が覆います。イベントを pymisp
+で読み込み（すべての属性型が、サーバーが受け入れる実在の MISP 型になるようにして）、この CSV と行単位で
+同期していることをアサートします。つまり同じ値、意図した型・カテゴリ、そして `rule` 列に合わせた `to_ids` フラグです。
+イベントは CSV と並べて手で管理します。CSV が持たない、属性ごとに整理したコメント・安定した
+UUID・イベント水準のタグも一緒に持つため、欠落のある既定値でこれらを上書きする生成器はありません。
+CSV の行を足したり外したり型を変えたりするときは、同じコミットで
+[`artex_indicators.misp.json`](artex_indicators.misp.json) も合わせて直してください（新しい属性には新しい `uuid` と
+根拠となる `comment` を付けてください）。両者が一致するまでこのテストが失敗するので、更新を静かに忘れる
+ことはできません。次で回してください。
 
 ```sh
 detections/tests/misp/run.sh

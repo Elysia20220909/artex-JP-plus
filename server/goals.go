@@ -14,11 +14,11 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// admitPausedTask 재개 경로(requirePaused)의 사전 조건 검증 오류 문구다. 두 문구는
-// 단건(server.go:1194 → writeErr 409)·배치(task_control.go:298 → items[].error) 작업 제어
-// 응답으로만 사용자에게 노출된다. 오케스트레이터 경로(orchestration.go:343)는 action="pause"
-// 로 고정이라 재개 검증에 닿지 않으므로 두뇌 입력이 아니다. 용어는 task_control.go 의
-// 종료 상태·일시정지 문구와 맞춘다(resume=재개).
+// admitPausedTask の再開経路（requirePaused）の事前条件チェックのエラー文言である。二つの文言は
+// 単件（server.go:1194 → writeErr 409）・バッチ（task_control.go:298 → items[].error）のタスク制御
+// 応答としてだけ利用者に見える。オーケストレーター経路（orchestration.go:343）は action="pause"
+// に固定されていて再開チェックに届かないので、頭脳入力ではない。用語は task_control.go の
+// 終了状態・一時停止の文言に合わせる（resume=再開）。
 var (
 	errGoalResumeTerminal  = locale.T("종료된 작업은 재개할 수 없습니다", "終了したタスクは再開できません")
 	errGoalResumeNotPaused = locale.T("일시정지된 작업만 재개할 수 있습니다", "一時停止したタスクのみ再開できます")
@@ -33,13 +33,13 @@ type goalSpec struct {
 // path (HTTP createTask 或 orchestration spawn_task),避免两处复制粘贴:
 //  1. seed 根资产,喂给事件驱动 loop;
 //  2. 可选种子意图,worker 免等首轮 planner 直接开跑;
-//  3. 后台异步做目标分解(发「0차 목표 분해」round + LLM 分解步骤 + 逐条 goal,页面可见),
+//  3. 后台异步做目标分解(发「0回目の目標分解」round + LLM 分解步骤 + 逐条 goal,页面可见),
 //     分解完再 engine.Run —— 引擎在 goal 节点就绪后才启动,避免 planner 抢在 goal 之前跑的竞态。
 //
 // 异步(goroutine)所以调用方立即返回,两条路径行为一致:秒建任务、后台拆目标。
-// 표시 전용 활동 요약(작업 단위·node_id 없음·전사에만 노출·되먹임 경로 미접촉).
-// 초기 목표 분해 라운드와 동시 실행 대기열 상태 안내다. 한국어화해도 두뇌 입력
-// (BRIEF 경계 #1)을 건드리지 않는다. 포맷 인자(%d)는 원형 보존. [[G132]]
+// 表示専用の活動要約（タスク単位・node_id なし・トランスクリプトにだけ出る・フィードバック経路には触れない）。
+// 初期の目標分解ラウンドと、同時実行の待機列の状態案内である。韓国語にしても頭脳入力
+// （BRIEF 境界 #1）には触れない。書式引数（%d）は形を保つ。[[G132]]
 var (
 	goalBreakdownRound0Summary       = locale.T("0차 목표 분해", "0回目の目標分解")
 	queuedConcurrencyLimitSummaryFmt = locale.T("대기열 등록: 동시 실행 상한 %d개에 도달해, 빈자리가 나면 자동으로 시작합니다", "待機列に登録: 同時実行の上限%d件に達したため、空きができると自動で開始します")

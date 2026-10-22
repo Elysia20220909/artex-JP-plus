@@ -8,13 +8,13 @@ import (
 	"testing"
 )
 
-// intent_intervention.go 의 Worker 개입 API 에러 응답을 한국어로 유지하는 회귀 방어
-// 테스트다. 한국어 판정은 F3a 가 만든 assertKoreanError(한글 포함·중국어 한자 0)를 재사용한다.
+// intent_intervention.go の Worker 介入 API エラー応答を韓国語のまま保つ回帰防御
+// テストである。韓国語の判定は F3a が作った assertKoreanError（ハングルを含む・中国語の漢字 0）を再利用する。
 
-// TestIntentInterventionErrorConstantsLocalized 는 응답 상수 11종이 전부 한국어임을 단언한다.
-// 수명주기·의도 상태 경로는 s.engine·Store 설정이 필요해 DB 없는 이 호스트에서 끝까지 못
-// 도므로, 그 문구들은 상수 자체를 단언한다(conversations.go 선례). 입력 검증 경로 4종은
-// 아래 HTTP 테스트가 응답 본문까지 확인한다.
+// TestIntentInterventionErrorConstantsLocalized は、応答定数 11 種がすべて韓国語であることを断言する。
+// ライフサイクルと意図の状態の経路は s.engine・Store の設定が必要で、DB のないこのホストでは最後まで進め
+// ないので、その文言は定数そのものを断言する（conversations.go の先例）。入力検証の経路 4 種は
+// 下の HTTP テストが応答本文まで確認する。
 func TestIntentInterventionErrorConstantsLocalized(t *testing.T) {
 	cases := []struct {
 		name string
@@ -37,10 +37,10 @@ func TestIntentInterventionErrorConstantsLocalized(t *testing.T) {
 	}
 }
 
-// TestSendWorkerMessageInputValidationLocalized 는 입력 검증 경로 4종을 실제 HTTP 응답
-// 본문까지 검사한다. sendWorkerMessage 의 이 4경로는 s.m.Task(맵 조회)와 요청 본문만 보고
-// s.engine·Store·DB 를 거치지 않으므로, tasks 맵에 작업 하나만 넣으면 DB 없이 끝까지 돈다.
-// 상수가 응답에 실제로 실리는 연결까지 확인한다.
+// TestSendWorkerMessageInputValidationLocalized は、入力検証の経路 4 種を実際の HTTP 応答
+// 本文まで検査する。sendWorkerMessage のこの 4 経路は s.m.Task（マップ照会）とリクエスト本文だけを見て
+// s.engine・Store・DB を通らないので、tasks マップにタスク一つを入れれば DB なしで最後まで動く。
+// 定数が応答に実際に載るつながりまで確認する。
 func TestSendWorkerMessageInputValidationLocalized(t *testing.T) {
 	s := &Server{m: &Manager{tasks: map[string]*Task{"t1": {ID: "t1"}}}}
 
@@ -69,7 +69,7 @@ func TestSendWorkerMessageInputValidationLocalized(t *testing.T) {
 		code int
 		want string
 	}{
-		// 64KB 한도를 넘기는 유효 JSON 본문. MaxBytesReader 가 읽기 도중 한도 초과를 돌려준다.
+		// 64KB の上限を超える有効な JSON 本文。MaxBytesReader が読み取りの途中で上限超過を返す。
 		{"request_too_large", `{"message":"` + strings.Repeat("a", maxWorkerMessageBytes+1024) + `"}`, http.StatusRequestEntityTooLarge, errIntentRequestTooLarge},
 		{"message_empty", `{"message":"  "}`, http.StatusBadRequest, errIntentMessageEmpty},
 		{"message_too_long", `{"message":"` + strings.Repeat("가", 4001) + `"}`, http.StatusBadRequest, errIntentMessageTooLong},

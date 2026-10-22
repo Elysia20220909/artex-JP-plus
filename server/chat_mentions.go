@@ -16,11 +16,11 @@ import (
 
 const maxChatMentions = 10
 
-// User-facing @멘션(인용) error messages surfaced through the HTTP API, localized
-// to Korean (BRIEF 현지화 방침). 用語: 引用→인용(UI mentionTextarea 네임스페이스
-// 정합). 보존 대상은 여기 없다: 와이어 토큰 라벨(chatMentionPattern·
-// chatMentionKinds)과 에이전트 입력 스냅샷 헤더·절단 표시(composeChatMentionMessage
-// 안)는 표시 문구가 아니라 두뇌 입력 형식이라 원문 그대로 둔다.
+// User-facing @メンション（引用） error messages surfaced through the HTTP API, localized
+// to Korean (BRIEF の現地化方針). 用語: 引用→인용（UI の mentionTextarea 名前空間と
+// 揃える）。ここで保つ対象はない。ワイヤートークンのラベル（chatMentionPattern・
+// chatMentionKinds）と、エージェント入力スナップショットのヘッダー・切り詰め表示（composeChatMentionMessage
+// の中）は表示文言ではなく頭脳入力の形式なので、原文のままにする。
 var (
 	errChatMentionBadID       = locale.T("인용 ID 가 올바르지 않습니다. 다시 선택해 주세요", "引用 ID が正しくありません。もう一度選択してください")
 	errChatMentionTooMany     = locale.T("메시지 한 건에는 레코드를 최대 10개까지 인용할 수 있습니다", "1件のメッセージで引用できるレコードは最大10件です")
@@ -30,10 +30,10 @@ var (
 	errChatMentionNotFoundFmt = locale.T("인용한 %s #%d 레코드가 존재하지 않거나 유형이 일치하지 않습니다. 제거한 뒤 다시 선택해 주세요", "引用した %s #%d のレコードが存在しない、または種類が一致しません。削除してから、もう一度選択してください")
 )
 
-// chatMentionKindLabel: 사용자 노출 오류에서만 쓰는 표시 전용 한국어 라벨.
-// UI `mentionTextarea.kind.*` 와 같은 용어를 쓴다. 와이어 토큰(chatMentionPattern·
-// chatMentionKinds)과 에이전트 입력(ref.Name, composeChatMentionMessage 안)은
-// 중국어 라벨을 그대로 유지한다 — 프론트 멘션 칩 표시 i18n(F30)과 분리된 별건.
+// chatMentionKindLabel: 利用者に見えるエラーだけで使う、表示専用の韓国語ラベル。
+// UI の `mentionTextarea.kind.*` と同じ用語を使う。ワイヤートークン（chatMentionPattern・
+// chatMentionKinds）とエージェント入力（ref.Name、composeChatMentionMessage の中）は
+// 中国語ラベルをそのまま保つ。フロントのメンションチップ表示 i18n（F30）とは別件である。
 var chatMentionKindLabel = map[string]string{
 	"finding": locale.T("취약점", "脆弱性"), "asset": locale.T("자산", "資産"), "company": locale.T("기업", "企業"), "endpoint": locale.T("엔드포인트", "エンドポイント"),
 	"ip": "IP", "app": locale.T("앱", "アプリ"), "root_domain": locale.T("도메인", "ドメイン"), "subdomain": locale.T("서브도메인", "サブドメイン"), "service": locale.T("서비스", "サービス"),
@@ -135,7 +135,7 @@ func composeChatMentionMessage(pg *db.DB, message string) (string, error) {
 			return "", err
 		}
 		if data == nil {
-			// 와이어 라벨(ref.Name, 중국어)은 보존하되, 표시는 한국어 라벨로.
+			// ワイヤーラベル（ref.Name、中国語）は保ち、表示は韓国語ラベルにする。
 			label := chatMentionKindLabel[ref.Kind]
 			if label == "" {
 				label = ref.Name

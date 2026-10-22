@@ -14,24 +14,24 @@ import (
 	"github.com/Autumn-27/artex/mcphttp"
 )
 
-// 자산 동기화(ScopeSentry 데이터 소스).
+// 資産同期（ScopeSentry データソース）。
 //
-// ScopeSentry 는 ASM 자산 측량 플랫폼으로, MCP 인터페이스를 통해 [프로젝트]/[작업] 두 차원으로
-// 서브도메인·웹 애플리케이션·서비스 등의 자산을 가져와 ARTEX 의 회사 + 자산 모델로 매핑한다.
-// 데이터 소스 자체는 "ScopeSentry" 라는 이름의 http 전송 MCP 행이다(url + X-API-Key 헤더를 mcp_servers 에 저장).
+// ScopeSentry は ASM 資産測量プラットフォームで、MCP インターフェースを通じて [プロジェクト]/[タスク] の 2 次元で
+// サブドメイン・ウェブアプリケーション・サービスなどの資産を取り、ARTEX の企業 + 資産モデルへマッピングする。
+// データソース自体は "ScopeSentry" という名前の http 転送 MCP 行である（url + X-API-Key ヘッダーを mcp_servers に保存）。
 //
-// 에이전트 도구 계층과 달리, 여기서는 mcphttp.Client.Call 로 MCP 도구를 직접 호출해 원본 JSON 을 받고,
-// AskUser 권한 팝업을 띄우지 않는다(백그라운드 일괄 동기화).
+// エージェントのツール層と違い、ここでは mcphttp.Client.Call で MCP ツールを直接呼び出し、原文の JSON を受け取り、
+// AskUser の権限ポップアップは出さない（バックグラウンドの一括同期）。
 
 const (
 	scopeSentryMCPName = "ScopeSentry"
-	syncMaxPerType     = 5000 // 단일 대상·단일 유형당 저장 보호 상한
+	syncMaxPerType     = 5000 // 単一対象・単一種類あたりの保存保護上限
 	syncDefaultPage    = 100
 )
 
-// 사용자 노출 메시지(writeErr 응답 + 동기화 결과 warnings/errors JSON). 식별자·enum·MCP 도구명·
-// JSON 필드명(dimension·targets 등)은 원문 그대로 두고, 중국어 문구만 한국어로 옮긴다(BRIEF F3 방침).
-// UI(web/messages/ko.json 의 sync 네임스페이스)와 "데이터 소스" 표기를 맞춘다.
+// ユーザーに見えるメッセージ（writeErr 応答 + 同期結果の warnings/errors JSON）。識別子・enum・MCP ツール名・
+// JSON フィールド名（dimension・targets など）は原文のままにし、中国語の文言だけを韓国語へ移す（BRIEF F3 の方針）。
+// UI（web/messages/ko.json の sync 名前空間）と「データソース」の表記を揃える。
 var (
 	errSSDataSourceMissingFmt = locale.T("데이터 소스 %s 가 없습니다. 먼저 생성해 주세요", "データソース %s がありません。先に作成してください")
 	errSSDataSourceNoURLFmt   = locale.T("데이터 소스 %s 에 URL 이 설정되지 않았습니다. 먼저 설정해 주세요", "データソース %s に URL が設定されていません。先に設定してください")

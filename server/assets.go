@@ -19,17 +19,17 @@ type companyScopeInputs []db.ScopeInput
 
 const maxCompanyMutationBodyBytes = 2 << 20
 
-// 회사·자산 API 가 사용자에게 돌려주는 오류 응답 문구. 용어집 기준으로 company 는
-// "회사"로 둔다. 사람이 읽는 메시지만 한국어로 두고 식별자·필드명은 원문 보존.
+// 会社・資産 API が利用者へ返すエラー応答の文言。用語集では company は
+// 「会社」とする。人が読むメッセージだけを韓国語にし、識別子とフィールド名は原文のままにする。
 var (
 	errCompanyRequestTooLarge = locale.T("요청 본문이 너무 큽니다", "リクエスト本文が大きすぎます")
 	errCompanyNameConflict    = locale.T("이미 존재하는 회사 이름입니다", "すでに存在する会社名です")
 )
 
-// 자산 출처(provenance) summary 라벨. task_asset_links.source_summary 에 저장돼 작업
-// 상세 화면(sessions·assets 탭)에 그대로 표시되는 사용자 노출 문구다. 한곳에 모아
-// 두어 같은 패널에서 출처 라벨이 언어별로 어긋나지 않게 한다(db.manualTaskScopeSummary
-// 도 같은 성격의 수동 추가 라벨). 비교·분기에 쓰이지 않는 표시 전용 값이다.
+// 資産の出所（provenance）summary ラベル。task_asset_links.source_summary に保存され、タスク
+// 詳細画面（sessions・assets タブ）にそのまま出る、利用者に見える文言である。一箇所に集め、
+// 同じパネルで出所ラベルが言語ごとにずれないようにする（db.manualTaskScopeSummary
+// も同じ性格の、手追加ラベル）。比較や分岐には使わない表示専用の値である。
 var (
 	taskAssetSourceAPISummary  = locale.T("자산 API 로 등록", "資産 API で登録")
 	taskAssetSourceTaskSummary = locale.T("작업 설명 또는 목표로 초기화", "タスクの説明または目標から初期化")

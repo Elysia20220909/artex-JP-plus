@@ -1,57 +1,59 @@
-# AWS Attack Range 수동 운영 구축 기록
+> 韓国語版は [attack-range-aws-deployment-2026-10-11.ko.md](attack-range-aws-deployment-2026-10-11.ko.md) です。
 
-2026-10-11 KST에 사용자가 요청한 일주일 수동 운영 구성으로 AWS 자원을 생성했습니다. 기존 로컬 CLI 인증을 사용했으며, 자동 종료용 IAM 역할·Lambda·Scheduler는 설치하지 않았습니다. 공개 키만 AWS에 등록하고 비밀 키·암호·Terraform 상태는 Git 제외 폴더에 보관했습니다.
+# AWS Attack Range の手動運用構築記録
 
-| 확인 | 실제 결과 |
+2026-10-11 KST に、利用者が依頼した 1 週間の手動運用構成で、AWS 資源を作成しました。既存のローカル CLI 認証を使い、自動終了用の IAM ロール・Lambda・Scheduler はインストールしていません。公開鍵だけを AWS に登録し、秘密鍵・パスワード・Terraform の状態は、Git から除外したフォルダに保管しました。
+
+| 確認 | 実際の結果 |
 | --- | --- |
-| 리전·운영 방식 | Seoul `ap-northeast-2`, 일주일 후 사용자 직접 정리 |
-| 준비·계획 | Terraform `1.14.4`, 공급자 `6.68.0`, VPC 모듈 `6.7.3`; init·validate·plan·구조 검사 통과 |
-| 적용 | 해시로 확인한 동일 saved plan, apply 종료 코드 0 |
-| EC2 조회 | Router `t3.small`·Splunk `t3.xlarge`·Windows `t3.medium` 각각 1대 `running`, 총 8 vCPU |
-| EBS 조회 | 루트 디스크 3개, 총 150 GiB, 모두 암호화 |
-| 네트워크 조회 | NAT Gateway 1개 `available`, 할당 EIP 1개; Router에만 별도 공인 IP |
-| 소유·종료 목표 태그 | EC2·EBS·NAT·EIP에서 이번 세션·계획 종료 시각·프로젝트와 일치 |
-| Router SSH | 전용 키로 연결, Linux 커널 확인 |
-| 자동 종료 | 미설치; 만료 태그는 예약 종료를 실행하지 않음 |
+| リージョンと運用方式 | Seoul `ap-northeast-2`。1 週間後に利用者が直接片付ける |
+| 準備と計画 | Terraform `1.14.4`、プロバイダー `6.68.0`、VPC モジュール `6.7.3`。init・validate・plan・構造検査が通過 |
+| 適用 | ハッシュで確認した同一の saved plan。apply の終了コード 0 |
+| EC2 の照会 | Router `t3.small`、Splunk `t3.xlarge`、Windows `t3.medium` が各 1 台 `running`。合計 8 vCPU |
+| EBS の照会 | ルートディスク 3 個、合計 150 GiB。すべて暗号化 |
+| ネットワークの照会 | NAT Gateway 1 個が `available`、割り当て EIP 1 個。Router にだけ別のパブリック IP |
+| 所有者と終了目標のタグ | EC2・EBS・NAT・EIP で、今回のセッション、計画した終了時刻、プロジェクトと一致 |
+| Router SSH | 専用キーで接続し、Linux カーネルを確認 |
+| 自動終了 | 未インストール。期限タグは、予約した終了を実行しない |
 
-앞선 [인증·기본 계획 검증](attack-range-aws-plan-2026-10-10.md)에서는 자원을 생성하지 않았습니다. 이후 수동 운영 요청에 따라 Windows를 4 GiB로 줄인 새 세션을 준비·검토하고 적용했습니다. EC2 할당량 조회 권한은 없지만 실제 8 vCPU 실행을 확인했습니다. 이는 추가 서버 생성 여유나 서비스 전체 권한을 입증하지 않습니다.
+先の [認証と基本計画の検証](attack-range-aws-plan-2026-10-10.md) では、資源を作成していません。その後、手動運用の依頼に従い、Windows を 4 GiB に減らした新しいセッションを準備・検討して適用しました。EC2 クォータの照会権限はありませんが、実際の 8 vCPU の実行を確認しました。これは、追加サーバを作る余裕や、サービス全体の権限を証明しません。
 
-동일 공개 가격표 기준 기본액은 하루 `$9.4176`, 7일 `$65.9232`입니다. 세금·전송·NAT 처리량·T3 CPU 초과 크레딧·유료 라이선스·LLM 비용을 포함한 청구액 상한은 아닙니다. 계산과 출처는 [AWS 운영 준비안](../attack-range-aws-plan.md)에 있습니다.
+同じ公開価格表を基準にした基本額は、1 日 `$9.4176`、7 日 `$65.9232` です。税・転送・NAT の処理量・T3 の CPU 超過クレジット・有料ライセンス・LLM の費用を含めた請求額の上限ではありません。計算と出所は [AWS 運用の準備案](../attack-range-aws-plan.md) にあります。
 
-## 실제 호스트 설치와 로그 전달
+## 実際のホストインストールとログ転送
 
-2026-10-11 00:27 KST에 공식 역할 설치와 별도 검증을 마쳤습니다. 설치와 최종 검증의 Ansible 종료 코드는 각각 0이며, 두 호스트의 최종 검증에서 `failed=0`, `unreachable=0`을 확인했습니다.
+2026-10-11 00:27 KST に、公式ロールのインストールと、別の検証を終えました。インストールと最終検証の Ansible の終了コードはそれぞれ 0 であり、二つのホストの最終検証で `failed=0`、`unreachable=0` を確認しました。
 
-| 확인 | 실제 결과 |
+| 確認 | 実際の結果 |
 | --- | --- |
-| Splunk·Guacamole | 웹 HTTP 200; Guacamole 새 `admin` 계정 인증·연결 목록 조회 성공, Windows RDP 연결 1개 |
-| Windows 서비스 | Sysmon·SplunkForwarder·WinRM 실행 중, 전달 목적지 `10.0.2.10:9997` |
-| Sysmon | 설치 버전 `15.22`, Authenticode `Valid`, Microsoft 발행자 확인; 설치 파일 SHA256 사설 보관 |
-| Windows 감사 | 프로세스 생성 감사·명령줄 기록 활성화 |
-| PowerShell | script block·invocation logging 활성화 |
-| Atomic Red Team | manifest 검사·절대 경로 import·`Invoke-AtomicTest` 함수 준비 성공, 모듈 버전 `2.1.0` |
-| 최종 endpoint 검사 | 15개 조건 모두 참, 실패 조건 없음 |
+| Splunk・Guacamole | ウェブは HTTP 200。Guacamole の新しい `admin` アカウントの認証と接続一覧の照会が成功。Windows RDP 接続 1 件 |
+| Windows サービス | Sysmon・SplunkForwarder・WinRM が実行中。転送先は `10.0.2.10:9997` |
+| Sysmon | インストール版 `15.22`、Authenticode `Valid`、Microsoft の発行者を確認。インストールファイルの SHA256 は非公開で保管 |
+| Windows 監査 | プロセス作成の監査とコマンドライン記録を有効化 |
+| PowerShell | script block と invocation logging を有効化 |
+| Atomic Red Team | manifest の検査、絶対パスでの import、`Invoke-AtomicTest` 関数の準備が成功。モジュール版 `2.1.0` |
+| 最終 endpoint 検査 | 15 個の条件がすべて真。失敗した条件はなし |
 
-무해한 `cmd.exe /d /c "whoami & rem AEGIS_VERIFY_<고유값>"`를 실제 Windows에서 실행했습니다. 검색은 실행마다 새 marker·인증한 실제 호스트 이름·이번 검증 시작 10초 전부터 각 검색 실행 시각까지의 UTC 범위를 요구합니다. 이전 실행의 로그를 대신 집계하지 않습니다. Splunk `index=win`에서 동일 marker와 `whoami`를 포함하는 이벤트를 종류별로 따로 요구하고 다음을 확인했습니다.
+無害な `cmd.exe /d /c "whoami & rem AEGIS_VERIFY_<固有値>"` を、実際の Windows で実行しました。検索は、実行ごとに新しい marker、認証した実際のホスト名、今回の検証開始の 10 秒前から各検索の実行時刻までの UTC 範囲を要求します。以前の実行のログを代わりに集計しません。Splunk の `index=win` で、同じ marker と `whoami` を含むイベントを種類ごとに別に要求し、次を確認しました。
 
-| 원본 로그 | Event ID | 실제 수집 건수 |
+| 原本ログ | Event ID | 実際の収集件数 |
 | --- | ---: | ---: |
 | Sysmon Operational | 1 | 2 |
 | Windows Security | 4688 | 1 |
 | PowerShell Operational | 4104 | 1 |
 
-이 4건은 **실제 명령의 로그 수집·상관 근거**입니다. 공격 성공·경보 발화·탐지 정확도·AegisLoop의 클라우드 Splunk 검색 연결을 검증한 결과는 아닙니다. 공식 Windows 역할은 Microsoft Defender 기능을 제거했으며, 현재 호스트에서도 `Installed=false`입니다. Defender·EDR 탐지 결과를 주장하지 않습니다.
+この 4 件は、**実際のコマンドのログ収集と相関の根拠**です。攻撃の成功、アラートの発火、検知精度、AegisLoop のクラウド Splunk 検索接続を検証した結果ではありません。公式の Windows ロールは Microsoft Defender の機能を削除しており、現在のホストでも `Installed=false` です。Defender・EDR の検知結果は主張しません。
 
-## 재현 범위와 사설 운영 자료
+## 再現の範囲と非公開の運用資料
 
-공식 Attack Range 소스는 `fc9b9e719d8835da0bbb5c20d46c52a9778d64e2`를 유지했습니다. 역할은 다음 커밋의 캐시에서 사설 폴더로 복사했으며 원본·캐시는 수정하지 않았습니다.
+公式 Attack Range のソースは `fc9b9e719d8835da0bbb5c20d46c52a9778d64e2` を維持しました。ロールは、次のコミットのキャッシュから非公開フォルダへコピーし、原本とキャッシュは変更していません。
 
 - Splunk: `f1bf753a9bb24a9a752c19756a00e7e43662bcce`
 - Guacamole: `af0b971a5c69e5d471aa1f3dc70770634dc85b7c`
 - Windows: `b5d08da3a30dc1c7a185b163c828b20369382faf`
 
-사설 실행본에서는 연결 대기 후 Windows facts 수집, Linux cloud-init 완료 대기, Sysmon·UF 설치 전 서명 검사, MSI 암호 로그 숨김, 4688 명령줄 감사 레지스트리 이름 보정을 적용했습니다. Atomic 모듈은 공식 설치 경로가 일반 모듈 검색 경로 밖에 있으므로, 단순 목록 조회를 파일·manifest·실제 import·함수 준비 검사로 고쳤습니다. 설치 중 Windows 10/11 전용 Defender 조건이 Server에서 Ansible의 엄격한 boolean 검사에 걸려 한 번 무시됐지만, 다음 Server 전용 제거 작업과 전체 설치는 완료됐습니다.
+非公開の実行版では、接続待ちのあと Windows facts を収集し、Linux cloud-init の完了を待ち、Sysmon・UF のインストール前に署名を検査し、MSI パスワードのログを隠し、4688 のコマンドライン監査レジストリ名を補正しました。Atomic モジュールは、公式のインストールパスが一般のモジュール検索パスの外にあるため、単純な一覧照会を、ファイル・manifest・実際の import・関数準備の検査に直しました。インストール中、Windows 10/11 専用の Defender 条件が Server で Ansible の厳密な boolean 検査にかかり、一度無視されましたが、次の Server 専用の削除作業と、インストール全体は完了しました。
 
-역할 커밋 고정과 실행 파일의 서명 검증은 별개입니다. 외부 Sysmon·Atomic 다운로드 전체를 커밋이나 공개 예상 해시로 고정한 것은 아니며, SHA 기록은 사용한 파일의 식별 근거입니다.
+ロールのコミット固定と、実行ファイルの署名検証は別です。外部の Sysmon・Atomic のダウンロード全体を、コミットや公開の期待ハッシュで固定したわけではなく、SHA の記録は、使ったファイルの識別根拠です。
 
-접속 안내·새 암호·SSH 키·고유 marker·원본 검증 JSON·상태 백업은 Git 제외 폴더에 보관했습니다. 로컬 SSH 터널로 Splunk·Guacamole·Windows에 접근하며 추가 공개 관리 포트는 열지 않았습니다. 사설 정리 실행 파일은 해당 세션의 Terraform destroy 후 EC2·EBS·NAT·EIP 잔존을 다시 조회하도록 준비했습니다. **실제 삭제는 아직 실행하지 않았고**, 사용자 요청대로 환경을 유지합니다.
+接続の案内、新しいパスワード、SSH キー、固有の marker、原本の検証 JSON、状態のバックアップは、Git から除外したフォルダに保管しました。ローカルの SSH トンネルで Splunk・Guacamole・Windows にアクセスし、追加の公開管理ポートは開いていません。非公開の片付け実行ファイルは、そのセッションの Terraform destroy のあと、EC2・EBS・NAT・EIP の残存を再び照会するよう準備しました。**実際の削除はまだ実行しておらず**、利用者の依頼どおり環境を維持します。

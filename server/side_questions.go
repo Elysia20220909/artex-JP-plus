@@ -24,9 +24,9 @@ import (
 	"github.com/Autumn-27/norma/transcript"
 )
 
-// User-facing side-question (곁질문) messages surfaced through the HTTP API and
-// the exchange status, localized to Korean (BRIEF 현지화 방침). "Worker" and
-// "메인 에이전트"/"메인 대화" match the UI terms; "[btw]" log lines stay as-is.
+// User-facing side-question (ちょっと質問) messages surfaced through the HTTP API and
+// the exchange status, localized to Korean (BRIEF のローカライズ方針). "Worker" and
+// "メインエージェント"/"メイン対話" match the UI terms; "[btw]" log lines stay as-is.
 var (
 	sideErrCtxNotSaved        = locale.T("곁질문 컨텍스트가 아직 저장되지 않았습니다. 다시 시도해 주세요.", "ちょっと質問のコンテキストがまだ保存されていません。もう一度お試しください。")
 	sideErrModelConfigChanged = locale.T("모델 설정이 삭제되었거나 변경되었습니다. 먼저 메인 에이전트를 실행해 컨텍스트를 갱신해 주세요.", "モデル設定が削除または変更されました。先にメインエージェントを実行して、コンテキストを更新してください。")

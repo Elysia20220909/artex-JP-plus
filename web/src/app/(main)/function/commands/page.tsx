@@ -64,7 +64,7 @@ export default function CommandsPage() {
   const [total, setTotal] = React.useState(0);
   const [loading, setLoading] = React.useState(false);
 
-  // 도구별 호출 횟수. 팝업을 열 때만 가져온다(집계 질의가 한 번 더 들어가므로 페이지를 넘길 때마다 부담하지 않는다).
+  // ツールごとの呼び出し回数。ポップアップを開いたときだけ取る（集計クエリがもう 1 本入るので、ページを送るたびに負担しない）。
   const [statsOpen, setStatsOpen] = React.useState(false);
   const [stats, setStats] = React.useState<ToolStat[]>([]);
   const [statsLoading, setStatsLoading] = React.useState(false);
@@ -106,7 +106,7 @@ export default function CommandsPage() {
     };
   }, [page, size, queryQ, taskFilter]);
 
-  // 통계는 필터 조건을 따라가며, 표가 보여 주는 것과 같은 기록 묶음을 대상으로 한다(단 페이지는 나누지 않는다).
+  // 統計はフィルタ条件に従い、表が見せているのと同じ記録のまとまりを対象にする（ただしページ分割はしない）。
   React.useEffect(() => {
     if (!statsOpen) return;
     let alive = true;
@@ -277,7 +277,7 @@ export default function CommandsPage() {
         </Card>
       </div>
 
-      {/* 도구 호출 통계: 표와 같은 기록 묶음(같은 필터, 페이지 나눔 없음) */}
+      {/* ツール呼び出し統計: 表と同じ記録のまとまり（同じフィルタ、ページ分割なし） */}
       <Dialog open={statsOpen} onOpenChange={setStatsOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>

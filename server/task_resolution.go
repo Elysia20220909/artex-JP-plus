@@ -18,9 +18,9 @@ type taskLLMResolution struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
-// 사용자 노출 사유·소스 이름(GET /api/tasks/{id}/llm/resolution 응답). 작업 LLM 설정 체인·
-// system/llm 화면에 그대로 렌더되므로 ko.json 의 taskDetail.llm 네임스페이스 표기(설정·전역·
-// 할당량·설정 체인)에 맞춘다. Source enum 값과 영어 오류 문구는 번역 대상이 아니다.
+// ユーザーに見える理由・ソース名（GET /api/tasks/{id}/llm/resolution の応答）。タスクの LLM 設定チェーンと
+// system/llm 画面にそのまま描画されるので、ko.json の taskDetail.llm 名前空間の表記（設定・グローバル・
+// 割り当て量・設定チェーン）に合わせる。Source の enum 値と英語のエラー文言は翻訳対象ではない。
 var (
 	reasonLLMProfileMissing     = locale.T("LLM 설정을 찾을 수 없습니다", "LLM 設定が見つかりません")
 	reasonLLMProfileNoAPIKey    = locale.T("LLM 설정에 API Key 가 지정되지 않았습니다", "LLM 設定に API Key が指定されていません")
