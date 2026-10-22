@@ -199,8 +199,8 @@ func (s *Server) admitTaskWhen(t *Task, mode string, requirePaused bool) (queued
 	// this ordering, its already-running worker loops can claim the newly-opened
 	// intent in the gap between status=running and queued=true.
 	if shouldQueue || wasTerminal || wasPaused || wasQueued {
-		s.engine.Pause(t.ID, agent.Causef("queued_for_admission", "任务等待运行准入",
-			"任务正在等待并发队列或准入状态提交，本次执行已停止；只有获得运行槽后才会重新领取意图"))
+		s.engine.Pause(t.ID, agent.Causef("queued_for_admission", locale.T("任务等待运行准入", "タスクは実行の受け入れを待っています"),
+			"%s", locale.T("任务正在等待并发队列或准入状态提交，本次执行已停止；只有获得运行槽后才会重新领取意图", "タスクは、並行実行のキューまたは受け入れ状態のコミットを待っており、今回の実行は停止しました。実行スロットを得てから初めて、意図を再び受け取ります")))
 	}
 
 	status := lifecycle.Status
@@ -288,8 +288,8 @@ func (s *Server) reconcileConcurrency() {
 				continue
 			}
 			mode := s.resumeAdmissionMode(task)
-			s.engine.Pause(task.ID, agent.Causef("llm_unavailable_queued", "LLM 不可用，任务进入等待队列",
-				"任务当前无法解析可运行的 Planner/Worker LLM，已释放并发槽；配置恢复后按队列顺序继续"))
+			s.engine.Pause(task.ID, agent.Causef("llm_unavailable_queued", locale.T("LLM 不可用，任务进入等待队列", "LLM が利用できないため、タスクは待機キューに入りました"),
+				"%s", locale.T("任务当前无法解析可运行的 Planner/Worker LLM，已释放并发槽；配置恢复后按队列顺序继续", "タスクは、現在、実行可能な Planner/Worker 用の LLM を解決できないため、並行実行のスロットを解放しました。設定が復旧したら、キューの順に続行します")))
 			if err := s.m.EnqueueTask(task.ID, mode); err != nil {
 				s.engine.Resume(task)
 				log.Printf("[concurrency] task %s 因 LLM 不可用入队失败: %v", task.ID, err)
