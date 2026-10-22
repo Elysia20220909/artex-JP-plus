@@ -1,93 +1,93 @@
-# Tracing
+# トレース
 
-Capture detailed execution traces for debugging and analysis. Traces include DOM snapshots, screenshots, network activity, and console logs.
+デバッグと分析のために、詳細な実行トレースを記録します。トレースには DOM スナップショット、スクリーンショット、ネットワーク活動、コンソールログが含まれます。
 
-## Basic Usage
+## 基本的な使い方
 
 ```bash
-# Start trace recording
+# トレース記録を開始する
 playwright-cli tracing-start
 
-# Perform actions
+# 操作を実行する
 playwright-cli open https://example.com
 playwright-cli click e1
 playwright-cli fill e2 "test"
 
-# Stop trace recording
+# トレース記録を停止する
 playwright-cli tracing-stop
 ```
 
-## Trace Output Files
+## トレースの出力ファイル
 
-When you start tracing, Playwright creates a `traces/` directory with several files:
+トレースを開始すると、Playwright はいくつかのファイルを含む `traces/` ディレクトリを作成します。
 
 ### `trace-{timestamp}.trace`
 
-**Action log** - The main trace file containing:
-- Every action performed (clicks, fills, navigations)
-- DOM snapshots before and after each action
-- Screenshots at each step
-- Timing information
-- Console messages
-- Source locations
+**アクションログ** - 次を含むメインのトレースファイルです。
+- 実行されたすべての操作（クリック、入力、ナビゲーション）
+- 各操作の前後の DOM スナップショット
+- 各ステップのスクリーンショット
+- タイミング情報
+- コンソールメッセージ
+- ソースの位置
 
 ### `trace-{timestamp}.network`
 
-**Network log** - Complete network activity:
-- All HTTP requests and responses
-- Request headers and bodies
-- Response headers and bodies
-- Timing (DNS, connect, TLS, TTFB, download)
-- Resource sizes
-- Failed requests and errors
+**ネットワークログ** - 完全なネットワーク活動です。
+- すべての HTTP リクエストとレスポンス
+- リクエストのヘッダーとボディ
+- レスポンスのヘッダーとボディ
+- タイミング（DNS、接続、TLS、TTFB、ダウンロード）
+- リソースサイズ
+- 失敗したリクエストとエラー
 
 ### `resources/`
 
-**Resources directory** - Cached resources:
-- Images, fonts, stylesheets, scripts
-- Response bodies for replay
-- Assets needed to reconstruct page state
+**リソースディレクトリ** - キャッシュされたリソースです。
+- 画像、フォント、スタイルシート、スクリプト
+- 再生用のレスポンスボディ
+- ページの状態を再構築するために必要なアセット
 
-## What Traces Capture
+## トレースが記録する内容
 
-| Category | Details |
+| カテゴリ | 詳細 |
 |----------|---------|
-| **Actions** | Clicks, fills, hovers, keyboard input, navigations |
-| **DOM** | Full DOM snapshot before/after each action |
-| **Screenshots** | Visual state at each step |
-| **Network** | All requests, responses, headers, bodies, timing |
-| **Console** | All console.log, warn, error messages |
-| **Timing** | Precise timing for each operation |
+| **アクション** | クリック、入力、ホバー、キーボード入力、ナビゲーション |
+| **DOM** | 各操作の前後の完全な DOM スナップショット |
+| **スクリーンショット** | 各ステップでの視覚的な状態 |
+| **ネットワーク** | すべてのリクエスト、レスポンス、ヘッダー、ボディ、タイミング |
+| **コンソール** | すべての console.log、warn、error のメッセージ |
+| **タイミング** | 各操作の正確なタイミング |
 
-## Use Cases
+## ユースケース
 
-### Debugging Failed Actions
+### 失敗した操作のデバッグ
 
 ```bash
 playwright-cli tracing-start
 playwright-cli open https://app.example.com
 
-# This click fails - why?
+# このクリックが失敗する — なぜ？
 playwright-cli click e5
 
 playwright-cli tracing-stop
-# Open trace to see DOM state when click was attempted
+# トレースを開き、クリックを試みたときの DOM 状態を確認する
 ```
 
-### Analyzing Performance
+### パフォーマンスの分析
 
 ```bash
 playwright-cli tracing-start
 playwright-cli open https://slow-site.com
 playwright-cli tracing-stop
 
-# View network waterfall to identify slow resources
+# ネットワークのウォーターフォールを見て、遅いリソースを特定する
 ```
 
-### Capturing Evidence
+### 証跡の記録
 
 ```bash
-# Record a complete user flow for documentation
+# 文書化のために、ユーザーフロー全体を記録する
 playwright-cli tracing-start
 
 playwright-cli open https://app.example.com/checkout
@@ -97,43 +97,43 @@ playwright-cli fill e3 "123"
 playwright-cli click e4
 
 playwright-cli tracing-stop
-# Trace shows exact sequence of events
+# トレースは一連のイベントを正確に示す
 ```
 
-## Trace vs Video vs Screenshot
+## トレース・動画・スクリーンショットの比較
 
-| Feature | Trace | Video | Screenshot |
+| 機能 | トレース | 動画 | スクリーンショット |
 |---------|-------|-------|------------|
-| **Format** | .trace file | .webm video | .png/.jpeg image |
-| **DOM inspection** | Yes | No | No |
-| **Network details** | Yes | No | No |
-| **Step-by-step replay** | Yes | Continuous | Single frame |
-| **File size** | Medium | Large | Small |
-| **Best for** | Debugging | Demos | Quick capture |
+| **形式** | .trace ファイル | .webm 動画 | .png / .jpeg 画像 |
+| **DOM の検査** | 可 | 不可 | 不可 |
+| **ネットワークの詳細** | 可 | 不可 | 不可 |
+| **ステップごとの再生** | 可 | 連続 | 単一フレーム |
+| **ファイルサイズ** | 中 | 大 | 小 |
+| **適した用途** | デバッグ | デモ | 手軽な記録 |
 
-## Best Practices
+## ベストプラクティス
 
-### 1. Start Tracing Before the Problem
+### 1. 問題が起きる前からトレースを開始する
 
 ```bash
-# Trace the entire flow, not just the failing step
+# 失敗するステップだけでなく、フロー全体をトレースする
 playwright-cli tracing-start
 playwright-cli open https://example.com
-# ... all steps leading to the issue ...
+# ... 問題に至るまでのすべてのステップ ...
 playwright-cli tracing-stop
 ```
 
-### 2. Clean Up Old Traces
+### 2. 古いトレースを片付ける
 
-Traces can consume significant disk space:
+トレースはディスク容量を大きく消費することがあります。
 
 ```bash
-# Remove traces older than 7 days
+# 7 日より古いトレースを削除する
 find .playwright-cli/traces -mtime +7 -delete
 ```
 
-## Limitations
+## 制限事項
 
-- Traces add overhead to automation
-- Large traces can consume significant disk space
-- Some dynamic content may not replay perfectly
+- トレースは自動化にオーバーヘッドを加えます
+- 大きなトレースはディスク容量を大きく消費することがあります
+- 動的コンテンツの一部は完全には再生できないことがあります

@@ -1,51 +1,51 @@
-# Running Custom Playwright Code
+# カスタム Playwright コードの実行
 
-Use `run-code` to execute arbitrary Playwright code for advanced scenarios not covered by CLI commands.
+CLI コマンドでは扱えない高度なシナリオでは、`run-code` を使って任意の Playwright コードを実行します。
 
-## Syntax
+## 構文
 
 ```bash
 playwright-cli run-code "async page => {
-  // Your Playwright code here
-  // Access page.context() for browser context operations
+  // ここに Playwright コードを書く
+  // ブラウザコンテキストの操作には page.context() を使う
 }"
 ```
 
-You can also load the function from a file:
+関数をファイルから読み込むこともできます。
 
 ```bash
 playwright-cli run-code --filename=./my-script.js
 ```
 
 
-The code must be a single function expression, it is wrapped in `(...)` and evaluated.
-import/export/require syntax is not supported.
+コードは単一の関数式でなければならず、`(...)` で囲まれて評価されます。
+import/export/require 構文はサポートされていません。
 
-## Geolocation
+## 位置情報
 
 ```bash
-# Grant geolocation permission and set location
+# 位置情報の権限を付与し、位置を設定する
 playwright-cli run-code "async page => {
   await page.context().grantPermissions(['geolocation']);
   await page.context().setGeolocation({ latitude: 37.7749, longitude: -122.4194 });
 }"
 
-# Set location to London
+# 位置をロンドンに設定する
 playwright-cli run-code "async page => {
   await page.context().grantPermissions(['geolocation']);
   await page.context().setGeolocation({ latitude: 51.5074, longitude: -0.1278 });
 }"
 
-# Clear geolocation override
+# 位置情報の上書きを解除する
 playwright-cli run-code "async page => {
   await page.context().clearPermissions();
 }"
 ```
 
-## Permissions
+## 権限
 
 ```bash
-# Grant multiple permissions
+# 複数の権限を付与する
 playwright-cli run-code "async page => {
   await page.context().grantPermissions([
     'geolocation',
@@ -55,7 +55,7 @@ playwright-cli run-code "async page => {
   ]);
 }"
 
-# Grant permissions for specific origin
+# 特定のオリジンに対して権限を付与する
 playwright-cli run-code "async page => {
   await page.context().grantPermissions(['clipboard-read'], {
     origin: 'https://example.com'
@@ -63,74 +63,74 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## Media Emulation
+## メディアのエミュレーション
 
 ```bash
-# Emulate dark color scheme
+# ダークカラースキームをエミュレートする
 playwright-cli run-code "async page => {
   await page.emulateMedia({ colorScheme: 'dark' });
 }"
 
-# Emulate light color scheme
+# ライトカラースキームをエミュレートする
 playwright-cli run-code "async page => {
   await page.emulateMedia({ colorScheme: 'light' });
 }"
 
-# Emulate reduced motion
+# モーション軽減をエミュレートする
 playwright-cli run-code "async page => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
 }"
 
-# Emulate print media
+# 印刷メディアをエミュレートする
 playwright-cli run-code "async page => {
   await page.emulateMedia({ media: 'print' });
 }"
 ```
 
-## Wait Strategies
+## 待機の方法
 
 ```bash
-# Wait for network idle
+# ネットワークがアイドルになるまで待つ
 playwright-cli run-code "async page => {
   await page.waitForLoadState('networkidle');
 }"
 
-# Wait for specific element
+# 特定の要素を待つ
 playwright-cli run-code "async page => {
   await page.locator('.loading').waitFor({ state: 'hidden' });
 }"
 
-# Wait for function to return true
+# 関数が true を返すまで待つ
 playwright-cli run-code "async page => {
   await page.waitForFunction(() => window.appReady === true);
 }"
 
-# Wait with timeout
+# タイムアウト付きで待つ
 playwright-cli run-code "async page => {
   await page.locator('.result').waitFor({ timeout: 10000 });
 }"
 ```
 
-## Frames and Iframes
+## フレームと iframe
 
 ```bash
-# Work with iframe
+# iframe を操作する
 playwright-cli run-code "async page => {
   const frame = page.locator('iframe#my-iframe').contentFrame();
   await frame.locator('button').click();
 }"
 
-# Get all frames
+# すべてのフレームを取得する
 playwright-cli run-code "async page => {
   const frames = page.frames();
   return frames.map(f => f.url());
 }"
 ```
 
-## File Downloads
+## ファイルのダウンロード
 
 ```bash
-# Handle file download
+# ファイルのダウンロードを処理する
 playwright-cli run-code "async page => {
   const downloadPromise = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Download' }).click();
@@ -140,49 +140,49 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## Clipboard
+## クリップボード
 
 ```bash
-# Read clipboard (requires permission)
+# クリップボードを読み取る（権限が必要）
 playwright-cli run-code "async page => {
   await page.context().grantPermissions(['clipboard-read']);
   return await page.evaluate(() => navigator.clipboard.readText());
 }"
 
-# Write to clipboard
+# クリップボードに書き込む
 playwright-cli run-code "async page => {
   await page.evaluate(text => navigator.clipboard.writeText(text), 'Hello clipboard!');
 }"
 ```
 
-## Page Information
+## ページ情報
 
 ```bash
-# Get page title
+# ページタイトルを取得する
 playwright-cli run-code "async page => {
   return await page.title();
 }"
 
-# Get current URL
+# 現在の URL を取得する
 playwright-cli run-code "async page => {
   return page.url();
 }"
 
-# Get page content
+# ページの内容を取得する
 playwright-cli run-code "async page => {
   return await page.content();
 }"
 
-# Get viewport size
+# ビューポートのサイズを取得する
 playwright-cli run-code "async page => {
   return page.viewportSize();
 }"
 ```
 
-## JavaScript Execution
+## JavaScript の実行
 
 ```bash
-# Execute JavaScript and return result
+# JavaScript を実行して結果を返す
 playwright-cli run-code "async page => {
   return await page.evaluate(() => {
     return {
@@ -193,17 +193,17 @@ playwright-cli run-code "async page => {
   });
 }"
 
-# Pass arguments to evaluate
+# evaluate に引数を渡す
 playwright-cli run-code "async page => {
   const multiplier = 5;
   return await page.evaluate(m => document.querySelectorAll('li').length * m, multiplier);
 }"
 ```
 
-## Error Handling
+## エラー処理
 
 ```bash
-# Try-catch in run-code
+# run-code 内での try-catch
 playwright-cli run-code "async page => {
   try {
     await page.getByRole('button', { name: 'Submit' }).click({ timeout: 1000 });
@@ -214,10 +214,10 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-## Complex Workflows
+## 複雑なワークフロー
 
 ```bash
-# Login and save state
+# ログインして状態を保存する
 playwright-cli run-code "async page => {
   await page.goto('https://example.com/login');
   await page.getByRole('textbox', { name: 'Email' }).fill('user@example.com');
@@ -228,7 +228,7 @@ playwright-cli run-code "async page => {
   return 'Login successful';
 }"
 
-# Scrape data from multiple pages
+# 複数ページからデータを収集する
 playwright-cli run-code "async page => {
   const results = [];
   for (let i = 1; i <= 3; i++) {

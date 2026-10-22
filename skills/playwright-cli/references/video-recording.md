@@ -1,80 +1,80 @@
-# Video Recording
+# 動画の録画
 
-Capture browser automation sessions as video for debugging, documentation, or verification. Produces WebM (VP8/VP9 codec).
+ブラウザ自動化のセッションを動画として記録し、デバッグ、文書化、検証に使います。WebM（VP8/VP9 コーデック）を生成します。
 
-## Basic Recording
+## 基本的な録画
 
 ```bash
-# Open browser first
+# まずブラウザを開く
 playwright-cli open
 
-# Start recording
+# 録画を開始する
 playwright-cli video-start demo.webm
 
-# Add a chapter marker for section transitions
+# セクションの切り替わりにチャプターマーカーを追加する
 playwright-cli video-chapter "Getting Started" --description="Opening the homepage" --duration=2000
 
-# Navigate and perform actions
+# ナビゲーションして操作を実行する
 playwright-cli goto https://example.com
 playwright-cli snapshot
 playwright-cli click e1
 
-# Add another chapter
+# 別のチャプターを追加する
 playwright-cli video-chapter "Filling Form" --description="Entering test data" --duration=2000
 playwright-cli fill e2 "test input"
 
-# Stop and save
+# 停止して保存する
 playwright-cli video-stop
 ```
 
-## Best Practices
+## ベストプラクティス
 
-### 1. Use Descriptive Filenames
+### 1. わかりやすいファイル名を使う
 
 ```bash
-# Include context in filename
+# ファイル名に文脈を含める
 playwright-cli video-start recordings/login-flow-2024-01-15.webm
 playwright-cli video-start recordings/checkout-test-run-42.webm
 ```
 
-### 2. Record entire hero scripts.
+### 2. ヒーロースクリプト全体を録画する
 
-When recording a video for the user or as a proof of work, it is best to create a code snippet and execute it with run-code.
-It allows inserting appropriate pauses between the actions and annotating the video. There are new Playwright APIs for that.
+ユーザー向けの動画や作業の証拠として録画する場合は、コードスニペットを作成し、run-code で実行するのが最適です。
+これにより、操作の間に適切な間を入れ、動画に注釈を付けられます。そのための新しい Playwright API があります。
 
-1) Perform scenario using CLI and take note of all locators and actions. You'll need those locators to request their bounding boxes for highlight.
-2) Create a file with the intended script for video (below). Use pressSequentially w/ delay for nice typing, make reasonable pauses.
-3) Use playwright-cli run-code --filename your-script.js
+1) CLI を使ってシナリオを実行し、すべてのロケータと操作を書き留めます。ハイライト用のバウンディングボックスを要求するために、それらのロケータが必要になります。
+2) 動画用に意図したスクリプト（下記）を含むファイルを作成します。きれいなタイピングには delay 付きの pressSequentially を使い、適度な間を入れます。
+3) playwright-cli run-code --filename your-script.js を使います。
 
-**Important**: Overlays are `pointer-events: none` — they do not interfere with page interactions. You can safely keep sticky overlays visible while clicking, filling, or performing any actions on the page.
+**重要**: オーバーレイは `pointer-events: none` です — ページの操作を妨げません。固定オーバーレイを表示したまま、ページ上でクリック、入力、その他の操作を安全に続けられます。
 
 ```js
 async page => {
   await page.screencast.start({ path: 'video.webm', size: { width: 1280, height: 800 } });
   await page.goto('https://demo.playwright.dev/todomvc');
 
-  // Show a chapter card — blurs the page and shows a dialog.
-  // Blocks until duration expires, then auto-removes.
-  // Use this for simple use cases, but always feel free to hand-craft your own beautiful
-  // overlay via await page.screencast.showOverlay().
+  // チャプターカードを表示する — ページをぼかしてダイアログを表示する。
+  // duration が経過するまでブロックし、その後自動で取り除かれる。
+  // 単純な用途にはこれを使うが、await page.screencast.showOverlay() で
+  // 自作の美しいオーバーレイを組み立てても構わない。
   await page.screencast.showChapter('Adding Todo Items', {
     description: 'We will add several items to the todo list.',
     duration: 2000,
   });
 
-  // Perform action
+  // 操作を実行する
   await page.getByRole('textbox', { name: 'What needs to be done?' }).pressSequentially('Walk the dog', { delay: 60 });
   await page.getByRole('textbox', { name: 'What needs to be done?' }).press('Enter');
   await page.waitForTimeout(1000);
 
-  // Show next chapter
+  // 次のチャプターを表示する
   await page.screencast.showChapter('Verifying Results', {
     description: 'Checking the item appeared in the list.',
     duration: 2000,
   });
 
-  // Add a sticky annotation that stays while you perform actions.
-  // Overlays are pointer-events: none, so they won't block clicks.
+  // 操作中も表示され続ける固定の注釈を追加する。
+  // オーバーレイは pointer-events: none なので、クリックを妨げない。
   const annotation = await page.screencast.showOverlay(`
     <div style="position: absolute; top: 8px; right: 8px;
       padding: 6px 12px; background: rgba(0,0,0,0.7);
@@ -83,15 +83,15 @@ async page => {
     </div>
   `);
 
-  // Perform more actions while the annotation is visible
+  // 注釈が表示されたまま、さらに操作を実行する
   await page.getByRole('textbox', { name: 'What needs to be done?' }).pressSequentially('Buy groceries', { delay: 60 });
   await page.getByRole('textbox', { name: 'What needs to be done?' }).press('Enter');
   await page.waitForTimeout(1500);
 
-  // Remove the annotation when done
+  // 終わったら注釈を取り除く
   await annotation.dispose();
 
-  // You can also highlight relevant locators and provide contextual annotations.
+  // 関連するロケータをハイライトし、文脈に応じた注釈を付けることもできる。
   const bounds = await page.getByText('Walk the dog').boundingBox();
   await page.screencast.showOverlay(`
     <div style="position: absolute;
@@ -117,27 +117,27 @@ async page => {
 }
 ```
 
-Embrace creativity, overlays are powerful.
+創造性を発揮してください。オーバーレイは強力です。
 
-### Overlay API Summary
+### オーバーレイ API の概要
 
-| Method | Use Case |
+| メソッド | ユースケース |
 |--------|----------|
-| `page.screencast.showChapter(title, { description?, duration?, styleSheet? })` | Full-screen chapter card with blurred backdrop — ideal for section transitions |
-| `page.screencast.showOverlay(html, { duration? })` | Custom HTML overlay — use for callouts, labels, highlights |
-| `disposable.dispose()` | Remove a sticky overlay added without duration |
-| `page.screencast.hideOverlays()` / `page.screencast.showOverlays()` | Temporarily hide/show all overlays |
+| `page.screencast.showChapter(title, { description?, duration?, styleSheet? })` | 背景をぼかした全画面のチャプターカード — セクションの切り替わりに最適 |
+| `page.screencast.showOverlay(html, { duration? })` | カスタム HTML オーバーレイ — 吹き出し、ラベル、ハイライトに使う |
+| `disposable.dispose()` | duration を付けずに追加した固定オーバーレイを取り除く |
+| `page.screencast.hideOverlays()` / `page.screencast.showOverlays()` | すべてのオーバーレイを一時的に非表示／表示する |
 
-## Tracing vs Video
+## トレースと動画の比較
 
-| Feature | Video | Tracing |
+| 機能 | 動画 | トレース |
 |---------|-------|---------|
-| Output | WebM file | Trace file (viewable in Trace Viewer) |
-| Shows | Visual recording | DOM snapshots, network, console, actions |
-| Use case | Demos, documentation | Debugging, analysis |
-| Size | Larger | Smaller |
+| 出力 | WebM ファイル | トレースファイル（Trace Viewer で閲覧可能） |
+| 表示内容 | 視覚的な録画 | DOM スナップショット、ネットワーク、コンソール、アクション |
+| ユースケース | デモ、文書化 | デバッグ、分析 |
+| サイズ | 大きめ | 小さめ |
 
-## Limitations
+## 制限事項
 
-- Recording adds slight overhead to automation
-- Large recordings can consume significant disk space
+- 録画は自動化にわずかなオーバーヘッドを加えます
+- 大きな録画はディスク容量を大きく消費することがあります
