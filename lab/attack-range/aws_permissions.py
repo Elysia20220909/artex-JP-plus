@@ -140,39 +140,39 @@ def documents(session, *, ttl_bundle='<TTL_BUNDLE>'):
         ],
     }
     guide = (
-        'Attack Range AWS 세션 관리자 준비 절차\n\n'
-        f'대상 계정: {account}\n리전: {region}\n세션: {identifier}\n만료(UTC): {session["expires_at"]}\n\n'
-        '이 자료는 검토용입니다. 생성기가 AWS 작업이나 권한 변경을 수행하지 않습니다.\n'
-        '기존 공격 범위 실행 계정에 AdministratorAccess를 추가하지 않습니다.\n\n'
-        '1. 관리자가 TTL bundle의 lambda-trust.json/lambda-policy.json과\n'
-        '   scheduler-trust.json/scheduler-policy.json을 먼저 검토합니다.\n'
-        '2. 관리자가 아래 역할 두 개를 생성합니다. 기존에 있으면 덮어쓰지 않고\n'
-        '   신뢰 정책과 모든 권한 정책이 검토 자료와 일치하는지 확인합니다.\n'
+        'Attack Range AWS セッション管理者の準備手順\n\n'
+        f'対象アカウント: {account}\nリージョン: {region}\nセッション: {identifier}\n有効期限(UTC): {session["expires_at"]}\n\n'
+        'この資料はレビュー用です。生成処理は AWS 操作や権限変更を行いません。\n'
+        '既存の攻撃範囲の実行アカウントに AdministratorAccess を追加しません。\n\n'
+        '1. 管理者が TTL bundle の lambda-trust.json/lambda-policy.json と\n'
+        '   scheduler-trust.json/scheduler-policy.json を先に確認します。\n'
+        '2. 管理者が次のロールを 2 つ作成します。既存の場合は上書きせず、\n'
+        '   信頼ポリシーとすべての権限ポリシーがレビュー資料と一致するか確認します。\n'
         f'   {name}-cleanup\n   {name}-scheduler\n'
-        '   CLI 작업 순서는 admin-roles-recipe.json에 인자 배열로 기록돼 있습니다.\n'
-        '   각 역할에는 aegisloop-session-runtime 인라인 정책 하나만 있어야 하며\n'
-        '   연결된 관리형 정책은 0개여야 합니다. 신뢰 정책 전체와 인라인 정책\n'
-        '   내용도 검토한 TTL 자료와 완전히 일치해야 합니다.\n'
-        '3. 관리자가 controller-policy.json으로 고객 관리형 IAM 정책을 생성해\n'
-        '   실제 Attack Range 실행 주체에 연결합니다. CLI profile 이름과 IAM\n'
-        '   사용자/역할 이름은 다를 수 있으므로 실제 주체 ARN을 먼저 확인합니다.\n'
-        f'   정책 크기: {policy_size}/6144자. IAM 사용자 인라인 정책 한도 2048자를 넘으므로\n'
-        '   사용자 인라인 정책으로 붙이지 않습니다.\n'
-        '4. 실행 계정으로 역할의 신뢰 정책 전체, 인라인 정책 목록/내용, 연결된\n'
-        '   관리형 정책 목록을 조회해 위 조건을 독립적으로 확인한 뒤 TTL function,\n'
-        '   log group, schedule group 및 expiry schedule을 생성합니다. 함수는\n'
-        '   Layers/VPC/CapacityProviderConfig 없는 일반 Python ZIP 방식입니다.\n'
-        '   함수·log group·schedule group 생성 요청에는 아래 두 태그만 넣습니다.\n'
+        '   CLI 操作の順序は admin-roles-recipe.json に引数配列として記録されています。\n'
+        '   各ロールには aegisloop-session-runtime インラインポリシーが 1 つだけあり、\n'
+        '   アタッチされた管理ポリシーは 0 個でなければなりません。信頼ポリシー全体とインラインポリシーの\n'
+        '   内容も、確認した TTL 資料と完全に一致する必要があります。\n'
+        '3. 管理者が controller-policy.json でカスタマー管理型 IAM ポリシーを作成し、\n'
+        '   実際の Attack Range 実行プリンシパルにアタッチします。CLI profile 名と IAM\n'
+        '   ユーザー/ロール名は異なり得るため、実際のプリンシパル ARN を先に確認します。\n'
+        f'   ポリシーサイズ: {policy_size}/6144文字。IAM ユーザーインラインポリシーの上限 2048文字を超えるため、\n'
+        '   ユーザーインラインポリシーとしてはアタッチしません。\n'
+        '4. 実行アカウントで、ロールの信頼ポリシー全体、インラインポリシーの一覧と内容、アタッチされた\n'
+        '   管理ポリシー一覧を照会し、上記の条件を独立して確認したあと、TTL function、\n'
+        '   log group、schedule group および expiry schedule を作成します。関数は\n'
+        '   Layers/VPC/CapacityProviderConfig のない通常の Python ZIP 方式です。\n'
+        '   関数・log group・schedule group の作成リクエストには、次の 2 つのタグだけを入れます。\n'
         f'   AegisLoopSession={identifier}\n   AegisLoopExpiresAt={session["expires_at"]}\n'
-        '5. Lambda inspect 동기 호출 결과의 FunctionError 부재, inspect_complete,\n'
-        '   errors/pending 없음과 생성 전 유료 자원 없음까지 검증합니다.\n'
-        '6. EC2 Standard On-Demand vCPU 한도(L-1216C47A)를 조회합니다.\n'
-        '   기존 사용량을 제외한 여유가 이번 구성의 8 vCPU 이상이어야 합니다.\n'
-        '   여유가 없으면 유료 Terraform apply를 진행하지 않습니다.\n'
-        '7. 검증된 저장 plan의 SHA와 모든 소유/만료 태그가 일치하고 아직\n'
-        '   만료되지 않았는지 확인한 뒤에만 실행 담당자가 적용합니다.\n\n'
-        '허용된 컨트롤러 문서는 역할/주체 권한을 수정하지 못합니다. Terraform 및\n'
-        'EC2 생성 권한은 이 정책에 포함되지 않으며 따로 검증해야 합니다.\n'
+        '5. Lambda inspect の同期呼び出し結果に FunctionError がなく、inspect_complete であり、\n'
+        '   errors/pending がないこと、および作成前に有料リソースがないことまで検証します。\n'
+        '6. EC2 Standard On-Demand vCPU 上限(L-1216C47A)を照会します。\n'
+        '   既存の使用量を除いた余裕が、今回の構成の 8 vCPU 以上である必要があります。\n'
+        '   余裕がなければ、有料の Terraform apply は進めません。\n'
+        '7. 検証済みの保存 plan の SHA と、すべての所有タグおよび有効期限タグが一致し、まだ\n'
+        '   期限切れでないことを確認したあとでのみ、実行担当者が適用します。\n\n'
+        '許可されたコントローラのドキュメントは、ロールやプリンシパルの権限を変更できません。Terraform および\n'
+        'EC2 作成権限はこのポリシーに含まれないため、別途検証する必要があります。\n'
     )
     return {'controller-policy.json': policy, 'controller-review.json': review,
             'admin-roles-recipe.json': recipe, 'admin-instructions.txt': guide}
@@ -207,9 +207,9 @@ def main():
             raise ValueError('Invalid session document')
         write_artifacts(json.loads(args.session.read_bytes()), args.output, ttl_bundle=args.session.parent.resolve())
     except (ValueError, TypeError, OSError):
-        print('컨트롤러 권한 자료 생성 실패: 세션·비공개 출력 경로를 확인하세요.')
+        print('コントローラ権限資料の生成に失敗しました。セッションと非公開の出力パスを確認してください。')
         return 1
-    print('검토용 컨트롤러 권한 자료 생성 완료. AWS 호출·권한 변경은 수행하지 않았습니다.')
+    print('レビュー用コントローラ権限資料の生成が完了しました。AWS の呼び出しと権限変更は行っていません。')
     return 0
 
 

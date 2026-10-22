@@ -48,9 +48,9 @@ class HTTPError(LabError):
         self.status = status
         resource = path.split("?", 1)[0] if path else ""
         if method in ("GET", "POST") and len(resource) < 200 and re.fullmatch(r"/services[A-Za-z0-9_/-]*", resource):
-            super().__init__(f"Splunk 관리 API {method} {resource}: HTTP {status}")
+            super().__init__(f"Splunk 管理 API {method} {resource}: HTTP {status}")
         else:
-            super().__init__(f"Splunk 관리 API 응답: HTTP {status}")
+            super().__init__(f"Splunk 管理 API の応答: HTTP {status}")
 
 
 def private_read(path, *, minimum=1):
@@ -61,19 +61,19 @@ def private_read(path, *, minimum=1):
         with os.fdopen(descriptor, "r", encoding="utf-8") as handle:
             info = os.fstat(handle.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
-                raise LabError("실습 인증 파일은 일반 파일이며 권한이 600 또는 400이어야 합니다")
+                raise LabError("演習の認証ファイルは通常ファイルであり、権限は 600 または 400 でなければなりません")
             value = handle.read(8193).strip()
     except OSError:
-        raise LabError("실습 인증 파일을 읽지 못했습니다") from None
+        raise LabError("演習の認証ファイルを読めませんでした") from None
     if len(value) < minimum or len(value) > 8192 or any(c.isspace() for c in value):
-        raise LabError("실습 인증 파일의 값이 비어 있거나 올바르지 않습니다")
+        raise LabError("演習の認証ファイルの値が空か、正しくありません")
     return value
 
 
 def private_write(path, value):
     path = Path(path)
     if path.is_symlink():
-        raise LabError("실습 인증 파일에 심볼릭 링크를 사용할 수 없습니다")
+        raise LabError("演習の認証ファイルにシンボリックリンクは使えません")
     path.parent.mkdir(parents=True, exist_ok=True)
     descriptor, temporary = tempfile.mkstemp(prefix=".lab-secret-", dir=path.parent)
     try:
@@ -93,11 +93,11 @@ def parsed_url(url):
     if (endpoint.scheme != "https" or not endpoint.hostname or endpoint.username
             or endpoint.password or endpoint.path not in ("", "/")
             or endpoint.query or endpoint.fragment):
-        raise LabError("Splunk 관리 주소는 경로와 계정 정보가 없는 HTTPS 주소여야 합니다")
+        raise LabError("Splunk の管理アドレスは、パスとアカウント情報のない HTTPS アドレスでなければなりません")
     try:
         port = endpoint.port or 443
     except ValueError:
-        raise LabError("Splunk 포트가 올바르지 않습니다") from None
+        raise LabError("Splunk のポートが正しくありません") from None
     return endpoint.hostname, port
 
 
@@ -110,9 +110,9 @@ def valid_certificate(der):
         info = ssl._ssl._test_decode_cert(filename)
         now = time.time()
         if now < ssl.cert_time_to_seconds(info["notBefore"]) or now > ssl.cert_time_to_seconds(info["notAfter"]):
-            raise LabError("Splunk 인증서가 아직 유효하지 않거나 만료됐습니다")
+            raise LabError("Splunk 証明書がまだ有効でないか、期限切れです")
     except (ssl.SSLError, KeyError, ValueError):
-        raise LabError("Splunk 인증서 유효 기간을 확인하지 못했습니다") from None
+        raise LabError("Splunk 証明書の有効期間を確認できませんでした") from None
     finally:
         os.unlink(filename)
 
@@ -135,7 +135,7 @@ def peer_pin(url):
                 valid_certificate(der)
                 return hashlib.sha256(der).hexdigest()
     except (OSError, ssl.SSLError):
-        raise LabConnectionError("Splunk TLS 연결을 확인하지 못했습니다") from None
+        raise LabConnectionError("Splunk TLS 接続を確認できませんでした") from None
 
 
 def ensure_pin(url, path, *, trust_new=False):
@@ -143,19 +143,19 @@ def ensure_pin(url, path, *, trust_new=False):
     if path.exists():
         pin = private_read(path)
         if len(pin) != 64 or any(c not in "0123456789abcdef" for c in pin):
-            raise LabError("저장된 Splunk 인증서 핀 형식이 올바르지 않습니다")
+            raise LabError("保存された Splunk 証明書ピンの形式が正しくありません")
         if peer_pin(url) != pin:
-            raise LabError("Splunk 인증서가 저장된 핀과 다릅니다. 자동으로 신뢰를 변경하지 않습니다")
+            raise LabError("Splunk 証明書が保存されたピンと異なります。信頼を自動では変更しません")
         return pin
     if not trust_new:
-        raise LabError("새 실습 인스턴스의 인증서 초기 신뢰 옵션이 필요합니다")
+        raise LabError("新しい演習インスタンスの証明書を最初に信頼するオプションが必要です")
     host, _ = parsed_url(url)
     try:
         local = host == "localhost" or ipaddress.ip_address(host).is_loopback
     except ValueError:
         local = False
     if not local:
-        raise LabError("초기 인증서 신뢰는 새로 만든 로컬 실습 인스턴스에서만 허용됩니다")
+        raise LabError("証明書の初期信頼は、新しく作ったローカル演習インスタンスだけで許可します")
     pin = peer_pin(url)
     private_write(path, pin + "\n")
     return pin
@@ -171,14 +171,14 @@ class Client:
 
     def raw(self, method, path, form=None, limit=4 << 20):
         if not path.startswith("/services") or "\r" in path or "\n" in path:
-            raise LabError("허용되지 않은 Splunk API 경로입니다")
+            raise LabError("許可されていない Splunk API パスです")
         connection = http.client.HTTPSConnection(self.host, self.port, timeout=self.timeout, context=tls_context())
         try:
             connection.connect()
             der = connection.sock.getpeercert(binary_form=True)
             valid_certificate(der)
             if hashlib.sha256(der).hexdigest() != self.pin:
-                raise LabError("Splunk 인증서가 저장된 핀과 다릅니다")
+                raise LabError("Splunk 証明書が保存されたピンと異なります")
             # Credentials are assembled/transmitted only after TLS pin validation.
             auth = base64.b64encode(f"{self.username}:{self.password}".encode()).decode("ascii")
             headers = {"Authorization": "Basic " + auth, "Accept": "application/json"}
@@ -193,10 +193,10 @@ class Client:
                 raise HTTPError(response.status, method, path)
             data = response.read(limit + 1)
             if len(data) > limit:
-                raise LabError("Splunk 응답이 실습 조회 한도를 넘었습니다")
+                raise LabError("Splunk の応答が演習照会の上限を超えました")
             return data
         except (OSError, http.client.HTTPException, ssl.SSLError):
-            raise LabConnectionError("Splunk 관리 API 연결에 실패했습니다") from None
+            raise LabConnectionError("Splunk 管理 API への接続に失敗しました") from None
         finally:
             connection.close()
 
@@ -205,7 +205,7 @@ class Client:
         try:
             return json.loads(data) if data else {}
         except (ValueError, UnicodeError):
-            raise LabError("Splunk JSON 응답 형식을 확인하지 못했습니다") from None
+            raise LabError("Splunk JSON 応答の形式を確認できませんでした") from None
 
     def export(self, search, earliest, latest):
         data = self.raw("POST", "/services/search/v2/jobs/export", {
@@ -217,17 +217,17 @@ class Client:
             try:
                 row = json.loads(line)
             except (ValueError, UnicodeError):
-                raise LabError("Splunk 검색 응답이 올바르지 않습니다") from None
+                raise LabError("Splunk 検索の応答が正しくありません") from None
             if row.get("preview"):
-                raise LabError("Splunk가 확정되지 않은 검색 결과를 반환했습니다")
+                raise LabError("Splunk が確定していない検索結果を返しました")
             for message in row.get("messages", []):
                 kind = message.get("type", "")
                 if kind in ("ERROR", "FATAL"):
-                    raise LabError("Splunk 검색이 완료되지 않았습니다")
+                    raise LabError("Splunk 検索が完了していません")
                 if kind == "WARN":
-                    warnings.append("Splunk 검색 경고가 있어 조회 완전성을 확인해야 합니다")
+                    warnings.append("Splunk 検索の警告があるため、照会の完全性を確認する必要があります")
             if row.get("error"):
-                raise LabError("Splunk 검색이 실패했습니다")
+                raise LabError("Splunk 検索に失敗しました")
             if isinstance(row.get("result"), dict):
                 results.append(row["result"])
         return results, warnings
@@ -236,7 +236,7 @@ class Client:
 def content(response):
     entries = response.get("entry", [])
     if not entries:
-        raise LabError("Splunk 설정 응답에 항목이 없습니다")
+        raise LabError("Splunk 設定の応答に項目がありません")
     return entries[0].get("content", {})
 
 
@@ -281,7 +281,7 @@ def configure_reader_role(client):
             or set(role.get("srchIndexesAllowed", [])) != {INDEX}
             or set(role.get("srchIndexesDefault", [])) != {INDEX}
             or role.get("srchFilter") != values["srchFilter"]):
-        raise LabError("실습 검색 역할의 최소 권한 또는 인덱스 범위를 확인할 수 없습니다")
+        raise LabError("演習検索ロールの最小権限またはインデックス範囲を確認できません")
 
 
 def saved_search_acl_matches(response):
@@ -311,7 +311,7 @@ def ensure_saved_search_acl(client, resource):
             raise
         return
     if not saved_search_acl_matches(client.request("GET", resource)):
-        raise LabError("실습 경보의 소유자와 접근 권한을 확인할 수 없습니다")
+        raise LabError("演習アラートの所有者とアクセス権限を確認できません")
 
 
 def remove_legacy_personal_copy(client, app_resource):
@@ -354,7 +354,7 @@ def configure(client, state, *, connector_url):
     try:
         UUID(token)
     except ValueError:
-        raise LabError("HEC 실습 토큰은 UUID 형식이어야 합니다. 기존 값을 자동 교체하지 않습니다") from None
+        raise LabError("HEC 演習トークンは UUID 形式でなければなりません。既存の値は自動では置き換えません") from None
     hec_values = {
         "index": INDEX, "indexes": INDEX, "sourcetype": "artex:lab:audit",
         "disabled": "0", "useACK": "0",
@@ -371,7 +371,7 @@ def configure(client, state, *, connector_url):
         client.request("POST", hec_collection, {"name": "artex_lab_audit", "token": token, **hec_values})
     else:
         if not hmac.compare_digest(str(previous_hec.get("token", "")).lower(), token.lower()):
-            raise LabError("저장된 HEC 토큰과 실습 Splunk 설정이 다릅니다. 자동으로 교체하지 않습니다")
+            raise LabError("保存された HEC トークンと演習用 Splunk の設定が異なります。自動では置き換えません")
         client.request("POST", hec_resource, hec_values)
     enabled_since = time.time()
     values = saved_search_values(enabled_since)
@@ -428,7 +428,7 @@ def readiness(url, pin_path, trust_new, deadline):
 
 def set_detection(client, state, mode):
     if mode not in ("on", "off"):
-        raise LabError("실습 경보 모드는 on 또는 off여야 합니다")
+        raise LabError("演習アラートのモードは on または off でなければなりません")
     resource = "/servicesNS/nobody/" + APP + "/saved/searches/" + SAVED_SEARCH
     current = content(client.request("GET", resource))
     changes = {"disabled": "0" if mode == "on" else "1"}
@@ -438,7 +438,7 @@ def set_detection(client, state, mode):
         if currently_enabled:
             cutoff = re.search(r"\|\s*where\s+_time\s*>=\s*(\d+(?:\.\d+)?)\s*\|", current.get("search", ""))
             if not cutoff:
-                raise LabError("활성 실습 경보의 시작 시각을 확인하지 못했습니다. 조회 범위를 자동 축소하지 않습니다")
+                raise LabError("有効な演習アラートの開始時刻を確認できませんでした。照会範囲は自動では狭めません")
             enabled_since = float(cutoff.group(1))
         else:
             enabled_since = time.time()
@@ -468,7 +468,7 @@ def main():
     args = parser.parse_args()
     state = args.state_dir
     if state.is_symlink():
-        raise LabError("실습 인증 폴더에 심볼릭 링크를 사용할 수 없습니다")
+        raise LabError("演習の認証フォルダにシンボリックリンクは使えません")
     state.mkdir(parents=True, exist_ok=True, mode=0o700)
     os.chmod(state, 0o700)
     trust_new = getattr(args, "trust_local_new_instance", False)
@@ -493,10 +493,10 @@ def main():
         reader = Client(args.url, pin, SEARCH_USER, private_read(state / "splunk-search-password", minimum=24))
         reader.request("GET", "/services/server/info")
         reader.export('search index="artex_lab" | head 1', "-5m", "now")
-        print("Splunk 실습 인덱스·검색 계정·HEC·실제 경보 규칙 설정 완료 (인증 정보는 로컬 파일에 보관)")
+        print("Splunk 演習インデックス、検索アカウント、HEC、実際のアラートルールの設定が完了しました（認証情報はローカルファイルに保管）")
     elif args.command == "detection":
         set_detection(client, state, args.mode)
-        print("Splunk 실습 경보 규칙: " + args.mode + " (이미 실행 중인 검색은 완료될 수 있음)")
+        print("Splunk 演習アラートルール: " + args.mode + "（すでに実行中の検索は完了することがあります）")
     else:
         saved = content(client.request("GET", "/servicesNS/nobody/" + APP + "/saved/searches/" + SAVED_SEARCH))
         role = content(client.request("GET", "/services/authorization/roles/" + SEARCH_ROLE))
@@ -517,5 +517,5 @@ if __name__ == "__main__":
         print(str(error), file=sys.stderr)
         sys.exit(1)
     except KeyboardInterrupt:
-        print("Splunk 실습 설정을 중지했습니다", file=sys.stderr)
+        print("Splunk 演習の設定を中止しました", file=sys.stderr)
         sys.exit(130)

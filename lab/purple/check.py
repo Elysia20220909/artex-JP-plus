@@ -47,7 +47,7 @@ def ready():
             if request('/healthz')['http_status'] == 200: return
         except (OSError, urllib.error.URLError, http.client.HTTPException): pass
         time.sleep(1)
-    raise RuntimeError('실습 WAF가 준비되지 않았습니다.')
+    raise RuntimeError('演習 WAF の準備ができていません。')
 
 
 def native_events(identifier):
@@ -64,7 +64,7 @@ def native_events(identifier):
 def splunk_events(client, kind, identifier, start):
     search = f'search index=artex_lab sourcetype="artex:lab:{kind}" | fields _raw _time | spath | where artex_verification_id="{identifier}" | head 100'
     rows, warnings = client.export(search, start - 30, time.time() + 1)
-    if warnings: raise RuntimeError('Splunk 검색 경고로 환경 확인을 완료할 수 없습니다.')
+    if warnings: raise RuntimeError('Splunk 検索の警告があるため、環境確認を完了できません。')
     return [json.loads(row['_raw']) for row in rows]
 
 
@@ -79,7 +79,7 @@ def target_file_fingerprint():
     if (not isinstance(fingerprint.get('bytes'), int) or fingerprint['bytes'] <= 0
             or not isinstance(fingerprint.get('sha256'), str)
             or not re.fullmatch('[0-9a-f]{64}', fingerprint['sha256'])):
-        raise RuntimeError('고정 연습파일의 바이트 수·SHA-256을 확인하지 못했습니다.')
+        raise RuntimeError('固定の演習ファイルのバイト数と SHA-256 を確認できませんでした。')
     return fingerprint
 
 
@@ -99,28 +99,28 @@ def run_case(name, value, expected, client=None, alerts=True, file_fingerprint=N
         and file_response['response_sha256'] == file_fingerprint['sha256'])
     if file_fingerprint is not None:
         if expected == 'allowed' and (file_response['http_status'] != 200 or not file_match):
-            raise RuntimeError('연습파일 HTTP 응답이 대상 파일의 전체 바이트·SHA-256과 일치하지 않습니다.')
+            raise RuntimeError('演習ファイルの HTTP 応答が、対象ファイルの全バイトおよび SHA-256 と一致しません。')
         if expected == 'blocked' and (file_response['http_status'] != 403 or file_match):
-            raise RuntimeError('WAF 차단 구간에서 연습파일 전달 중단을 확인하지 못했습니다.')
+            raise RuntimeError('WAF の遮断区間で、演習ファイルの転送中断を確認できませんでした。')
     deadline = time.monotonic() + 45
     events = []
     while time.monotonic() < deadline:
         events = native_events(identifier)
         if len(events) >= 3: break
         time.sleep(1)
-    if len(events) != 3: raise RuntimeError('발송한 세 요청의 native 감사 근거가 모두 확인되지 않았습니다.')
+    if len(events) != 3: raise RuntimeError('送信した 3 件のリクエストについて、native 監査の根拠がすべて確認されていません。')
     normal = [e for e in events if e['path'] == '/']
     attack = [e for e in events if e['path'] != '/']
     if len(normal) != 1 or normal[0]['action'] != 'allowed':
-        raise RuntimeError('정상 대조 요청이 WAF 정책을 통과하지 못했습니다.')
+        raise RuntimeError('正常対照のリクエストが WAF ポリシーを通過しませんでした。')
     if normal[0]['matched_rules']:
-        raise RuntimeError('정상 대조 요청에 WAF 규칙이 일치했습니다. 오탐 설정을 확인하세요.')
+        raise RuntimeError('正常対照のリクエストに WAF ルールが一致しました。誤検知の設定を確認してください。')
     if len(attack) != 2 or any(e['action'] != expected for e in attack):
-        raise RuntimeError('공격 요청의 WAF 실제 정책 조치가 기대값과 다릅니다.')
+        raise RuntimeError('攻撃リクエストに対する WAF の実際のポリシー措置が期待値と異なります。')
     if not any('1001001' in e['rule_ids'] for e in attack):
-        raise RuntimeError('FTP 보호 규칙의 일치 근거가 없습니다.')
+        raise RuntimeError('FTP 保護ルールの一致根拠がありません。')
     if not any('942100' in e['rule_ids'] for e in attack):
-        raise RuntimeError('표준 CRS SQLi 규칙의 일치 근거가 없습니다.')
+        raise RuntimeError('標準 CRS SQLi ルールの一致根拠がありません。')
     result = {'name': name, 'verification_id': identifier,
               'started_at': datetime.fromtimestamp(started, timezone.utc).isoformat(),
               'responses': responses, 'native_audit': events,
@@ -146,12 +146,12 @@ def run_case(name, value, expected, client=None, alerts=True, file_fingerprint=N
             if len(indexed) == 3 and (len(found) >= 2 if alerts else time.time() - started >= 65):
                 break
             time.sleep(3)
-        if len(indexed) != 3: raise RuntimeError('Splunk에 실제 감사 로그 세 건이 모두 수집되지 않았습니다.')
+        if len(indexed) != 3: raise RuntimeError('Splunk に実際の監査ログ 3 件がすべて収集されていません。')
         if alerts:
             if len(found) != 2 or any(e.get('detection_engine') != 'splunk_saved_search' for e in found):
-                raise RuntimeError('실제 Splunk saved search 경보 두 건을 확인하지 못했습니다.')
+                raise RuntimeError('実際の Splunk saved search アラート 2 件を確認できませんでした。')
             if {e.get('audit_event_id') for e in found} != {e['id'] for e in attack}:
-                raise RuntimeError('Splunk 경보와 원본 공격 감사 이벤트가 연결되지 않습니다.')
+                raise RuntimeError('Splunk アラートと原本の攻撃監査イベントがつながりません。')
             originals = {e['id']: e for e in attack}
             for alert in found:
                 original = originals[alert['audit_event_id']]
@@ -163,13 +163,13 @@ def run_case(name, value, expected, client=None, alerts=True, file_fingerprint=N
                         or alert.get('artex_verification_id') != identifier
                         or alert.get('action') != original['action']
                         or alert.get('timestamp') != original['timestamp']):
-                    raise RuntimeError('Splunk 경보의 규칙·실행 식별자·조치·원래 시각이 감사 근거와 다릅니다.')
+                    raise RuntimeError('Splunk アラートのルール、実行識別子、措置、元の時刻が監査根拠と異なります。')
         elif found:
-            raise RuntimeError('비활성 탐지 규칙 실행에서 경보가 발생했습니다.')
+            raise RuntimeError('無効な検知ルールの実行でアラートが発生しました。')
         result.update({'splunk_verified': True, 'splunk_audit_count': len(indexed),
                        'splunk_alert_count': len(found), 'alerts_enabled': alerts,
                        'alerts': found})
-    print(name + ': WAF 실제 조치 확인' + (' · Splunk 실제 경보 확인' if client else ' · Splunk 미실행'), flush=True)
+    print(name + ': WAF の実際の措置を確認' + (' · Splunk の実際のアラートを確認' if client else ' · Splunk 未実行'), flush=True)
     return result
 
 
@@ -188,24 +188,24 @@ def main():
               'waf_only': args.waf_only, 'cases': []}
     try:
         file_fingerprint = target_file_fingerprint()
-        report['cases'].append(run_case('탐지 전용', 'detection', 'allowed', client,
+        report['cases'].append(run_case('検知のみ', 'detection', 'allowed', client,
             file_fingerprint=file_fingerprint))
-        report['cases'].append(run_case('실제 차단', 'blocking', 'blocked', client,
+        report['cases'].append(run_case('実際の遮断', 'blocking', 'blocked', client,
             file_fingerprint=file_fingerprint))
         if client:
-            report['cases'].append(run_case('경보 비활성', 'detection', 'allowed', client, False,
+            report['cases'].append(run_case('アラート無効', 'detection', 'allowed', client, False,
                 file_fingerprint=file_fingerprint))
         report['passed'] = True
     except (RuntimeError, LabError, OSError, ValueError, urllib.error.URLError,
             http.client.HTTPException, subprocess.SubprocessError) as exc:
         report['passed'] = False
-        print(str(exc) if isinstance(exc, (RuntimeError, LabError)) else '실제 환경 확인 실패', flush=True)
+        print(str(exc) if isinstance(exc, (RuntimeError, LabError)) else '実際の環境確認に失敗', flush=True)
     finally:
         control.mode('detection')
         if client: control.bootstrap('detection', 'on')
         file = control.EVIDENCE / ('waf-check.json' if args.waf_only else 'environment-check.json')
         control.save_json(file, report)
-        print('검증 기록:', file)
+        print('検証記録:', file)
     return 0 if report.get('passed') else 1
 
 

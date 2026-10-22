@@ -69,7 +69,7 @@ class RuntimeTest(unittest.TestCase):
 
     def test_digest_is_order_stable_and_go_html_escaped(self):
         r = runtime.baseline_rule()
-        r['name'] = '<>&한글'
+        r['name'] = '<>&日本語'
         reordered = {'any': r['any'], 'name': r['name']}
         self.assertEqual(runtime.rule_digest(r), runtime.rule_digest(reordered))
         ordered = json.dumps(r, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')

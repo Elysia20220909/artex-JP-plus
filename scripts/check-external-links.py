@@ -1,50 +1,49 @@
 #!/usr/bin/env python3
-"""추적되는 마크다운 문서가 가리키는 외부 링크(http·https)가 아직 살아 있는지 점검한다.
+"""追跡されるマークダウン文書が指す外部リンク（http・https）がまだ生きているか点検する。
 
-자매 스크립트 `check-doc-links.py` 는 저장소 안 내부 링크·앵커만 보고 외부 URL 은
-설계상 건너뛴다(네트워크에 의존해 flaky 하므로 머지 게이트에서 다루지 않는다). 이
-스크립트가 그 "별도 점검"을 맡는다. README 최상단·방어 가이드·detections README 가
-방문자와 방어자에게 "여기로 가 보라"고 안내하는 외부 링크(사고 신고 창구 boho.or.kr·
-privacy.go.kr·pipc.go.kr·fsec.or.kr, CISA KEV, OWASP·SigmaHQ·Suricata·MITRE·MISP,
-원본 데모 artex-demo.vercel.app, GitHub 배지 등)가 변질·이동·폐쇄되면 조용히 깨진
-채로 남는데, 그것을 주기적으로·수동으로 잡아낸다.
+姉妹スクリプト `check-doc-links.py` はリポジトリ内の内部リンク・アンカーだけを見て、外部 URL は
+設計上飛ばす（ネットワークに依存して flaky なので、マージゲートでは扱わない）。この
+スクリプトがその別点検を担う。README 最上部・防御ガイド・detections README が
+訪問者と防御者に辿る先として案内する外部リンク（インシデント届出窓口 boho.or.kr・
+privacy.go.kr・pipc.go.kr・fsec.or.kr、CISA KEV、OWASP・SigmaHQ・Suricata・MITRE・MISP、
+原典デモ artex-demo.vercel.app、GitHub バッジなど）が変質・移動・閉鎖されると、静かに壊れた
+まま残る。それを定期的に、また手動で拾う。
 
-점검 대상 URL 을 고르는 규칙
-- 추적되는 모든 `.md` 를 훑되, fenced code block(``` 또는 ~~~)과 인라인 코드 스팬
-  (`` `...` ``) 안의 URL 은 건너뛴다. 그 안의 URL 은 명령 예시·설정 값·인용된 외부
-  자산(예: 곁질문 검증 문서의 `id.redhaze.top`)이라 "독자가 따라갈 참조 링크"가 아니다.
-- 마크다운 링크·이미지(`[text](url)`·`![alt](url)`), 자동 링크(`<url>`), 그리고 남은
-  산문 안의 맨 URL 에서 http·https 주소를 모은다.
-- 예약·플레이스홀더 호스트는 제외한다: localhost·사설/루프백 IP(127.·10.·192.168.·
-  169.254.·172.16~31.·0.0.0.0·::1), RFC 2606/6761 예약(example.com/org/net/edu·
-  `*.example.*`·`.test`·`.invalid`·`.local`·`.tld`), 점이 없어 FQDN 이 아닌 이름(예: `target`).
+点検対象 URL を選ぶ規則
+- 追跡されるすべての `.md` を走査するが、fenced code block（``` または ~~~）とインラインコードスパン
+  （`` `...` ``）の中の URL は飛ばす。中の URL はコマンド例・設定値・引用された外部
+  資産（例: ちょっと質問の検証文書にある `id.redhaze.top`）であり、読者が辿る参照リンクではない。
+- マークダウンのリンク・画像（`[text](url)`・`![alt](url)`）、自動リンク（`<url>`）、そして残った
+  本文中の裸の URL から http・https アドレスを集める。
+- 予約・プレースホルダのホストは除く: localhost・私設／ループバック IP（127.・10.・192.168.・
+  169.254.・172.16〜31.・0.0.0.0・::1）、RFC 2606/6761 の予約（example.com/org/net/edu・
+  `*.example.*`・`.test`・`.invalid`・`.local`・`.tld`）、点がなく FQDN でない名前（例: `target`）。
 
-살아 있는지 확인하는 방법 (MAINTAINING.md 8.2 의 교훈을 코드로 옮긴 것)
-국내 공공·보안 기관 사이트는 HEAD 요청·기본 User-Agent 를 거부하거나 여러 번
-리다이렉트하므로, 단순 확인은 멀쩡한 링크를 깨진 것으로 오인한다. 그래서 이 스크립트는
-**브라우저 User-Agent 로, GET 으로, 리다이렉트를 따라가며** 확인한다. 상태를 세 가지로
-나눈다.
-- OK: 최종 상태가 2xx·3xx. 링크가 유효하다.
-- RESTRICTED: 401·403·405·429. 호스트는 살아 있으나 확인 방법이 서버 접근 정책(봇 차단·
-  메서드 거부·속도 제한)에 막힌 것일 뿐 깨진 링크가 아니다. 보고하되 실패로 치지 않는다.
-- DOWN: 404·410·5xx(재시도 후에도)·DNS/연결/타임아웃/SSL 오류(재시도 후에도). 실제로
-  깨졌을 가능성이 높다.
+生きているかを確認する方法（MAINTAINING.md 8.2 の教訓をコードに移したもの）
+韓国の公共・セキュリティ機関サイトは HEAD リクエストや既定の User-Agent を拒否したり、何度も
+リダイレクトしたりするので、単純な確認は健全なリンクを壊れたものと誤解する。そのためこのスクリプトは
+**ブラウザ User-Agent で、GET で、リダイレクトを辿りながら** 確認する。状態は三つに分ける。
+- OK: 最終状態が 2xx・3xx。リンクは有効。
+- RESTRICTED: 401・403・405・429。ホストは生きているが、確認方法がサーバのアクセス方針（ボット遮断・
+  メソッド拒否・速度制限）に阻まれただけで、壊れたリンクではない。報告はするが失敗には数えない。
+- DOWN: 404・410・5xx（再試行後も）・DNS／接続／タイムアウト／SSL エラー（再試行後も）。実際に
+  壊れている可能性が高い。
 
-네트워크 오류·5xx·429 는 소폭 지연을 두고 재시도해 일시적 깜빡임과 진짜 장애를 가른다.
-표준 라이브러리만 쓴다. 이 스크립트는 저장소의 **공개 문서가 이미 가리키는** 참조 URL 에만
-GET 을 보내 생존을 확인할 뿐, 어떤 대상도 스캔·탐침하지 않는다.
+ネットワークエラー・5xx・429 は短い遅延を置いて再試し、一時的なちらつきと本当の障害を分ける。
+標準ライブラリだけを使う。このスクリプトはリポジトリの **公開文書がすでに指している** 参照 URL にだけ
+GET を送り生存を確認するだけで、どの対象もスキャン・探査しない。
 
-알려진 예외(allowlist)
-`scripts/external-links-allowlist.txt` 에 적힌 URL 이 DOWN 으로 나오면 "ALLOWED" 로 따로
-분류하고 strict 종료 코드에 넣지 않는다. 우리가 소유하지 않아 고칠 수 없는, 상류 원문 보존
-파일(예: 상류 CHANGELOG.zh.md)이 물려받은 죽은 링크를 투명하게 기록해, 주기 strict 점검이
-그 하나 때문에 영구히 빨갛게 되지 않고 **새로 깨진 링크가 생길 때만** 빨갛게 되도록 한다.
+既知の例外（allowlist）
+`scripts/external-links-allowlist.txt` に書いた URL が DOWN になると "ALLOWED" に分けて分類し、
+strict の終了コードには入れない。所有していないので直せない、上流の原文保存
+ファイル（例: 上流の CHANGELOG.zh.md）が受け継いだ死んだリンクを透明に記録し、定期の strict 点検が
+その一つのために永久に赤くならず、**新しく壊れたリンクができたときだけ** 赤くなるようにする。
 
-실행
-- 기본(보고·종료 코드 0): `python3 -I scripts/check-external-links.py`
-- 머지 게이트가 아닌 주기/릴리스 점검(새로 깨진 링크가 있으면 빨갛게): `--strict` (allowlist 에
-  없는 DOWN 이 하나라도 있으면 종료 코드 1). RESTRICTED·ALLOWED 는 strict 에서도 실패로 치지 않는다.
-- 네트워크 없이 추출 집합만 미리 보기: `--list` (호출 없이 점검 대상 URL 과 출처를 출력).
+実行
+- 既定（報告・終了コード 0）: `python3 -I scripts/check-external-links.py`
+- マージゲートではない定期／リリース点検（新しく壊れたリンクがあれば赤くする）: `--strict`（allowlist に
+  ない DOWN が一つでもあれば終了コード 1）。RESTRICTED・ALLOWED は strict でも失敗に数えない。
+- ネットワークなしで抽出集合だけをプレビュー: `--list`（呼び出しなしで点検対象 URL と出典を出力）。
 """
 import argparse
 import http.client
@@ -60,19 +59,19 @@ import urllib.request
 from collections import defaultdict
 from urllib.parse import urlsplit
 
-# [text](url) 본문 링크(이미지 아님)와 ![alt](url) 이미지. 경로는 공백·닫는 괄호 전까지.
+# [text](url) 本文リンク（画像ではない）と ![alt](url) 画像。パスは空白・閉じ括弧の前まで。
 MD_LINK = re.compile(r"(?<!\!)\[[^\]]*\]\(([^)\s]+)")
 MD_IMAGE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)")
-# <https://...> 자동 링크.
+# <https://...> 自動リンク。
 AUTOLINK = re.compile(r"<(https?://[^>\s]+)>")
-# 산문 안의 맨 URL. 뒤따르는 구두점은 뒤에서 벗겨낸다.
+# 本文中の裸の URL。後続の句読点は後で剥がす。
 BARE_URL = re.compile(r"https?://[^\s)>\]\"'`]+")
-# 인라인 코드 스팬 `...` (단일 백틱). 추출 전에 공백으로 지운다.
+# インラインコードスパン `...`（単一バッククォート）。抽出の前に空白で消す。
 INLINE_CODE = re.compile(r"`[^`]*`")
-# 산문 URL 끝에 흔히 붙는 구두점.
+# 本文 URL の末尾につきやすい句読点。
 TRAILING_PUNCT = ".,;:!?\"'»)]}>"
 
-# IPv4 사설/루프백/링크로컬 대역(172.16~31. 은 별도 패턴).
+# IPv4 の私設／ループバック／リンクローカル帯（172.16〜31. は別パターン）。
 PRIVATE_IPV4 = re.compile(r"^(127\.|10\.|192\.168\.|169\.254\.|0\.0\.0\.0$)")
 PRIVATE_IPV4_172 = re.compile(r"^172\.(1[6-9]|2\d|3[01])\.")
 
@@ -81,16 +80,16 @@ BROWSER_UA = (
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36"
 )
 
-# 호스트는 살아 있으나 확인 방법이 서버 정책에 막힌 상태 코드(깨짐 아님).
+# ホストは生きているが、確認方法がサーバ方針に阻まれた状態コード（壊れではない）。
 RESTRICTED_CODES = {401, 403, 405, 429}
 
 ALLOWLIST_PATH = os.path.join("scripts", "external-links-allowlist.txt")
 
 
 def load_allowlist(root: str) -> set:
-    """우리가 고칠 수 없는 알려진 DOWN URL 집합을 읽는다(없으면 빈 집합).
+    """直せない既知の DOWN URL 集合を読む（なければ空集合）。
 
-    한 줄에 URL 하나. `#` 뒤는 주석, 빈 줄·주석 전용 줄은 무시한다.
+    一行に URL 一つ。`#` 以降はコメント。空行とコメントだけの行は無視する。
     """
     path = os.path.join(root, ALLOWLIST_PATH)
     allow = set()
@@ -105,12 +104,12 @@ def load_allowlist(root: str) -> set:
 
 
 def strip_code(line: str) -> str:
-    """fence 밖 한 줄에서 인라인 코드 스팬을 지운다(그 안의 URL 은 참조가 아니다)."""
+    """fence の外の一行からインラインコードスパンを消す（中の URL は参照ではない）。"""
     return INLINE_CODE.sub(" ", line)
 
 
 def is_checkable(url: str) -> bool:
-    """예약·플레이스홀더 호스트를 걸러, 실제 점검할 가치가 있는 외부 URL 만 남긴다."""
+    """予約・プレースホルダのホストを除き、実際に点検する価値のある外部 URL だけを残す。"""
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https"):
         return False
@@ -130,13 +129,13 @@ def is_checkable(url: str) -> bool:
         return False
     if host.endswith((".test", ".invalid", ".local", ".localdomain", ".tld")):
         return False
-    if "." not in host:  # FQDN 이 아닌 맨 이름(예: target)
+    if "." not in host:  # FQDN でない裸の名前（例: target）
         return False
     return True
 
 
 def extract(root: str, md_files: list) -> dict:
-    """추적 .md 에서 점검할 외부 URL → [(파일, 줄번호), ...] 사전을 만든다."""
+    """追跡 .md から、点検する外部 URL → [(ファイル, 行番号), ...] の辞書を作る。"""
     found = defaultdict(list)
     for md in md_files:
         with open(os.path.join(root, md), encoding="utf-8", errors="ignore") as fh:
@@ -165,9 +164,9 @@ def extract(root: str, md_files: list) -> dict:
 
 
 def probe(url: str, timeout: float, retries: int, delay: float):
-    """URL 에 브라우저 UA 로 GET 을 보내 (분류, 상세) 를 돌려준다.
+    """URL にブラウザ UA で GET を送り、(分類, 詳細) を返す。
 
-    분류는 "OK" · "RESTRICTED" · "DOWN". 네트워크 오류·5xx·429 는 재시도한다.
+    分類は "OK"・"RESTRICTED"・"DOWN"。ネットワークエラー・5xx・429 は再試行する。
     """
     req = urllib.request.Request(
         url,
@@ -191,9 +190,9 @@ def probe(url: str, timeout: float, retries: int, delay: float):
             if code in RESTRICTED_CODES:
                 return "RESTRICTED", f"HTTP {code}"
             if code >= 500 or code == 408:
-                last = f"HTTP {code}"  # 일시적일 수 있어 재시도
+                last = f"HTTP {code}"  # 一時的なことがあるので再試行
             else:
-                return "DOWN", f"HTTP {code}"  # 404·410 등은 확정, 재시도 불요
+                return "DOWN", f"HTTP {code}"  # 404・410 などは確定。再試行不要
         except (
             urllib.error.URLError,
             http.client.HTTPException,
@@ -242,10 +241,10 @@ def main() -> int:
     results = {"OK": [], "RESTRICTED": [], "ALLOWED": [], "DOWN": []}
     for i, url in enumerate(urls):
         if i:
-            time.sleep(args.delay)  # 호출 간 소폭 지연(샌드박스 조절 회피)
+            time.sleep(args.delay)  # 呼び出し間の短い遅延（サンドボックスの速度制限を避ける）
         verdict, detail = probe(url, args.timeout, args.retries, args.delay)
         if verdict == "DOWN" and url in allow:
-            verdict = "ALLOWED"  # 고칠 수 없는 알려진 상류 상속 DOWN
+            verdict = "ALLOWED"  # 直せない既知の上流継承 DOWN
         results[verdict].append((url, detail))
         print(f"  [{verdict:10}] {url} — {detail}")
 

@@ -32,7 +32,7 @@ CHAIN_VARIANT_CASE = 'chain_variant'
 
 
 def chain_baseline_rule():
-    return {'kind': CHAIN_KIND, 'name': 'PowerShell 실행 기준 규칙', 'profile': 'powershell_broad'}
+    return {'kind': CHAIN_KIND, 'name': 'PowerShell 実行の基準ルール', 'profile': 'powershell_broad'}
 
 
 class APIError(RangeError):
@@ -43,7 +43,7 @@ class APIError(RangeError):
 
 def atomic_write(path, value):
     if path.is_symlink():
-        raise RangeError('저장 파일에 심볼릭 링크를 사용할 수 없습니다.')
+        raise RangeError('保存ファイルにシンボリックリンクは使えません。')
     fd, temporary = tempfile.mkstemp(prefix='.range-', dir=path.parent)
     try:
         os.fchmod(fd, 0o600)
@@ -102,11 +102,11 @@ def chain_comparison(baseline, current):
     baseline_metrics = chain_metrics(baseline.get('cases', []), CHAIN_COMMON_CASES, baseline.get('unknown_scenarios', [])) if baseline else None
     current_metrics = chain_metrics(current.get('cases', []), CHAIN_COMMON_CASES, current.get('unknown_scenarios', [])) if current else None
     if not baseline or not current:
-        reasons.append('기준 공격·정상 표본과 재실행의 실제 로그 수집을 모두 완료해야 합니다.')
+        reasons.append('基準の攻撃・正常サンプルと再実行の、実際のログ収集をすべて完了する必要があります。')
     if not baseline.get('complete') or not current.get('complete'):
-        reasons.append('공통 표본의 원본 수집 범위와 네이티브 예약 검색 완료를 확인해야 합니다.')
+        reasons.append('共通サンプルの原本収集範囲と、ネイティブのスケジュール検索の完了を確認する必要があります。')
     if (baseline_metrics and baseline_metrics['unknown']) or (current_metrics and current_metrics['unknown']):
-        reasons.append('공통 공격·정상 표본에 실행 실패 또는 귀속 불명이 있어 비교를 확정할 수 없습니다.')
+        reasons.append('共通の攻撃・正常サンプルに実行失敗または帰属不明があり、比較を確定できません。')
     variant = next((copy.deepcopy(case) for case in current.get('cases', []) if isinstance(case, dict) and case.get('case_id') == CHAIN_VARIANT_CASE), None)
     return {'kind': CHAIN_KIND, 'comparable': not reasons, 'common_case_ids': list(CHAIN_COMMON_CASES),
             'baseline_metrics': baseline_metrics, 'current_metrics': current_metrics, 'heldout_variant': variant,
@@ -122,11 +122,11 @@ def comparison(cycle):
         return chain_comparison(baseline, current)
     reasons = []
     if not baseline or not current:
-        reasons.append('기준 실행과 재실행의 실제 로그 수집을 모두 완료해야 합니다.')
+        reasons.append('基準実行と再実行の実際のログ収集をすべて完了する必要があります。')
     if not baseline.get('complete') or not current.get('complete'):
-        reasons.append('원본 수집 범위와 네이티브 예약 검색 대기 완료가 확인되어야 합니다.')
+        reasons.append('原本の収集範囲と、ネイティブのスケジュール検索の待機完了が確認されている必要があります。')
     if baseline.get('unknown_scenarios') or current.get('unknown_scenarios'):
-        reasons.append('귀속 불명 또는 실패한 시나리오가 있어 비교를 확정할 수 없습니다.')
+        reasons.append('帰属不明または失敗したシナリオがあり、比較を確定できません。')
     return {'comparable': not reasons, 'baseline_detected': len(baseline.get('detected_scenarios', [])),
             'current_detected': len(current.get('detected_scenarios', [])), 'total_scenarios': len(cycle['scenario_ids']), 'reasons': reasons}
 
@@ -143,7 +143,7 @@ class Store:
     def __init__(self, directory):
         self.directory = Path(directory)
         if self.directory.is_symlink():
-            raise RangeError('상태 저장 경로에 심볼릭 링크를 사용할 수 없습니다.')
+            raise RangeError('状態の保存パスにシンボリックリンクは使えません。')
         self.directory.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(self.directory, 0o700)
         lock_path = self.directory / '.lock'
@@ -152,7 +152,7 @@ class Store:
             fcntl.flock(self.handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             os.close(self.handle)
-            raise RangeError('다른 실행 브리지가 상태 저장소를 사용 중입니다.') from None
+            raise RangeError('別の実行ブリッジが状態ストアを使用中です。') from None
         self.lock = threading.RLock()
         self.cycles = {}
         for path in self.directory.glob('*.json'):
@@ -160,11 +160,11 @@ class Store:
                 continue
             cycle = json_read(private_read(path, maximum=64 << 20))
             if not isinstance(cycle, dict) or uuid_string(cycle.get('id')) + '.json' != path.name:
-                raise RangeError('저장된 실행 상태 형식을 확인하지 못했습니다.')
+                raise RangeError('保存された実行状態の形式を確認できませんでした。')
             self.cycles[cycle['id']] = cycle
             if cycle.get('status') in ACTIVE:
                 cycle['status'] = 'interrupted'
-                cycle['error'] = '브리지 재시작 중 작업이 중단됐습니다. 공격을 자동으로 재실행하지 않습니다.'
+                cycle['error'] = 'ブリッジの再起動中に作業が中断されました。攻撃は自動では再実行しません。'
                 for phase in (cycle.get('baseline'), cycle.get('current')):
                     if phase and phase.get('status') in ACTIVE:
                         phase['status'] = 'interrupted'
@@ -178,7 +178,7 @@ class Store:
     def get(self, identifier):
         identifier = uuid_string(identifier)
         if identifier not in self.cycles:
-            raise APIError(404, '해당 실행 사이클을 찾지 못했습니다.')
+            raise APIError(404, 'その実行サイクルは見つかりませんでした。')
         return self.cycles[identifier]
 
     def close(self):
@@ -197,7 +197,7 @@ class Bridge:
         self.ready_checked = 0
 
     def status(self):
-        message = 'AWS 실습 환경 연결이 구성되었습니다.'
+        message = 'AWS 演習環境の接続を構成しました。'
         ready = False
         try:
             if time.monotonic() - self.ready_checked > 15:
@@ -205,16 +205,16 @@ class Bridge:
                 self.ready_checked = time.monotonic()
             ready = True
         except RangeError:
-            message = '실습 환경의 SSH 및 고정 인증서 연결을 확인하지 못했습니다.'
+            message = '演習環境の SSH および固定証明書の接続を確認できませんでした。'
         return {'configured': True, 'ready': ready, 'message': message,
-                'environment': {'name': self.config['name'], 'host': self.config['windows_hostname'], 'telemetry_source': 'Windows 감사·PowerShell·TaskScheduler·Sysmon → Splunk 네이티브 경보'},
+                'environment': {'name': self.config['name'], 'host': self.config['windows_hostname'], 'telemetry_source': 'Windows 監査・PowerShell・TaskScheduler・Sysmon → Splunk ネイティブアラート'},
                 'scenarios': [{**{key: s[key] for key in ('id', 'name', 'technique', 'description')}, 'kind': 'discovery'} for s in self.config['scenarios']] +
-                             [{'id': CHAIN_PACK_ID, 'kind': CHAIN_KIND, 'name': 'PowerShell → 예약작업 → 지연 실행',
-                               'technique': 'T1059.001 / T1053.005', 'description': '실제 예약작업 공격과 정상 PowerShell을 비교하고, 행위 규칙 개선 뒤 새 변형 공격을 검증합니다.'}]}
+                             [{'id': CHAIN_PACK_ID, 'kind': CHAIN_KIND, 'name': 'PowerShell → スケジュールタスク → 遅延実行',
+                               'technique': 'T1059.001 / T1053.005', 'description': '実際のスケジュールタスク攻撃と正常な PowerShell を比較し、行動ルールの改善後に新しい変種攻撃を検証します。'}]}
 
     def _start_job(self, cycle, operation, function):
         if self.busy is not None:
-            raise APIError(409, '다른 실행·수집·규칙 배포가 진행 중입니다.')
+            raise APIError(409, '別の実行・収集・ルール適用が進行中です。')
         self.busy = (cycle['id'], operation)
         self.store.save(cycle)
         def run():
@@ -223,7 +223,7 @@ class Bridge:
             except Exception as error:
                 with self.lock:
                     cycle['status'] = 'failed'
-                    cycle['error'] = str(error) if isinstance(error, RangeError) else '작업을 정상 완료하지 못했습니다. 자동 공격 재실행은 하지 않습니다.'
+                    cycle['error'] = str(error) if isinstance(error, RangeError) else '作業を正常に完了できませんでした。攻撃の自動再実行はしません。'
                     phase = cycle.get('current') or cycle.get('baseline')
                     if phase and phase.get('status') in ACTIVE:
                         phase['status'] = 'failed'
@@ -241,15 +241,15 @@ class Bridge:
 
     def create(self, body):
         if not isinstance(body, dict) or set(body) != {'request_id', 'name', 'scenario_ids'}:
-            raise APIError(400, 'request_id, name, scenario_ids를 지정하세요.')
+            raise APIError(400, 'request_id、name、scenario_ids を指定してください。')
         identifier = uuid_string(body['request_id'])
         name, ids = body['name'], body['scenario_ids']
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 120 or any(ord(ch) < 32 for ch in name):
-            raise APIError(400, '실행 이름은 1~120자여야 합니다.')
+            raise APIError(400, '実行名は 1〜120 文字でなければなりません。')
         if not isinstance(ids, list) or not 1 <= len(ids) <= len(CATALOG) or any(not isinstance(s, str) or s not in CATALOG and s != CHAIN_PACK_ID for s in ids) or len(set(ids)) != len(ids):
-            raise APIError(400, '등록된 시나리오를 하나 이상 선택하세요.')
+            raise APIError(400, '登録されたシナリオを 1 つ以上選択してください。')
         if CHAIN_PACK_ID in ids and ids != [CHAIN_PACK_ID]:
-            raise APIError(400, '예약작업 공격 체인은 단일 Atomic 시나리오와 섞지 않고 별도 실행하세요.')
+            raise APIError(400, 'スケジュールタスクの攻撃チェーンは、単一の Atomic シナリオと混ぜず、別に実行してください。')
         kind = CHAIN_KIND if ids == [CHAIN_PACK_ID] else 'discovery'
         normalized = {'request_id': identifier, 'name': name.strip(), 'scenario_ids': sorted(ids)}
         request_hash = hashlib.sha256(json.dumps(normalized, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
@@ -257,12 +257,12 @@ class Bridge:
             existing = self.store.cycles.get(identifier)
             if existing:
                 if existing['request_sha256'] != request_hash:
-                    raise APIError(409, '같은 request_id에 다른 실행 요청을 사용할 수 없습니다.')
+                    raise APIError(409, '同じ request_id に別の実行リクエストは使えません。')
                 return public_cycle(existing), 200
             if self.busy:
-                raise APIError(409, '다른 실행·수집·규칙 배포가 진행 중입니다.')
+                raise APIError(409, '別の実行・収集・ルール適用が進行中です。')
             if len(self.store.cycles) >= 100:
-                raise APIError(409, '보존된 사이클이 한도 100개에 도달했습니다.')
+                raise APIError(409, '保存されたサイクルが上限の 100 件に達しました。')
             cycle = {'id': identifier, 'name': normalized['name'], 'scenario_ids': normalized['scenario_ids'], 'request_sha256': request_hash,
                      'kind': kind, 'status': 'running', 'revision': 1, 'created_at': utcnow(), 'error': '',
                      'baseline_rule': chain_baseline_rule() if kind == CHAIN_KIND else baseline_rule(), 'candidate_rule': None,
@@ -279,7 +279,7 @@ class Bridge:
                 cycle['deployments'][role] = deployment
                 self.store.save(cycle)
         elif not cycle['deployments'].get('candidate', {}).get('verified'):
-            raise RangeError('후보 규칙의 실제 배포가 확인되지 않았습니다.')
+            raise RangeError('候補ルールの実際の適用が確認されていません。')
         with self.lock:
             phase['status'] = 'running'
             phase['started_at'] = utcnow()
@@ -288,7 +288,7 @@ class Bridge:
         identifiers = list(CHAIN_COMMON_CASES) + ([CHAIN_VARIANT_CASE] if role == 'candidate' else []) if chained else cycle['scenario_ids']
         for sid in identifiers:
             if self.stop.is_set():
-                raise RangeError('브리지 종료로 실행이 중단됐습니다. 자동으로 재실행하지 않습니다.')
+                raise RangeError('ブリッジの終了により実行が中断されました。自動では再実行しません。')
             result = self.runtime.execute_chain(sid, phase['id'], str(uuid4())) if chained else self.runtime.execute(sid, phase['id'], str(uuid4()))
             with self.lock:
                 phase['results'].append(result)
@@ -301,19 +301,19 @@ class Bridge:
 
     def collect(self, identifier, body):
         if not isinstance(body, dict) or set(body) - {'expected_revision'}:
-            raise APIError(400, '수집 요청 형식이 올바르지 않습니다.')
+            raise APIError(400, '収集リクエストの形式が正しくありません。')
         with self.lock:
             cycle = self.store.get(identifier)
             self._revision(cycle, body, optional=True)
             if self.busy:
                 if self.busy == (cycle['id'], 'collect'):
                     return public_cycle(cycle), 202
-                raise APIError(409, '다른 작업이 진행 중입니다.')
+                raise APIError(409, '別の作業が進行中です。')
             phase = cycle.get('current') or cycle['baseline']
             if not phase.get('finished_at') or phase['status'] in ('failed', 'interrupted'):
-                raise APIError(409, '실제 실행이 완료된 후에 로그를 수집하세요.')
+                raise APIError(409, '実際の実行が完了してからログを収集してください。')
             if len(phase.get('collections', [])) >= 10:
-                raise APIError(409, '동일 실행의 원본 수집 한도 10회에 도달했습니다.')
+                raise APIError(409, '同一実行の原本収集が上限の 10 回に達しました。')
             if phase.get('evidence') and phase['evidence']['public']['complete'] and not phase['evidence']['public'].get('unknown_scenarios', []):
                 return public_cycle(cycle), 200
             cycle['status'] = phase['status'] = 'collecting'
@@ -327,7 +327,7 @@ class Bridge:
         deadline = epoch(phase['finished_at']) + self.settle_seconds
         while time.time() < deadline:
             if self.stop.wait(min(1, max(0, deadline - time.time()))):
-                raise RangeError('브리지 종료로 원본 로그 수집이 중단됐습니다.')
+                raise RangeError('ブリッジの終了により、原本ログの収集が中断されました。')
         role = 'candidate' if phase is cycle.get('current') else 'baseline'
         evidence = self.runtime.collect(phase, cycle['deployments'][role])
         with self.lock:
@@ -344,23 +344,23 @@ class Bridge:
         if value is None and optional:
             return
         if not isinstance(value, int) or isinstance(value, bool) or value != cycle['revision']:
-            raise APIError(409, '실행 상태가 변경됐습니다. 최신 revision으로 다시 요청하세요.')
+            raise APIError(409, '実行状態が変更されました。最新の revision で再度リクエストしてください。')
 
     def suggest(self, identifier, body):
         if not isinstance(body, dict) or set(body) - {'expected_revision'}:
-            raise APIError(400, '후보 제안 요청 형식이 올바르지 않습니다.')
+            raise APIError(400, '候補提案リクエストの形式が正しくありません。')
         with self.lock:
             cycle = self.store.get(identifier)
             self._revision(cycle, body, optional=True)
             if self.busy:
-                raise APIError(409, '진행 중인 작업을 완료한 후 제안하세요.')
+                raise APIError(409, '進行中の作業を完了してから提案してください。')
             evidence = cycle['baseline'].get('evidence')
             if not evidence:
-                raise APIError(409, '기준 실행의 실제 Sysmon 로그를 먼저 수집하세요.')
+                raise APIError(409, '基準実行の実際の Sysmon ログを先に収集してください。')
             if cycle.get('kind') == CHAIN_KIND:
                 return self._suggest_chain(evidence)
             candidate = copy.deepcopy(cycle['baseline_rule'])
-            candidate['name'] = '실제 Atomic 프로세스 관측 기반 개선 후보'
+            candidate['name'] = '実際の Atomic プロセス観測に基づく改善候補'
             seen = set()
             for sid in cycle['scenario_ids']:
                 for event in evidence.get('attributed_events', {}).get(sid, []):
@@ -369,11 +369,11 @@ class Bridge:
                         seen.add(image.lower())
                         candidate['any'].append({'all': [{'field': 'Image', 'op': 'equals', 'value': image, 'case_sensitive': False}]})
             candidate = validate_rule(candidate)
-            warnings = ['기준 실행에서 실제 관측한 프로세스만 제안합니다. 정상 활동 구분과 오탐률은 별도 정상 표본 검증이 필요합니다.']
+            warnings = ['基準実行で実際に観測したプロセスだけを提案します。正常な活動の区別と誤検知率は、別の正常サンプルで検証する必要があります。']
             if not seen:
-                warnings.append('추가 실행 파일의 실제 프로세스 계보를 확인하지 못해 새 조건을 제안하지 않았습니다.')
+                warnings.append('追加の実行ファイルについて実際のプロセス系譜を確認できず、新しい条件は提案しませんでした。')
             if not evidence['public']['complete']:
-                warnings.append('기준 로그 수집이 불완전합니다. 원본 출처와 수집 범위를 확인하세요.')
+                warnings.append('基準ログの収集が不完全です。原本の出所と収集範囲を確認してください。')
             return {'candidate_rule': candidate, 'warnings': warnings}, 200
 
     @staticmethod
@@ -382,39 +382,39 @@ class Bridge:
         cases = [case for case in public.get('cases', []) if isinstance(case, dict) and case.get('case_id') in CHAIN_COMMON_CASES]
         metrics = chain_metrics(cases, CHAIN_COMMON_CASES, public.get('unknown_scenarios', []))
         if not public.get('complete') or metrics['unknown']:
-            raise APIError(409, '기준 공격·정상 표본의 실행과 전체 로그 수집을 확인한 뒤 행위 규칙을 제안하세요.')
+            raise APIError(409, '基準の攻撃・正常サンプルの実行と、ログ全体の収集を確認してから、行動ルールを提案してください。')
         causes = []
         if metrics['false_positives']:
-            causes.append('PowerShell 실행만 보는 기준 규칙이 정상 PowerShell 활동도 경보로 분류했습니다.')
+            causes.append('PowerShell の実行だけを見る基準ルールが、正常な PowerShell 活動もアラートに分類しました。')
         if metrics['false_negatives']:
-            causes.append('기준 규칙이 실제 공격 체인의 예약작업·지연 실행 근거를 충분히 반영하지 못했습니다.')
+            causes.append('基準ルールが、実際の攻撃チェーンにおけるスケジュールタスクと遅延実行の根拠を十分に反映できませんでした。')
         if not causes:
-            causes.append('현재 공통 표본에서 오탐·미탐은 확인되지 않았지만 실행 파일 중심 규칙을 행위 상관 규칙으로 검증할 수 있습니다.')
+            causes.append('現在の共通サンプルでは誤検知・見逃しは確認されていませんが、実行ファイル中心のルールを行動相関ルールとして検証できます。')
         facts = [case.get('label', case['case_id']) + ': ' + str(case.get('verdict', 'unknown')) + ' — ' + str(case.get('reason', '')) for case in cases]
-        return {'candidate_rule': {'kind': CHAIN_KIND, 'name': '예약작업 등록과 지연 실행 행위 규칙', 'profile': 'task_behavior'},
-                'warnings': ['실제 기준 실행의 근거를 바탕으로 고정 행위 프로필을 제안합니다. 새 변형 공격은 후보 배포 뒤 처음 실행하며 기준 후보 생성에 사용하지 않습니다.'],
-                'explanation': {'summary': 'PowerShell 실행 여부에서 예약작업 등록·지연 실행 근거의 상관분석으로 탐지 기준을 개선합니다.',
+        return {'candidate_rule': {'kind': CHAIN_KIND, 'name': 'スケジュールタスク登録と遅延実行の行動ルール', 'profile': 'task_behavior'},
+                'warnings': ['実際の基準実行の根拠に基づき、固定の行動プロファイルを提案します。新しい変種攻撃は候補の適用後に初めて実行し、基準候補の生成には使いません。'],
+                'explanation': {'summary': 'PowerShell を実行したかどうかから、スケジュールタスクの登録と遅延実行の根拠を相関分析する検知基準へ改善します。',
                                 'causes': causes, 'evidence': facts,
-                                'improvements': ['예약작업 등록과 연결된 지연 실행의 실제 로그를 상관분석합니다.', '정상 PowerShell 실행과 공격 체인의 행위를 구분합니다.'],
-                                'limitations': ['이 제안은 고정된 실습 행위 프로필이며 범용 운영 탐지 정책이 아닙니다.', '한 정상 표본의 결과로 운영 오탐률을 추정하지 않습니다.', '개선 효과와 변형 공격 탐지는 새 실제 실행의 수집 근거로 확인해야 합니다.']}}, 200
+                                'improvements': ['スケジュールタスクの登録とつながった遅延実行の実際のログを相関分析します。', '正常な PowerShell 実行と攻撃チェーンの行動を区別します。'],
+                                'limitations': ['この提案は固定された演習用の行動プロファイルであり、汎用の運用検知ポリシーではありません。', '1 つの正常サンプルの結果から、運用上の誤検知率は推定しません。', '改善の効果と変種攻撃の検知は、新しい実際の実行で収集した根拠によって確認する必要があります。']}}, 200
 
     def candidate(self, identifier, body):
         if not isinstance(body, dict) or set(body) != {'expected_revision', 'rule', 'note'} or not isinstance(body['note'], str) or len(body['note']) > 2000:
-            raise APIError(400, 'expected_revision, rule, note를 지정하세요.')
+            raise APIError(400, 'expected_revision、rule、note を指定してください。')
         rule = validate_rule(body['rule'])
         with self.lock:
             cycle = self.store.get(identifier)
             if (rule.get('kind') == CHAIN_KIND) != (cycle.get('kind') == CHAIN_KIND):
-                raise APIError(400, '단일 Atomic 규칙과 예약작업 체인 규칙을 서로 바꿀 수 없습니다.')
+                raise APIError(400, '単一の Atomic ルールとスケジュールタスクのチェーンルールは互いに入れ替えられません。')
             if cycle.get('kind') == CHAIN_KIND and rule.get('profile') != 'task_behavior':
-                raise APIError(400, '체인 개선 후보는 task_behavior 행위 프로필을 사용하세요.')
+                raise APIError(400, 'チェーンの改善候補には task_behavior 行動プロファイルを使ってください。')
             explanation = None
             if cycle.get('kind') == CHAIN_KIND:
                 if not body['note'].strip():
-                    raise APIError(400, '기준 실행의 문제와 후보 개선 근거를 검토 기록에 적어주세요.')
+                    raise APIError(400, '基準実行の問題と、候補を改善する根拠をレビュー記録に記入してください。')
                 evidence = cycle['baseline'].get('evidence')
                 if not evidence:
-                    raise APIError(409, '기준 공격·정상 표본의 실제 로그를 먼저 수집하세요.')
+                    raise APIError(409, '基準の攻撃・正常サンプルの実際のログを先に収集してください。')
                 # Direct POST must satisfy the same evidence requirements as
                 # suggestion. A client cannot bypass incomplete/unknown cases.
                 suggestion, _ = self._suggest_chain(evidence)
@@ -424,9 +424,9 @@ class Bridge:
                 return public_cycle(cycle), 200
             self._revision(cycle, body)
             if self.busy:
-                raise APIError(409, '다른 실행·수집·규칙 배포가 진행 중입니다.')
+                raise APIError(409, '別の実行・収集・ルール適用が進行中です。')
             if cycle.get('current') or not cycle['baseline'].get('evidence'):
-                raise APIError(409, '기준 로그 수집 이후 재실행 전에 후보 규칙을 배포하세요.')
+                raise APIError(409, '基準ログの収集後、再実行の前に候補ルールを適用してください。')
             cycle['deployments'].pop('candidate', None)
             cycle['candidate_rule'] = rule
             cycle['candidate_note'] = body['note']
@@ -447,16 +447,16 @@ class Bridge:
 
     def rerun(self, identifier, body):
         if not isinstance(body, dict) or set(body) != {'expected_revision'}:
-            raise APIError(400, 'expected_revision을 지정하세요.')
+            raise APIError(400, 'expected_revision を指定してください。')
         with self.lock:
             cycle = self.store.get(identifier)
             self._revision(cycle, body)
             if cycle.get('current'):
                 return public_cycle(cycle), 202 if cycle['status'] in ACTIVE else 200
             if self.busy:
-                raise APIError(409, '다른 작업이 진행 중입니다.')
+                raise APIError(409, '別の作業が進行中です。')
             if not cycle['deployments'].get('candidate', {}).get('verified'):
-                raise APIError(409, '후보 규칙의 실제 배포를 완료하세요.')
+                raise APIError(409, '候補ルールの実際の適用を完了してください。')
             cycle['current'] = self._phase(cycle.get('kind', 'discovery'))
             cycle['status'], cycle['error'] = 'running', ''
             self._start_job(cycle, 'rerun', lambda: self._execute(cycle, 'candidate'))
@@ -482,7 +482,7 @@ class Bridge:
                     return public_cycle(cycle), 200
             if method == 'POST' and operation in ('collect', 'suggest', 'candidate', 'rerun'):
                 return getattr(self, operation)(identifier, body)
-        raise APIError(404, '지원하지 않는 실행 브리지 API입니다.')
+        raise APIError(404, 'サポートしていない実行ブリッジ API です。')
 
     def shutdown(self):
         self.stop.set()
@@ -510,23 +510,23 @@ class Handler(BaseHTTPRequestHandler):
         self.handle_request('POST')
 
     def handle_request(self, method):
-        status, data = 500, {'error': '작업을 완료하지 못했습니다.'}
+        status, data = 500, {'error': '作業を完了できませんでした。'}
         try:
             auth = self.headers.get('Authorization', '')
             if not hmac.compare_digest(auth.encode(), ('Bearer ' + self.server.token).encode()):
-                raise APIError(401, '실행 브리지 인증이 필요합니다.')
+                raise APIError(401, '実行ブリッジの認証が必要です。')
             if '?' in self.path or '#' in self.path or '%' in self.path:
-                raise APIError(400, '정규 API 경로만 허용됩니다.')
+                raise APIError(400, '正規の API パスのみ許可します。')
             body = {}
             if method == 'POST':
                 if self.headers.get('Transfer-Encoding') or self.headers.get_content_type() != 'application/json':
-                    raise APIError(400, '크기가 제한된 JSON 요청을 사용하세요.')
+                    raise APIError(400, 'サイズが制限された JSON リクエストを使ってください。')
                 try:
                     length = int(self.headers.get('Content-Length', '-1'))
                 except ValueError:
-                    raise APIError(400, '요청 크기 형식이 올바르지 않습니다.') from None
+                    raise APIError(400, 'リクエストサイズの形式が正しくありません。') from None
                 if not 0 <= length <= 65536:
-                    raise APIError(413, '요청은 64 KiB 이하여야 합니다.')
+                    raise APIError(413, 'リクエストは 64 KiB 以下でなければなりません。')
                 self.connection.settimeout(10)
                 body = json_read(self.rfile.read(length)) if length else {}
             data, status = self.server.bridge.dispatch(method, self.path, body)
@@ -562,7 +562,7 @@ def main():
         config = load_config(args.config)
         token = private_read(args.token_file, maximum=256).decode().strip()
         if not re.fullmatch(r'[A-Za-z0-9_-]{32,200}', token):
-            raise RangeError('실행 브리지 토큰 형식이 올바르지 않습니다.')
+            raise RangeError('実行ブリッジのトークン形式が正しくありません。')
         store = Store(args.state)
         bridge = Bridge(config, store)
         server = Server((args.listen, args.port), bridge, token)
@@ -573,7 +573,7 @@ def main():
         server.serve_forever(poll_interval=.5)
         server.server_close()
     except (RangeError, OSError, ValueError):
-        print('실행 브리지 시작에 실패했습니다. 비공개 설정·토큰·상태 디렉터리를 확인하세요.', flush=True)
+        print('実行ブリッジの開始に失敗しました。非公開の設定、トークン、状態ディレクトリを確認してください。', flush=True)
         return 1
     finally:
         if bridge:

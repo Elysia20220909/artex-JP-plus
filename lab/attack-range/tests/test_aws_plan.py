@@ -149,7 +149,7 @@ class PlanChecks(unittest.TestCase):
         self.assertEqual(report['windows_instance_type'], 't3.medium')
         self.assertEqual(report['root_storage_gib'], 150)
         self.assertEqual(report['resource_counts']['aws_instance'], 3)
-        self.assertTrue(any('종료 예약이 아니며' in warning for warning in report['warnings']))
+        self.assertTrue(any('終了予約ではなく' in warning for warning in report['warnings']))
         with self.assertRaises(planner.PlanError):
             planner.validate_plan(plan, prepared, now=NOW + timedelta(hours=168))
 

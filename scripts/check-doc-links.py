@@ -1,30 +1,29 @@
 #!/usr/bin/env python3
-"""저장소 안 마크다운 문서의 내부 링크·이미지·앵커 참조 무결성을 검사한다.
+"""リポジトリ内マークダウン文書の内部リンク・画像・アンカー参照の整合性を検査する。
 
-추적되는 모든 `.md` 문서를 훑어 두 가지를 확인한다.
+追跡されるすべての `.md` 文書を走査し、次の二つを確認する。
 
-1. 저장소 안 다른 파일을 가리키는 상대 경로 링크(`[text](path)`)와 이미지
-   참조(`![alt](path)`·`<img src="path">`)가 실제로 존재하는 파일을 가리키는지.
-2. 문서 앵커 링크(`[text](#heading)`·`[text](other.md#heading)`)가 대상 `.md`
-   문서에 실제로 있는 헤딩을 가리키는지. 앵커 slug 는 GitHub 의 규칙
-   (소문자화 → `\\p{Word}`·하이픈·공백만 남기고 제거 → 공백을 하이픈으로,
-   같은 slug 가 겹치면 등장 순서대로 `-1`·`-2` 접미)을 표준 라이브러리로
-   재현해 생성한다.
+1. リポジトリ内の別ファイルを指す相対パスリンク（`[text](path)`）と画像
+   参照（`![alt](path)`・`<img src="path">`）が、実在するファイルを指しているか。
+2. 文書アンカーリンク（`[text](#heading)`・`[text](other.md#heading)`）が、対象 `.md`
+   文書に実際にある見出しを指しているか。アンカー slug は GitHub の規則
+   （小文字化 → `\\p{Word}`・ハイフン・空白以外を除く → 空白をハイフンにし、
+   同じ slug が重なれば出現順に `-1`・`-2` を付ける）を標準ライブラリで
+   再現して作る。
 
-깨진 참조가 하나라도 있으면 종료 코드 1 로 끝나므로, CI 머지 게이트
-(`.github/workflows/docs.yml`)와 기여자의 로컬 검증에 그대로 쓸 수 있다.
+壊れた参照が一つでもあれば終了コード 1 で終わるので、CI のマージゲート
+（`.github/workflows/docs.yml`）と貢献者のローカル検証にそのまま使える。
 
-검사 대상이 아닌 것:
-- 외부 URL(`http://`·`https://`·`mailto:`·`tel:`·`data:`): 네트워크에 의존해
-  flaky 하므로 이 결정론적 게이트에서는 다루지 않는다. 외부 링크 상태는 별도로
-  점검한다.
-- `.md` 가 아닌 파일을 가리키는 링크의 `#` 뒤 조각(예: 소스 코드 줄 번호): 헤딩
-  앵커가 아니므로 파일 실존만 확인하고 앵커는 검사하지 않는다.
-- 이미지 참조의 `#` 조각: 이미지에는 헤딩 앵커가 의미가 없다.
-- fenced code block(``` 또는 ~~~ 로 감싼 블록) 안의 예시 링크·헤딩 꼴 주석:
-  실제 참조·헤딩이 아니라 코드 예시이므로 건너뛴다.
+検査対象でないもの:
+- 外部 URL（`http://`・`https://`・`mailto:`・`tel:`・`data:`）: ネットワークに依存して
+  flaky なので、この決定的なゲートでは扱わない。外部リンクの状態は別に点検する。
+- `.md` でないファイルを指すリンクの `#` 以降の断片（例: ソースコードの行番号）: 見出し
+  アンカーではないので、ファイルの実在だけを確認し、アンカーは検査しない。
+- 画像参照の `#` 断片: 画像に見出しアンカーは意味がない。
+- fenced code block（``` または ~~~ で囲んだブロック）の中の例示リンク・見出し形の注釈:
+  実際の参照・見出しではなくコード例なので飛ばす。
 
-표준 라이브러리만 쓰고 네트워크에 접속하지 않는다. 실행: `python3 -I scripts/check-doc-links.py`
+標準ライブラリだけを使い、ネットワークには接続しない。実行: `python3 -I scripts/check-doc-links.py`
 """
 import os
 import re
@@ -33,18 +32,18 @@ import sys
 import unicodedata
 from collections import defaultdict
 
-# [text](path) 중 이미지(`![...]`)가 아닌 링크. 경로는 공백 전까지(제목 "..." 제외).
+# [text](path) のうち画像（`![...]`）でないリンク。パスは空白の前まで（タイトル "..." を除く）。
 MD_LINK = re.compile(r"(?<!\!)\[[^\]]*\]\(([^)\s]+)")
-# ![alt](path) 이미지 링크.
+# ![alt](path) の画像リンク。
 MD_IMAGE = re.compile(r"!\[[^\]]*\]\(([^)\s]+)")
-# <img ... src="path" ...> HTML 이미지.
+# <img ... src="path" ...> の HTML 画像。
 HTML_IMAGE = re.compile(r"<img[^>]*\bsrc=[\"']([^\"']+)[\"']", re.IGNORECASE)
 
-# 네트워크·비파일 스킴. 앵커(`#`)는 같은 문서 참조이므로 여기 넣지 않는다.
+# ネットワーク・非ファイルスキーム。アンカー（`#`）は同一文書参照なのでここには入れない。
 EXTERNAL_PREFIXES = ("http://", "https://", "mailto:", "tel:", "data:")
 
 ATX_HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
-# 헤딩 텍스트 안의 인라인 마크다운을 걷어내 순수 텍스트만 남긴다.
+# 見出しテキストの中のインラインマークダウンを除き、純粋なテキストだけを残す。
 MD_INLINE_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 
 
@@ -53,11 +52,11 @@ def is_external(target: str) -> bool:
 
 
 def _is_word_char(ch: str) -> bool:
-    """GitHub 의 앵커 slug 규칙이 남기는 `\\p{Word}` 문자인지 판정한다.
+    """GitHub のアンカー slug 規則が残す `\\p{Word}` 文字かどうかを判定する。
 
-    Ruby 정규식 `\\p{Word}` = Letter(L*) + Mark(M*) + Decimal_Number(Nd)
-    + Connector_Punctuation(Pc) + Join_Control(U+200C·U+200D). 한글·한자·
-    언더스코어·이모지의 variation selector(Mn) 등이 그대로 유지된다.
+    Ruby 正規表現 `\\p{Word}` = Letter(L*) + Mark(M*) + Decimal_Number(Nd)
+    + Connector_Punctuation(Pc) + Join_Control(U+200C・U+200D)。ハングル・漢字・
+    アンダースコア・絵文字の variation selector（Mn）などは、そのまま残る。
     """
     if ch == "_":
         return True
@@ -70,7 +69,7 @@ def _is_word_char(ch: str) -> bool:
 
 
 def slugify(text: str) -> str:
-    """헤딩 텍스트를 GitHub 의 앵커 slug 로 변환한다(중복 접미 처리 제외)."""
+    """見出しテキストを GitHub のアンカー slug に変換する（重複接尾の処理は除く）。"""
     text = text.strip().lower()
     out = []
     for ch in text:
@@ -82,9 +81,9 @@ def slugify(text: str) -> str:
 
 
 def heading_slugs(root: str, md: str) -> set:
-    """파일의 모든 ATX 헤딩에서 GitHub 앵커 slug 집합을 만든다.
+    """ファイルのすべての ATX 見出しから GitHub アンカー slug の集合を作る。
 
-    같은 slug 가 겹치면 GitHub 처럼 등장 순서대로 `-1`·`-2` 접미를 붙인다.
+    同じ slug が重なれば、GitHub と同じく出現順に `-1`・`-2` を付ける。
     """
     slugs = set()
     counts = defaultdict(int)
@@ -157,8 +156,8 @@ def main() -> int:
                     file_part = file_part.split("?", 1)[0]
                     anchor = anchor.strip()
 
-                    # 가리키는 .md 문서(앵커 검사 대상). 다른 파일 링크면 그 파일,
-                    # 파일 조각이 없는 `#앵커`면 자기 문서.
+                    # 指している .md 文書（アンカー検査の対象）。別ファイルへのリンクならそのファイル、
+                    # ファイル断片のない `#アンカー` なら自分の文書。
                     target_md = None
                     if file_part:
                         checked_files += 1
@@ -175,8 +174,8 @@ def main() -> int:
                     else:
                         target_md = md
 
-                    # 앵커는 본문 링크(MD_LINK)에만 의미가 있다. 이미지 참조의
-                    # `#` 조각은 건너뛴다.
+                    # アンカーは本文リンク（MD_LINK）にだけ意味がある。画像参照の
+                    # `#` 断片は飛ばす。
                     if anchor and target_md is not None and pattern is MD_LINK:
                         checked_anchors += 1
                         if anchor not in slugs_of(target_md):

@@ -44,7 +44,7 @@ class RangeError(Exception):
 class RemoteError(RangeError):
     def __init__(self, status):
         self.status = status
-        super().__init__('Splunk 관리 API가 요청을 거부했습니다 (HTTP %d).' % status)
+        super().__init__('Splunk 管理 API がリクエストを拒否しました (HTTP %d)。' % status)
 
 
 def utcnow():
@@ -55,18 +55,18 @@ def epoch(value):
     try:
         return datetime.fromisoformat(value.replace('Z', '+00:00')).timestamp()
     except (ValueError, TypeError, AttributeError):
-        raise RangeError('증거 시각 형식을 확인하지 못했습니다.') from None
+        raise RangeError('証拠の時刻形式を確認できませんでした。') from None
 
 
 def uuid_string(value):
     if not isinstance(value, str):
-        raise RangeError('UUID 형식이 올바르지 않습니다.')
+        raise RangeError('UUID の形式が正しくありません。')
     try:
         result = str(UUID(value))
     except (ValueError, AttributeError):
-        raise RangeError('UUID 형식이 올바르지 않습니다.') from None
+        raise RangeError('UUID の形式が正しくありません。') from None
     if result != value.lower():
-        raise RangeError('정규 UUID 형식이 필요합니다.')
+        raise RangeError('正規の UUID 形式が必要です。')
     return result
 
 
@@ -74,7 +74,7 @@ def duplicate_safe(pairs):
     result = {}
     for key, value in pairs:
         if key in result:
-            raise RangeError('JSON에 중복 필드가 있습니다.')
+            raise RangeError('JSON に重複フィールドがあります。')
         result[key] = value
     return result
 
@@ -83,7 +83,7 @@ def json_read(data):
     try:
         return json.loads(data, object_pairs_hook=duplicate_safe, parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
     except (ValueError, UnicodeError):
-        raise RangeError('JSON 형식이 올바르지 않습니다.') from None
+        raise RangeError('JSON の形式が正しくありません。') from None
 
 
 def private_read(path, maximum=65536):
@@ -92,12 +92,12 @@ def private_read(path, maximum=65536):
         with os.fdopen(fd, 'rb') as handle:
             info = os.fstat(handle.fileno())
             if not stat.S_ISREG(info.st_mode) or info.st_mode & 0o077:
-                raise RangeError('비공개 설정 파일 권한은 600 또는 400이어야 합니다.')
+                raise RangeError('非公開の設定ファイルの権限は 600 または 400 でなければなりません。')
             data = handle.read(maximum + 1)
     except OSError:
-        raise RangeError('비공개 설정 파일을 읽지 못했습니다.') from None
+        raise RangeError('非公開の設定ファイルを読めませんでした。') from None
     if not data or len(data) > maximum:
-        raise RangeError('비공개 설정 파일 크기가 올바르지 않습니다.')
+        raise RangeError('非公開の設定ファイルのサイズが正しくありません。')
     return data
 
 
@@ -107,46 +107,46 @@ def load_config(path):
 
 def validate_config(c):
     if not isinstance(c, dict):
-        raise RangeError('실습 설정 형식이 올바르지 않습니다.')
+        raise RangeError('演習設定の形式が正しくありません。')
     c = copy.deepcopy(c)
     required = ('name', 'router_host', 'ssh_key', 'known_hosts', 'windows_host', 'windows_hostname', 'windows_user',
                 'windows_password', 'splunk_host', 'splunk_user', 'splunk_password', 'splunk_tls_sha256', 'scenarios')
     if any(not c.get(k) for k in required):
-        raise RangeError('실습 연결 설정에 필수 항목이 없습니다.')
+        raise RangeError('演習接続の設定に必須項目がありません。')
     if c.get('router_user') != 'ubuntu' or c.get('splunk_user') != 'admin' or c.get('index') != 'win' or c.get('alert_index') != 'aegis_range_alerts':
-        raise RangeError('고정된 실습 사용자와 로그 인덱스만 허용됩니다.')
+        raise RangeError('固定された演習ユーザーとログ・インデックスだけを許可します。')
     if not isinstance(c['router_host'], str) or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9.-]{0,252}', c['router_host']):
-        raise RangeError('SSH 라우터 설정이 올바르지 않습니다.')
+        raise RangeError('SSH ルーターの設定が正しくありません。')
     for key in ('windows_host', 'splunk_host'):
         try:
             address = ipaddress.ip_address(c[key])
             if address.version != 4 or not any(address in ipaddress.ip_network(network) for network in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16')):
                 raise ValueError()
         except (ValueError, TypeError):
-            raise RangeError('실습 내부 주소 설정이 올바르지 않습니다.') from None
+            raise RangeError('演習の内部アドレス設定が正しくありません。') from None
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_.-]{0,63}', c['windows_hostname']):
-        raise RangeError('Windows 호스트 이름이 올바르지 않습니다.')
+        raise RangeError('Windows のホスト名が正しくありません。')
     if not re.fullmatch(r'[0-9a-f]{64}', c['splunk_tls_sha256']):
-        raise RangeError('Splunk 인증서 핀 형식이 올바르지 않습니다.')
+        raise RangeError('Splunk 証明書ピンの形式が正しくありません。')
     for key in ('ssh_key', 'known_hosts'):
         if not isinstance(c[key], str) or not c[key].startswith('/') or '\n' in c[key]:
-            raise RangeError('SSH 파일 경로가 올바르지 않습니다.')
+            raise RangeError('SSH ファイルのパスが正しくありません。')
     if c.get('sysmon_source', 'XmlWinEventLog:Microsoft-Windows-Sysmon/Operational') != 'XmlWinEventLog:Microsoft-Windows-Sysmon/Operational' or c.get('sysmon_sourcetype', 'XmlWinEventLog') != 'XmlWinEventLog':
-        raise RangeError('고정된 Sysmon 원본 로그만 허용됩니다.')
+        raise RangeError('固定された Sysmon 原本ログだけを許可します。')
     scenarios = c['scenarios']
     if not isinstance(scenarios, list) or len(scenarios) != len(CATALOG):
-        raise RangeError('등록된 Atomic 시나리오 세 개가 필요합니다.')
+        raise RangeError('登録された Atomic シナリオが 3 つ必要です。')
     seen = set()
     for s in scenarios:
         if not isinstance(s, dict) or s.get('id') not in CATALOG or s['id'] in seen:
-            raise RangeError('Atomic 시나리오 목록이 올바르지 않습니다.')
+            raise RangeError('Atomic シナリオの一覧が正しくありません。')
         seen.add(s['id'])
         if (s.get('technique'), s.get('atomic_guid'), s.get('image')) != CATALOG[s['id']]:
-            raise RangeError('등록된 Atomic GUID와 실행 파일만 허용됩니다.')
+            raise RangeError('登録された Atomic GUID と実行ファイルだけを許可します。')
         if not re.fullmatch(r'[0-9a-f]{64}', s.get('yaml_sha256', '')):
-            raise RangeError('설치된 Atomic YAML의 SHA256 확인이 필요합니다.')
+            raise RangeError('インストール済み Atomic YAML の SHA256 確認が必要です。')
         if not isinstance(s.get('name'), str) or not 1 <= len(s['name']) <= 120 or not isinstance(s.get('description'), str) or len(s['description']) > 1000:
-            raise RangeError('Atomic 시나리오 설명이 올바르지 않습니다.')
+            raise RangeError('Atomic シナリオの説明が正しくありません。')
     return c
 
 
@@ -159,19 +159,19 @@ def validate_rule(rule):
         from chain_runtime import validate_chain_rule
         return validate_chain_rule(rule)
     if not isinstance(rule, dict) or set(rule) != {'name', 'any'} or not isinstance(rule['name'], str) or not 1 <= len(rule['name']) <= 120 or any(ord(c) < 32 for c in rule['name']):
-        raise RangeError('규칙 이름과 any 조건을 확인하세요.')
+        raise RangeError('ルール名と any 条件を確認してください。')
     if not isinstance(rule['any'], list) or not 1 <= len(rule['any']) <= 24:
-        raise RangeError('규칙 분기는 1~24개여야 합니다.')
+        raise RangeError('ルールの分岐は 1〜24 個でなければなりません。')
     for b in rule['any']:
         if not isinstance(b, dict) or set(b) != {'all'} or not isinstance(b['all'], list) or not 1 <= len(b['all']) <= 12:
-            raise RangeError('규칙의 all 조건은 1~12개여야 합니다.')
+            raise RangeError('ルールの all 条件は 1〜12 個でなければなりません。')
         for c in b['all']:
             if not isinstance(c, dict) or set(c) != {'field', 'op', 'value', 'case_sensitive'} or c['field'] not in FIELDS or c['op'] not in ('equals', 'contains') or not isinstance(c['case_sensitive'], bool):
-                raise RangeError('허용된 Sysmon 필드의 equals/contains 조건만 사용할 수 있습니다.')
+                raise RangeError('許可された Sysmon フィールドの equals/contains 条件だけを使えます。')
             if not isinstance(c['value'], str) or not 1 <= len(c['value'].encode('utf-8')) <= 1024 or any(ord(ch) < 32 for ch in c['value']):
-                raise RangeError('규칙 값은 제어문자 없는 1~1024바이트여야 합니다.')
+                raise RangeError('ルールの値は、制御文字のない 1〜1024 バイトでなければなりません。')
             if re.search(r'(?i)aegisloop[\\/]runs|correlation|AEGIS_VERIFY_|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}', c['value']):
-                raise RangeError('실행 식별자는 탐지 규칙으로 사용할 수 없습니다.')
+                raise RangeError('実行識別子は検知ルールとして使えません。')
     return copy.deepcopy(rule)
 
 
@@ -205,7 +205,7 @@ def rule_expression(rule):
 
 
 def baseline_rule():
-    return {'name': 'Windows 현재 사용자 탐색 기본 규칙', 'any': [{'all': [{'field': 'Image', 'op': 'contains', 'value': '\\whoami.exe', 'case_sensitive': False}]}]}
+    return {'name': 'Windows 現在のユーザー探索の基本ルール', 'any': [{'all': [{'field': 'Image', 'op': 'contains', 'value': '\\whoami.exe', 'case_sensitive': False}]}]}
 
 
 def sysmon_extract():
@@ -228,13 +228,13 @@ def sysmon_extract():
 def rule_search(c, rule, name, enabled_since):
     if isinstance(rule, dict) and rule.get('kind') == 'scheduled_task_chain':
         if not re.fullmatch(r'aegis_range_[a-f0-9]{32}_(baseline|candidate)', name) or not isinstance(enabled_since, (float, int)) or enabled_since < 0:
-            raise RangeError('관리되는 규칙과 활성 시각만 허용됩니다.')
+            raise RangeError('管理されるルールと有効化時刻だけを許可します。')
         from chain_runtime import rule_search as chain_rule_search
         return chain_rule_search(c, rule, name, enabled_since)
     if not re.fullmatch(r'aegis_range_[a-f0-9]{32}_(baseline|candidate)', name):
-        raise RangeError('관리되는 시연 규칙 이름만 허용됩니다.')
+        raise RangeError('管理されるデモ用ルール名だけを許可します。')
     if not isinstance(enabled_since, (float, int)) or enabled_since < 0:
-        raise RangeError('규칙 활성 시각이 올바르지 않습니다.')
+        raise RangeError('ルールの有効化時刻が正しくありません。')
     return ('index="win" source="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational" sourcetype="XmlWinEventLog"'
             + sysmon_extract() + ' | where EventCode="1" AND lower(Computer)=' + literal(c['windows_hostname'].lower())
             + ' AND _time>=' + format(enabled_since, '.6f') + ' | where ' + rule_expression(rule)
@@ -279,7 +279,7 @@ class Tunnel:
                 self.close()
             except OSError:
                 self.close()
-            raise RangeError('고정된 SSH 터널을 연결하지 못했습니다.')
+            raise RangeError('固定された SSH トンネルに接続できませんでした。')
 
     def close(self):
         if self.process is not None and self.process.poll() is None:
@@ -299,9 +299,9 @@ def valid_certificate(der):
         cert = ssl._ssl._test_decode_cert(filename)
         now = time.time()
         if not ssl.cert_time_to_seconds(cert['notBefore']) <= now <= ssl.cert_time_to_seconds(cert['notAfter']):
-            raise RangeError('Splunk 인증서가 만료됐거나 아직 유효하지 않습니다.')
+            raise RangeError('Splunk 証明書が期限切れか、まだ有効ではありません。')
     except (ssl.SSLError, KeyError, ValueError):
-        raise RangeError('Splunk 인증서의 유효 기간을 확인하지 못했습니다.') from None
+        raise RangeError('Splunk 証明書の有効期間を確認できませんでした。') from None
     finally:
         os.unlink(filename)
 
@@ -313,7 +313,7 @@ class Splunk:
     def raw(self, method, path, form=None, limit=16 << 20):
         self.tunnel.ensure()
         if not re.fullmatch(r'/services(?:NS/admin/search)?/[A-Za-z0-9_/.%?-]+', path):
-            raise RangeError('고정된 Splunk API만 허용됩니다.')
+            raise RangeError('固定された Splunk API だけを許可します。')
         context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
         context.minimum_version = ssl.TLSVersion.TLSv1_2
         context.check_hostname, context.verify_mode = False, ssl.CERT_NONE
@@ -323,7 +323,7 @@ class Splunk:
             der = connection.sock.getpeercert(binary_form=True)
             valid_certificate(der)
             if not hmac.compare_digest(hashlib.sha256(der).hexdigest(), self.config['splunk_tls_sha256']):
-                raise RangeError('Splunk 인증서가 설정된 핀과 다릅니다.')
+                raise RangeError('Splunk 証明書が設定されたピンと異なります。')
             credentials = base64.b64encode((self.config['splunk_user'] + ':' + self.config['splunk_password']).encode()).decode()
             headers = {'Authorization': 'Basic ' + credentials, 'Accept': 'application/json'}
             body = None
@@ -341,10 +341,10 @@ class Splunk:
                 raise RemoteError(response.status)
             data = response.read(limit + 1)
             if len(data) > limit:
-                raise RangeError('Splunk 응답이 조회 한도를 넘었습니다.')
+                raise RangeError('Splunk の応答が照会の上限を超えました。')
             return data
         except (OSError, ssl.SSLError, http.client.HTTPException):
-            raise RangeError('Splunk 연결을 완료하지 못했습니다.') from None
+            raise RangeError('Splunk への接続を完了できませんでした。') from None
         finally:
             connection.close()
 
@@ -362,7 +362,7 @@ class Splunk:
             originals.append(data)
             sid = json_read(data).get('sid')
             if not isinstance(sid, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,150}', sid):
-                raise RangeError('Splunk 검색 작업 ID를 확인하지 못했습니다.')
+                raise RangeError('Splunk 検索ジョブ ID を確認できませんでした。')
             deadline = time.monotonic() + 50
             job = None
             while time.monotonic() < deadline:
@@ -370,33 +370,33 @@ class Splunk:
                 originals.append(raw)
                 entry = json_read(raw).get('entry', [])
                 if len(entry) != 1:
-                    raise RangeError('Splunk 검색 상태를 확인하지 못했습니다.')
+                    raise RangeError('Splunk 検索の状態を確認できませんでした。')
                 job = entry[0].get('content', {})
                 if str(job.get('isFailed', '0')).lower() in ('1', 'true') or job.get('dispatchState') == 'FAILED':
-                    raise RangeError('Splunk 검색이 정상 완료되지 않았습니다.')
+                    raise RangeError('Splunk 検索が正常に完了していません。')
                 if str(job.get('isDone', '0')).lower() in ('1', 'true'):
                     break
                 time.sleep(.5)
             else:
-                raise RangeError('Splunk 검색 작업의 완료 대기 시간이 초과됐습니다.')
+                raise RangeError('Splunk 検索ジョブの完了待機時間が超過しました。')
             if job.get('dispatchState') != 'DONE' or str(job.get('isFinalized', '0')).lower() in ('1', 'true'):
-                raise RangeError('Splunk 검색이 부분 결과로 종료됐습니다.')
+                raise RangeError('Splunk 検索が部分結果で終了しました。')
             raw = self.raw('GET', '/services/search/jobs/' + sid + '/results', {'count': MAX_EVENTS + 1, 'offset': 0})
             originals.append(raw)
             response = json_read(raw)
             rows = response.get('results')
             if not isinstance(rows, list) or any(not isinstance(row, dict) for row in rows):
-                raise RangeError('Splunk 원본 검색 결과 형식을 확인하지 못했습니다.')
+                raise RangeError('Splunk 原本検索結果の形式を確認できませんでした。')
             result['rows'] = rows[:MAX_EVENTS]
             messages = list(response.get('messages', [])) + list(job.get('messages', []))
             if any(str(m.get('type', '')).upper() not in ('INFO', 'DEBUG') for m in messages if isinstance(m, dict)):
-                result['warnings'].append('Splunk 검색 진단 메시지가 있어 완전성을 확인할 수 없습니다.')
+                result['warnings'].append('Splunk 検索の診断メッセージがあるため、完全性を確認できません。')
             count = int(job.get('resultCount', -1))
             if len(rows) > MAX_EVENTS or count != len(rows):
-                result['warnings'].append('Splunk 결과 제한 또는 누락이 있어 전체 로그 범위를 확인할 수 없습니다.')
+                result['warnings'].append('Splunk の結果制限または欠落があるため、ログ範囲全体を確認できません。')
             result['complete'] = not result['warnings'] and count == len(rows)
         except (RangeError, ValueError, TypeError):
-            result['warnings'].append('Splunk 원본 검색을 정상 완료하지 못했습니다. 부분 결과로 판정하지 않습니다.')
+            result['warnings'].append('Splunk 原本検索を正常に完了できませんでした。部分結果では判定しません。')
         result['raw_responses'] = [base64.b64encode(raw).decode() for raw in originals]
         result['response_sha256'] = [hashlib.sha256(raw).hexdigest() for raw in originals]
         return result
@@ -413,7 +413,7 @@ class Splunk:
         entries = actual.get('entry', [])
         row = entries[0].get('content', {}) if len(entries) == 1 else {}
         if not 1 <= int(row.get('maxTotalDataSizeMB', 0)) <= 256 or str(row.get('disabled', '0')).lower() not in ('0', 'false'):
-            raise RangeError('전용 경보 인덱스의 활성 상태와 256MB 제한을 확인하지 못했습니다.')
+            raise RangeError('専用アラートインデックスの有効状態と 256MB 制限を確認できませんでした。')
 
     def deploy(self, rule, name):
         self.ensure_alert_index()
@@ -437,7 +437,7 @@ class Splunk:
         if previous is not None:
             entries = previous.get('entry', [])
             if len(entries) != 1 or not entries[0].get('content', {}).get('description', '').startswith(OWNER):
-                raise RangeError('동일 이름의 기존 규칙 소유권을 확인할 수 없어 변경하지 않습니다.')
+                raise RangeError('同名の既存ルールの所有権を確認できないため、変更しません。')
         self.request('POST', resource if previous else '/servicesNS/admin/search/saved/searches', settings if previous else {'name': name, **settings})
         # Private ownership and no sharing prevents other product users changing
         # the bridge-owned search; real scheduling runs as this private owner.
@@ -446,7 +446,7 @@ class Splunk:
         entries = actual.get('entry', [])
         row = entries[0].get('content', {}) if len(entries) == 1 else {}
         if str(row.get('disabled')).lower() not in ('0', 'false') or any(str(row.get(k, '')) != str(settings[k]) for k in ('search', 'description', 'actions', 'action.logevent.param.index', 'cron_schedule', 'action.logevent.param.event', 'action.logevent.param.sourcetype')) or any(str(row.get(k, '')).lower() not in ('1', 'true') for k in ('is_scheduled', 'action.logevent')):
-            raise RangeError('원격 규칙의 검색식과 활성 상태를 검증하지 못했습니다.')
+            raise RangeError('リモートルールの検索式と有効状態を検証できませんでした。')
         return {'rule_id': name, 'rule_sha256': rule_digest(rule), 'enabled_at': since, 'verified': True, 'search': settings['search'], 'settings': copy.deepcopy(settings)}
 
 
@@ -467,15 +467,15 @@ class Splunk:
             entries = json_read(raw).get('entry', [])
             settings = entries[0].get('content', {}) if len(entries) == 1 else {}
             if settings.get('search') != deployment['search'] or settings.get('description') != OWNER + deployment['rule_sha256'] or str(settings.get('disabled')).lower() not in ('0', 'false') or str(settings.get('is_scheduled')).lower() not in ('1', 'true') or settings.get('actions') != 'logevent':
-                raise RangeError('배포된 네이티브 규칙의 원격 상태가 변경됐습니다.')
+                raise RangeError('適用したネイティブルールのリモート状態が変更されています。')
             expected = deployment.get('settings', {})
             if any(str(settings.get(k, '')) != str(expected[k]) for k in ('cron_schedule', 'action.logevent.param.index', 'action.logevent.param.event', 'action.logevent.param.sourcetype') if k in expected) or str(settings.get('action.logevent')).lower() not in ('1', 'true'):
-                raise RangeError('네이티브 경보 동작의 활성 상태를 확인하지 못했습니다.')
+                raise RangeError('ネイティブアラート動作の有効状態を確認できませんでした。')
             raw = self.raw('GET', resource + '/history', {'count': 30, 'sort_dir': 'desc'})
             originals.append(raw)
             history = json_read(raw).get('entry', [])
             if not isinstance(history, list):
-                raise RangeError('네이티브 예약 검색 이력을 확인하지 못했습니다.')
+                raise RangeError('ネイティブのスケジュール検索の履歴を確認できませんでした。')
             for row in history[:30]:
                 metadata = row.get('content', {})
                 sid = row.get('name', metadata.get('sid', ''))
@@ -505,9 +505,9 @@ class Splunk:
                     result['complete'] = True
                     break
             if not result['complete']:
-                result['warnings'].append('실행 전체 범위를 포함한 실제 예약 검색의 정상 완료가 확인되지 않았습니다.')
+                result['warnings'].append('実行範囲全体を含む実際のスケジュール検索の正常完了が確認されていません。')
         except (RangeError, ValueError, TypeError, AttributeError):
-            result['warnings'].append('네이티브 예약 검색 실행 이력을 검증하지 못했습니다.')
+            result['warnings'].append('ネイティブのスケジュール検索の実行履歴を検証できませんでした。')
         result['raw_responses'] = [base64.b64encode(raw).decode() for raw in originals]
         result['response_sha256'] = [hashlib.sha256(raw).hexdigest() for raw in originals]
         return result
@@ -517,15 +517,15 @@ def process_guid(value):
     try:
         return str(UUID(value.strip('{}')))
     except (ValueError, TypeError, AttributeError):
-        raise RangeError('Sysmon 프로세스 GUID 형식을 확인하지 못했습니다.') from None
+        raise RangeError('Sysmon プロセス GUID の形式を確認できませんでした。') from None
 
 
 def parse_sysmon(row, c):
     if row.get('source') != 'XmlWinEventLog:Microsoft-Windows-Sysmon/Operational' or row.get('sourcetype') != 'XmlWinEventLog' or str(row.get('host', '')).lower() != c['windows_hostname'].lower():
-        raise RangeError('Sysmon 로그 출처와 고정된 호스트 범위가 다릅니다.')
+        raise RangeError('Sysmon ログの出所と、固定されたホスト範囲が異なります。')
     raw = row.get('_raw')
     if not isinstance(raw, str) or len(raw.encode()) > 128 << 10 or re.search(r'<!DOCTYPE|<!ENTITY', raw, re.I):
-        raise RangeError('Sysmon XML 원본을 확인하지 못했습니다.')
+        raise RangeError('Sysmon XML の原本を確認できませんでした。')
     try:
         root = ET.fromstring(raw)
         def local(tag):
@@ -533,7 +533,7 @@ def parse_sysmon(row, c):
         system = next(n for n in root if local(n.tag) == 'System')
         system_values = {local(n.tag): n for n in system}
         if system_values['Provider'].get('Name') != 'Microsoft-Windows-Sysmon' or system_values['Channel'].text != 'Microsoft-Windows-Sysmon/Operational' or (system_values['Computer'].text or '').lower() != c['windows_hostname'].lower():
-            raise RangeError('Sysmon XML의 원본 공급자와 호스트가 다릅니다.')
+            raise RangeError('Sysmon XML の原本プロバイダとホストが異なります。')
         if system_values['EventID'].text != '1':
             return None
         timestamp = epoch(system_values['TimeCreated'].get('SystemTime'))
@@ -542,17 +542,17 @@ def parse_sysmon(row, c):
         for element in event_data:
             name = element.get('Name')
             if name in values:
-                raise RangeError('Sysmon XML에 중복 필드가 있습니다.')
+                raise RangeError('Sysmon XML に重複フィールドがあります。')
             values[name] = element.text or ''
         values.update({'ProcessGuid': process_guid(values.get('ProcessGuid')), 'ParentProcessGuid': process_guid(values.get('ParentProcessGuid')), 'EventCode': '1', 'event_epoch': timestamp, 'Computer': c['windows_hostname'], 'native': copy.deepcopy(row)})
         if not values.get('Image') or not values.get('CommandLine'):
-            raise RangeError('Sysmon 실행 파일 및 명령줄 필드가 없습니다.')
+            raise RangeError('Sysmon の実行ファイルおよびコマンドラインのフィールドがありません。')
         # Splunk's event time must represent the native SystemTime, not ingestion.
         if abs(float(row.get('native_event_epoch', row.get('_time'))) - timestamp) > 2:
-            raise RangeError('Sysmon 원본 시각과 Splunk 이벤트 시각이 일치하지 않습니다.')
+            raise RangeError('Sysmon の原本時刻と Splunk イベント時刻が一致しません。')
         return values
     except (ET.ParseError, KeyError, StopIteration, ValueError, TypeError):
-        raise RangeError('Sysmon XML의 필수 원본 필드를 해석하지 못했습니다.') from None
+        raise RangeError('Sysmon XML の必須原本フィールドを解釈できませんでした。') from None
 
 
 def ancestry(events, anchors):
@@ -560,7 +560,7 @@ def ancestry(events, anchors):
     for event in events:
         guid = event['ProcessGuid']
         if guid in by_guid and by_guid[guid] != event:
-            raise RangeError('같은 ProcessGuid에 상충하는 원본 이벤트가 있습니다.')
+            raise RangeError('同じ ProcessGuid に矛盾する原本イベントがあります。')
         by_guid[guid] = event
     attributed, unknown = {}, []
     claimed = set()
@@ -603,7 +603,7 @@ class Runtime:
 
     def execute(self, scenario_id, phase_id, anchor_id):
         if scenario_id not in CATALOG:
-            raise RangeError('등록된 Atomic 시나리오만 실행할 수 있습니다.')
+            raise RangeError('登録された Atomic シナリオだけを実行できます。')
         phase_id, anchor_id = uuid_string(phase_id), uuid_string(anchor_id)
         s = next(s for s in self.config['scenarios'] if s['id'] == scenario_id)
         path = 'C:\\AegisLoop\\runs\\' + phase_id + '\\' + anchor_id + '\\run.ps1'
@@ -627,12 +627,12 @@ class Runtime:
             finished = utcnow()
             stdout, stderr = response.std_out[:65536], response.std_err[:65536]
             return {'scenario_id': scenario_id, 'name': s['name'], 'status': 'completed' if response.status_code == 0 else 'failed',
-                    'exit_code': response.status_code, 'summary': '설치된 Atomic 단일 시험 실행이 완료되었습니다.' if response.status_code == 0 else 'Atomic 시험 실행이 실패했습니다. 원본 실행 결과를 확인하세요.',
+                    'exit_code': response.status_code, 'summary': 'インストール済み Atomic の単一試験の実行が完了しました。' if response.status_code == 0 else 'Atomic 試験の実行に失敗しました。原本の実行結果を確認してください。',
                     'correlation_id': anchor_id, 'anchor_path': path, 'started_at': started, 'finished_at': finished,
                     'stdout_base64': base64.b64encode(stdout).decode(), 'stderr_base64': base64.b64encode(stderr).decode(),
                     'output_truncated': len(response.std_out) > 65536 or len(response.std_err) > 65536, 'atomic_guid': s['atomic_guid'], 'yaml_sha256': s['yaml_sha256']}
         except Exception:
-            raise RangeError('Windows Atomic 실행 연결이 실패했습니다. 자동으로 재실행하지 않습니다.') from None
+            raise RangeError('Windows Atomic の実行接続に失敗しました。自動では再実行しません。') from None
 
     def execute_chain(self, case_id, phase_id, run_id):
         from chain_runtime import execute
@@ -644,7 +644,7 @@ class Runtime:
             return collect(self, phase, deployment)
         start, finish = epoch(phase['started_at']) - 3, epoch(phase['finished_at']) + 3
         if finish - start > 600 or finish <= start:
-            raise RangeError('실행 증거의 시간 범위를 확인하지 못했습니다.')
+            raise RangeError('実行証拠の時間範囲を確認できませんでした。')
         audit = self.splunk.search('search index="win" source="XmlWinEventLog:Microsoft-Windows-Sysmon/Operational" sourcetype="XmlWinEventLog" host=' + literal(self.config['windows_hostname']) + ' | eval native_event_epoch=tonumber(_time) | fields _raw _time native_event_epoch host source sourcetype | head 5001', start, finish)
         alerts = self.splunk.search('search index="aegis_range_alerts" sourcetype="aegis:range:alert" source=' + literal(deployment['rule_id']) + ' | fields _raw _time host source sourcetype | head 5001', start, time.time() + 1)
         scheduler = self.splunk.scheduler_proof(deployment, start, finish)
@@ -655,16 +655,16 @@ class Runtime:
                 event = parse_sysmon(row, self.config)
                 if event is not None:
                     if not start <= event['event_epoch'] <= finish:
-                        raise RangeError('Sysmon 이벤트가 실행 시간 범위를 벗어났습니다.')
+                        raise RangeError('Sysmon イベントが実行の時間範囲の外にあります。')
                     events.append(event)
             except RangeError:
-                warnings.append('일부 원본 Sysmon 이벤트의 출처·필드·시각 검증이 실패했습니다.')
+                warnings.append('一部の原本 Sysmon イベントについて、出所・フィールド・時刻の検証に失敗しました。')
         anchors = {r['scenario_id']: r['anchor_path'] for r in phase['results'] if r.get('anchor_path')}
         try:
             attributed, unknown = ancestry(events, anchors)
         except RangeError:
             attributed, unknown = {}, list(anchors)
-            warnings.append('Sysmon 프로세스 계보의 일관성을 확인하지 못했습니다.')
+            warnings.append('Sysmon プロセス系譜の一貫性を確認できませんでした。')
         all_ids = [r['scenario_id'] for r in phase['results']]
         unknown = set(unknown) | {r['scenario_id'] for r in phase['results'] if r['status'] != 'completed'} | (set(all_ids) - set(anchors))
         scoped_alerts = []
@@ -695,7 +695,7 @@ class Runtime:
                     native_matches.add(guid)
                     scoped_alerts.append(copy.deepcopy(row))
             except (RangeError, ValueError, TypeError, KeyError):
-                warnings.append('일부 네이티브 경보의 규칙·해시·호스트·시각 귀속을 확인하지 못했습니다.')
+                warnings.append('一部のネイティブアラートについて、ルール・ハッシュ・ホスト・時刻の帰属を確認できませんでした。')
         complete = audit['complete'] and alerts['complete'] and scheduler['complete'] and not warnings
         settled = time.time() >= epoch(phase['finished_at']) + NATIVE_SETTLE_SECONDS
         detected, missed = [], []
@@ -707,7 +707,7 @@ class Runtime:
             else:
                 unknown.add(sid)
         if not settled:
-            warnings.append('네이티브 예약 검색의 대기 시간이 끝나지 않아 무경보를 미탐으로 판정하지 않습니다.')
+            warnings.append('ネイティブのスケジュール検索の待機時間が終わっていないため、アラートなしを見逃しとは判定しません。')
         public = {'complete': complete and settled, 'audit_count': sum(len(v) for v in attributed.values()), 'alert_count': len({process_guid(json_read(r['_raw'])['audit_process_guid']) for r in scoped_alerts}),
                   'detected_scenarios': detected, 'missed_scenarios': missed, 'unknown_scenarios': [s for s in all_ids if s in unknown], 'events': [], 'warnings': list(dict.fromkeys(warnings))}
         return {'public': public, 'native_audit': audit, 'native_alerts': alerts, 'scheduler_proof': scheduler, 'attributed_events': attributed, 'scoped_alerts': scoped_alerts, 'rule_deployment': copy.deepcopy(deployment), 'collected_at': utcnow()}
