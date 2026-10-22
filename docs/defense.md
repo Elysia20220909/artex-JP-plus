@@ -1,6 +1,6 @@
 # 自律型 AI 攻撃の防御・検知ガイド
 
-> 韓国語版は [defense-ko.md](defense-ko.md)、英語版は [defense-en.md](defense-en.md) です。
+> 韓国語版は [defense.md](defense.md)、英語版は [defense-en.md](defense-en.md) です。
 >
 > この文書は、ARTEX のような**自律型 AI 侵入エージェント**がどのように動作するかを防御する側が理解し、その攻撃を**検知して遮断する能力**を養うための資料です。攻撃手順を案内する文書ではありません。記載はすべて、自身が所有するか、書面で明示的な許可を得たシステムを守る目的にだけ使ってください。権限なく他人の情報通信網を点検・攻撃する行為は、それ自体が犯罪です（[上位 README のセキュリティおよび誤用に関する警告](../README.md) を参照）。
 
@@ -155,7 +155,7 @@ description: |
     signature; tune the count and window to your own baseline. On its own this leg is low signal
     and earns weight only inside the correlation below.
 references:
-    - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense-ko.md
+    - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense.md
     - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense-en.md
 author: artex-ko defense guide (generic template)
 date: 2026-10-07
@@ -185,7 +185,7 @@ description: |
     correlation below. Extend the marker list to your own probe corpus and WAF categories; it is
     a coarse proxy for the broader "adapts requests to responses" behaviour the guide describes.
 references:
-    - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense-ko.md
+    - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense.md
     - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense-en.md
 author: artex-ko defense guide (generic template)
 date: 2026-10-07
@@ -218,7 +218,7 @@ description: |
     often expose weaker identity-verification endpoints than the main service and belong here
     too. This leg is broad by design and is only meaningful inside the correlation below.
 references:
-    - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense-ko.md
+    - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense.md
     - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense-en.md
 author: artex-ko defense guide (generic template)
 date: 2026-10-07
@@ -256,7 +256,7 @@ description: |
     session identifier if you have one) and tune the window to your baseline. If three legs are
     too strict and miss cases, relax to any two of the three.
 references:
-    - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense-ko.md
+    - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense.md
     - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense-en.md
 author: artex-ko defense guide (generic template)
 date: 2026-10-07

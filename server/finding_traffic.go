@@ -27,10 +27,10 @@ import (
 // roTool("get_finding_traffic") のツール説明は、エージェントが読む頭脳入力なので原文を
 // 保つ（各箇所のコメントを参照、F16 頭脳境界の系）。
 var (
-	errFindingTrafficInheritedReadonly  = locale.T("상속된 취약점은 읽기 전용이라 출처 작업에서 수정해야 합니다", "継承した脆弱性は読み取り専用のため、出典タスクで修正してください")
-	errFindingTrafficSelectRequired     = locale.T("트래픽을 선택하세요", "トラフィックを選択してください")
-	errFindingTrafficVersionRequired    = locale.T("version 과 유효한 요청 본문은 필수입니다", "version と有効なリクエスト本文は必須です")
-	errFindingTrafficBindingIDsRequired = locale.T("binding_ids 는 필수입니다", "binding_ids は必須です")
+	errFindingTrafficInheritedReadonly  = locale.T("継承した脆弱性は読み取り専用のため、出典タスクで修正してください")
+	errFindingTrafficSelectRequired     = locale.T("トラフィックを選択してください")
+	errFindingTrafficVersionRequired    = locale.T("version と有効なリクエスト本文は必須です")
+	errFindingTrafficBindingIDsRequired = locale.T("binding_ids は必須です")
 )
 
 func (s *Server) evidenceStore() *evidence.Store {

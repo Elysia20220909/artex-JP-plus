@@ -1,13 +1,13 @@
 # ARTEX detection rules (Suricata / network)
 
-[日本語](README.md) · English · [한국어](README.ko.md)
+[日本語](README.md) · English
 
-> Japanese canonical: [README.md](README.md). Korean: [README.ko.md](README.ko.md).
+> Japanese canonical: [README.md](README.md). Korean: [README.md](README.md).
 
 The network-layer companion to the [Sigma rules](../sigma/). These [Suricata](https://suricata.io)
 signatures cover the two ARTEX artifacts that are observable on the wire, and every indicator is grounded in a
 string or behaviour verified in this repository's source, not inferred. The host, log, and SIEM layers live
-under [`../sigma/`](../sigma/); the defense guide ([Korean](../../docs/defense-ko.md) ·
+under [`../sigma/`](../sigma/); the defense guide ([Korean](../../docs/defense.md) ·
 [English](../../docs/defense-en.md)) explains the full picture.
 
 ## Rules — [`artex.rules`](artex.rules)

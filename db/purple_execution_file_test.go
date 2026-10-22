@@ -204,7 +204,7 @@ func TestPurpleFileExecutionBeforeAfterSourceComparability(t *testing.T) {
 		t.Fatal(err)
 	}
 	comparison, err = d.CompareDefenseExecutions(ctx, fid, baseline.ID, other.ID)
-	if err != nil || comparison.Comparable || !strings.Contains(strings.Join(comparison.Reasons, " "), locale.T("파일 로그 출처", "ファイルログの出所")) {
+	if err != nil || comparison.Comparable || !strings.Contains(strings.Join(comparison.Reasons, " "), locale.T("ファイルログの出所")) {
 		t.Fatalf("different file source comparable: %+v %v", comparison, err)
 	}
 	source := defenseExecutionSource(t, d)

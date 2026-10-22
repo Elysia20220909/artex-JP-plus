@@ -23,11 +23,11 @@ func TestSkillZipErrorsLocalized(t *testing.T) {
 
 	// A non-zip upload must reach the user as a Korean hint, not a raw stdlib error.
 	if _, err := newSkillZipReader([]byte("this is not a zip archive")); err == nil {
-		t.Fatal("비-zip 입력은 오류를 반환해야 합니다")
+		t.Fatal("zip 以外の入力はエラーを返すべきです")
 	} else {
 		assertKoreanError(t, "newSkillZipReader", err.Error())
-		if want := locale.T("압축 파일", "圧縮ファイル"); !strings.Contains(err.Error(), want) {
-			t.Fatalf("parse error = %q, want %q 안내", err.Error(), want)
+		if want := locale.T("圧縮ファイル"); !strings.Contains(err.Error(), want) {
+			t.Fatalf("parse error = %q, want %q の案内", err.Error(), want)
 		}
 	}
 
@@ -35,7 +35,7 @@ func TestSkillZipErrorsLocalized(t *testing.T) {
 	// translated ones (AES, unknown fallback) must be Korean.
 	for m, name := range zipMethodNames {
 		if r, ok := localetest.FirstLeak(name); ok {
-			t.Fatalf("zipMethodNames[%d] = %q 에 중국어 한자가 남아 있습니다(%q)", m, name, r)
+			t.Fatalf("zipMethodNames[%d] = %q に簡体字が残っています(%q)", m, name, r)
 		}
 	}
 	assertKoreanError(t, "zipMethodName(AES)", zipMethodName(zipMethodAES))

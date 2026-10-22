@@ -61,11 +61,11 @@ func TestCustomToolCreateValidationLocalized(t *testing.T) {
 			rec := httptest.NewRecorder()
 			s.pgCreateCustomTool(rec, req)
 			if rec.Code != 400 && rec.Code != 409 {
-				t.Fatalf("검증 오류 상태 코드를 기대했으나 %d (본문 %q)", rec.Code, rec.Body.String())
+				t.Fatalf("検証エラーのステータスコードを期待しましたが %d (本文 %q)", rec.Code, rec.Body.String())
 			}
 			got := decodeErrorField(t, rec.Body.Bytes())
 			if got != c.want {
-				t.Fatalf("응답 본문 불일치: got %q want %q", got, c.want)
+				t.Fatalf("応答本文が一致しません: got %q want %q", got, c.want)
 			}
 			assertKoreanError(t, "customtool.create."+c.name, got)
 		})
@@ -89,11 +89,11 @@ func TestCustomToolTestRunValidationLocalized(t *testing.T) {
 			rec := httptest.NewRecorder()
 			s.pgTestCustomTool(rec, req)
 			if rec.Code != 400 {
-				t.Fatalf("상태 코드 400 을 기대했으나 %d (본문 %q)", rec.Code, rec.Body.String())
+				t.Fatalf("ステータスコード 400 を期待しましたが %d (本文 %q)", rec.Code, rec.Body.String())
 			}
 			got := decodeErrorField(t, rec.Body.Bytes())
 			if got != c.want {
-				t.Fatalf("응답 본문 불일치: got %q want %q", got, c.want)
+				t.Fatalf("応答本文が一致しません: got %q want %q", got, c.want)
 			}
 			// unknown-kind は後ろに req.Kind（"bogus"）のラテン文字の尾が付くので、漢字 0 だけを確認する。
 			assertKoreanError(t, "customtool.test."+c.name, errCustomToolUnknownKindPrefix)

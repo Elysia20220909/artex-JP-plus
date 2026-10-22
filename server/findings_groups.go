@@ -17,7 +17,7 @@ const maxFindingFollowUpRunes = 4000
 
 // auditFindingFollowUpSummary は、利用者が脆弱性を深掘りして悪用しようと後続の意図を
 // 送ったとき、活動タイムラインに残る要約文言である（「{要約} #{意図ID}」の形で表示される）。
-var auditFindingFollowUpSummary = locale.T("사용자가 제출한 취약점 심화 익스플로잇 의도", "ユーザーが送信した脆弱性の深掘りエクスプロイトの意図")
+var auditFindingFollowUpSummary = locale.T("ユーザーが送信した脆弱性の深掘りエクスプロイトの意図")
 
 func findingPaginationParam(raw string, fallback, upperBound int) int {
 	value := atoiDefault(raw, fallback)
@@ -107,7 +107,7 @@ func (s *Server) deepenFinding(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		var tooLarge *http.MaxBytesError
 		if errors.As(err, &tooLarge) {
-			writeErr(w, http.StatusRequestEntityTooLarge, locale.T("요청 본문이 너무 큽니다", "リクエスト本文が大きすぎます"))
+			writeErr(w, http.StatusRequestEntityTooLarge, locale.T("リクエスト本文が大きすぎます"))
 		} else {
 			writeErr(w, http.StatusBadRequest, "bad json: "+err.Error())
 		}

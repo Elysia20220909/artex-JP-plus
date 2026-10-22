@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """静的エクスポートしたウェブ UI（`web/out`）の HTML に、ロケールに応じた文字漏れがないか検査する。
 
-既定の UI は日本語である。ロケール未指定、または `--locale ja`
-（環境変数 `NEXT_PUBLIC_LOCALE` が空または `ja`）のときは **ハングル** の漏れを探す。
-`NEXT_PUBLIC_LOCALE=ko` または `--locale ko` の韓国語ビルドは、従来どおり **漢字** の漏れを探す。
+このリポジトリの UI は日本語である。検査は常に **ハングル** の漏れを探す
+（ロケール未指定、`--locale ja`、廃止した `--locale ko` を含む）。
+韓国語ビルド用の漢字検査は行わない。日本語の漢字を漏れと誤認しないためである。
 
 韓国語版の中核は「ユーザーに見える画面に中国語がない」ことだった
 （バックログ B4 が定めた `out` HTML の漢字 0）。日本語版では、既定の画面に韓国語が
@@ -56,9 +56,10 @@
 日本語ビルド（空または `ja`）では `ALLOWED_HAN` は使わず、ハングルは例外なく漏れとして扱う。
 
 標準ライブラリだけを使い、ネットワークには接続しない。
-実行: `python3 -I scripts/check-web-cjk.py [out ディレクトリ] [--locale ja|ko]`
+実行: `python3 -I scripts/check-web-cjk.py [out ディレクトリ] [--locale ja]`
 （パスを省略するとリポジトリルートの `web/out`。CI は `web` 作業ディレクトリから
-`python3 -I ../scripts/check-web-cjk.py` で呼ぶ。未指定なら日本語ビルドとして検査する。）
+`python3 -I ../scripts/check-web-cjk.py` で呼ぶ。廃止した `--locale ko` を渡しても、
+ハングル検査のまま動く。）
 """
 import os
 import re
@@ -113,10 +114,14 @@ def find_out_dir(arg) -> str:
 
 def main() -> int:
     arg, locale = parse_args()
-    japanese = locale in ("", "ja")
-    leak = HANGUL if japanese else HAN
-    allowed = set() if japanese else ALLOWED_HAN
-    kind_name = "ハングル" if japanese else "中国語（漢字）"
+    # 日本語版のゲートはハングル検出だけ。ko は廃止したので、漢字検査へ切り替えない
+    # （日本語の漢字を漏れとして落とさない）。検出正規表現 HANGUL 自体は残す。
+    if locale not in ("", "ja", "ko"):
+        print(f"警告: 未知のロケール {locale!r} です。日本語版としてハングルを検査します。")
+    elif locale == "ko":
+        print("注意: 韓国語ロケールは廃止しました。ハングルの漏れを検査します。")
+    leak = HANGUL
+    kind_name = "ハングル"
     out_dir = find_out_dir(arg)
     if not os.path.isdir(out_dir):
         print(
@@ -135,7 +140,7 @@ def main() -> int:
             path = os.path.join(dirpath, name)
             with open(path, encoding="utf-8", errors="ignore") as fh:
                 text = fh.read()
-            found = [ch for ch in leak.findall(text) if ch not in allowed]
+            found = leak.findall(text)
             if found:
                 rel = os.path.relpath(path, out_dir)
                 kinds = "".join(sorted(set(found)))
@@ -147,21 +152,12 @@ def main() -> int:
         for rel, count, kinds in offenders:
             preview = kinds if len(kinds) <= 30 else kinds[:30] + "…"
             print(f"  out/{rel}: {kind_name} {count} 件 · 種類 {preview}")
-        if japanese:
-            print("\n日本語に訳してください。既定の日本語ビルドの HTML に韓国語が残っていてはいけません。")
-        else:
-            print(
-                "\n韓国語に訳するか、上流の保存のために意図した漢字なら "
-                "scripts/check-web-cjk.py の ALLOWED_HAN に理由とともに追加してください。"
-            )
+        print("\n日本語に訳してください。日本語ビルドの HTML に韓国語が残っていてはいけません。")
         return 1
     if checked == 0:
         print("警告: 検査した HTML がありません — ビルドが完了しているか確認してください。")
         return 2
-    if japanese:
-        print("ハングルの漏れ 0 — ユーザーに見える HTML に韓国語は残っていません。")
-    else:
-        print("中国語（漢字）の漏れ 0 — ユーザーに見える HTML は韓国語／非漢字です。")
+    print("ハングルの漏れ 0 — ユーザーに見える HTML に韓国語は残っていません。")
     return 0
 
 

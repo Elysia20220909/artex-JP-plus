@@ -190,7 +190,7 @@ function InterceptCard({ step, getDetail }: { step: Activity; getDetail: (seq: n
   }, [step.summary]);
 
   const toolName = React.useMemo(() => {
-    const m = /(?:도구\s+(\S+)\s+승인|ツール\s+(\S+)\s+の承認)/.exec(step.summary);
+    const m = /ツール\s+(\S+)\s+の承認/.exec(step.summary);
     return m ? (m[1] ?? m[2]) : step.summary;
   }, [step.summary]);
 

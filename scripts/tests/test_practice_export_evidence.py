@@ -59,7 +59,7 @@ class ExportTests(unittest.TestCase):
             now=kwargs.get("now", START + timedelta(minutes=1)))
 
     def test_preserves_matching_raw_bytes_and_large_integer(self):
-        audit = self.row(note="실제 로그", large_integer=9007199254740993).replace(b"\n", b"\r\n")
+        audit = self.row(note="実際のログ", large_integer=9007199254740993).replace(b"\n", b"\r\n")
         unrelated = self.row(verification_id=OTHER_ID)
         outside = self.row(seconds=21)
         alert = self.row(kind="alert", id="alert-1")

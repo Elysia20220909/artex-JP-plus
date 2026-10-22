@@ -1,6 +1,5 @@
 # AWS Windows 演習と Closed-loop 接続
 
-> 韓国語版は [aws-windows-loop.ko.md](aws-windows-loop.ko.md) です。
 
 AWS 演習環境は、**実際の Windows 行為 → ログ収集 → 検知ルールの改善 → 新しい実行のアラート比較** を確認するための別環境です。このウェブの `/closed-loop/?tab=range` で、既存の Windows・Splunk 演習環境へ接続する任意のブリッジを使います。ARTEX と PostgreSQL だけを使う既定インストールと、HTTP 脆弱性の再検証・ファイル評価機能はそのまま維持します。UI の既定言語は日本語です。
 

@@ -31,7 +31,7 @@ func writeClosedLoopError(w http.ResponseWriter, err error) {
 		writeErr(w, http.StatusNotFound, err.Error())
 	default:
 		log.Printf("[closed-loop] operation failed: %v", err)
-		writeErr(w, http.StatusInternalServerError, locale.T("Closed-loop 평가를 처리하지 못했습니다", "Closed-loop の評価を処理できませんでした"))
+		writeErr(w, http.StatusInternalServerError, locale.T("Closed-loop の評価を処理できませんでした"))
 	}
 }
 func (s *Server) suggestClosedLoop(w http.ResponseWriter, r *http.Request) {
@@ -86,7 +86,7 @@ func (s *Server) listClosedLoopIterations(w http.ResponseWriter, r *http.Request
 	if value := r.URL.Query().Get("limit"); value != "" {
 		parsed, err := strconv.Atoi(value)
 		if err != nil || parsed < 1 || parsed > 100 {
-			writeErr(w, http.StatusBadRequest, locale.T("표시 개수는 1~100이어야 합니다", "表示件数は1~100にしてください"))
+			writeErr(w, http.StatusBadRequest, locale.T("表示件数は1~100にしてください"))
 			return
 		}
 		limit = parsed
@@ -105,7 +105,7 @@ func (s *Server) listClosedLoopIterations(w http.ResponseWriter, r *http.Request
 func (s *Server) closedLoopRecord(w http.ResponseWriter, r *http.Request, export bool) {
 	id, ok := pathInt(r, "id")
 	if !ok || id <= 0 {
-		writeErr(w, http.StatusBadRequest, locale.T("올바른 반복 기록 ID를 입력하세요", "正しい反復記録 ID を入力してください"))
+		writeErr(w, http.StatusBadRequest, locale.T("正しい反復記録 ID を入力してください"))
 		return
 	}
 	pg := s.pg(w)

@@ -37,7 +37,7 @@ const (
 // tasks/page.tsx の TaskArchivesPanel が {archive.error} で画面に直接表示する。
 // actool・planner のフィードバック経路は 0（頭脳への入力ではない）なので韓国語化する。同じ伝播経路の兄弟エラー
 // （archiveTask の task_archives.go:120・132・173、validateArchivePath の 421・433）もすでに韓国語である。
-var errArchiveStagedAndOriginalCoexist = locale.T("보관 패키지의 원본 파일과 삭제 임시 파일이 동시에 존재합니다", "アーカイブパッケージの元のファイルと削除用の一時ファイルが同時に存在します")
+var errArchiveStagedAndOriginalCoexist = locale.T("アーカイブパッケージの元のファイルと削除用の一時ファイルが同時に存在します")
 
 type archiveFileMove struct {
 	Source   string `json:"source"`

@@ -47,7 +47,7 @@ func TestTaskCategoryBatchRoute(t *testing.T) {
 
 	// An empty selection is rejected before any database work.
 	if rec := post(`{"task_ids":[],"category_id":null}`); rec.Code != http.StatusBadRequest ||
-		!strings.Contains(rec.Body.String(), locale.T("task_ids 개수는", "task_ids の件数は")) {
+		!strings.Contains(rec.Body.String(), locale.T("task_ids の件数は")) {
 		t.Fatalf("empty task_ids: status=%d body=%s", rec.Code, rec.Body.String())
 	}
 

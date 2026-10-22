@@ -22,15 +22,15 @@ const (
 )
 
 // 约束 CRUD ハンドラーの、利用者に見えるエラー応答（韓国語）。writeErr でそのまま UI のトーストに出る。
-// 用語: 约束→制約（ko.json の約束/制約の表記と揃える）、任务→タスク。追加/修正/削除の文言は
+// 用語: 约束→制約（ja.json の約束/制約の表記と揃える）、任务→タスク。追加/修正/削除の文言は
 // goals_api.go の errGoalTaskDeleting* と同じ文型で、kind の検証は intercept.go の
 // 「値は … のいずれかでなければなりません」パターンに従う。
 var (
-	errConstraintTaskDeletingAdd    = locale.T("작업을 삭제하는 중이라 제약을 추가할 수 없습니다", "タスクを削除中のため、制約を追加できません")
-	errConstraintTaskDeletingEdit   = locale.T("작업을 삭제하는 중이라 제약을 수정할 수 없습니다", "タスクを削除中のため、制約を変更できません")
-	errConstraintTaskDeletingDelete = locale.T("작업을 삭제하는 중이라 제약을 삭제할 수 없습니다", "タスクを削除中のため、制約を削除できません")
-	errConstraintTextEmpty          = locale.T("제약 내용은 비워 둘 수 없습니다", "制約の内容は空にできません")
-	errConstraintKindInvalid        = locale.T("kind 값은 allow 또는 deny 중 하나여야 합니다", "kind の値は allow または deny のいずれかにしてください")
+	errConstraintTaskDeletingAdd    = locale.T("タスクを削除中のため、制約を追加できません")
+	errConstraintTaskDeletingEdit   = locale.T("タスクを削除中のため、制約を変更できません")
+	errConstraintTaskDeletingDelete = locale.T("タスクを削除中のため、制約を削除できません")
+	errConstraintTextEmpty          = locale.T("制約の内容は空にできません")
+	errConstraintKindInvalid        = locale.T("kind の値は allow または deny のいずれかにしてください")
 )
 
 // constraintInjectPlanner / constraintInjectWorker 报告是否把操作约束注入对应 agent 的

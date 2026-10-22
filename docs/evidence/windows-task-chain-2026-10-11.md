@@ -1,4 +1,3 @@
-> 韓国語版は [windows-task-chain-2026-10-11.ko.md](windows-task-chain-2026-10-11.ko.md) です。
 
 # Windows 予約タスクチェーンの検証記録 — 2026-10-11
 

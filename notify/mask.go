@@ -72,9 +72,9 @@ type ErrDestinationChangedWithoutCredentials struct {
 }
 
 func (e *ErrDestinationChangedWithoutCredentials) Error() string {
-	return locale.T("대상 주소(", "対象アドレス(") + strings.Join(e.Changed, ", ") + locale.T(")가 변경되었습니다. 자격 증명 필드(", ")が変更されました。認証情報のフィールド(") +
-		strings.Join(e.Missing, ", ") + locale.T(")를 함께 다시 입력하세요: 새 값을 넣거나, 비워 두어 더는 자격 증명이 필요 없음을 표시하세요. ", ")も一緒に入力し直してください: 新しい値を入れるか、空欄にして、もう認証情報が不要であることを示してください。") +
-		locale.T("기존 자격 증명은 이전 주소에만 유효하므로, 그대로 사용하면 새 주소에 넘겨주는 셈입니다.", "既存の認証情報は以前のアドレスにのみ有効なため、そのまま使うと新しいアドレスに渡してしまうことになります。")
+	return locale.T("対象アドレス(") + strings.Join(e.Changed, ", ") + locale.T(")が変更されました。認証情報のフィールド(") +
+		strings.Join(e.Missing, ", ") + locale.T(")も一緒に入力し直してください: 新しい値を入れるか、空欄にして、もう認証情報が不要であることを示してください。") +
+		locale.T("既存の認証情報は以前のアドレスにのみ有効なため、そのまま使うと新しいアドレスに渡してしまうことになります。")
 }
 
 // PrepareConfigUpdate 合并渠道配置，并处理「目标地址变更」这一安全敏感情况。
@@ -103,7 +103,7 @@ func (e *ErrDestinationChangedWithoutCredentials) Error() string {
 func PrepareConfigUpdate(kind string, stored, incoming map[string]any) (map[string]any, error) {
 	channel, ok := Get(kind)
 	if !ok {
-		return nil, fmt.Errorf(locale.T("등록되지 않은 채널 유형입니다: %q", "登録されていないチャンネルの種類です: %q"), kind)
+		return nil, fmt.Errorf(locale.T("登録されていないチャンネルの種類です: %q"), kind)
 	}
 	secrets := channel.SecretKeys()
 	destinations := channel.DestinationKeys()
@@ -176,7 +176,7 @@ func rejectMaskedInContainers(incoming map[string]any, secretKeys []string) erro
 			continue
 		}
 		if strings.Contains(string(encoded), MaskedPrefix) {
-			return fmt.Errorf(locale.T("%s 필드의 내용에 마스킹 표시(%q)가 들어 있습니다. 이 필드는 전체를 비워 두어 기존 값을 유지하거나 전체를 새 값으로 제출해야 하며, 구조체 내부에 마스킹 표시를 끼워 넣을 수 없습니다", "%s フィールドの内容にマスク表示(%q)が含まれています。このフィールドは、全体を空にして既存の値を維持するか、全体を新しい値として送信する必要があり、構造体の内部にマスク表示を差し込むことはできません"),
+			return fmt.Errorf(locale.T("%s フィールドの内容にマスク表示(%q)が含まれています。このフィールドは、全体を空にして既存の値を維持するか、全体を新しい値として送信する必要があり、構造体の内部にマスク表示を差し込むことはできません"),
 				key, MaskedPrefix)
 		}
 	}

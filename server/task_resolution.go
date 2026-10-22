@@ -19,15 +19,15 @@ type taskLLMResolution struct {
 }
 
 // ユーザーに見える理由・ソース名（GET /api/tasks/{id}/llm/resolution の応答）。タスクの LLM 設定チェーンと
-// system/llm 画面にそのまま描画されるので、ko.json の taskDetail.llm 名前空間の表記（設定・グローバル・
+// system/llm 画面にそのまま描画されるので、ja.json の taskDetail.llm 名前空間の表記（設定・グローバル・
 // 割り当て量・設定チェーン）に合わせる。Source の enum 値と英語のエラー文言は翻訳対象ではない。
 var (
-	reasonLLMProfileMissing     = locale.T("LLM 설정을 찾을 수 없습니다", "LLM 設定が見つかりません")
-	reasonLLMProfileNoAPIKey    = locale.T("LLM 설정에 API Key 가 지정되지 않았습니다", "LLM 設定に API Key が指定されていません")
-	reasonLLMProfileInvalid     = locale.T("LLM 설정 형식 또는 매개변수가 올바르지 않습니다", "LLM 設定の形式またはパラメーターが正しくありません")
-	reasonTaskLLMChainExhausted = locale.T("작업 LLM 설정 체인의 할당량을 모두 소진했습니다", "タスクの LLM 設定チェーンの割り当て量をすべて使い切りました")
-	reasonNoLLMAvailable        = locale.T("사용 가능한 LLM 설정이 없습니다", "利用できる LLM 設定がありません")
-	sourceNameGlobalConfig      = locale.T("전역 설정", "グローバル設定")
+	reasonLLMProfileMissing     = locale.T("LLM 設定が見つかりません")
+	reasonLLMProfileNoAPIKey    = locale.T("LLM 設定に API Key が指定されていません")
+	reasonLLMProfileInvalid     = locale.T("LLM 設定の形式またはパラメーターが正しくありません")
+	reasonTaskLLMChainExhausted = locale.T("タスクの LLM 設定チェーンの割り当て量をすべて使い切りました")
+	reasonNoLLMAvailable        = locale.T("利用できる LLM 設定がありません")
+	sourceNameGlobalConfig      = locale.T("グローバル設定")
 )
 
 func (s *Server) resolutionFromProfile(p *db.LLMProfile, source string) taskLLMResolution {

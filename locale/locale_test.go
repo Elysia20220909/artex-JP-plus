@@ -2,36 +2,24 @@ package locale
 
 import "testing"
 
-func TestTReturnsKoreanWhenKO(t *testing.T) {
-	restore := SetForTest(KO)
-	defer restore()
-	if got := T("한국어", "日本語"); got != "한국어" {
-		t.Fatalf("ko locale: got %q", got)
-	}
-}
-
-func TestTSwitchesToJapanese(t *testing.T) {
-	restore := SetForTest(JA)
-	defer restore()
-	if got := T("한국어", "日本語"); got != "日本語" {
+func TestTReturnsJapanese(t *testing.T) {
+	if got := T("日本語"); got != "日本語" {
 		t.Fatalf("ja locale: got %q", got)
 	}
 }
 
-func TestResolveDefaultsToJapanese(t *testing.T) {
-	if resolve("") != JA {
-		t.Fatalf("empty locale should fall back to ja")
+func TestResolveAlwaysJapanese(t *testing.T) {
+	for _, v := range []string{"", "fr", "zh", "ja", "ko", "KO"} {
+		if resolve(v) != JA {
+			t.Fatalf("resolve(%q) should be ja", v)
+		}
 	}
-	if resolve("fr") != JA {
-		t.Fatalf("unknown locale should fall back to ja")
-	}
-	if resolve("zh") != JA {
-		t.Fatalf("unsupported locale should fall back to ja")
-	}
-	if resolve("ja") != JA {
-		t.Fatalf("ja should resolve to JA")
-	}
-	if resolve("ko") != KO {
-		t.Fatalf("explicit ko should resolve to KO")
+}
+
+func TestSetForTestRestores(t *testing.T) {
+	restore := SetForTest(JA)
+	restore()
+	if Current() != JA {
+		t.Fatalf("current = %q, want ja", Current())
 	}
 }

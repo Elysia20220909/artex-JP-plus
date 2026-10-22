@@ -180,7 +180,7 @@ func TestUploadSkillGBKNames(t *testing.T) {
 	}
 }
 
-// An archive we genuinely cannot decode should name the method in Korean instead of
+// An archive we genuinely cannot decode should name the method in Japanese instead of
 // surfacing "zip: unsupported compression algorithm".
 func TestUploadSkillUnsupportedMethod(t *testing.T) {
 	data := buildZip(t,
@@ -191,7 +191,7 @@ func TestUploadSkillUnsupportedMethod(t *testing.T) {
 		t.Fatalf("status = %d, want 400 (body %s)", rr.Code, rr.Body)
 	}
 	msg, _ := out["error"].(string)
-	if !strings.Contains(msg, "Deflate64") || !strings.Contains(msg, locale.T("지원하지 않는 압축 방식", "対応していない圧縮方式")) {
+	if !strings.Contains(msg, "Deflate64") || !strings.Contains(msg, locale.T("対応していない圧縮方式")) {
 		t.Fatalf("error = %q, want a Korean message naming Deflate64", msg)
 	}
 }
@@ -212,8 +212,8 @@ func TestUploadSkillEncrypted(t *testing.T) {
 	if rr.Code != 400 {
 		t.Fatalf("status = %d, want 400 (body %s)", rr.Code, rr.Body)
 	}
-	if msg, _ := out["error"].(string); !strings.Contains(msg, locale.T("암호화", "暗号化")) {
-		t.Fatalf("error = %q, want 암호화 hint", msg)
+	if msg, _ := out["error"].(string); !strings.Contains(msg, locale.T("暗号化")) {
+		t.Fatalf("error = %q, want 暗号化 hint", msg)
 	}
 }
 
@@ -228,8 +228,8 @@ func TestUploadSkillRejectsTraversal(t *testing.T) {
 	if rr.Code != 400 {
 		t.Fatalf("status = %d, want 400 (body %s)", rr.Code, rr.Body)
 	}
-	if msg, _ := out["error"].(string); !strings.Contains(msg, locale.T("잘못된 경로", "正しくないパス")) {
-		t.Fatalf("error = %q, want 잘못된 경로", msg)
+	if msg, _ := out["error"].(string); !strings.Contains(msg, locale.T("正しくないパス")) {
+		t.Fatalf("error = %q, want 不正なパス", msg)
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
 		t.Fatalf("upload left files behind: %v", entries)

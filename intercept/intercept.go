@@ -31,15 +31,15 @@ import (
 // （判定プロンプト本文）は翻訳せず、[模型] センチネル（decision_source の分類用 · UI では
 // 表示前に除去 · db の SQL LIKE・HasPrefix の消費箇所と結合）も原文のまま残す。
 var (
-	msgReviewContextIncomplete = locale.T("검토 맥락이 완전하지 않아 사람의 확인이 필요합니다: ", "レビューの文脈が不完全なため、人による確認が必要です: ")
-	msgModelApprovalFailed     = locale.T("모델 승인에 실패하여 실패 정책에 따라 처리합니다: ", "モデルによる承認に失敗したため、失敗ポリシーに従って処理します: ")
-	msgModelOutputUnparsable   = locale.T("모델 출력을 해석할 수 없어 실패 정책에 따라 처리합니다", "モデルの出力を解釈できないため、失敗ポリシーに従って処理します")
-	msgToolApprovalRequestFmt  = locale.T("도구 %s 승인 요청 (#%d)", "ツール %s の承認リクエスト (#%d)")
-	reasonWorkCanceled         = locale.T("작업이 취소되었습니다", "タスクがキャンセルされました")
-	reasonWorkCanceledPreExec  = locale.T("실행 전에 작업이 취소되었습니다", "実行前にタスクがキャンセルされました")
-	reasonApprovalTimeout      = locale.T("승인 시간이 초과되어 시간 초과 정책에 따라 처리합니다", "承認がタイムアウトしたため、タイムアウトポリシーに従って処理します")
-	reasonManualDeny           = locale.T("사람이 실행을 거부했습니다", "人が実行を拒否しました")
-	reasonManualAllow          = locale.T("사람이 실행을 허용했습니다", "人が実行を許可しました")
+	msgReviewContextIncomplete = locale.T("レビューの文脈が不完全なため、人による確認が必要です: ")
+	msgModelApprovalFailed     = locale.T("モデルによる承認に失敗したため、失敗ポリシーに従って処理します: ")
+	msgModelOutputUnparsable   = locale.T("モデルの出力を解釈できないため、失敗ポリシーに従って処理します")
+	msgToolApprovalRequestFmt  = locale.T("ツール %s の承認リクエスト (#%d)")
+	reasonWorkCanceled         = locale.T("タスクがキャンセルされました")
+	reasonWorkCanceledPreExec  = locale.T("実行前にタスクがキャンセルされました")
+	reasonApprovalTimeout      = locale.T("承認がタイムアウトしたため、タイムアウトポリシーに従って処理します")
+	reasonManualDeny           = locale.T("人が実行を拒否しました")
+	reasonManualAllow          = locale.T("人が実行を許可しました")
 )
 
 // ctxKey is the unexported context key type to avoid collisions.
@@ -509,11 +509,11 @@ func (i *Interceptor) Judge(ctx context.Context, tool string, arguments json.Raw
 func judgeActionLabel(action string) string {
 	switch action {
 	case "allow":
-		return locale.T("허용", "許可")
+		return locale.T("許可")
 	case "deny":
-		return locale.T("차단", "ブロック")
+		return locale.T("ブロック")
 	case "ask":
-		return locale.T("확인 요청", "確認を求める")
+		return locale.T("確認を求める")
 	default:
 		return action
 	}
@@ -567,9 +567,9 @@ func ruleMatches(r compiledRule, toolName string, input []byte) bool {
 func defaultMessage(action, name string) string {
 	switch action {
 	case "deny":
-		return locale.T("가로채기 규칙 [", "インターセプトルール [") + name + locale.T("] 에 따라 이 도구를 실행할 수 없습니다", "] により、このツールは実行できません")
+		return locale.T("インターセプトルール [") + name + locale.T("] により、このツールは実行できません")
 	case "ask":
-		return locale.T("가로채기 규칙 [", "インターセプトルール [") + name + locale.T("] 에 따라 사용자 승인이 필요합니다. 잠시 기다려 주세요", "] により、ユーザーの承認が必要です。しばらくお待ちください")
+		return locale.T("インターセプトルール [") + name + locale.T("] により、ユーザーの承認が必要です。しばらくお待ちください")
 	default:
 		return ""
 	}
@@ -682,7 +682,7 @@ func (i *Interceptor) HandleAsk(ctx context.Context, convID int64, dec Decision,
 	}
 }
 
-var ErrAlreadyDecided = errors.New(locale.T("이미 처리되었거나 존재하지 않는 승인입니다. 기록을 새로 고쳐 주세요", "すでに処理されたか、存在しない承認です。記録を再読み込みしてください"))
+var ErrAlreadyDecided = errors.New(locale.T("すでに処理されたか、存在しない承認です。記録を再読み込みしてください"))
 
 // Decide resolves a pending request. Called by the HTTP decide endpoint.
 func (i *Interceptor) Decide(pendingID int64, allowed bool) error {

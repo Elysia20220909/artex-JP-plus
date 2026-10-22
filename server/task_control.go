@@ -21,17 +21,17 @@ const maxBatchControlIDs = 100
 // バッチ（controlTasksBatch）の制御応答が主な用途であり、オーケストレーターの pause ツール
 // （orchestration.go）が err.Error() を再参照するときも同じ文言が使われる。
 var (
-	errTaskCtrlDeleting      = locale.T("작업을 삭제하는 중이라 제어할 수 없습니다", "タスクを削除中のため、制御できません")
-	errTaskCtrlTerminalPause = locale.T("종료된 작업은 일시정지할 수 없습니다", "終了したタスクは一時停止できません")
-	errTaskCtrlAlreadyPaused = locale.T("작업이 이미 일시정지되어 있습니다", "タスクはすでに一時停止しています")
-	errTaskCtrlBatchSizeFmt  = locale.T("task_ids 개수는 1~%d개여야 합니다", "task_ids の件数は1~%d件にしてください")
+	errTaskCtrlDeleting      = locale.T("タスクを削除中のため、制御できません")
+	errTaskCtrlTerminalPause = locale.T("終了したタスクは一時停止できません")
+	errTaskCtrlAlreadyPaused = locale.T("タスクはすでに一時停止しています")
+	errTaskCtrlBatchSizeFmt  = locale.T("task_ids の件数は1~%d件にしてください")
 
-	errIntentCtrlInheritedReadonly = locale.T("상속된 의도는 읽기 전용이라 제어할 수 없습니다", "継承した意図は読み取り専用のため、制御できません")
-	errIntentCtrlOnlyRunningPause  = locale.T("실행 중인 의도만 일시정지할 수 있습니다", "実行中の意図のみ一時停止できます")
-	errIntentCtrlOnlyPausedResume  = locale.T("일시정지된 의도만 재개할 수 있습니다", "一時停止した意図のみ再開できます")
-	errIntentCtrlStateConflictFmt  = locale.T("%w: 의도가 더 이상 paused 상태가 아닙니다", "%w: 意図はもう paused の状態ではありません")
-	errIntentCtrlOnlyDeletable     = locale.T("대기 중·실행 중·일시정지 상태의 의도만 삭제할 수 있습니다", "待機中・実行中・一時停止の状態の意図のみ削除できます")
-	errIntentCtrlReasonRequired    = locale.T("삭제 사유를 입력하세요", "削除の理由を入力してください")
+	errIntentCtrlInheritedReadonly = locale.T("継承した意図は読み取り専用のため、制御できません")
+	errIntentCtrlOnlyRunningPause  = locale.T("実行中の意図のみ一時停止できます")
+	errIntentCtrlOnlyPausedResume  = locale.T("一時停止した意図のみ再開できます")
+	errIntentCtrlStateConflictFmt  = locale.T("%w: 意図はもう paused の状態ではありません")
+	errIntentCtrlOnlyDeletable     = locale.T("待機中・実行中・一時停止の状態の意図のみ削除できます")
+	errIntentCtrlReasonRequired    = locale.T("削除の理由を入力してください")
 )
 
 type taskControlResult struct {
@@ -165,7 +165,7 @@ func (s *Server) applyTaskControlWithCause(t *Task, action string, pauseCause er
 	default:
 		return out, fmt.Errorf("action must be pause|resume")
 	}
-	log.Printf("[task] #%s %s", t.ID, map[string]string{"pause": locale.T("일시정지됨", "一時停止済み"), "resume": locale.T("재개됨", "再開済み")}[action])
+	log.Printf("[task] #%s %s", t.ID, map[string]string{"pause": locale.T("一時停止済み"), "resume": locale.T("再開済み")}[action])
 	return out, nil
 }
 

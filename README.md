@@ -8,9 +8,9 @@
 
 </div>
 
-> このリポジトリは**日本語版**です。UI とバックエンドの既定言語は日本語です。韓国語 UI は `ARTEX_LOCALE=ko`（フロントエンドは `NEXT_PUBLIC_LOCALE=ko`）で選べます（[UI の言語](#ui-の言語)）。韓国語の README は [README.ko.md](README.ko.md) に残しています。原文にない記述は、「**日本語版の補足**」と明記した箇所だけです。リンク先のうち、まだ韓国語のままの文書には「（韓国語）」と添えています。
+> このリポジトリは**日本語版**です。UI とバックエンドの言語は日本語です。廃止した `ARTEX_LOCALE=ko` と `NEXT_PUBLIC_LOCALE=ko` を指定しても日本語になります（[UI の言語](#ui-の言語)）。原文にない記述は、「**日本語版の補足**」と明記した箇所だけです。
 
-[ARTEX](https://github.com/Autumn-27/ARTEX) の[韓国語版 artex-ko](https://github.com/jiwoochris/artex-ko) を土台に拡張しました。既存の脆弱性点検の機能と Go・Next.js・PostgreSQL の構成を保ちながら、点検のあとの検知・遮断の確認、脆弱性なしで始められるインシデント調査、検知ルールの改善評価を、ひとつのウェブアプリにつなげます。原作と韓国語版の著作権表示と [AGPL-3.0 ライセンス](LICENSE)は維持します。土台となるプロジェクトの[中国語の文書](README.zh.md)と[英語の文書](README.en.md)は参考用に保存しており、[日本語の文書](README.md)（既定 UI は日本語。韓国語は `ARTEX_LOCALE=ko`）を正本とします。この拡張の実行方法は、以下の案内に従ってください。
+[ARTEX](https://github.com/Autumn-27/ARTEX) の[韓国語版 artex-ko](https://github.com/jiwoochris/artex-ko) を土台に拡張しました。既存の脆弱性点検の機能と Go・Next.js・PostgreSQL の構成を保ちながら、点検のあとの検知・遮断の確認、脆弱性なしで始められるインシデント調査、検知ルールの改善評価を、ひとつのウェブアプリにつなげます。原作と韓国語版の著作権表示と [AGPL-3.0 ライセンス](LICENSE)は維持します。土台となるプロジェクトの[中国語の文書](README.zh.md)と[英語の文書](README.en.md)は参考用に保存しており、[日本語の文書](README.md)（UI は日本語）を正本とします。この拡張の実行方法は、以下の案内に従ってください。
 
 - [利用ガイド](docs/USER_GUIDE_JA.md)：診断・防御の検証・侵害調査の、主な使用手順。
 
@@ -88,25 +88,24 @@ cd artex-defense
 
 > **日本語版の補足：**この節は、言語の切り替え方をまとめた追記です。
 
-引数なしの `./scripts/local-start.sh` は、**日本語 UI** で起動します。UI の言語は **ビルド時**に決まります。`ARTEX_LOCALE` で選びます。
+引数なしの `./scripts/local-start.sh` は、**日本語 UI** で起動します。UI の言語は **ビルド時**に決まります。
 
 | 値 | 言語 |
 | --- | --- |
 | `ja`（既定） | 日本語 |
-| `ko` | 韓国語 |
 | `zh` | 中国語（上流の原文を保存したもの。フロントエンドのみ） |
+| `ko` および未知の値 | 日本語にフォールバック（廃止） |
 
 ```sh
-# Docker（標準の経路）：言語を変えると UI が再ビルドされます
+# Docker（標準の経路）
 ./scripts/local-start.sh                 # 既定は日本語
-ARTEX_LOCALE=ko ./scripts/local-start.sh # 韓国語 UI
 
-# 開発：フロントエンドだけを韓国語で起動
-cd web && NEXT_PUBLIC_LOCALE=ko npm run dev
+# 開発：フロントエンド
+cd web && npm run dev
 ```
 
-- 日本語の文言は `web/messages/ja.json`、韓国語は `web/messages/ko.json` にあります。キー構成は同じです。韓国語のカタログは削除していません。
-- バックエンドが返すエラー文言・調査レポートの定型文・ログ通知も、既定では日本語です。`ARTEX_LOCALE=ko` で韓国語に戻ります（バックエンドが対応するのは `ko` / `ja` のみで、それ以外の値は `ja` として動作します）。
+- 日本語の文言は `web/messages/ja.json` にあります。上流照合用の中国語は `web/messages/zh.json` です。韓国語カタログ `ko.json` は削除しました。
+- バックエンドが返すエラー文言・調査レポートの定型文・ログ通知も日本語です。`ARTEX_LOCALE` が未設定でも、`ko` でも、未知の値でも、日本語として動作します。フロントエンドの `zh` だけは、上流照合用の中国語カタログです。
 - エージェントの内部の推論プロンプトは、判断性能を保つため、言語によらず原文のままです。
 
 ## 実行とテスト
@@ -175,14 +174,14 @@ docker compose --env-file .env.local -f docker-compose.local.yml stop
 >
 > - **許可のない使用は、それ自体が犯罪になります。**ご自身が所有している、または書面で明示的な許可を得た対象でない限り、いかなるシステムに対しても、スキャン・探知・エクスプロイトを実行しないでください。大韓民国では、権限なく情報通信網に侵入する行為は情報通信網法違反であり、個人情報が関わる場合は、個人情報保護法も併せて適用されます。
 > - **本番のサービスや他人の資産を対象にしないでください。**学習・研究、およびご自身が所有するローカルの隔離環境（OWASP Juice Shop・DVWA のように、意図的に脆弱に作られた環境）でのみ、検証してください。
-> - **防御する側の視点でお読みください。**このリポジトリーは、自律型 AI 攻撃の検知シグネチャーやハードニングのチェックリストのような、防御・検知の資料も、併せて整理していきます。→ **[自律型 AI 攻撃の防御・検知ガイド](docs/defense.md)**（[韓国語版](docs/defense-ko.md)、[英語版](docs/defense-en.md)もあります）
+> - **防御する側の視点でお読みください。**このリポジトリーは、自律型 AI 攻撃の検知シグネチャーやハードニングのチェックリストのような、防御・検知の資料も、併せて整理していきます。→ **[自律型 AI 攻撃の防御・検知ガイド](docs/defense.md)**（[韓国語版](docs/defense.md)、[英語版](docs/defense-en.md)もあります）
 > - **【日本語版の補足】日本の法令にも注意してください。**日本では、他人のコンピューターに権限なくアクセスする行為は**不正アクセス行為の禁止等に関する法律**に、個人情報が関わる場合は**個人情報の保護に関する法律**にも、抵触するおそれがあります。
 >
 > この警告と、下の[ライセンスと免責](#ライセンスと免責)に同意しない場合は、このリポジトリーをダウンロードしたり、使用したりしないでください。
 
 ---
 
-> **この日本語版は、中国発のオープンソースプロジェクト [Autumn-27/ARTEX](https://github.com/Autumn-27/ARTEX)（AGPL-3.0）の韓国語版を土台に、利用者に見える成果物の既定を日本語にしたものです。**エージェントの判断性能を保つため、内部の推論プロンプトは原文のままです。検知結果・要約・レポート・対話の応答の既定は日本語で、韓国語は `ARTEX_LOCALE=ko` です。方針の由来は下の「なぜ韓国語版を土台にしたのか」で説明します。
+> **この日本語版は、中国発のオープンソースプロジェクト [Autumn-27/ARTEX](https://github.com/Autumn-27/ARTEX)（AGPL-3.0）の韓国語版を土台に、利用者に見える成果物の既定を日本語にしたものです。**エージェントの判断性能を保つため、内部の推論プロンプトは原文のままです。検知結果・要約・レポート・対話の応答は日本語です。方針の由来は下の「なぜ韓国語版を土台にしたのか」で説明します。
 
 ARTEX は、LLM が操る複数のエージェントが、**自ら目標を分割し、実際のツールを実行し、見つけた資産と脆弱性をグラフに積み上げながら**、侵入テストの過程を自律的に進めていくシステムです。Go の単一バイナリひとつに Next.js のフロントエンドが内蔵されており、データは PostgreSQL に保存されます。
 
@@ -203,7 +202,7 @@ ARTEX は、**ご自身が所有している、または書面で明示的な許
 
 ## なぜ韓国語版を土台にしたのか
 
-原作の ARTEX は、プロンプト・UI・文書がすべて中国語で書かれており、韓国のユーザーが結果を読んでチームと共有するのが面倒でした。土台の韓国語版は、次の点を目標にしていました。この日本語版でも、頭脳は原文のまま、利用者に見える成果物だけを訳す境界は同じです。既定の出力言語は日本語で、韓国語は `ARTEX_LOCALE=ko` です。
+原作の ARTEX は、プロンプト・UI・文書がすべて中国語で書かれており、韓国のユーザーが結果を読んでチームと共有するのが面倒でした。土台の韓国語版は、次の点を目標にしていました。この日本語版でも、頭脳は原文のまま、利用者に見える成果物だけを訳す境界は同じです。出力言語は日本語です。
 
 - **成果物の翻訳**：エージェントが人に出力する、検知結果・事実の要約・最終レポート・対話の応答を訳します。コマンド・ペイロード・コード・URL・ログの原文は、分析に必要なので、元のままにします。韓国語版ではこれを韓国語にし、この日本語版の既定では日本語にします。
 - **性能の維持**：エージェントの判断を左右する、内部の推論プロンプト（行動指針の本文）は翻訳しません。原文でベンチマークされた動作を維持し、出力の言語だけを変えることで、翻訳による品質の低下を避けます。
@@ -212,7 +211,7 @@ ARTEX は、**ご自身が所有している、または書面で明示的な許
 
 > ローカライズの境界と設計の方針は、リポジトリーの作業文書に、より詳しく書かれています。上流（upstream）のリポジトリーの変更を照らし合わせやすいように、原作の中国語の文書は `README.zh.md` として保存します。
 
-> **日本語版の補足：**既定では、UI・バックエンドの応答に加えて、エージェントの成果物の出力言語も日本語に誘導されます（内部の推論プロンプトは原文のままです）。韓国語で出したいときは `ARTEX_LOCALE=ko` を指定します。詳しくは、[UI の言語](#ui-の言語)を参照してください。
+> **日本語版の補足：**UI・バックエンドの応答に加えて、エージェントの成果物の出力言語も日本語に誘導されます（内部の推論プロンプトは原文のままです）。詳しくは、[UI の言語](#ui-の言語)を参照してください。
 
 ---
 
@@ -223,7 +222,7 @@ ARTEX は、**ご自身が所有している、または書面で明示的な許
 <p align="center">
   <img src="screenshots/ko/dashboard.png" width="900" alt="ダッシュボード：全体の概要画面"><br>
   <sub><b>ダッシュボード</b>：アクティブなタスク・確認された脆弱性・資産ノード・LLM トークンの消費と、アクティビティの流れを、ひとつの画面で見ます。</sub><br>
-  <sub>このダッシュボードの画面は、ラベルをローカライズする前に取ったデモのキャプチャーなので、「LLM Token 消費」（画面の韓国語 UI では「LLM Token 소비」）カードのデータ源の名前が、まだコードの識別子 <code>llm_usage</code> のまま見えています。現在のビルドは、同じ場所を、新方式の「計量台帳」・旧方式の「アクティビティ統計」と表示します。</sub>
+  <sub>このダッシュボードの画面は、以前の韓国語 UI のキャプチャーで、画像自体は取り直していません。カードのデータ源の名前が、まだコードの識別子 <code>llm_usage</code> のまま見えています。現在のビルドは、同じ場所を、新方式の「計量台帳」・旧方式の「アクティビティ統計」と表示します。</sub>
 </p>
 
 <p align="center">
@@ -305,7 +304,7 @@ ARTEX は、**ご自身が所有している、または書面で明示的な許
 
 > **OpenAI 互換の経路の、トークン上限の落とし穴。**`gpt-4o` のような OpenAI 系のモデルは、応答トークンの上限が 16,384 です。ところが、OpenAI 互換のリクエストには、既定でより大きな出力上限（32,768）が載るため、そのままにすると、すべての呼び出しが `400 (max_tokens is too large)` で失敗します。その場合は、**LLM 設定で、該当するプロファイルの `max_tokens` を 16,384 以下に指定**してください。Anthropic 系（既定のモデル `claude-opus-4-8` など）は 32,768 を許容するので、この落とし穴にはかかりません。
 
-> **日本語版の補足：**既定（`ARTEX_LOCALE` 未設定、または `ja`）では、上の説明の「韓国語」を「日本語」に読み替えます。韓国語で出力させたいときは `ARTEX_LOCALE=ko` を指定してください。タスクの指示に出力言語を明記すると、忠実度が上がる点も同じです。
+> **日本語版の補足：**上の説明の出力言語は日本語です。タスクの指示に出力言語を明記すると、忠実度が上がる点は同じです。
 
 ### リバースプロキシでのデプロイ（HTTPS / 443 のみ開放）
 
@@ -487,18 +486,18 @@ flowchart TB
 
 このリポジトリーは、自律型 AI 攻撃を**防御する側**が、その動作原理を理解し、検知・遮断の能力を養えるように助けることを、目標にしています。上のアーキテクチャーで見た ARTEX の動作を、**防御者の視点**に裏返して、何を観測し、どこを締めるべきかを整理したガイドを置いています。
 
-- **[自律型 AI 攻撃の防御・検知ガイド (docs/defense.md)](docs/defense.md)**（[韓国語版](docs/defense-ko.md)、[英語版](docs/defense-en.md)）
+- **[自律型 AI 攻撃の防御・検知ガイド (docs/defense.md)](docs/defense.md)**（[韓国語版](docs/defense.md)、[英語版](docs/defense-en.md)）
   - 自律型 AI 攻撃が、従来のスキャナーと何が違うのか、なぜ検知が難しく、それでもどう検知するのか
   - 防御者が観測できる指紋（IoC・行動シグネチャー）：対象の視点とフォレンジックの視点に区分
   - 攻撃者が狙う入口と、ハードニング（補助認証・本人確認、API の認可、クレデンシャルスタッフィング、セッション・秘密の管理）
   - WAF・SIEM・認証ログの検知ルール（疑似ルール）、ハードニングのチェックリスト、インシデント対応の要約
   - 韓国の公式な侵害指標・セキュリティ勧告のチャンネル（KISA・金融保安院・個人情報保護委員会）と、韓国の国内法上の届出義務
 - **[Defense & Detection Guide (英語版 · docs/defense-en.md)](docs/defense-en.md)**：海外のチーム・協力者と共有できる、同じ内容の英語版です。
-- **[配布用の検知ルール (detections/README.md)](detections/README.md)**（韓国語版は [detections/README.ko.md](detections/README.ko.md)）：上のガイドの指紋の検知を、すぐに使えるルールとして提供します。ホスト・ログ・SIEM の層は [Sigma](https://sigmahq.io) ルール（アトミック・相関、`sigma convert` で Splunk・Elasticsearch などに変換）に、ネットワークの層は、enrich のプローブと norma SDK の WebFetch の User-Agent を狙った [Suricata](https://suricata.io) ルールに、分けて収めました。
-  - **[ATT&CK カバレッジレイヤー (detections/attack/README.md)](detections/attack/README.md)**（韓国語版は [detections/attack/README.ko.md](detections/attack/README.ko.md)）：上のルールが狙う MITRE ATT&CK の技術を、[Navigator](https://mitre-attack.github.io/attack-navigator/) のレイヤー（JSON）にまとめ、どの攻撃行為にどのルールがかかるのかを、ひと目で見られるようにしました。技術は、ルールの `attack.*` タグからだけ取っており、推測で入れた項目はありません。
-  - **[機械が読める侵害指標のリスト (detections/indicators/README.md)](detections/indicators/README.md)**（韓国語版は [detections/indicators/README.ko.md](detections/indicators/README.ko.md)）：ARTEX が実際に出す固有の指紋を、CSV の1ファイル（`artex_indicators.csv`）に集め、同じ指標を MISP のイベント（`artex_indicators.misp.json`）としても併せて提供します。SIEM の参照テーブルや、脅威インテリジェンスのプラットフォーム（MISP・C-TAS・FSI など、MISP 形式を受け取るところ）に、そのまま取り込める侵害指標（IoC）です。すべての値は、リポジトリーのソースで確認した文字列で、各行に、出典のファイルと検知ルールを併せて記しました。
-  - **[ホストのトリアージ(triage)スクリプト (detections/triage/README.md)](detections/triage/README.md)**（韓国語版は [detections/triage/README.ko.md](detections/triage/README.ko.md)）：SIEM やネットワークセンサーなしで、不審なホスト1台のシェルの前に立つ対応者のための、読み取り専用のスクリプト [`artex_host_triage.py`](detections/triage/artex_host_triage.py) です。上のルールと同じ指紋を点検し、さらに、ログやネットワークでは観測されないために、侵害指標の CSV が意図的に Sigma ルールなしで置いている、3つのホスト・DB の指標（サーバーのリッスンポート、記録プロキシのエンドポイント、PostgreSQL の探索スキーマ）まで、ホストで直接確認します。追加のインストールなしで、標準ライブラリーだけで動作し、各発見は、対応する侵害指標の行と同じ限界を持つ、トリアージの手がかりにすぎず、それ自体で断定する根拠ではありません。
-  - 上のルール・レイヤー・指標と、ホストのトリアージスクリプトの自己テストは、すべてリポジトリーのテスト（[detections/tests/README.md](detections/tests/README.md)、韓国語版は [detections/tests/README.ko.md](detections/tests/README.ko.md)）で再実行して検証します。動かせない検知ルールは、主張にすぎないという原則に従います。
+- **[配布用の検知ルール (detections/README.md)](detections/README.md)**（韓国語版は [detections/README.md](detections/README.md)）：上のガイドの指紋の検知を、すぐに使えるルールとして提供します。ホスト・ログ・SIEM の層は [Sigma](https://sigmahq.io) ルール（アトミック・相関、`sigma convert` で Splunk・Elasticsearch などに変換）に、ネットワークの層は、enrich のプローブと norma SDK の WebFetch の User-Agent を狙った [Suricata](https://suricata.io) ルールに、分けて収めました。
+  - **[ATT&CK カバレッジレイヤー (detections/attack/README.md)](detections/attack/README.md)**（韓国語版は [detections/attack/README.md](detections/attack/README.md)）：上のルールが狙う MITRE ATT&CK の技術を、[Navigator](https://mitre-attack.github.io/attack-navigator/) のレイヤー（JSON）にまとめ、どの攻撃行為にどのルールがかかるのかを、ひと目で見られるようにしました。技術は、ルールの `attack.*` タグからだけ取っており、推測で入れた項目はありません。
+  - **[機械が読める侵害指標のリスト (detections/indicators/README.md)](detections/indicators/README.md)**（韓国語版は [detections/indicators/README.md](detections/indicators/README.md)）：ARTEX が実際に出す固有の指紋を、CSV の1ファイル（`artex_indicators.csv`）に集め、同じ指標を MISP のイベント（`artex_indicators.misp.json`）としても併せて提供します。SIEM の参照テーブルや、脅威インテリジェンスのプラットフォーム（MISP・C-TAS・FSI など、MISP 形式を受け取るところ）に、そのまま取り込める侵害指標（IoC）です。すべての値は、リポジトリーのソースで確認した文字列で、各行に、出典のファイルと検知ルールを併せて記しました。
+  - **[ホストのトリアージ(triage)スクリプト (detections/triage/README.md)](detections/triage/README.md)**（韓国語版は [detections/triage/README.md](detections/triage/README.md)）：SIEM やネットワークセンサーなしで、不審なホスト1台のシェルの前に立つ対応者のための、読み取り専用のスクリプト [`artex_host_triage.py`](detections/triage/artex_host_triage.py) です。上のルールと同じ指紋を点検し、さらに、ログやネットワークでは観測されないために、侵害指標の CSV が意図的に Sigma ルールなしで置いている、3つのホスト・DB の指標（サーバーのリッスンポート、記録プロキシのエンドポイント、PostgreSQL の探索スキーマ）まで、ホストで直接確認します。追加のインストールなしで、標準ライブラリーだけで動作し、各発見は、対応する侵害指標の行と同じ限界を持つ、トリアージの手がかりにすぎず、それ自体で断定する根拠ではありません。
+  - 上のルール・レイヤー・指標と、ホストのトリアージスクリプトの自己テストは、すべてリポジトリーのテスト（[detections/tests/README.md](detections/tests/README.md)、韓国語版は [detections/tests/README.md](detections/tests/README.md)）で再実行して検証します。動かせない検知ルールは、主張にすぎないという原則に従います。
 
 > この資料は、これからも補強されます。補うべき検知ルール・ハードニングの項目は、Issue で提案してください。ルールを直接送るときは、[コントリビューションガイドの「検知ルール・検知テストへのコントリビューション」の節](CONTRIBUTING.md#検知ルール検知テストへのコントリビューション)にまとめた約束（観測できる事実に根拠を置く、限界を明記する、静的検証に通る、再現できるテストを添える）に従ってください。
 
@@ -521,7 +520,7 @@ flowchart TB
 
 この韓国語版が、上流の ARTEX に加えた変更は、[変更履歴（CHANGELOG.md）](CHANGELOG.md)にまとめられています。
 
-> **日本語版の補足：**テストは、日本語（既定の `go test ./...`）と韓国語（`ARTEX_LOCALE=ko go test ./...`）の両方で通る必要があります。詳しくは、[ローカル実行の案内](docs/local-development.md)を参照してください。
+> **日本語版の補足：**テストは `go test ./...` で通ります。詳しくは、[ローカル実行の案内](docs/local-development.md)を参照してください。
 
 ---
 
@@ -564,5 +563,5 @@ flowchart TB
 - 原作のリポジトリー：[Autumn-27/ARTEX](https://github.com/Autumn-27/ARTEX)
 - 原作の README（中国語）：[README.zh.md](README.zh.md)
 - 原作のオンラインデモ（中国語 UI）：[https://artex-demo.vercel.app/](https://artex-demo.vercel.app/)
-- 韓国語版の README：[README.ko.md](README.ko.md)
+- 韓国語版の README：[README.md](README.md)
 - エージェント SDK：[Autumn-27/norma](https://github.com/Autumn-27/norma)

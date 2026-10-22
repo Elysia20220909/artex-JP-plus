@@ -47,14 +47,14 @@ var reToolKey = reAgentKey // 同 agent key 规则:小写字母开头 + 小写�
 // エラー応答を韓国語に固定する。エージェントが読むツール実行結果（actool.Errorf）とツール
 // スキーマの description は頭脳境界なので、中国語の原文を保つ（BRIEF の性能保全方針）。
 var (
-	errCustomToolKeyFormat          = locale.T("key는 소문자로 시작하고 소문자·숫자·밑줄만 사용할 수 있습니다", "key は小文字で始め、小文字・数字・アンダースコアのみ使えます")
-	errCustomToolKindInvalid        = locale.T("kind 값은 command, script, http, shell 중 하나여야 합니다", "kind の値は command, script, http, shell のいずれかにしてください")
-	errCustomToolHTTPSchemaRequired = locale.T("http 도구에는 매개변수 JSON Schema를 반드시 지정해야 합니다(비워 둘 수 없습니다)", "http ツールには、パラメーターの JSON Schema を必ず指定してください(空にはできません)")
-	errCustomToolKeyExists          = locale.T("이미 존재하는 key입니다(내장 또는 사용자 지정 도구)", "すでに存在する key です(組み込みまたはカスタムツール)")
-	errCustomToolEditCustomOnly     = locale.T("사용자 지정 도구만 편집할 수 있습니다", "カスタムツールのみ編集できます")
-	errCustomToolBadBody            = locale.T("요청 본문이 올바르지 않습니다", "リクエスト本文が正しくありません")
-	errCustomToolShellNoExec        = locale.T("shell 유형 도구는 bash 환경 선언이므로 실행할 내용이 없습니다", "shell 種類のツールは bash 環境の宣言のため、実行する内容はありません")
-	errCustomToolUnknownKindPrefix  = locale.T("알 수 없는 도구 유형입니다: ", "不明なツールの種類です: ")
+	errCustomToolKeyFormat          = locale.T("key は小文字で始め、小文字・数字・アンダースコアのみ使えます")
+	errCustomToolKindInvalid        = locale.T("kind の値は command, script, http, shell のいずれかにしてください")
+	errCustomToolHTTPSchemaRequired = locale.T("http ツールには、パラメーターの JSON Schema を必ず指定してください(空にはできません)")
+	errCustomToolKeyExists          = locale.T("すでに存在する key です(組み込みまたはカスタムツール)")
+	errCustomToolEditCustomOnly     = locale.T("カスタムツールのみ編集できます")
+	errCustomToolBadBody            = locale.T("リクエスト本文が正しくありません")
+	errCustomToolShellNoExec        = locale.T("shell 種類のツールは bash 環境の宣言のため、実行する内容はありません")
+	errCustomToolUnknownKindPrefix  = locale.T("不明なツールの種類です: ")
 )
 
 func (s *Server) pgCreateCustomTool(w http.ResponseWriter, r *http.Request) {
@@ -224,7 +224,7 @@ func (s *Server) seedPythonInterpreter() {
 	}
 	if p := detectPython(); p != "" {
 		_ = s.m.pg.SetSetting(settingPythonInterp, p)
-		log.Printf(locale.T("[custom-tool] python 인터프리터 자동 감지: %s", "[custom-tool] python インタープリターの自動検出: %s"), p)
+		log.Printf(locale.T("[custom-tool] python インタープリターの自動検出: %s"), p)
 	}
 }
 

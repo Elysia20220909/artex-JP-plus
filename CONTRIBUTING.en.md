@@ -1,6 +1,6 @@
 # Contributing
 
-[한국어](CONTRIBUTING.md) · English · [日本語](CONTRIBUTING.ja.md)
+English · [日本語](CONTRIBUTING.ja.md)
 
 Thank you for your interest in the Korean edition of ARTEX (`artex-ko`). This document
 gathers the scope, policies, and procedures you should know before you start contributing.
@@ -46,7 +46,7 @@ this policy can degrade performance, so we do not accept them.
   The behavior benchmarked in the original language (Chinese) must be preserved. This body
   lives in `agent/promptcatalog.go` and the DB seed (`agent_prompts`). Translating it causes
   drift in the agent's judgment.
-- **Only user-facing output is forced into Korean.** This covers detection findings
+- **Only user-facing output is forced into Japanese.** This covers detection findings
   (`report_finding`), fact summaries (`record_fact`), the final report, and chat responses.
   The enforcement is a code-fixed tail called `langDirective()` in `agent/prompt.go`, appended
   to the end of each role's system prompt. To change the output language, modify this function.
@@ -54,10 +54,10 @@ this policy can degrade performance, so we do not accept them.
   needed for analysis, so they are left as is.
 - **The original Chinese is preserved.** Documents keep the original in `README.zh.md` and UI
   strings keep it in `web/messages/zh.json`, so that changes in the upstream repository are
-  easy to compare against. Korean translations are filled into `web/messages/ko.json`.
+  easy to compare against. Japanese translations live in `web/messages/ja.json`.
 - When you translate a new UI string, do not hard-code it; add it as a key in the message files.
 - **The output-language enforcement is a prompt nudge, not a hard cap.** `langDirective()`
-  **instructs** the model to output Korean; it does not force-lock the language. Korean fidelity
+  **instructs** the model to output Japanese; it does not force-lock the language. Japanese fidelity
   therefore varies with the model's capability, the role, and the context. Use a capable
   (frontier-class) model when you verify localization changes. Cheap or small models can revert
   reports and summaries to the original language (Chinese), so do not judge whether a translation
@@ -199,7 +199,7 @@ docker compose up -d     # start artex + postgres → http://localhost:8787
 ### Commit messages
 
 Follow the convention of the existing commit history. The format is `type(scope): description`,
-and the description is written in Korean.
+and the description is written in Japanese.
 
 - `type`: `feat` · `fix` · `docs` · `chore` · `refactor` · `test` · `i18n`, and so on
 - `scope`: the changed area (`agent` · `web` · `server`, and so on); optional
@@ -207,9 +207,9 @@ and the description is written in Korean.
 Examples.
 
 ```
-feat(agent): 사용자 노출 출력을 한국어로 강제 (langDirective)
-docs: 한국어 README 작성, 원본은 README.zh.md 로 보존
-i18n(web): 대시보드 네비게이션 라벨 한국어 번역
+feat(agent): ユーザー向け出力を日本語に固定 (langDirective)
+docs: 日本語 README を作成し、原文は README.zh.md として保存
+i18n(web): ダッシュボードのナビゲーションラベルを日本語に翻訳
 ```
 
 ---

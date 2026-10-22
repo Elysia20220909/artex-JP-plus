@@ -135,7 +135,7 @@ func assetLine(assets []string, limit int) string {
 	if limit <= 0 || len(assets) <= limit {
 		return strings.Join(assets, ", ")
 	}
-	return strings.Join(assets[:limit], ", ") + locale.T(" 등 ", " ほか ") + itoa(len(assets)) + locale.T("개", "件")
+	return strings.Join(assets[:limit], ", ") + locale.T(" ほか ") + itoa(len(assets)) + locale.T("件")
 }
 
 // itoa 是 strconv.Itoa 的短别名，仅用于拼接展示文本，避免到处 import strconv。

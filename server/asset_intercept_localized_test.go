@@ -34,7 +34,7 @@ func TestAssetInterceptErrorsLocalized(t *testing.T) {
 		req := c.req
 		err := validateAssetInterceptRuleReq(&req)
 		if err == nil {
-			t.Fatalf("%s: 오류가 없습니다(검증을 통과함)", c.label)
+			t.Fatalf("%s: エラーがありません(検証を通過しました)", c.label)
 		}
 		assertKoreanError(t, c.label, err.Error())
 	}
@@ -42,13 +42,13 @@ func TestAssetInterceptErrorsLocalized(t *testing.T) {
 	// 有効な入力は拒否されない
 	okReq := assetInterceptRuleReq{Kind: "cidr", Pattern: "192.168.0.0/16"}
 	if err := validateAssetInterceptRuleReq(&okReq); err != nil {
-		t.Fatalf("유효한 CIDR 가 거부되었습니다: %v", err)
+		t.Fatalf("有効な CIDR が拒否されました: %v", err)
 	}
 
 	// 実際の経路: validateTaskInterceptRuleReq の action 拒否分岐
 	badAction := taskInterceptRuleReq{Action: "nope", Kind: "exact_domain", Pattern: "example.com"}
 	if err := validateTaskInterceptRuleReq(&badAction); err == nil {
-		t.Fatalf("bad_action_path: 오류가 없습니다(검증을 통과함)")
+		t.Fatalf("bad_action_path: エラーがありません(検証を通過しました)")
 	} else {
 		assertKoreanError(t, "bad_action_path", err.Error())
 	}
@@ -56,9 +56,9 @@ func TestAssetInterceptErrorsLocalized(t *testing.T) {
 	// action が空なら block を既定値として正規化され、通る
 	defaultAction := taskInterceptRuleReq{Action: "", Kind: "exact_domain", Pattern: "example.com"}
 	if err := validateTaskInterceptRuleReq(&defaultAction); err != nil {
-		t.Fatalf("기본 action 정규화에 실패했습니다: %v", err)
+		t.Fatalf("既定 action の正規化に失敗しました: %v", err)
 	}
 	if defaultAction.Action != "block" {
-		t.Fatalf("기본 action 이 block 으로 정규화되지 않았습니다: %q", defaultAction.Action)
+		t.Fatalf("既定 action が block に正規化されていません: %q", defaultAction.Action)
 	}
 }

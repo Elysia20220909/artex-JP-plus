@@ -31,24 +31,24 @@ const (
 
 // ユーザーに見えるメッセージ（writeErr 応答 + 同期結果の warnings/errors JSON）。識別子・enum・MCP ツール名・
 // JSON フィールド名（dimension・targets など）は原文のままにし、中国語の文言だけを韓国語へ移す（BRIEF F3 の方針）。
-// UI（web/messages/ko.json の sync 名前空間）と「データソース」の表記を揃える。
+// UI（web/messages/ja.json の sync 名前空間）と「データソース」の表記を揃える。
 var (
-	errSSDataSourceMissingFmt = locale.T("데이터 소스 %s 가 없습니다. 먼저 생성해 주세요", "データソース %s がありません。先に作成してください")
-	errSSDataSourceNoURLFmt   = locale.T("데이터 소스 %s 에 URL 이 설정되지 않았습니다. 먼저 설정해 주세요", "データソース %s に URL が設定されていません。先に設定してください")
-	errSSListProjectsPrefix   = locale.T("list_projects_data 호출에 실패했습니다: ", "list_projects_data の呼び出しに失敗しました: ")
-	errSSParseProjectsPrefix  = locale.T("프로젝트 목록을 해석하지 못했습니다: ", "プロジェクトの一覧を解釈できませんでした: ")
-	errSSListTasksPrefix      = locale.T("list_tasks 호출에 실패했습니다: ", "list_tasks の呼び出しに失敗しました: ")
-	errSSParseTasksPrefix     = locale.T("작업 목록을 해석하지 못했습니다: ", "タスクの一覧を解釈できませんでした: ")
-	errSSDimension            = locale.T("dimension 값은 project 또는 task 중 하나여야 합니다", "dimension の値は project または task のいずれかにしてください")
-	errSSTargetsEmpty         = locale.T("targets 항목은 비워 둘 수 없습니다", "targets の項目は空にできません")
-	warnSSProjectMetaFmt      = locale.T("프로젝트 %s 의 상세 정보를 가져오지 못했습니다: %v", "プロジェクト %s の詳細情報を取得できませんでした: %v")
-	warnSSCompanyCreateFmt    = locale.T("회사 %s 생성에 실패했습니다: %v", "企業 %s の作成に失敗しました: %v")
-	warnSSUnknownAssetPrefix  = locale.T("알 수 없는 자산 유형이라 건너뛰었습니다: ", "不明な資産の種類のため、スキップしました: ")
-	errSSFetchFmt             = locale.T("%s(%s) 자산을 가져오지 못했습니다: %v", "%s(%s) の資産を取得できませんでした: %v")
-	warnSSTruncatedFmt        = locale.T("%s(%s) 가 %d 건 상한에 도달해 잘렸습니다", "%s(%s) が %d 件の上限に達し、切り詰められました")
-	errSSParseSubdomainPrefix = locale.T("subdomain 응답을 해석하지 못했습니다: ", "subdomain のレスポンスを解釈できませんでした: ")
-	errSSParseAppPrefix       = locale.T("app 응답을 해석하지 못했습니다: ", "app のレスポンスを解釈できませんでした: ")
-	errSSParseServicePrefix   = locale.T("service 응답을 해석하지 못했습니다: ", "service のレスポンスを解釈できませんでした: ")
+	errSSDataSourceMissingFmt = locale.T("データソース %s がありません。先に作成してください")
+	errSSDataSourceNoURLFmt   = locale.T("データソース %s に URL が設定されていません。先に設定してください")
+	errSSListProjectsPrefix   = locale.T("list_projects_data の呼び出しに失敗しました: ")
+	errSSParseProjectsPrefix  = locale.T("プロジェクトの一覧を解釈できませんでした: ")
+	errSSListTasksPrefix      = locale.T("list_tasks の呼び出しに失敗しました: ")
+	errSSParseTasksPrefix     = locale.T("タスクの一覧を解釈できませんでした: ")
+	errSSDimension            = locale.T("dimension の値は project または task のいずれかにしてください")
+	errSSTargetsEmpty         = locale.T("targets の項目は空にできません")
+	warnSSProjectMetaFmt      = locale.T("プロジェクト %s の詳細情報を取得できませんでした: %v")
+	warnSSCompanyCreateFmt    = locale.T("企業 %s の作成に失敗しました: %v")
+	warnSSUnknownAssetPrefix  = locale.T("不明な資産の種類のため、スキップしました: ")
+	errSSFetchFmt             = locale.T("%s(%s) の資産を取得できませんでした: %v")
+	warnSSTruncatedFmt        = locale.T("%s(%s) が %d 件の上限に達し、切り詰められました")
+	errSSParseSubdomainPrefix = locale.T("subdomain のレスポンスを解釈できませんでした: ")
+	errSSParseAppPrefix       = locale.T("app のレスポンスを解釈できませんでした: ")
+	errSSParseServicePrefix   = locale.T("service のレスポンスを解釈できませんでした: ")
 )
 
 // findMCPByName returns the MCP server row with the given name, or nil.

@@ -1,8 +1,8 @@
 # 行動規範 (Code of Conduct)
 
-日本語 · [한국어](CODE_OF_CONDUCT.ko.md) · [English](CODE_OF_CONDUCT.en.md)
+日本語 · [English](CODE_OF_CONDUCT.en.md)
 
-> このリポジトリの行動規範の正本は日本語です。韓国語版は [CODE_OF_CONDUCT.ko.md](CODE_OF_CONDUCT.ko.md) です。原文にない追記は、**【日本語版の補足】**と明記しています。
+> このリポジトリの行動規範の正本は日本語です。韓国語版は [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) です。原文にない追記は、**【日本語版の補足】**と明記しています。
 
 ## 私たちの約束
 

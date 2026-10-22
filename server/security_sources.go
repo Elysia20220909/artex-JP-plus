@@ -24,7 +24,7 @@ func (s *Server) registerSecuritySources(mux *http.ServeMux) {
 }
 func (s *Server) sourceCipher() (cipher.AEAD, error) {
 	if len(s.jwtKey) == 0 {
-		return nil, errors.New(locale.T("연결 인증 정보 암호화 키가 없습니다", "接続の認証情報を暗号化するキーがありません"))
+		return nil, errors.New(locale.T("接続の認証情報を暗号化するキーがありません"))
 	}
 	key := sha256.Sum256(append([]byte("artex-security-sources/v1\x00"), s.jwtKey...))
 	block, e := aes.NewCipher(key[:])
@@ -55,15 +55,15 @@ func (s *Server) securitySourceCredentials(source *db.SecuritySource) (securitys
 		return c, e
 	}
 	if len(source.SecretCipher) < a.NonceSize() {
-		return c, errors.New(locale.T("저장된 인증 정보를 읽지 못했습니다. 다시 입력해 주세요", "保存された認証情報を読み取れませんでした。もう一度入力してください"))
+		return c, errors.New(locale.T("保存された認証情報を読み取れませんでした。もう一度入力してください"))
 	}
 	nonce := source.SecretCipher[:a.NonceSize()]
 	raw, e := a.Open(nil, nonce, source.SecretCipher[a.NonceSize():], []byte("security-source-credentials/v1"))
 	if e != nil {
-		return c, errors.New(locale.T("저장된 인증 정보를 복호화하지 못했습니다. 다시 입력해 주세요", "保存された認証情報を復号できませんでした。もう一度入力してください"))
+		return c, errors.New(locale.T("保存された認証情報を復号できませんでした。もう一度入力してください"))
 	}
 	if json.Unmarshal(raw, &c) != nil {
-		return c, errors.New(locale.T("연결 인증 정보 형식이 올바르지 않습니다", "接続の認証情報の形式が正しくありません"))
+		return c, errors.New(locale.T("接続の認証情報の形式が正しくありません"))
 	}
 	return c, securitysource.ValidateCredentials(c)
 }
@@ -72,11 +72,11 @@ func sourceError(w http.ResponseWriter, e error) {
 	case errors.Is(e, securitysource.ErrInvalid), errors.Is(e, db.ErrDefenseInvalid):
 		writeErr(w, 400, e.Error())
 	case errors.Is(e, db.ErrDefenseConflict):
-		writeErr(w, 409, locale.T("연결 설정이 변경됐습니다. 새로고침 후 다시 저장해 주세요", "接続設定が変更されました。再読み込みしてから、もう一度保存してください"))
+		writeErr(w, 409, locale.T("接続設定が変更されました。再読み込みしてから、もう一度保存してください"))
 	case errors.Is(e, db.ErrSecuritySourceNotFound):
 		writeErr(w, 404, e.Error())
 	default:
-		writeErr(w, 500, locale.T("보안 로그 연결을 처리하지 못했습니다", "セキュリティログの接続を処理できませんでした"))
+		writeErr(w, 500, locale.T("セキュリティログの接続を処理できませんでした"))
 	}
 }
 func (s *Server) listSecuritySources(w http.ResponseWriter, r *http.Request) {
@@ -110,7 +110,7 @@ func (s *Server) saveSecuritySource(w http.ResponseWriter, r *http.Request) {
 		var ok bool
 		id, ok = pathInt(r, "sourceID")
 		if !ok || id <= 0 {
-			writeErr(w, 400, locale.T("연결 ID를 확인해 주세요", "接続 ID を確認してください"))
+			writeErr(w, 400, locale.T("接続 ID を確認してください"))
 			return
 		}
 	}
@@ -133,7 +133,7 @@ func (s *Server) saveSecuritySource(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if id == 0 && len(encrypted) == 0 {
-		writeErr(w, 400, locale.T("연결 인증 정보를 입력해 주세요", "接続の認証情報を入力してください"))
+		writeErr(w, 400, locale.T("接続の認証情報を入力してください"))
 		return
 	}
 	pg := s.pg(w)
@@ -148,7 +148,7 @@ func (s *Server) saveSecuritySource(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if old.Config.BaseURL != cfg.BaseURL {
-			writeErr(w, 400, locale.T("연결 주소를 변경할 때 인증 정보를 다시 입력해 주세요", "接続アドレスを変更するときは、認証情報を入力し直してください"))
+			writeErr(w, 400, locale.T("接続アドレスを変更するときは、認証情報を入力し直してください"))
 			return
 		}
 	}
@@ -167,7 +167,7 @@ func (s *Server) saveSecuritySource(w http.ResponseWriter, r *http.Request) {
 func (s *Server) testSecuritySource(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathInt(r, "sourceID")
 	if !ok || id <= 0 {
-		writeErr(w, 400, locale.T("연결 ID를 확인해 주세요", "接続 ID を確認してください"))
+		writeErr(w, 400, locale.T("接続 ID を確認してください"))
 		return
 	}
 	pg := s.pg(w)
@@ -190,5 +190,5 @@ func (s *Server) testSecuritySource(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 502, e.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true, "detail": locale.T("Splunk 관리 API 연결과 인증을 확인했습니다. 실제 로그·경보 조회는 진단 실행별로 검증합니다", "Splunk 管理 API の接続と認証を確認しました。実際のログ・アラートの検索は、診断の実行ごとに検証します")})
+	writeJSON(w, 200, map[string]any{"ok": true, "detail": locale.T("Splunk 管理 API の接続と認証を確認しました。実際のログ・アラートの検索は、診断の実行ごとに検証します")})
 }

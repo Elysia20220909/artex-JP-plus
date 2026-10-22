@@ -15,13 +15,13 @@ import (
 // benchmarked Chinese; only text and errors shown to the user are localized
 // (BRIEF の現地化方針: 出力言語だけを韓国語にし、プロンプト本文は保存する).
 var (
-	errSideModelInterrupted = errors.New(locale.T("모델 응답이 중단되었습니다. 다시 질문해 주세요.", "モデルの応答が中断されました。もう一度質問してください。"))
-	errSideNoAnswer         = errors.New(locale.T("모델이 답변을 반환하지 않았습니다.", "モデルが回答を返しませんでした。"))
+	errSideModelInterrupted = errors.New(locale.T("モデルの応答が中断されました。もう一度質問してください。"))
+	errSideNoAnswer         = errors.New(locale.T("モデルが回答を返しませんでした。"))
 )
 
 // msgSideToolUnavailable is the answer text shown when a side question tries to
 // trigger a tool call: side questions cannot run tools.
-var msgSideToolUnavailable = locale.T("현재 곁질문에서는 도구 작업을 실행할 수 없습니다. 작업 요청은 메인 대화에서 보내 주세요.", "現在のちょっと質問では、ツールの操作を実行できません。作業のリクエストはメインの対話で送ってください。")
+var msgSideToolUnavailable = locale.T("現在のちょっと質問では、ツールの操作を実行できません。作業のリクエストはメインの対話で送ってください。")
 
 // SideQuestionService has no harness, tool executor, transcript writer or model
 // failover chain. Answer is one completion; Respond adds bounded preparation

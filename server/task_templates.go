@@ -18,11 +18,11 @@ const maxTaskTemplateRequestBytes = 512 << 10
 // タスクテンプレート API がユーザーに返す応答文言。識別子、JSON フィールド名、リクエスト本文の
 // キーは原文のままにし、人が読むメッセージだけを韓国語のままにする。
 var (
-	errTaskTemplateRequestTooLarge = locale.T("요청 본문이 너무 큽니다", "リクエスト本文が大きすぎます")
-	errTaskTemplateNameConflict    = locale.T("이미 존재하는 템플릿 이름입니다", "すでに存在するテンプレート名です")
-	errTaskTemplateRuleInvalid     = locale.T("가로채기/허용 규칙이 올바르지 않습니다: ", "インターセプト/許可ルールが正しくありません: ")
-	errTaskTemplateNoFields        = locale.T("name, description, goal, category_id, intercept_rules 중 하나 이상을 제공해야 합니다", "name, description, goal, category_id, intercept_rules のうち1つ以上を指定してください")
-	errTaskTemplateFieldTooLongFmt = locale.T("%s 항목은 최대 %d자까지 입력할 수 있습니다", "%s は最大%d文字まで入力できます")
+	errTaskTemplateRequestTooLarge = locale.T("リクエスト本文が大きすぎます")
+	errTaskTemplateNameConflict    = locale.T("すでに存在するテンプレート名です")
+	errTaskTemplateRuleInvalid     = locale.T("インターセプト/許可ルールが正しくありません: ")
+	errTaskTemplateNoFields        = locale.T("name, description, goal, category_id, intercept_rules のうち1つ以上を指定してください")
+	errTaskTemplateFieldTooLongFmt = locale.T("%s は最大%d文字まで入力できます")
 )
 
 // taskTemplateRequest uses pointers so PATCH can distinguish omitted fields from

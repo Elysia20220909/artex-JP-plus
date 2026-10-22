@@ -68,7 +68,7 @@ func TestGoalHandlersResponsesLocalized(t *testing.T) {
 			name:    "add/task-deleting",
 			handler: func(s *Server) http.HandlerFunc { return s.addGoal },
 			server:  deletingServer,
-			body:    `{"text":"SQL 인젝션 입증"}`,
+			body:    `{"text":"SQL インジェクションの立証"}`,
 			code:    http.StatusConflict,
 			want:    errGoalTaskDeletingAdd,
 		},
@@ -84,7 +84,7 @@ func TestGoalHandlersResponsesLocalized(t *testing.T) {
 			name:    "edit/task-deleting",
 			handler: func(s *Server) http.HandlerFunc { return s.editGoal },
 			server:  deletingServer,
-			body:    `{"text":"수정된 목표"}`,
+			body:    `{"text":"修正した目標"}`,
 			gid:     "5",
 			code:    http.StatusConflict,
 			want:    errGoalTaskDeletingEdit,
@@ -114,11 +114,11 @@ func TestGoalHandlersResponsesLocalized(t *testing.T) {
 			rec := httptest.NewRecorder()
 			c.handler(s)(rec, newReq(c.body, c.gid))
 			if rec.Code != c.code {
-				t.Fatalf("상태 코드 = %d, 기대 = %d (본문 %q)", rec.Code, c.code, rec.Body.String())
+				t.Fatalf("ステータスコード = %d, 期待 = %d (本文 %q)", rec.Code, c.code, rec.Body.String())
 			}
 			got := decodeErrorField(t, rec.Body.Bytes())
 			if got != c.want {
-				t.Fatalf("응답 문구 = %q, 기대 = %q", got, c.want)
+				t.Fatalf("応答文言 = %q, 期待 = %q", got, c.want)
 			}
 			assertKoreanError(t, c.name, got)
 		})

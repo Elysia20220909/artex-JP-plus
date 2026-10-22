@@ -13,7 +13,7 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-var ErrClosedLoopNotFound = errors.New(locale.T("Closed-loop 반복 기록을 찾을 수 없습니다", "Closed-loop の反復記録が見つかりません"))
+var ErrClosedLoopNotFound = errors.New(locale.T("Closed-loop の反復記録が見つかりません"))
 
 type ClosedLoopIteration struct {
 	ID              int64              `json:"id,string"`
@@ -54,7 +54,7 @@ func (d *DB) SaveClosedLoopIteration(ctx context.Context, in closedloop.Input) (
 		var snapshot []byte
 		err = tx.QueryRowContext(ctx, `SELECT jsonb_build_object('id',f.id::text,'name',f.name,'vuln_class',f.vulnclass,'severity',f.severity,'summary',f.summary,'evidence',f.evidence,'evidence_version',f.evidence_version) FROM findings f WHERE f.id=$1 FOR SHARE`, in.FindingID).Scan(&snapshot)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf(locale.T("%w: 연결할 취약점을 찾을 수 없습니다", "%w: 関連付ける脆弱性が見つかりません"), closedloop.ErrInvalid)
+			return nil, fmt.Errorf(locale.T("%w: 関連付ける脆弱性が見つかりません"), closedloop.ErrInvalid)
 		}
 		if err != nil {
 			return nil, err
@@ -65,7 +65,7 @@ func (d *DB) SaveClosedLoopIteration(ctx context.Context, in closedloop.Input) (
 		var snapshot []byte
 		err = tx.QueryRowContext(ctx, `SELECT payload FROM defensive_cases WHERE id=$1 FOR SHARE`, in.CaseID).Scan(&snapshot)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf(locale.T("%w: 연결할 방어 사건을 찾을 수 없습니다", "%w: 関連付ける防御ケースが見つかりません"), closedloop.ErrInvalid)
+			return nil, fmt.Errorf(locale.T("%w: 関連付ける防御ケースが見つかりません"), closedloop.ErrInvalid)
 		}
 		if err != nil {
 			return nil, err
@@ -97,7 +97,7 @@ func (d *DB) SaveClosedLoopIteration(ctx context.Context, in closedloop.Input) (
 }
 func (d *DB) ListClosedLoopIterations(ctx context.Context, limit int) ([]ClosedLoopSummary, error) {
 	if limit < 1 || limit > 100 {
-		return nil, fmt.Errorf(locale.T("%w: 표시 개수는 1~100이어야 합니다", "%w: 表示件数は 1〜100 である必要があります"), closedloop.ErrInvalid)
+		return nil, fmt.Errorf(locale.T("%w: 表示件数は 1〜100 である必要があります"), closedloop.ErrInvalid)
 	}
 	rows, err := d.QueryContext(ctx, `SELECT id,scenario,COALESCE(finding_id,0),COALESCE(case_id,0),payload#>'{result,evaluation_comparison}',payload#>'{result,evaluation}',created_at FROM closed_loop_iterations ORDER BY id DESC LIMIT $1`, limit)
 	if err != nil {

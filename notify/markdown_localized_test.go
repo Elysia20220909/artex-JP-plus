@@ -32,14 +32,14 @@ func TestMarkdownTitleLocalized(t *testing.T) {
 	// 複数件（汇总）: 「脆弱性のまとめ · 全N件」
 	got := markdownTitle(Message{Batch: true, Items: hanFreeItems(3)})
 	assertKorean(t, "markdownTitle(batch)", got)
-	if !strings.Contains(got, locale.T("취약점 요약", "脆弱性のまとめ")) || !strings.Contains(got, locale.T("총 3건", "全3件")) {
-		t.Errorf("다건 제목이 '취약점 요약 · 총 3건' 형태여야 합니다, 받은 값 %q", got)
+	if !strings.Contains(got, locale.T("脆弱性のまとめ")) || !strings.Contains(got, locale.T("全3件")) {
+		t.Errorf("複数件のタイトルは『脆弱性のまとめ · 全3件』の形であるべきです。受け取った値 %q", got)
 	}
 	// 項目なし: 「脆弱性の通知」
 	empty := markdownTitle(Message{})
 	assertKorean(t, "markdownTitle(empty)", empty)
-	if empty != locale.T("취약점 알림", "脆弱性の通知") {
-		t.Errorf("빈 메시지 제목은 '취약점 알림' 이어야 합니다, 받은 값 %q", empty)
+	if empty != locale.T("脆弱性の通知") {
+		t.Errorf("空メッセージのタイトルは『脆弱性の通知』であるべきです。受け取った値 %q", empty)
 	}
 }
 
@@ -52,29 +52,29 @@ func TestMarkdownBatchIntroLocalized(t *testing.T) {
 	// 時間窓あり: 「直近N分間の新規脆弱性 N件」
 	win := markdownBatchIntro(Message{Batch: true, WindowMinutes: 30}, items, 3)
 	if hasHan(win) {
-		t.Errorf("시간창 머리말에 중국어 한자가 남았습니다: %q", win)
+		t.Errorf("時間窓の前文に簡体字が残っています: %q", win)
 	}
-	if !strings.Contains(win, locale.T("최근 30분간", "直近30分間")) || !strings.Contains(win, locale.T("신규 취약점 3건", "新規脆弱性 3件")) {
-		t.Errorf("시간창 머리말이 '최근 30분간 신규 취약점 3건' 형태여야 합니다, 받은 값 %q", win)
+	if !strings.Contains(win, locale.T("直近30分間")) || !strings.Contains(win, locale.T("新規脆弱性 3件")) {
+		t.Errorf("時間窓の前文は『直近30分間の新規脆弱性 3件』の形であるべきです。受け取った値 %q", win)
 	}
 
 	// 時間窓なし: 「新規脆弱性 N件」（分間の表記なし）
 	noWin := markdownBatchIntro(Message{Batch: true}, items, 3)
 	if hasHan(noWin) {
-		t.Errorf("머리말에 중국어 한자가 남았습니다: %q", noWin)
+		t.Errorf("前文に簡体字が残っています: %q", noWin)
 	}
-	if !strings.Contains(noWin, locale.T("신규 취약점 3건", "新規脆弱性 3件")) || strings.Contains(noWin, locale.T("분간", "分間")) {
-		t.Errorf("시간창 없는 머리말은 '신규 취약점 3건'(분간 표기 없음)이어야 합니다, 받은 값 %q", noWin)
+	if !strings.Contains(noWin, locale.T("新規脆弱性 3件")) || strings.Contains(noWin, locale.T("分間")) {
+		t.Errorf("時間窓のない前文は『新規脆弱性 3件』(分間の表記なし)であるべきです。受け取った値 %q", noWin)
 	}
 
 	// 一部だけ入ったとき: 「（このメッセージには先頭の N 件のみ … 残りの N 件は次のメッセージで …）」
 	trunc := markdownBatchIntro(Message{Batch: true, WindowMinutes: 30}, items, 5)
 	if hasHan(trunc) {
-		t.Errorf("초과 안내에 중국어 한자가 남았습니다: %q", trunc)
+		t.Errorf("超過の案内に簡体字が残っています: %q", trunc)
 	}
-	for _, want := range []string{locale.T("앞 3건만", "先頭の3件のみ"), locale.T("나머지 2건", "残りの2件"), locale.T("다음 메시지에서", "次のメッセージで")} {
+	for _, want := range []string{locale.T("先頭の3件のみ"), locale.T("残りの2件"), locale.T("次のメッセージで")} {
 		if !strings.Contains(trunc, want) {
-			t.Errorf("초과 안내에 %q 가 있어야 합니다, 받은 값 %q", want, trunc)
+			t.Errorf("超過の案内に %q があるべきです。受け取った値 %q", want, trunc)
 		}
 	}
 }
@@ -98,14 +98,14 @@ func TestWriteItemLabelsLocalized(t *testing.T) {
 
 	assertKorean(t, "writeItem(single)", got)
 	for _, want := range []string{
-		locale.T("**상태 변경**: 처리 대기 → 수정됨", "**状態変更**: 対応待ち → 修正済み"),
-		locale.T("**유형**: SQLi", "**種類**: SQLi"),
-		locale.T("**자산**: a.example.com", "**資産**: a.example.com"),
-		locale.T("**개요**: SQL injection via q param", "**概要**: SQL injection via q param"),
-		locale.T("[상세 보기](https://platform.example/finding/1)", "[詳細を見る](https://platform.example/finding/1)"),
+		locale.T("**状態変更**: 対応待ち → 修正済み"),
+		locale.T("**種類**: SQLi"),
+		locale.T("**資産**: a.example.com"),
+		locale.T("**概要**: SQL injection via q param"),
+		locale.T("[詳細を見る](https://platform.example/finding/1)"),
 	} {
 		if !strings.Contains(got, want) {
-			t.Errorf("단건 렌더에 %q 가 있어야 합니다:\n%s", want, got)
+			t.Errorf("単件の描画に %q があるべきです:\n%s", want, got)
 		}
 	}
 }
@@ -116,9 +116,9 @@ func TestMarkdownBodyFooterLocalized(t *testing.T) {
 	m := Message{Batch: true, HomeURL: "https://platform.example", Items: hanFreeItems(2)}
 	body, kept := markdownBody(m, 0)
 	if kept != 2 {
-		t.Fatalf("한도 없음(0)이면 2건 모두 담겨야 합니다, 받은 값 %d", kept)
+		t.Fatalf("上限なし(0)なら 2 件とも入るべきです。受け取った値 %d", kept)
 	}
-	if !strings.Contains(body, locale.T("[플랫폼에서 전체 보기](https://platform.example)", "[プラットフォームで全体を見る](https://platform.example)")) {
-		t.Errorf("본문 끝에 '플랫폼에서 전체 보기' 링크가 있어야 합니다:\n%s", body)
+	if !strings.Contains(body, locale.T("[プラットフォームで全体を見る](https://platform.example)")) {
+		t.Errorf("本文の末尾に『プラットフォームで全体を見る』リンクがあるべきです:\n%s", body)
 	}
 }

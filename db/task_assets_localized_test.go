@@ -13,7 +13,7 @@ import (
 // via the symbol, so pinning the constant here protects the user-facing text too.
 func TestManualTaskScopeSummaryLocalized(t *testing.T) {
 	if manualTaskScopeSummary == "" {
-		t.Fatal("manualTaskScopeSummary: 빈 문자열")
+		t.Fatal("manualTaskScopeSummary: 空文字列")
 	}
 	localetest.Fatal(t, "manualTaskScopeSummary", manualTaskScopeSummary)
 }

@@ -33,13 +33,13 @@ func TestHTMLItemLabelsLocalized(t *testing.T) {
 	}
 	out := htmlBody(m, 0)
 	if hasHan(out) {
-		t.Errorf("이메일 본문에 중국어 한자가 남아 있습니다:\n%s", out)
+		t.Errorf("メール本文に簡体字が残っています:\n%s", out)
 	}
 	for _, want := range []string{
-		locale.T("상태 변경", "状態変更"), locale.T("유형", "種類"), locale.T("자산", "資産"), locale.T("개요", "概要"), locale.T("상세 보기", "詳細を見る"), locale.T("플랫폼에서 전체 보기", "プラットフォームで全体を見る"),
+		locale.T("状態変更"), locale.T("種類"), locale.T("資産"), locale.T("概要"), locale.T("詳細を見る"), locale.T("プラットフォームで全体を見る"),
 	} {
 		if !strings.Contains(out, want) {
-			t.Errorf("이메일 본문에 %q 라벨이 없습니다:\n%s", want, out)
+			t.Errorf("メール本文に %q ラベルがありません:\n%s", want, out)
 		}
 	}
 }
@@ -50,20 +50,20 @@ func TestHTMLBatchIntroLocalized(t *testing.T) {
 	items := []Item{{Name: "a", Severity: "high"}, {Name: "b", Severity: "low"}}
 
 	withWindow := htmlBatchIntro(Message{Batch: true, WindowMinutes: 30, Items: items})
-	assertKorean(t, "htmlBatchIntro(시간창)", withWindow)
-	for _, want := range []string{locale.T("최근 30분간", "直近30分間"), locale.T("신규 취약점", "新規脆弱性"), locale.T("2건", "2件")} {
+	assertKorean(t, "htmlBatchIntro(時間窓)", withWindow)
+	for _, want := range []string{locale.T("直近30分間"), locale.T("新規脆弱性"), locale.T("2件")} {
 		if !strings.Contains(withWindow, want) {
-			t.Errorf("시간창 머리말에 %q 가 없습니다: %q", want, withWindow)
+			t.Errorf("時間窓の前文に %q がありません: %q", want, withWindow)
 		}
 	}
 
 	noWindow := htmlBatchIntro(Message{Batch: true, WindowMinutes: 0, Items: items})
-	assertKorean(t, "htmlBatchIntro(시간창 없음)", noWindow)
-	if !strings.Contains(noWindow, locale.T("신규 취약점 2건", "新規脆弱性 2件")) {
-		t.Errorf("시간창 없는 머리말이 %q 를 포함해야 합니다: %q", locale.T("신규 취약점 2건", "新規脆弱性 2件"), noWindow)
+	assertKorean(t, "htmlBatchIntro(時間窓なし)", noWindow)
+	if !strings.Contains(noWindow, locale.T("新規脆弱性 2件")) {
+		t.Errorf("時間窓のない前文は %q を含むべきです: %q", locale.T("新規脆弱性 2件"), noWindow)
 	}
-	if strings.Contains(noWindow, locale.T("분간", "分間")) {
-		t.Errorf("시간창이 없는데 '분간' 이 들어갔습니다: %q", noWindow)
+	if strings.Contains(noWindow, locale.T("分間")) {
+		t.Errorf("時間窓がないのに『分間』が入っています: %q", noWindow)
 	}
 }
 
@@ -76,20 +76,20 @@ func TestEmailValidateLocalized(t *testing.T) {
 		cfg    map[string]any
 		substr string
 	}{
-		{"서버 주소 누락", map[string]any{"port": float64(25), "from": "a@b.c", "to": []any{"d@e.f"}}, "SMTP"},
-		{"포트 범위 벗어남", map[string]any{"host": "h"}, locale.T("포트", "ポート")},
-		{"발신자 누락", map[string]any{"host": "h", "port": float64(25), "to": []any{"d@e.f"}}, locale.T("발신자", "差出人")},
-		{"수신자 누락", map[string]any{"host": "h", "port": float64(25), "from": "a@b.c"}, locale.T("수신자", "宛先")},
+		{"サーバーアドレス欠落", map[string]any{"port": float64(25), "from": "a@b.c", "to": []any{"d@e.f"}}, "SMTP"},
+		{"ポート範囲外", map[string]any{"host": "h"}, locale.T("ポート")},
+		{"送信者欠落", map[string]any{"host": "h", "port": float64(25), "to": []any{"d@e.f"}}, locale.T("差出人")},
+		{"宛先欠落", map[string]any{"host": "h", "port": float64(25), "from": "a@b.c"}, locale.T("宛先")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			err := (emailChannel{}).Validate(tc.cfg)
 			if err == nil {
-				t.Fatalf("검증이 실패해야 합니다: %v", tc.cfg)
+				t.Fatalf("検証は失敗すべきです: %v", tc.cfg)
 			}
 			assertKorean(t, "Validate("+tc.name+")", err.Error())
 			if !strings.Contains(err.Error(), tc.substr) {
-				t.Errorf("오류 메시지에 %q 가 있어야 합니다, 받은 값 %q", tc.substr, err.Error())
+				t.Errorf("エラーメッセージに %q があるべきです。受け取った値 %q", tc.substr, err.Error())
 			}
 		})
 	}

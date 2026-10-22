@@ -1,4 +1,3 @@
-> 韓国語版は [aegisloop-mvp.ko.md](aegisloop-mvp.ko.md) です。
 
 # AegisLoop 最初の MVP 検証記録
 

@@ -42,7 +42,7 @@ type Member struct {
 const RankActive = int(^uint(0)>>1) - 1
 
 // ErrExhausted is returned when every member of the chain failed.
-var ErrExhausted = errors.New(locale.T("LLM 폴백 체인: 사용 가능한 설정이 없습니다", "LLM フォールバックチェーン: 利用できる設定がありません"))
+var ErrExhausted = errors.New(locale.T("LLM フォールバックチェーン: 利用できる設定がありません"))
 
 // Pool is an llm.Provider that fails over across an ordered chain of members.
 // It is safe for concurrent use: members are immutable after construction and

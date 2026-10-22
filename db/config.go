@@ -750,14 +750,14 @@ func (d *DB) SeedPromptIfEmpty(agentID int64, tmpl string) error {
 	if cur.Valid {
 		return nil // already seeded or user-edited → leave it
 	}
-	_, err := d.SavePrompt(agentID, tmpl, locale.T("内置默认", "組み込みの既定"), "system")
+	_, err := d.SavePrompt(agentID, tmpl, locale.T("組み込みの既定"), "system")
 	return err
 }
 
 // ResetPromptToDefault appends the code-default template as a new version and
 // points current at it — the explicit "恢复为内置默认" action.
 func (d *DB) ResetPromptToDefault(agentID int64, tmpl string) (int, error) {
-	return d.SavePrompt(agentID, tmpl, locale.T("恢复为内置默认", "組み込みの既定に戻す"), "system")
+	return d.SavePrompt(agentID, tmpl, locale.T("組み込みの既定に戻す"), "system")
 }
 
 // SavePrompt appends a new version and points current_prompt_id at it.
@@ -817,7 +817,7 @@ type MCPServer struct {
 	Env       json.RawMessage `json:"env"`
 	URL       string          `json:"url,omitempty"`
 	Enabled   bool            `json:"enabled"`
-	Insecure  bool            `json:"insecure"` // http: skip TLS cert verification (self-signed servers, issue #108)
+	Insecure  bool            `json:"insecure"`        // http: skip TLS cert verification (self-signed servers, issue #108)
 	Tools     []string        `json:"tools,omitempty"` // cached tool names (mcp_tools_cache)
 }
 

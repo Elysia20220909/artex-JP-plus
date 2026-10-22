@@ -1,4 +1,3 @@
-> 韓国語版は [attack-range-aws-plan-2026-10-10.ko.md](attack-range-aws-plan-2026-10-10.ko.md) です。
 
 # ローカル AWS 認証とソウル演習計画の検証
 

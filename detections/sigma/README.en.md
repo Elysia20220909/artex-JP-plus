@@ -1,11 +1,11 @@
 # ARTEX detection rules (Sigma / host · log · SIEM)
 
-[日本語](README.md) · English · [한국어](README.ko.md)
+[日本語](README.md) · English
 
-> Japanese canonical: [README.md](README.md). Korean: [README.ko.md](README.ko.md).
+> Japanese canonical: [README.md](README.md). Korean: [README.md](README.md).
 
 The host, log, and SIEM layer of the ARTEX detection set. These [Sigma](https://sigmahq.io) rules
-formalize the pseudo-rules in the defense guide ([Korean](../../docs/defense-ko.md) ·
+formalize the pseudo-rules in the defense guide ([Korean](../../docs/defense.md) ·
 [English](../../docs/defense-en.md), section 4) into a vendor-neutral format you convert to your own
 SIEM or EDR query language. Every indicator is grounded in a string or behaviour verified in this
 repository's source, not inferred. The network layer lives under [`../suricata/`](../suricata/); the

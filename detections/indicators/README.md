@@ -1,14 +1,14 @@
-[韓国語](README.ko.md) · 日本語 · [English](README.en.md)
+日本語 · [English](README.en.md)
 
 # ARTEX 侵害指標（機械可読）
 
-> このリポジトリの正本は日本語です。韓国語 UI は `ARTEX_LOCALE=ko`（フロントエンドは `NEXT_PUBLIC_LOCALE=ko`）で選びます。
+> このリポジトリの正本は日本語です。`ARTEX_LOCALE=ko` と `NEXT_PUBLIC_LOCALE=ko` は廃止され、日本語になります。
 
 ARTEX が自分で外へ出す固有の指紋を一ファイルに集めた、機械が読む一覧です。検知ロジックではなく
 原子指標そのものが欲しい防御者のためのものです。[`artex_indicators.csv`](artex_indicators.csv) を
 脅威インテリジェンスのプラットフォームや SIEM のルックアップテーブル、ホストのトリアージ用チェックリストへそのまま入れてください。
 すべての値は、このリポジトリのソースで確認した文字列です。[検知ルール](../README.md) と防御ガイド
-（[defense.md](../../docs/defense.md)（日本語の正本）。韓国語は [defense-ko.md](../../docs/defense-ko.md)、英語は [defense-en.md](../../docs/defense-en.md)。第2節）が根拠にする、まさに
+（[defense.md](../../docs/defense.md)（日本語の正本）。韓国語は [defense.md](../../docs/defense.md)、英語は [defense-en.md](../../docs/defense-en.md)。第2節）が根拠にする、まさに
 その文字列です。各行は、その値がどこから来るかと、（あれば）その上に立てたルールを記します。
 
 ## 列の構成

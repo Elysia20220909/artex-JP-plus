@@ -18,13 +18,13 @@ const maxTaskCategoryRequestBytes = 16 << 10
 // タスク分類 API がユーザーに返すエラー応答文言。コマンド・フィールド名（task_ids・
 // category_id・id）・enum は原文のままにし、人が読むメッセージだけを韓国語のままにする。
 var (
-	errTaskCatRequestTooLarge = locale.T("요청 본문이 너무 큽니다", "リクエスト本文が大きすぎます")
-	errTaskCatNameEmpty       = locale.T("분류 이름은 비워 둘 수 없습니다", "分類名は空にできません")
-	errTaskCatNameTooLong     = locale.T("분류 이름은 최대 80자까지 입력할 수 있습니다", "分類名は最大80文字まで入力できます")
-	errTaskCatNameConflict    = locale.T("이미 존재하는 분류 이름입니다", "すでに存在する分類名です")
-	errTaskCatInvalidID       = locale.T("작업 분류 id 가 올바르지 않습니다", "タスク分類の id が正しくありません")
+	errTaskCatRequestTooLarge = locale.T("リクエスト本文が大きすぎます")
+	errTaskCatNameEmpty       = locale.T("分類名は空にできません")
+	errTaskCatNameTooLong     = locale.T("分類名は最大80文字まで入力できます")
+	errTaskCatNameConflict    = locale.T("すでに存在する分類名です")
+	errTaskCatInvalidID       = locale.T("タスク分類の id が正しくありません")
 	// errTaskCatBatchSizeFmt は fmt.Sprintf で上限を埋める書式文字列である。
-	errTaskCatBatchSizeFmt = locale.T("task_ids 개수는 1~%d개여야 합니다", "task_ids の件数は1~%d件にしてください")
+	errTaskCatBatchSizeFmt = locale.T("task_ids の件数は1~%d件にしてください")
 )
 
 type taskCategoryRequest struct {

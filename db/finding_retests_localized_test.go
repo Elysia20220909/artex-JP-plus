@@ -11,7 +11,7 @@ import (
 func assertRetestReasonKorean(t *testing.T, name, s string) {
 	t.Helper()
 	if s == "" {
-		t.Fatalf("%s: 빈 문자열", name)
+		t.Fatalf("%s: 空文字列", name)
 	}
 	localetest.Fatal(t, name, s)
 }

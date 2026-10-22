@@ -186,7 +186,7 @@ func (d *DB) CreateTaskWithOptions(description, goal string, opts TaskCreateOpti
 	// is global and shared, not isolated per task). Being a fact (not a special 'begin' kind) lets every
 	// intent uniformly connect to a fact node, including the first ones.
 	originPayload, _ := json.Marshal(map[string]any{
-		"summary":     locale.T("任务起点：", "タスクの起点：") + description + locale.T("；目标：", "；目標：") + goal,
+		"summary":     locale.T("タスクの起点：") + description + locale.T("；目標：") + goal,
 		"description": description,
 		"goal":        goal,
 	})
@@ -275,7 +275,7 @@ WITH requested(company_id, position) AS (
     ORDER BY requested.position
     RETURNING company_id
 )
-SELECT count(*) FROM inserted`, taskID, companyIDs, locale.T("작업 생성 시 연결된 회사", "タスク作成時に関連付けられた会社")).Scan(&inserted)
+SELECT count(*) FROM inserted`, taskID, companyIDs, locale.T("タスク作成時に関連付けられた会社")).Scan(&inserted)
 	if err != nil {
 		return err
 	}
@@ -305,7 +305,7 @@ WHERE asset.company_id=ANY($2::bigint[])
 ON CONFLICT (task_id, asset_id) DO UPDATE
 SET source=EXCLUDED.source,
     source_summary=EXCLUDED.source_summary,
-    source_node_id=NULL`, taskID, companyIDs, taskCompanyAssetSource, locale.T("작업 생성 시 연결된 회사: ", "タスク作成時に関連付けられた会社: ")); err != nil {
+    source_node_id=NULL`, taskID, companyIDs, taskCompanyAssetSource, locale.T("タスク作成時に関連付けられた会社: ")); err != nil {
 		return err
 	}
 	return nil

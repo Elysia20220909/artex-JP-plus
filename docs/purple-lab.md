@@ -1,8 +1,7 @@
 # WAF・Splunk 防御検証の演習
 
-> 韓国語版は [purple-lab.ko.md](purple-lab.ko.md) です。
 
-ARTEX でローカルの脆弱性診断を実行し、同じリクエストが WAF で遮断されるか、Splunk で検知されるかを確認する、任意の演習環境です。Juice Shop、ModSecurity・OWASP CRS、ログ収集器、Splunk を別の Docker Compose プロジェクトで実行します。製品の既定の起動は、これまでどおり ARTEX と PostgreSQL です。UI の既定言語は日本語です。韓国語 UI は `ARTEX_LOCALE=ko`（フロントエンドは `NEXT_PUBLIC_LOCALE=ko`）で選びます。
+ARTEX でローカルの脆弱性診断を実行し、同じリクエストが WAF で遮断されるか、Splunk で検知されるかを確認する、任意の演習環境です。Juice Shop、ModSecurity・OWASP CRS、ログ収集器、Splunk を別の Docker Compose プロジェクトで実行します。製品の既定の起動は、これまでどおり ARTEX と PostgreSQL です。UI の既定言語は日本語です。`ARTEX_LOCALE=ko` と `NEXT_PUBLIC_LOCALE=ko` は日本語にフォールバックします。
 
 ## 接続の構造
 

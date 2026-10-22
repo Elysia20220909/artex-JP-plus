@@ -25,12 +25,12 @@ func TestUpdateMessageConstantsLocalized(t *testing.T) {
 	notRelease := fmt.Sprintf(updateErrNotReleaseFmt, "v0.0.0-dev")
 	assertKoreanError(t, "updateErrNotReleaseFmt", notRelease)
 	if !strings.Contains(notRelease, "v0.0.0-dev") {
-		t.Fatalf("updateErrNotReleaseFmt: 버전 플레이스홀더가 치환되지 않았습니다: %q", notRelease)
+		t.Fatalf("updateErrNotReleaseFmt: バージョンのプレースホルダが置換されていません: %q", notRelease)
 	}
 	latest := fmt.Sprintf(updateErrAlreadyLatestFmt, "v1.2.3")
 	assertKoreanError(t, "updateErrAlreadyLatestFmt", latest)
 	if !strings.Contains(latest, "v1.2.3") {
-		t.Fatalf("updateErrAlreadyLatestFmt: 버전 플레이스홀더가 치환되지 않았습니다: %q", latest)
+		t.Fatalf("updateErrAlreadyLatestFmt: バージョンのプレースホルダが置換されていません: %q", latest)
 	}
 }
 
@@ -40,32 +40,32 @@ func TestUpdateProgressMessagesLocalized(t *testing.T) {
 	h := &updateHub{subs: map[chan updateProgress]struct{}{}}
 
 	if !h.begin("v1.2.3") {
-		t.Fatal("begin 은 최초 호출에서 true 여야 합니다")
+		t.Fatal("begin は最初の呼び出しで true であるべきです")
 	}
 	cur, running := h.snapshot()
 	if !running {
-		t.Fatal("begin 후 running 이어야 합니다")
+		t.Fatal("begin の後は running であるべきです")
 	}
 	if cur.Message != updateMsgPreparing {
-		t.Fatalf("준비 중 메시지 불일치: %q", cur.Message)
+		t.Fatalf("準備中メッセージが一致しません: %q", cur.Message)
 	}
 	if h.begin("v1.2.4") {
-		t.Fatal("진행 중이면 begin 은 false 여야 합니다")
+		t.Fatal("進行中なら begin は false であるべきです")
 	}
 
-	h.finish(errors.New("다운로드 실패"))
+	h.finish(errors.New("ダウンロード失敗"))
 	cur, running = h.snapshot()
 	if running {
-		t.Fatal("finish 후 running 이 해제돼야 합니다")
+		t.Fatal("finish の後は running が解除されるべきです")
 	}
 	if cur.Message != updateMsgFailed {
-		t.Fatalf("실패 메시지 불일치: %q", cur.Message)
+		t.Fatalf("失敗メッセージが一致しません: %q", cur.Message)
 	}
 
 	h.finish(nil)
 	cur, _ = h.snapshot()
 	if cur.Message != updateMsgStaged {
-		t.Fatalf("준비 완료 메시지 불일치: %q", cur.Message)
+		t.Fatalf("準備完了メッセージが一致しません: %q", cur.Message)
 	}
 }
 
@@ -87,11 +87,11 @@ func TestUpdateRollbackInProgressLocalized(t *testing.T) {
 	s.updateRollback(rec, req)
 
 	if rec.Code != http.StatusConflict {
-		t.Fatalf("상태 코드 409 기대, 실제 %d (본문 %s)", rec.Code, rec.Body.Bytes())
+		t.Fatalf("ステータスコード 409 を期待、実際 %d (本文 %s)", rec.Code, rec.Body.Bytes())
 	}
 	msg := decodeErrorField(t, rec.Body.Bytes())
-	assertKoreanError(t, "updateRollback 진행 중 409", msg)
+	assertKoreanError(t, "updateRollback 進行中 409", msg)
 	if msg != updateErrRollbackInProgress {
-		t.Fatalf("롤백 거부 문구 불일치: %q", msg)
+		t.Fatalf("ロールバック拒否の文言が一致しません: %q", msg)
 	}
 }

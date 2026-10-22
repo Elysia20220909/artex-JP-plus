@@ -265,7 +265,7 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 			}
 			_ = json.Unmarshal(in, &a)
 			if strings.TrimSpace(a.Description) == "" {
-				a.Description = locale.T("未命名任务", "無題のタスク")
+				a.Description = locale.T("無題のタスク")
 			}
 			if strings.TrimSpace(a.Goal) == "" {
 				return actool.Errorf("goal 为必填"), nil
@@ -544,7 +544,7 @@ func (s *Server) refreshBuiltinToolSchemas() {
 		}
 	}
 	_ = s.m.pg.SetSetting(flag, "true")
-	log.Print(locale.T("[tools] orchestration/platform 도구 스키마를 코드 기본값으로 새로고침(1회성)", "[tools] orchestration/platform ツールのスキーマをコードの既定値に再読み込み(一度だけ)"))
+	log.Print(locale.T("[tools] orchestration/platform ツールのスキーマをコードの既定値に再読み込み(一度だけ)"))
 }
 
 // unbindGoalMetDefault removes goal_met's default "planner" binding ONCE (guarded by
@@ -736,8 +736,8 @@ func (s *Server) upgradeReporterTriggerMessage() {
 // 入らない純粋な UI ラベルなので韓国語化する（BRIEF のユーザー露出成果物の韓国語化範囲）。トリガーは
 // report_finding ツール呼び出しベース（OnToolCall・決定的）なので、reporter は key "reporter" で参照されるだけで
 // 表示名では選ばれない。回帰防御: reporter_seed_localized_test.go。[[F35]]
-var reporterAgentName = locale.T("보고서 작성", "レポート作成")
-var reporterAgentDescription = locale.T("취약점 상세 보고서 작성: 취약점을 발견하면 자동으로 트리거되어, 증거와 실행 과정을 조회한 뒤 Markdown 보고서를 작성해 해당 취약점에 기록합니다.", "脆弱性の詳細レポートを作成: 脆弱性が見つかると自動でトリガーされ、証跡と実行過程を調べたあと、Markdown のレポートを作成してその脆弱性に記録します。")
+var reporterAgentName = locale.T("レポート作成")
+var reporterAgentDescription = locale.T("脆弱性の詳細レポートを作成: 脆弱性が見つかると自動でトリガーされ、証跡と実行過程を調べたあと、Markdown のレポートを作成してその脆弱性に記録します。")
 
 // seedReporterAgent 预置一个「レポート作成」自定义 agent(builtin=false，可在 UI 编辑/删除)：
 // 绑定 update_finding_report + 任务查询工具，并挂一个「report_finding 被调用即触发」的
@@ -786,7 +786,7 @@ func (s *Server) seedReporterAgent() {
 	}); err != nil {
 		log.Printf("[reporter] 创建触发器失败: %v", err)
 	}
-	log.Printf(locale.T("[reporter] 「%s」 agent + finding 트리거 사전 구성", "[reporter] 「%s」agent + finding トリガーを事前構成"), reporterAgentName)
+	log.Printf(locale.T("[reporter] 「%s」agent + finding トリガーを事前構成"), reporterAgentName)
 }
 
 // seedAutoReportFindingBinding adds "auto" to report_finding's binding ONCE so

@@ -36,10 +36,10 @@ func (feishuChannel) DestinationKeys() []string { return []string{"webhook"} }
 func (feishuChannel) Validate(cfg map[string]any) error {
 	hook := cfgString(cfg, "webhook")
 	if hook == "" {
-		return errors.New(locale.T("Webhook 주소가 없습니다", "Webhook のアドレスがありません"))
+		return errors.New(locale.T("Webhook のアドレスがありません"))
 	}
 	if err := validateHTTPURL(hook); err != nil {
-		return fmt.Errorf(locale.T("Webhook 주소가 올바르지 않습니다: %w", "Webhook のアドレスが正しくありません: %w"), err)
+		return fmt.Errorf(locale.T("Webhook のアドレスが正しくありません: %w"), err)
 	}
 	return nil
 }
@@ -71,13 +71,13 @@ func (c feishuChannel) Send(ctx context.Context, cfg map[string]any, m Message) 
 		StatusMessage string `json:"StatusMessage"`
 	}
 	if err := json.Unmarshal(raw, &res); err != nil {
-		return 0, fmt.Errorf(locale.T("Feishu 응답을 해석하지 못했습니다: %w (%s)", "Feishu のレスポンスを解釈できませんでした: %w (%s)"), err, snippet(raw))
+		return 0, fmt.Errorf(locale.T("Feishu のレスポンスを解釈できませんでした: %w (%s)"), err, snippet(raw))
 	}
 	if res.Code != 0 {
-		return 0, Permanent(fmt.Errorf(locale.T("Feishu에서 오류가 발생했습니다 (%d): %s", "Feishu でエラーが発生しました (%d): %s"), res.Code, res.Msg))
+		return 0, Permanent(fmt.Errorf(locale.T("Feishu でエラーが発生しました (%d): %s"), res.Code, res.Msg))
 	}
 	if res.StatusCode != 0 {
-		return 0, Permanent(fmt.Errorf(locale.T("Feishu에서 오류가 발생했습니다 (%d): %s", "Feishu でエラーが発生しました (%d): %s"), res.StatusCode, res.StatusMessage))
+		return 0, Permanent(fmt.Errorf(locale.T("Feishu でエラーが発生しました (%d): %s"), res.StatusCode, res.StatusMessage))
 	}
 	return kept, nil
 }
@@ -135,14 +135,14 @@ func feishuCard(m Message) (map[string]any, int) {
 			elements = append(elements, feishuMarkdownDiv(feishuBatchLine(it, i+1)))
 		}
 		if m.HomeURL != "" {
-			elements = append(elements, feishuButton(locale.T("플랫폼에서 전체 보기", "プラットフォームで全体を見る"), m.HomeURL))
+			elements = append(elements, feishuButton(locale.T("プラットフォームで全体を見る"), m.HomeURL))
 		}
 	} else if len(m.Items) > 0 {
 		kept = 1
 		it := m.Items[0]
 		elements = append(elements, feishuMarkdownDiv(feishuItemLines(it)))
 		if it.DetailURL != "" {
-			elements = append(elements, feishuButton(locale.T("상세 보기", "詳細を見る"), it.DetailURL))
+			elements = append(elements, feishuButton(locale.T("詳細を見る"), it.DetailURL))
 		}
 	}
 
@@ -181,18 +181,18 @@ func feishuButton(label, url string) map[string]any {
 func feishuItemLines(it Item) string {
 	out := fmt.Sprintf("**%s · %s**", SeverityLabel(it.Severity), markdownText(it.Title(), 0))
 	if it.IsStatusChange() {
-		out += fmt.Sprintf(locale.T("\n**상태 변경**: %s → %s", "\n**状態変更**: %s → %s"),
+		out += fmt.Sprintf(locale.T("\n**状態変更**: %s → %s"),
 			markdownText(StatusLabel(it.FromStatus), 0), markdownText(StatusLabel(it.ToStatus), 0))
 	}
 	if it.VulnClass != "" && it.VulnClass != it.Title() {
-		out += fmt.Sprintf(locale.T("\n**유형**: %s", "\n**種類**: %s"), markdownText(it.VulnClass, 0))
+		out += fmt.Sprintf(locale.T("\n**種類**: %s"), markdownText(it.VulnClass, 0))
 	}
 	if a := assetLine(it.Assets, maxAssetsShown); a != "" {
-		out += fmt.Sprintf(locale.T("\n**자산**: %s", "\n**資産**: %s"), markdownText(a, 0))
+		out += fmt.Sprintf(locale.T("\n**資産**: %s"), markdownText(a, 0))
 	}
 	if it.Summary != "" {
 		if s := markdownText(it.Summary, maxSummaryRunes); s != "" {
-			out += fmt.Sprintf(locale.T("\n**개요**: %s", "\n**概要**: %s"), s)
+			out += fmt.Sprintf(locale.T("\n**概要**: %s"), s)
 		}
 	}
 	return out

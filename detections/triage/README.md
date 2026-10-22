@@ -1,8 +1,8 @@
-[韓国語](README.ko.md) · 日本語 · [English](README.en.md)
+日本語 · [English](README.en.md)
 
 # ARTEX ホストのトリアージ
 
-> このリポジトリの正本は日本語です。韓国語 UI は `ARTEX_LOCALE=ko`（フロントエンドは `NEXT_PUBLIC_LOCALE=ko`）で選びます。
+> このリポジトリの正本は日本語です。`ARTEX_LOCALE=ko` と `NEXT_PUBLIC_LOCALE=ko` は廃止され、日本語になります。
 
 [`artex_host_triage.py`](artex_host_triage.py) は、ARTEX が実行された様子が疑われる**ホスト一台で直接**
 回す、読み取り専用のトリアージスクリプトです。このディレクトリの残りの資料は、SIEM（[Sigma](../sigma/)）・ネットワーク

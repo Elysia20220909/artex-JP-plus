@@ -78,10 +78,10 @@ func TestTaskControlApplyResponsesLocalized(t *testing.T) {
 			s, tk := c.setup()
 			_, err := s.applyTaskControl(tk, "pause")
 			if err == nil {
-				t.Fatalf("오류를 기대했으나 nil 이 반환되었습니다")
+				t.Fatalf("エラーを期待しましたが nil が返されました")
 			}
 			if err.Error() != c.want {
-				t.Fatalf("반환 오류 = %q, 기대 = %q", err.Error(), c.want)
+				t.Fatalf("返されたエラー = %q, 期待 = %q", err.Error(), c.want)
 			}
 			assertKoreanError(t, c.name, err.Error())
 		})
@@ -101,15 +101,15 @@ func TestControlTasksBatchResponsesLocalized(t *testing.T) {
 		rec := httptest.NewRecorder()
 		s.controlTasksBatch(rec, req)
 		if rec.Code != http.StatusBadRequest {
-			t.Fatalf("상태 코드 = %d, 기대 = 400 (본문 %q)", rec.Code, rec.Body.String())
+			t.Fatalf("ステータスコード = %d, 期待 = 400 (本文 %q)", rec.Code, rec.Body.String())
 		}
 		got := decodeErrorField(t, rec.Body.Bytes())
 		want := fmt.Sprintf(errTaskCtrlBatchSizeFmt, maxBatchControlIDs)
 		if got != want {
-			t.Fatalf("응답 문구 = %q, 기대 = %q", got, want)
+			t.Fatalf("応答文言 = %q, 期待 = %q", got, want)
 		}
 		if !strings.Contains(got, "100") {
-			t.Fatalf("크기 상한 100 이 문구에 반영되지 않았습니다: %q", got)
+			t.Fatalf("上限 100 が文言に反映されていません: %q", got)
 		}
 		assertKoreanError(t, "size-error", got)
 	})
@@ -122,7 +122,7 @@ func TestControlTasksBatchResponsesLocalized(t *testing.T) {
 		rec := httptest.NewRecorder()
 		s.controlTasksBatch(rec, req)
 		if rec.Code != http.StatusOK {
-			t.Fatalf("상태 코드 = %d, 기대 = 200 (본문 %q)", rec.Code, rec.Body.String())
+			t.Fatalf("ステータスコード = %d, 期待 = 200 (本文 %q)", rec.Code, rec.Body.String())
 		}
 		var out struct {
 			Items []struct {
@@ -132,13 +132,13 @@ func TestControlTasksBatchResponsesLocalized(t *testing.T) {
 			} `json:"items"`
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-			t.Fatalf("응답 JSON 파싱 실패: %v (본문 %q)", err, rec.Body.String())
+			t.Fatalf("応答 JSON の解析に失敗しました: %v (本文 %q)", err, rec.Body.String())
 		}
 		if len(out.Items) != 1 {
-			t.Fatalf("items 개수 = %d, 기대 = 1", len(out.Items))
+			t.Fatalf("items の件数 = %d, 期待 = 1", len(out.Items))
 		}
 		if out.Items[0].OK || out.Items[0].Error != errTaskCtrlTerminalPause {
-			t.Fatalf("items[0] = %+v, error 기대 = %q", out.Items[0], errTaskCtrlTerminalPause)
+			t.Fatalf("items[0] = %+v, error の期待 = %q", out.Items[0], errTaskCtrlTerminalPause)
 		}
 		assertKoreanError(t, "item-error", out.Items[0].Error)
 	})
@@ -150,10 +150,10 @@ func TestControlTasksBatchResponsesLocalized(t *testing.T) {
 func TestIntentStateConflictWrapsSentinel(t *testing.T) {
 	err := fmt.Errorf(errIntentCtrlStateConflictFmt, db.ErrIntentStateConflict)
 	if !errors.Is(err, db.ErrIntentStateConflict) {
-		t.Fatalf("errors.Is(.., ErrIntentStateConflict) = false, %%w 래핑이 깨졌습니다: %q", err.Error())
+		t.Fatalf("errors.Is(.., ErrIntentStateConflict) = false, %%w のラップが壊れています: %q", err.Error())
 	}
 	if !strings.Contains(err.Error(), "paused") {
-		t.Fatalf("enum paused 가 문구에 보존되지 않았습니다: %q", err.Error())
+		t.Fatalf("enum paused が文言に残っていません: %q", err.Error())
 	}
 	assertKoreanError(t, "state-conflict", err.Error())
 }

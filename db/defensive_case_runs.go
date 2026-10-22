@@ -13,8 +13,8 @@ import (
 )
 
 var (
-	ErrDefensiveCaseRunNotFound = errors.New(locale.T("침해 조사 실행을 찾을 수 없습니다", "侵害調査の実行が見つかりません"))
-	ErrDefensiveCaseRunInactive = errors.New(locale.T("침해 조사 실행이 종료되었거나 아직 시작되지 않았습니다", "侵害調査の実行は、すでに終了したか、まだ開始されていません"))
+	ErrDefensiveCaseRunNotFound = errors.New(locale.T("侵害調査の実行が見つかりません"))
+	ErrDefensiveCaseRunInactive = errors.New(locale.T("侵害調査の実行は、すでに終了したか、まだ開始されていません"))
 )
 
 // Runs refer to immutable, locally collected evidence. They never rewrite the
@@ -144,7 +144,7 @@ func (d *DB) AppendDefensiveCaseRunEvent(ctx context.Context, id int64, kind str
 		return nil, ErrDefensiveCaseRunInactive
 	}
 	if !usage.contains(previous) {
-		return nil, fmt.Errorf(locale.T("%w: 조사 실행 사용량은 감소할 수 없습니다", "%w: 調査実行の使用量は減らせません"), ErrDefenseInvalid)
+		return nil, fmt.Errorf(locale.T("%w: 調査実行の使用量は減らせません"), ErrDefenseInvalid)
 	}
 	out := &DefensiveCaseRunEvent{Sequence: count + 1, Kind: kind, Payload: payload}
 	if err = tx.QueryRowContext(ctx, `SELECT clock_timestamp()`).Scan(&out.CreatedAt); err != nil {
@@ -155,7 +155,7 @@ func (d *DB) AppendDefensiveCaseRunEvent(ctx context.Context, id int64, kind str
 		return nil, err
 	}
 	if count >= 256 || size+len(raw) > 24<<20 {
-		return nil, fmt.Errorf(locale.T("%w: 조사 실행 기록 저장 한도에 도달했습니다", "%w: 調査実行の記録の保存上限に達しました"), ErrDefenseInvalid)
+		return nil, fmt.Errorf(locale.T("%w: 調査実行の記録の保存上限に達しました"), ErrDefenseInvalid)
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE defensive_case_runs SET events=events || $2::jsonb,rounds=$3,tool_calls=$4,input_tokens=$5,output_tokens=$6,updated_at=$7,model_calls=$8,queries=$9 WHERE id=$1`, id, raw, usage.Rounds, usage.ToolCalls, usage.InputTokens, usage.OutputTokens, out.CreatedAt, usage.ModelCalls, usage.Queries)
 	if err != nil {
@@ -174,7 +174,7 @@ func (d *DB) FinishDefensiveCaseRun(ctx context.Context, id int64, status string
 	if err != nil {
 		return false, err
 	}
-	if errorMessage, err = defenseText(errorMessage, locale.T("조사 실행 오류", "調査実行エラー"), 0, 8000); err != nil {
+	if errorMessage, err = defenseText(errorMessage, locale.T("調査実行エラー"), 0, 8000); err != nil {
 		return false, err
 	}
 	tx, err := d.BeginTx(ctx, nil)
@@ -197,7 +197,7 @@ func (d *DB) FinishDefensiveCaseRun(ctx context.Context, id int64, status string
 		return false, nil
 	}
 	if !usage.contains(previous) || size+len(result) > 24<<20 {
-		return false, fmt.Errorf(locale.T("%w: 조사 실행 사용량 또는 저장 한도를 확인해 주세요", "%w: 調査実行の使用量または保存上限を確認してください"), ErrDefenseInvalid)
+		return false, fmt.Errorf(locale.T("%w: 調査実行の使用量または保存上限を確認してください"), ErrDefenseInvalid)
 	}
 	_, err = tx.ExecContext(ctx, `UPDATE defensive_case_runs SET status=$2,result=$3,error=$4,rounds=$5,tool_calls=$6,input_tokens=$7,output_tokens=$8,model_calls=$9,queries=$10,finished_at=clock_timestamp(),updated_at=clock_timestamp() WHERE id=$1`, id, status, result, errorMessage, usage.Rounds, usage.ToolCalls, usage.InputTokens, usage.OutputTokens, usage.ModelCalls, usage.Queries)
 	if err != nil {
@@ -207,7 +207,7 @@ func (d *DB) FinishDefensiveCaseRun(ctx context.Context, id int64, status string
 }
 
 func (d *DB) CancelDefensiveCaseRun(ctx context.Context, caseID, id int64) (*DefensiveCaseRun, error) {
-	_, err := d.ExecContext(ctx, `UPDATE defensive_case_runs SET status='cancelled',error=$3,finished_at=clock_timestamp(),updated_at=clock_timestamp() WHERE case_id=$1 AND id=$2 AND status IN ('queued','running')`, caseID, id, locale.T("사용자가 조사를 중단했습니다", "ユーザーが調査を中断しました"))
+	_, err := d.ExecContext(ctx, `UPDATE defensive_case_runs SET status='cancelled',error=$3,finished_at=clock_timestamp(),updated_at=clock_timestamp() WHERE case_id=$1 AND id=$2 AND status IN ('queued','running')`, caseID, id, locale.T("ユーザーが調査を中断しました"))
 	if err != nil {
 		return nil, err
 	}
@@ -217,7 +217,7 @@ func (d *DB) CancelDefensiveCaseRun(ctx context.Context, caseID, id int64) (*Def
 // Call once before accepting work after a process restart. Partial evidence is
 // retained; interrupted work is never silently restarted and charged again.
 func (d *DB) RecoverDefensiveCaseRuns(ctx context.Context) (int64, error) {
-	result, err := d.ExecContext(ctx, `UPDATE defensive_case_runs SET status='interrupted',error=$1,finished_at=clock_timestamp(),updated_at=clock_timestamp() WHERE status IN ('queued','running')`, locale.T("서비스 재시작으로 조사가 중단되었습니다. 저장된 근거를 확인한 뒤 다시 시작해 주세요", "サービスの再起動により調査が中断されました。保存された根拠を確認してから、再度開始してください"))
+	result, err := d.ExecContext(ctx, `UPDATE defensive_case_runs SET status='interrupted',error=$1,finished_at=clock_timestamp(),updated_at=clock_timestamp() WHERE status IN ('queued','running')`, locale.T("サービスの再起動により調査が中断されました。保存された根拠を確認してから、再度開始してください"))
 	if err != nil {
 		return 0, err
 	}

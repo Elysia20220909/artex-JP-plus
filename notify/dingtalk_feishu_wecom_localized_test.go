@@ -31,7 +31,7 @@ func mustJSON(t *testing.T, v any) string {
 	t.Helper()
 	b, err := json.Marshal(v)
 	if err != nil {
-		t.Fatalf("카드 직렬화 실패: %v", err)
+		t.Fatalf("カードの直列化に失敗しました: %v", err)
 	}
 	return string(b)
 }
@@ -44,13 +44,13 @@ func TestFeishuItemLinesLocalized(t *testing.T) {
 	got := feishuItemLines(asciiStatusChangeItem())
 	assertKorean(t, "feishuItemLines", got)
 	for _, want := range []string{
-		locale.T("**상태 변경**: 처리 대기 → 수정됨", "**状態変更**: 対応待ち → 修正済み"),
-		locale.T("**유형**: SQLi", "**種類**: SQLi"),
-		locale.T("**자산**: a.example.com", "**資産**: a.example.com"),
-		locale.T("**개요**: SQL injection via q param", "**概要**: SQL injection via q param"),
+		locale.T("**状態変更**: 対応待ち → 修正済み"),
+		locale.T("**種類**: SQLi"),
+		locale.T("**資産**: a.example.com"),
+		locale.T("**概要**: SQL injection via q param"),
 	} {
 		if !strings.Contains(got, want) {
-			t.Errorf("飞书 단건 본문에 %q 가 있어야 합니다:\n%s", want, got)
+			t.Errorf("飞书の単件本文に %q があるべきです:\n%s", want, got)
 		}
 	}
 }
@@ -62,20 +62,20 @@ func TestFeishuCardButtonsLocalized(t *testing.T) {
 	single, _ := feishuCard(Message{Items: []Item{asciiStatusChangeItem()}})
 	singleJSON := mustJSON(t, single)
 	if hasHan(singleJSON) {
-		t.Errorf("단건 飞书 카드에 중국어 한자가 남았습니다:\n%s", singleJSON)
+		t.Errorf("単件の飞书カードに簡体字が残っています:\n%s", singleJSON)
 	}
-	if !strings.Contains(singleJSON, locale.T("상세 보기", "詳細を見る")) {
-		t.Errorf("단건 飞书 카드에 '상세 보기' 버튼이 있어야 합니다:\n%s", singleJSON)
+	if !strings.Contains(singleJSON, locale.T("詳細を見る")) {
+		t.Errorf("単件の飞书カードに『詳細を見る』ボタンがあるべきです:\n%s", singleJSON)
 	}
 
 	// 複数件: 「プラットフォームで全体を見る」ボタン（HomeURL があるとき）
 	batch, _ := feishuCard(Message{Batch: true, HomeURL: "https://platform.example", Items: hanFreeItems(2)})
 	batchJSON := mustJSON(t, batch)
 	if hasHan(batchJSON) {
-		t.Errorf("다건 飞书 카드에 중국어 한자가 남았습니다:\n%s", batchJSON)
+		t.Errorf("複数件の飞书カードに簡体字が残っています:\n%s", batchJSON)
 	}
-	if !strings.Contains(batchJSON, locale.T("플랫폼에서 전체 보기", "プラットフォームで全体を見る")) {
-		t.Errorf("다건 飞书 카드에 '플랫폼에서 전체 보기' 버튼이 있어야 합니다:\n%s", batchJSON)
+	if !strings.Contains(batchJSON, locale.T("プラットフォームで全体を見る")) {
+		t.Errorf("複数件の飞书カードに『プラットフォームで全体を見る』ボタンがあるべきです:\n%s", batchJSON)
 	}
 }
 
@@ -89,10 +89,10 @@ func TestDingTalkActionCardButtonLocalized(t *testing.T) {
 	})
 	m := Message{Items: []Item{asciiStatusChangeItem()}}
 	if _, err := (dingTalkChannel{}).Send(context.Background(), map[string]any{"webhook": srv.URL}, m); err != nil {
-		t.Fatalf("투递 실패: %v", err)
+		t.Fatalf("配信に失敗しました: %v", err)
 	}
-	if singleTitle != locale.T("상세 보기", "詳細を見る") {
-		t.Errorf("钉钉 ActionCard singleTitle 은 '상세 보기' 여야 합니다, 받은 값 %q", singleTitle)
+	if singleTitle != locale.T("詳細を見る") {
+		t.Errorf("钉钉 ActionCard の singleTitle は『詳細を見る』であるべきです。受け取った値 %q", singleTitle)
 	}
 }
 
@@ -102,29 +102,29 @@ func TestChinaPlatformValidateLocalized(t *testing.T) {
 	for _, kind := range []string{KindDingTalk, KindFeishu, KindWeCom} {
 		ch, ok := Get(kind)
 		if !ok {
-			t.Fatalf("%s 채널이 등록되어 있지 않습니다", kind)
+			t.Fatalf("%s チャネルが登録されていません", kind)
 		}
 
 		// 空の設定: 「Webhook のアドレスがありません」
 		missing := ch.Validate(map[string]any{})
 		if missing == nil {
-			t.Fatalf("%s: 빈 설정은 검증에 실패해야 합니다", kind)
+			t.Fatalf("%s: 空の設定は検証に失敗すべきです", kind)
 		}
 		assertKorean(t, kind+" missing", missing.Error())
-		if !strings.Contains(missing.Error(), "Webhook") || !strings.Contains(missing.Error(), locale.T("없습니다", "ありません")) {
-			t.Errorf("%s: 누락 오류는 'Webhook 주소가 없습니다' 여야 합니다, 받은 값 %q", kind, missing)
+		if !strings.Contains(missing.Error(), "Webhook") || !strings.Contains(missing.Error(), locale.T("ありません")) {
+			t.Errorf("%s: 欠落エラーは『Webhook アドレスがありません』であるべきです。受け取った値 %q", kind, missing)
 		}
 
 		// 不正なアドレス（ftp）: 「Webhook のアドレスが正しくありません: …」
 		bad := ch.Validate(map[string]any{"webhook": "ftp://x"})
 		if bad == nil {
-			t.Fatalf("%s: ftp 주소는 검증에 실패해야 합니다", kind)
+			t.Fatalf("%s: ftp アドレスは検証に失敗すべきです", kind)
 		}
 		if hasHan(bad.Error()) {
-			t.Errorf("%s: 잘못된 주소 오류에 중국어 한자가 남았습니다: %q", kind, bad)
+			t.Errorf("%s: 不正なアドレスのエラーに簡体字が残っています: %q", kind, bad)
 		}
-		if !strings.Contains(bad.Error(), locale.T("Webhook 주소가 올바르지 않습니다", "Webhook のアドレスが正しくありません")) {
-			t.Errorf("%s: 잘못된 주소 오류는 'Webhook 주소가 올바르지 않습니다' 로 시작해야 합니다, 받은 값 %q", kind, bad)
+		if !strings.Contains(bad.Error(), locale.T("Webhook のアドレスが正しくありません")) {
+			t.Errorf("%s: 不正なアドレスのエラーは『Webhook アドレスが正しくありません』で始まるべきです。受け取った値 %q", kind, bad)
 		}
 	}
 }
@@ -140,27 +140,27 @@ func TestChinaPlatformSendErrorsLocalized(t *testing.T) {
 		resp     string
 		wantSubs []string
 	}{
-		{KindDingTalk, `{"errcode":310000,"errmsg":"keyword not matched"}`, []string{locale.T("DingTalk에서 오류가 발생했습니다", "DingTalk でエラーが発生しました"), "310000"}},
-		{KindFeishu, `{"code":19021,"msg":"sign error"}`, []string{locale.T("Feishu에서 오류가 발생했습니다", "Feishu でエラーが発生しました"), "19021"}},
-		{KindWeCom, `{"errcode":45009,"errmsg":"freq out of limit"}`, []string{locale.T("WeCom 요청이 제한되었습니다", "WeCom のリクエストが制限されました"), "45009"}},
-		{KindWeCom, `{"errcode":93000,"errmsg":"invalid webhook"}`, []string{locale.T("WeCom에서 오류가 발생했습니다", "WeCom でエラーが発生しました"), "93000"}},
+		{KindDingTalk, `{"errcode":310000,"errmsg":"keyword not matched"}`, []string{locale.T("DingTalk でエラーが発生しました"), "310000"}},
+		{KindFeishu, `{"code":19021,"msg":"sign error"}`, []string{locale.T("Feishu でエラーが発生しました"), "19021"}},
+		{KindWeCom, `{"errcode":45009,"errmsg":"freq out of limit"}`, []string{locale.T("WeCom のリクエストが制限されました"), "45009"}},
+		{KindWeCom, `{"errcode":93000,"errmsg":"invalid webhook"}`, []string{locale.T("WeCom でエラーが発生しました"), "93000"}},
 	}
 	for _, tc := range bizCases {
 		srv := capturePost(t, tc.resp, nil)
 		ch, ok := Get(tc.kind)
 		if !ok {
-			t.Fatalf("%s 채널이 등록되어 있지 않습니다", tc.kind)
+			t.Fatalf("%s チャネルが登録されていません", tc.kind)
 		}
 		_, err := ch.Send(context.Background(), map[string]any{"webhook": srv.URL}, singleMsg())
 		if err == nil {
-			t.Fatalf("%s: %s 응답은 오류여야 합니다", tc.kind, tc.resp)
+			t.Fatalf("%s: %s 応答はエラーであるべきです", tc.kind, tc.resp)
 		}
 		if hasHan(err.Error()) {
-			t.Errorf("%s: 발송 오류에 중국어 한자가 남았습니다: %q", tc.kind, err)
+			t.Errorf("%s: 送信エラーに簡体字が残っています: %q", tc.kind, err)
 		}
 		for _, sub := range tc.wantSubs {
 			if !strings.Contains(err.Error(), sub) {
-				t.Errorf("%s: 발송 오류에 %q 가 있어야 합니다, 받은 값 %q", tc.kind, sub, err)
+				t.Errorf("%s: 送信エラーに %q があるべきです。受け取った値 %q", tc.kind, sub, err)
 			}
 		}
 	}
@@ -178,15 +178,15 @@ func TestChinaPlatformSendErrorsLocalized(t *testing.T) {
 		srv := capturePost(t, `not-json`, nil)
 		ch, ok := Get(pc.kind)
 		if !ok {
-			t.Fatalf("%s 채널이 등록되어 있지 않습니다", pc.kind)
+			t.Fatalf("%s チャネルが登録されていません", pc.kind)
 		}
 		_, err := ch.Send(context.Background(), map[string]any{"webhook": srv.URL}, singleMsg())
 		if err == nil {
-			t.Fatalf("%s: JSON 이 아닌 응답은 오류여야 합니다", pc.kind)
+			t.Fatalf("%s: JSON ではない応答はエラーであるべきです", pc.kind)
 		}
-		want := pc.platform + locale.T(" 응답을 해석하지 못했습니다", " のレスポンスを解釈できませんでした")
+		want := pc.platform + locale.T(" のレスポンスを解釈できませんでした")
 		if !strings.Contains(err.Error(), want) {
-			t.Errorf("%s: 파싱 실패 오류에 %q 가 있어야 합니다, 받은 값 %q", pc.kind, want, err)
+			t.Errorf("%s: 解析失敗のエラーに %q があるべきです。受け取った値 %q", pc.kind, want, err)
 		}
 	}
 }

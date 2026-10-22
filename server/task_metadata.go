@@ -19,11 +19,11 @@ const (
 // タスクメタデータの更新 API がユーザーに返すエラー応答文言。JSON フィールド名
 // （name・pinned）は原文のままにし、人が読むメッセージだけを韓国語のままにする。
 var (
-	errTaskMetaRequestTooLarge = locale.T("요청 본문이 너무 큽니다", "リクエスト本文が大きすぎます")
-	errTaskMetaNoFields        = locale.T("name 또는 pinned 중 하나는 반드시 제공해야 합니다", "name または pinned のどちらかを必ず指定してください")
-	errTaskMetaNameEmpty       = locale.T("작업 이름은 비워 둘 수 없습니다", "タスク名は空にできません")
+	errTaskMetaRequestTooLarge = locale.T("リクエスト本文が大きすぎます")
+	errTaskMetaNoFields        = locale.T("name または pinned のどちらかを必ず指定してください")
+	errTaskMetaNameEmpty       = locale.T("タスク名は空にできません")
 	// errTaskMetaNameTooLongFmt は fmt.Sprintf で上限を埋める書式文字列である。
-	errTaskMetaNameTooLongFmt = locale.T("작업 이름은 최대 %d자까지 입력할 수 있습니다", "タスク名は最大%d文字まで入力できます")
+	errTaskMetaNameTooLongFmt = locale.T("タスク名は最大%d文字まで入力できます")
 )
 
 // updateTaskMetadata changes list-only task metadata. It intentionally does not

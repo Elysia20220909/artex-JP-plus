@@ -58,7 +58,7 @@ type Paths struct {
 func ResolvePaths() (Paths, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return Paths{}, fmt.Errorf(locale.T("실행 파일 위치 확인 실패: %w", "実行ファイルの場所の確認に失敗しました: %w"), err)
+		return Paths{}, fmt.Errorf(locale.T("実行ファイルの場所の確認に失敗しました: %w"), err)
 	}
 	if resolved, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = resolved

@@ -1,8 +1,8 @@
 # コントリビューションガイド (Contributing)
 
-日本語 · [한국어](CONTRIBUTING.ko.md) · [English](CONTRIBUTING.en.md)
+日本語 · [English](CONTRIBUTING.en.md)
 
-> このリポジトリのコントリビューションガイドの正本は日本語です。韓国語版は [CONTRIBUTING.ko.md](CONTRIBUTING.ko.md) です。原文にない追記は、**【日本語版の補足】**と明記しています。
+> このリポジトリのコントリビューションガイドの正本は日本語です。英語版は [CONTRIBUTING.en.md](CONTRIBUTING.en.md) です。原文にない追記は、**【日本語版の補足】**と明記しています。
 
 ARTEX 韓国語版(`artex-ko`)に関心を持っていただき、ありがとうございます。この文書は、コントリビューションを
 始める前に知っておくべき範囲・方針・手順をまとめたものです。コントリビューションを送る前に、必ず
@@ -52,14 +52,14 @@ ARTEX は、LLM マルチエージェントが**自律的に**ペネトレーシ
 - **コマンド・ペイロード・コード・URL・ログの原文は、翻訳しません。**分析に必要な元データなので、
   そのままにします。
 - **原作の中国語は、保存します。**文書は `README.zh.md`、UI 文字列は `web/messages/zh.json` に原文を
-  そのまま残し、上流(upstream)リポジトリーの変更と照らし合わせやすくします。韓国語訳は
-  `web/messages/ko.json` に入れます。(**【日本語版の補足】**日本語訳は `web/messages/ja.json` に入れます。)
+  そのまま残し、上流(upstream)リポジトリーの変更と照らし合わせやすくします。利用者向けの日本語は
+  `web/messages/ja.json` に入れます。
 - UI 文字列を新しく翻訳するときは、ハードコードせず、メッセージファイルのキーとして追加してください。
-  (**【日本語版の補足】**キーを追加または削除したときは、`python3 -I scripts/check-i18n-parity.py` で
-  `ja.json`・`zh.json` が `ko.json` とずれていないかを確認します。)
-- **【日本語版の補足】バックエンドが返す文言**は、`locale` パッケージの `locale.T(ko, ja)` で、環境変数 `ARTEX_LOCALE`
-  に応じて切り替わります。未設定および未知の値の既定は `ja`、韓国語は `ARTEX_LOCALE=ko` です。新しく書くユーザー向けの文言には、日本語の訳も併記してください。
-  書式文字列(`%d`・`%s`・`%w`)は、ko と ja で同じ数・同じ順序にします。
+  キーを追加または削除したときは、`python3 -I scripts/check-i18n-parity.py` で
+  `ja.json` と `zh.json` のキーがずれていないかを確認します。
+- **バックエンドが返す文言**は、`locale` パッケージの `locale.T` に日本語の文字列を渡します。
+  `ARTEX_LOCALE` が未設定でも、`ko` でも、未知の値でも日本語です。
+  書式文字列(`%d`・`%s`・`%w`)は、呼び出す側と合わせます。
 - **出力言語の強制は、ハードキャップではなく、プロンプトによる誘導です。**`langDirective()` は出力言語を
   **指示**するだけで、強制的に固定するわけではありません。そのため、指定した言語への忠実度は、モデルの
   能力・役割・文脈によって変わります。ローカライズの変更を検証するときは、能力の高いモデル(フロンティア級)を
@@ -69,7 +69,7 @@ ARTEX は、LLM マルチエージェントが**自律的に**ペネトレーシ
   まとめています。
 - **上流(upstream)の変更に追いつく手順は、メンテナー向けの案内文書にあります。**原作の ARTEX が
   更新されたときに、保存する資産と翻訳する対象を選り分けて反映し、翻訳の対称性とドリフトを検査する
-  ランブックは、[MAINTAINING.md](MAINTAINING.md) にまとめています。韓国語版は [MAINTAINING.ko.md](MAINTAINING.ko.md) です。
+  ランブックは、[MAINTAINING.md](MAINTAINING.md) にまとめています。英語版は [MAINTAINING.en.md](MAINTAINING.en.md) です。
 
 ---
 
@@ -80,7 +80,7 @@ ARTEX は、LLM マルチエージェントが**自律的に**ペネトレーシ
 
 主な機能の設計意図は、`docs/` の設計文書にまとめています。脆弱性とトラフィックの証跡を関連付ける機能
 (レポートエージェントの自動バインディング、`report_finding` の `traffic_refs` など)を扱うときは、
-[脆弱性の複数トラフィック証跡の設計文書](docs/finding-traffic-evidence-ko.md)(韓国語)を先に読んでください。
+[脆弱性の複数トラフィック証跡の設計文書](docs/finding-traffic-evidence-ja.md)(韓国語)を先に読んでください。
 原文(中国語)は、同じフォルダーの `finding-traffic-evidence-zh.md` に保存しています。
 
 ### 必要なバージョン
@@ -159,10 +159,9 @@ npm run check:fix    # 自動修正
 コミット前のフォーマット・lint は、Biome で管理します。`lint-staged` が、ステージされたファイルに
 `biome check --write` を自動で実行します。
 
-**【日本語版の補足】**UI の言語を切り替えてビルドするときは、`NEXT_PUBLIC_LOCALE`(`ja` / `ko` / `zh`)を指定します。
-未設定の `npm run build:static` は日本語です。韓国語は `NEXT_PUBLIC_LOCALE=ko npm run build:static` です。
-既定（日本語）のビルドに韓国語が残っていないかは `python3 -I ../scripts/check-web-cjk.py out` で、
-韓国語ビルドに中国語が残っていないかは `python3 -I ../scripts/check-web-cjk.py out --locale ko` で確認できます。
+UI の言語は `NEXT_PUBLIC_LOCALE`（`ja` が既定、`zh` は上流の中国語カタログ）です。`ko` は廃止し、日本語にフォールバックします。
+未設定の `npm run build:static` は日本語です。
+既定のビルドにハングルが残っていないかは `python3 -I ../scripts/check-web-cjk.py out` で確認できます。
 
 ### 全体の実行 (Docker Compose)
 
@@ -207,9 +206,9 @@ docker compose up -d     # artex + postgres を起動 → http://localhost:8787
 例です。
 
 ```
-feat(agent): 사용자 노출 출력을 한국어로 강제 (langDirective)
-docs: 한국어 README 작성, 원본은 README.zh.md 로 보존
-i18n(web): 대시보드 네비게이션 라벨 한국어 번역
+feat(agent): ユーザーに見える出力を日本語にする (langDirective)
+docs: 日本語 README を書き、原文は README.zh.md として残す
+i18n(web): ダッシュボードのナビゲーションラベルを日本語に訳す
 ```
 
 ---

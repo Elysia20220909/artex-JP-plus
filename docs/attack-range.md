@@ -1,6 +1,5 @@
 # 公式 Splunk Attack Range のローカルインストール
 
-> 韓国語版は [attack-range.ko.md](attack-range.ko.md) です。
 
 この構成は、公式 [Splunk Attack Range](https://github.com/splunk/attack_range) の **管理ウェブ画面と API** を、別の Docker Compose プロジェクトとしてインストールします。既存の AegisLoop・PostgreSQL と [Juice Shop・WAF・Splunk の演習環境](purple-lab.md) は、それぞれの構成のまま維持します。
 

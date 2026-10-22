@@ -402,7 +402,7 @@ export default function SkillsPage() {
       const msg = (e as Error).message;
       // offer overwrite when the skill already exists
       // (server_mgmt.go の errMgmtSkillExistsPre と対になるクロススタックのマーカー。日本語版は「すでに存在」)
-      if (!overwrite && (msg.includes("이미 존재") || msg.includes("すでに存在"))) {
+      if (!overwrite && msg.includes("すでに存在")) {
         if (window.confirm(t("overwriteConfirm", { msg }))) {
           await uploadZip(file, true);
           return;

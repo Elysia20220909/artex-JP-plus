@@ -1,4 +1,3 @@
-> 韓国語版は [aws-windows-loop-2026-10-11.ko.md](aws-windows-loop-2026-10-11.ko.md) です。
 
 # AWS Windows の実際の Closed-loop 検証 — 2026-10-11
 

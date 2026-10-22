@@ -14,8 +14,8 @@ const maxTaskAssetRequestBytes = 512 << 10
 // タスク資産 API がユーザーに返すエラー応答文言。フィールド名（scope・asset_ids）は
 // リクエスト本文のキーなので原文のままにし、人が読むメッセージだけを韓国語のままにする。
 var (
-	errTaskAssetRequestTooLarge = locale.T("요청 본문이 너무 큽니다", "リクエスト本文が大きすぎます")
-	errTaskAssetScopeConflict   = locale.T("scope 와 asset_ids 는 동시에 제출할 수 없습니다", "scope と asset_ids は同時に送信できません")
+	errTaskAssetRequestTooLarge = locale.T("リクエスト本文が大きすぎます")
+	errTaskAssetScopeConflict   = locale.T("scope と asset_ids は同時に送信できません")
 )
 
 func writeTaskAssetError(w http.ResponseWriter, err error) {

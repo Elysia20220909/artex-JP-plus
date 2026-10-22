@@ -14,7 +14,7 @@ import (
 func TestInvestigatorInventoryUsesActualKindsAndRareVerificationSamples(t *testing.T) {
 	r := certTestRun(t)
 	r.events = map[string]investigation.Event{}
-	r.opts.Title = "/ftp 노출 조사"
+	r.opts.Title = "/ftp 露出の調査"
 	r.opts.Collection.Mapping = investigation.DefaultMapping()
 	for i := 0; i < 891; i++ {
 		e := r.opts.Collection.Events[0]
@@ -67,9 +67,9 @@ func TestInvestigatorInventoryUsesActualKindsAndRareVerificationSamples(t *testi
 
 func TestInvestigatorWorkerPreviewsAreBoundedAuditableAndCitable(t *testing.T) {
 	r := certTestRun(t)
-	r.opts.Question = "허용과 차단의 차이를 확인"
+	r.opts.Question = "許可と遮断の違いを確認"
 	for ref, e := range r.events {
-		e.Raw = strings.Repeat("한", 2000)
+		e.Raw = strings.Repeat("あ", 2000)
 		e.SourceAmbiguous = true
 		r.events[ref] = e
 	}
@@ -97,7 +97,7 @@ func TestInvestigatorWorkerPreviewsAreBoundedAuditableAndCitable(t *testing.T) {
 	if len(r.report.Trace) != 1 || r.report.Trace[0].Kind != "evidence_preview" || len(r.report.Trace[0].EvidenceRefs) != 2 {
 		t.Fatal("provided raw preview was not recorded")
 	}
-	out := certCall(t, r.observationTool(), `{"kind":"observed","summary":"제공된 원문 발췌를 확인함","evidence_refs":["ref-one"]}`)
+	out := certCall(t, r.observationTool(), `{"kind":"observed","summary":"提供された原文の抜粋を確認した","evidence_refs":["ref-one"]}`)
 	if out.IsError || len(r.report.Observations) != 1 {
 		t.Fatalf("provided raw cannot be cited: %s", out.Flatten())
 	}
@@ -176,8 +176,8 @@ func TestInvestigatorSavesObservationBeforeNextPaidCallAndPreservesOnBudget(t *t
 	o := certFixture()
 	o.Budget.MaxModelCalls = 2
 	p := &certScriptProvider{t: t, script: []certScriptCall{
-		{"plan_investigation", `{"action":"investigate","reason":"저장된 실제 접근 근거 확인","hypothesis":"파일 요청이 관측됐을 수 있음","objective":"제공된 원본 확인"}`, nil},
-		{"record_observation", `{"kind":"observed","summary":"파일 요청 기록이 있음; 전달 성공은 미확인","evidence_refs":["ref-one"]}`, nil},
+		{"plan_investigation", `{"action":"investigate","reason":"保存された実際のアクセス根拠を確認","hypothesis":"ファイル要求が観測された可能性がある","objective":"提供された原本を確認"}`, nil},
+		{"record_observation", `{"kind":"observed","summary":"ファイル要求の記録がある。配送の成功は未確認","evidence_refs":["ref-one"]}`, nil},
 	}}
 	o.Provider = p
 	observedAtCall := 0
@@ -187,7 +187,7 @@ func TestInvestigatorSavesObservationBeforeNextPaidCallAndPreservesOnBudget(t *t
 		}
 	}
 	report, err := RunInvestigation(t.Context(), o)
-	if err == nil || report.Status != "budget_exhausted" || observedAtCall != 2 || len(report.Observations) != 1 || !strings.Contains(report.Summary, locale.T("관측 1건", "観測1件")) {
+	if err == nil || report.Status != "budget_exhausted" || observedAtCall != 2 || len(report.Observations) != 1 || !strings.Contains(report.Summary, locale.T("観測1件")) {
 		t.Fatalf("report=%+v err=%v at=%d", report, err, observedAtCall)
 	}
 }

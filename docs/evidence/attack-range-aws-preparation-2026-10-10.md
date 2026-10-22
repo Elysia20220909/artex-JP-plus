@@ -1,4 +1,3 @@
-> 韓国語版は [attack-range-aws-preparation-2026-10-10.ko.md](attack-range-aws-preparation-2026-10-10.ko.md) です。
 
 # Attack Range の AWS 構築前の設定検証
 

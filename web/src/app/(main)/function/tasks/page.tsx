@@ -1691,7 +1691,7 @@ function TaskArchivesPanel({ onChanged }: { onChanged: () => void }) {
         states.forEach((state, index) => {
           if (state.status !== "rejected" || !(state.reason instanceof Error)) return;
           const message = state.reason.message;
-          if (!message.includes("보관을 찾을 수 없습니다") && !message.includes("アーカイブが見つかりません")) return;
+          if (!message.includes("アーカイブが見つかりません")) return;
           pendingRestoreIDs.current.delete(pending[index]);
           restored = true;
         });

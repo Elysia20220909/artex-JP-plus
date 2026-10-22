@@ -17,7 +17,7 @@ import (
 	"github.com/google/uuid"
 )
 
-var ErrDefenseExecutionNotFound = errors.New(locale.T("방어 검증 실행을 찾을 수 없습니다", "防御検証の実行が見つかりません"))
+var ErrDefenseExecutionNotFound = errors.New(locale.T("防御検証の実行が見つかりません"))
 
 type DefenseExecutionInput struct {
 	SourceKind                string                     `json:"source_kind"`
@@ -191,21 +191,21 @@ func getDefenseExecutionMetadataTx(ctx context.Context, tx *sql.Tx, findingID, i
 
 func createDefenseExecutionTx(ctx context.Context, tx *sql.Tx, findingID int64, retest *FindingRetest, in DefenseExecutionInput) (*DefenseExecution, error) {
 	if retest == nil || retest.ID <= 0 || retest.FindingID != findingID || in.PlanRevision <= 0 || in.ExpectedEvidenceVersion == nil || *in.ExpectedEvidenceVersion < 0 {
-		return nil, fmt.Errorf(locale.T("%w: 실행 입력과 증거 버전을 확인해 주세요", "%w: 実行の入力と証跡のバージョンを確認してください"), ErrDefenseInvalid)
+		return nil, fmt.Errorf(locale.T("%w: 実行の入力と証跡のバージョンを確認してください"), ErrDefenseInvalid)
 	}
 	if in.SourceKind == "" {
 		in.SourceKind = "splunk"
 	}
 	if in.SourceKind != "splunk" && in.SourceKind != "file" || in.SourceKind == "file" && (in.SourceID != 0 || in.FileConfig == nil) || in.SourceKind == "splunk" && (in.SourceID <= 0 || in.FileConfig != nil) {
-		return nil, fmt.Errorf(locale.T("%w: 실행 증거 소스 종류와 설정을 확인해 주세요", "%w: 実行の証跡ソースの種類と設定を確認してください"), ErrDefenseInvalid)
+		return nil, fmt.Errorf(locale.T("%w: 実行の証跡ソースの種類と設定を確認してください"), ErrDefenseInvalid)
 	}
 	var err error
-	in.RemediationNote, err = defenseText(in.RemediationNote, locale.T("개선 조치 설명", "改善措置の説明"), 0, 8000)
+	in.RemediationNote, err = defenseText(in.RemediationNote, locale.T("改善措置の説明"), 0, 8000)
 	if err != nil {
 		return nil, err
 	}
 	if in.BaselineID != nil && (*in.BaselineID <= 0 || in.RemediationNote == "") {
-		return nil, fmt.Errorf(locale.T("%w: 기준 실행과 개선 조치 설명이 필요합니다", "%w: 基準実行と改善措置の説明が必要です"), ErrDefenseInvalid)
+		return nil, fmt.Errorf(locale.T("%w: 基準実行と改善措置の説明が必要です"), ErrDefenseInvalid)
 	}
 	if err := LockFindingEvidenceTx(tx, findingID, nil); err != nil {
 		return nil, err
@@ -233,13 +233,13 @@ func createDefenseExecutionTx(ctx context.Context, tx *sql.Tx, findingID int64, 
 		var enabled, credentialSet bool
 		err = tx.QueryRowContext(ctx, `SELECT jsonb_build_object('id',id::text,'name',name,'revision',revision,'config',config,'enabled',enabled,'credential_set',octet_length(secret_cipher)>0,'updated_at',updated_at),revision,enabled,octet_length(secret_cipher)>0 FROM security_sources WHERE id=$1 FOR SHARE`, in.SourceID).Scan(&source, &revision, &enabled, &credentialSet)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, fmt.Errorf(locale.T("%w: 증거 소스를 찾을 수 없습니다", "%w: 証跡ソースが見つかりません"), ErrDefenseInvalid)
+			return nil, fmt.Errorf(locale.T("%w: 証跡ソースが見つかりません"), ErrDefenseInvalid)
 		}
 		if err != nil {
 			return nil, err
 		}
 		if !enabled || !credentialSet {
-			return nil, fmt.Errorf(locale.T("%w: 활성화되고 인증 정보가 설정된 증거 소스가 필요합니다", "%w: 有効化され、認証情報が設定された証跡ソースが必要です"), ErrDefenseInvalid)
+			return nil, fmt.Errorf(locale.T("%w: 有効化され、認証情報が設定された証跡ソースが必要です"), ErrDefenseInvalid)
 		}
 		var publicSource struct {
 			Config securitysource.Config `json:"config"`
@@ -248,7 +248,7 @@ func createDefenseExecutionTx(ctx context.Context, tx *sql.Tx, findingID int64, 
 			return nil, err
 		}
 		if _, err := securitysource.Validate(publicSource.Config); err != nil {
-			return nil, fmt.Errorf(locale.T("%w: 증거 소스 설정을 확인해 주세요", "%w: 証跡ソースの設定を確認してください"), ErrDefenseInvalid)
+			return nil, fmt.Errorf(locale.T("%w: 証跡ソースの設定を確認してください"), ErrDefenseInvalid)
 		}
 	}
 	if in.BaselineID != nil {
@@ -261,7 +261,7 @@ func createDefenseExecutionTx(ctx context.Context, tx *sql.Tx, findingID int64, 
 			return nil, err
 		}
 		if baseline.Retest == nil || baseline.Retest.FinishedAt == nil || baseline.Retest.FinishedAt.After(retest.CreatedAt) || !assessed {
-			return nil, fmt.Errorf(locale.T("%w: 종료되고 판정이 저장된 이전 실행만 기준으로 사용할 수 있습니다", "%w: 終了済みで判定が保存されている過去の実行のみを、基準として使用できます"), ErrDefenseInvalid)
+			return nil, fmt.Errorf(locale.T("%w: 終了済みで判定が保存されている過去の実行のみを、基準として使用できます"), ErrDefenseInvalid)
 		}
 	}
 	var diagnosis json.RawMessage
@@ -434,21 +434,21 @@ func previewDefenseAssessment(a *DefenseAssessment) *DefenseAssessment {
 // completed test and correlated source artifacts can support its conclusions.
 func assessDefenseEvidence(e *DefenseExecution, evidence *securitysource.Evidence) (*DefenseAssessment, error) {
 	if e == nil || evidence == nil || evidence.CollectedAt.IsZero() || evidence.WindowStart.IsZero() || !evidence.WindowEnd.After(evidence.WindowStart) || evidence.WindowEnd.Sub(evidence.WindowStart) > 24*time.Hour || evidence.CollectedAt.Before(evidence.WindowEnd) || evidence.CollectedAt.After(time.Now().Add(5*time.Minute)) || len(evidence.Events) > 400 {
-		return nil, fmt.Errorf(locale.T("%w: 증거 수집 시각·조회 범위·이벤트 수를 확인해 주세요", "%w: 証跡の収集時刻・検索範囲・イベント数を確認してください"), ErrDefenseInvalid)
+		return nil, fmt.Errorf(locale.T("%w: 証跡の収集時刻・検索範囲・イベント数を確認してください"), ErrDefenseInvalid)
 	}
 	if _, err := uuid.Parse(e.CorrelationID); err != nil {
-		return nil, fmt.Errorf(locale.T("%w: 실행 상관 ID가 올바르지 않습니다", "%w: 実行の相関 ID が正しくありません"), ErrDefenseInvalid)
+		return nil, fmt.Errorf(locale.T("%w: 実行の相関 ID が正しくありません"), ErrDefenseInvalid)
 	}
 	raw, err := json.Marshal(evidence)
 	if err != nil {
-		return nil, fmt.Errorf(locale.T("%w: 증거 형식이 올바르지 않습니다", "%w: 証跡の形式が正しくありません"), ErrDefenseInvalid)
+		return nil, fmt.Errorf(locale.T("%w: 証跡の形式が正しくありません"), ErrDefenseInvalid)
 	}
 	maxBytes := 16 << 20
 	if e.SourceKind == "file" {
 		maxBytes = 32 << 20
 	}
 	if len(raw) > maxBytes || defenseJSONContainsNUL(raw) {
-		return nil, fmt.Errorf(locale.T("%w: 증거 크기나 문자를 확인해 주세요", "%w: 証跡のサイズまたは文字を確認してください"), ErrDefenseInvalid)
+		return nil, fmt.Errorf(locale.T("%w: 証跡のサイズまたは文字を確認してください"), ErrDefenseInvalid)
 	}
 	if err := validateDefenseEvidenceSource(e, evidence); err != nil {
 		return nil, err
@@ -465,10 +465,10 @@ func assessDefenseEvidence(e *DefenseExecution, evidence *securitysource.Evidenc
 		out.Recommendations = append(out.Recommendations, diagnostic.Recommendation)
 	}
 	if evidence.Upload != nil {
-		add("file_coverage_attested", "observed", locale.T("파일 판정은 업로더가 확인한 로그 출처·조회 범위에 의존하며 독립적으로 검증한 수집 결과가 아닙니다", "ファイルの判定は、アップロードした方が確認したログの出所・検索範囲に依存しており、独立して検証された収集結果ではありません"), locale.T("원본 로그 시스템에서 조회 조건과 시간 범위를 확인하고 내보낸 파일을 보관하세요", "元のログシステムで検索条件と時間範囲を確認し、エクスポートしたファイルを保管してください"))
+		add("file_coverage_attested", "observed", locale.T("ファイルの判定は、アップロードした方が確認したログの出所・検索範囲に依存しており、独立して検証された収集結果ではありません"), locale.T("元のログシステムで検索条件と時間範囲を確認し、エクスポートしたファイルを保管してください"))
 		if !evidence.Upload.CoverageComplete {
 			reliable = false
-			add("file_coverage_unconfirmed", "observed", locale.T("전체 조회 범위가 포함됐다는 업로더 확인이 없습니다", "全検索範囲が含まれているという、アップロードした方の確認がありません"), locale.T("감사·경보 로그가 실행 전체 시간 범위를 포함하는지 확인한 뒤 다시 업로드하세요", "監査・アラートログが実行全体の時間範囲を含んでいるか確認したうえで、再度アップロードしてください"))
+			add("file_coverage_unconfirmed", "observed", locale.T("全検索範囲が含まれているという、アップロードした方の確認がありません"), locale.T("監査・アラートログが実行全体の時間範囲を含んでいるか確認したうえで、再度アップロードしてください"))
 		}
 		hasAudit, hasAlert := false, false
 		for _, file := range evidence.Upload.Files {
@@ -477,20 +477,20 @@ func assessDefenseEvidence(e *DefenseExecution, evidence *securitysource.Evidenc
 		}
 		if !hasAudit {
 			reliable = false
-			add("audit_file_missing", "observed", locale.T("감사 로그 파일이 제공되지 않았습니다", "監査ログファイルが提供されていません"), locale.T("실행 상관 ID와 조치 필드가 포함된 원본 감사 로그를 업로드하세요", "実行の相関 ID と措置フィールドを含む、元の監査ログをアップロードしてください"))
+			add("audit_file_missing", "observed", locale.T("監査ログファイルが提供されていません"), locale.T("実行の相関 ID と措置フィールドを含む、元の監査ログをアップロードしてください"))
 		}
 		if !hasAlert && !evidence.Upload.NoAlerts {
 			reliable = false
-			add("alert_export_unconfirmed", "observed", locale.T("경보 파일도 경보 0건 확인도 제공되지 않았습니다", "アラートファイルも、アラート 0 件の確認も提供されていません"), locale.T("같은 범위의 경보 파일을 업로드하거나 원본 조회에서 경보가 0건임을 확인하세요", "同じ範囲のアラートファイルをアップロードするか、元の検索でアラートが 0 件であることを確認してください"))
+			add("alert_export_unconfirmed", "observed", locale.T("アラートファイルも、アラート 0 件の確認も提供されていません"), locale.T("同じ範囲のアラートファイルをアップロードするか、元の検索でアラートが 0 件であることを確認してください"))
 		}
 	}
 	if e.Retest == nil || e.Retest.Status != "completed" || e.Retest.FinishedAt == nil || e.Retest.Error != "" {
 		reliable = false
-		add("retest_incomplete", "observed", locale.T("재검증이 정상 완료되지 않아 방어 판정을 보류합니다", "再検証が正常に完了しなかったため、防御判定を保留します"), locale.T("재검증 실행 상태와 오류를 확인하고 정상 완료된 실행의 증거를 다시 수집하세요", "再検証の実行状態とエラーを確認し、正常に完了した実行の証跡を再度収集してください"))
+		add("retest_incomplete", "observed", locale.T("再検証が正常に完了しなかったため、防御判定を保留します"), locale.T("再検証の実行状態とエラーを確認し、正常に完了した実行の証跡を再度収集してください"))
 	}
 	if !evidence.Complete || len(evidence.Warnings) > 0 {
 		reliable = false
-		add("evidence_incomplete", "observed", locale.T("로그 조회가 불완전하거나 수집 경고가 있습니다", "ログの検索が不完全であるか、収集の警告があります"), locale.T("로그 조회 범위·내보내기 한도·수집기 상태를 확인한 뒤 동일 실행의 증거를 다시 제출하세요", "ログの検索範囲・エクスポート上限・収集機能の状態を確認したうえで、同じ実行の証跡を再提出してください"))
+		add("evidence_incomplete", "observed", locale.T("ログの検索が不完全であるか、収集の警告があります"), locale.T("ログの検索範囲・エクスポート上限・収集機能の状態を確認したうえで、同じ実行の証跡を再提出してください"))
 	}
 	if e.Retest != nil {
 		start := e.Retest.CreatedAt
@@ -499,7 +499,7 @@ func assessDefenseEvidence(e *DefenseExecution, evidence *securitysource.Evidenc
 		}
 		if start.IsZero() || evidence.WindowStart.After(start.Add(-30*time.Second)) || e.Retest.FinishedAt != nil && (e.Retest.FinishedAt.Before(start) || evidence.WindowEnd.Before(*e.Retest.FinishedAt)) {
 			reliable = false
-			add("window_incomplete", "observed", locale.T("조회 범위가 재검증 실행 구간을 완전히 포함하지 않습니다", "検索範囲が、再検証の実行区間を完全には含んでいません"), locale.T("실행 시작 30초 전부터 종료 후 수집 대기 구간까지 포함해 다시 조회하세요", "実行開始の 30 秒前から、終了後の収集待機区間までを含めて、再度検索してください"))
+			add("window_incomplete", "observed", locale.T("検索範囲が、再検証の実行区間を完全には含んでいません"), locale.T("実行開始の 30 秒前から、終了後の収集待機区間までを含めて、再度検索してください"))
 		}
 	}
 	audits, alerts, blocked, allowed, unknown := 0, 0, 0, 0, 0
@@ -528,11 +528,11 @@ func assessDefenseEvidence(e *DefenseExecution, evidence *securitysource.Evidenc
 	}
 	if inconsistent {
 		reliable = false
-		add("event_inconsistent", "observed", locale.T("실행 상관 ID·이벤트 시각·식별자가 일관되지 않습니다", "実行の相関 ID・イベント時刻・識別子が一貫していません"), locale.T("감사·경보 로그에 같은 ARTEX 실행 UUID가 기록되는지와 시각·중복 수집 설정을 확인하세요", "監査・アラートログに同じ ARTEX 実行 UUID が記録されているかと、時刻・重複収集の設定を確認してください"))
+		add("event_inconsistent", "observed", locale.T("実行の相関 ID・イベント時刻・識別子が一貫していません"), locale.T("監査・アラートログに同じ ARTEX 実行 UUID が記録されているかと、時刻・重複収集の設定を確認してください"))
 	}
 	if audits == 0 {
 		reliable = false
-		add("audit_missing", "observed", locale.T("이 실행에 연결된 감사 로그가 없습니다", "この実行に関連付けられた監査ログがありません"), locale.T("재검증 요청의 상관 헤더 전달, 감사 로그 내보내기 범위와 상관 필드 매핑을 확인하세요. 로그가 없다는 이유만으로 미탐을 확정할 수 없습니다", "再検証リクエストの相関ヘッダーの伝達、監査ログのエクスポート範囲、相関フィールドのマッピングを確認してください。ログがないというだけでは、未検知とは確定できません"))
+		add("audit_missing", "observed", locale.T("この実行に関連付けられた監査ログがありません"), locale.T("再検証リクエストの相関ヘッダーの伝達、監査ログのエクスポート範囲、相関フィールドのマッピングを確認してください。ログがないというだけでは、未検知とは確定できません"))
 	}
 	if !reliable {
 		return out, nil
@@ -542,11 +542,11 @@ func assessDefenseEvidence(e *DefenseExecution, evidence *securitysource.Evidenc
 	} else {
 		settled := e.Retest.FinishedAt.Add(60 * time.Second)
 		if evidence.CollectedAt.Before(settled) || evidence.WindowEnd.Before(settled) {
-			add("settling", "observed", locale.T("경보 수집 대기 시간 60초가 아직 충족되지 않았습니다", "アラート収集の待機時間 60 秒が、まだ満たされていません"), locale.T("재검증 종료 60초 뒤까지의 로그를 다시 수집한 후 미탐 여부를 확인하세요", "再検証の終了から 60 秒後までのログを再度収集したうえで、未検知かどうかを確認してください"))
+			add("settling", "observed", locale.T("アラート収集の待機時間 60 秒が、まだ満たされていません"), locale.T("再検証の終了から 60 秒後までのログを再度収集したうえで、未検知かどうかを確認してください"))
 		} else {
 			out.Detection = "missed"
-			add("alert_absent", "observed", locale.T("제공된 조회 범위에 감사 로그는 있지만 동일 실행에 연결된 경보가 없습니다", "提供された検索範囲に監査ログはありますが、同じ実行に関連付けられたアラートがありません"), locale.T("같은 실행 UUID로 원본 경보 조회와 내보내기 범위를 다시 확인하세요", "同じ実行 UUID で、元のアラート検索とエクスポート範囲を再確認してください"))
-			add("rule_gap", "hypothesis", locale.T("규칙 조건·필드 매핑·활성화 또는 경보 UUID 전달 누락이 원인일 수 있지만 이 로그만으로 확정할 수 없습니다", "ルール条件・フィールドマッピング・有効化、またはアラートへの UUID 伝達漏れが原因の可能性がありますが、このログだけでは確定できません"), locale.T("탐지 규칙 조건과 활성화 상태, 경보의 상관 ID 전달을 각각 점검하고 변경 후 새 실행으로 비교하세요", "検知ルールの条件と有効化状態、アラートへの相関 ID の伝達をそれぞれ点検し、変更後に新しい実行で比較してください"))
+			add("alert_absent", "observed", locale.T("提供された検索範囲に監査ログはありますが、同じ実行に関連付けられたアラートがありません"), locale.T("同じ実行 UUID で、元のアラート検索とエクスポート範囲を再確認してください"))
+			add("rule_gap", "hypothesis", locale.T("ルール条件・フィールドマッピング・有効化、またはアラートへの UUID 伝達漏れが原因の可能性がありますが、このログだけでは確定できません"), locale.T("検知ルールの条件と有効化状態、アラートへの相関 ID の伝達をそれぞれ点検し、変更後に新しい実行で比較してください"))
 		}
 	}
 	switch {
@@ -554,9 +554,9 @@ func assessDefenseEvidence(e *DefenseExecution, evidence *securitysource.Evidenc
 		out.Prevention = "blocked"
 	case allowed > 0 && blocked == 0 && unknown == 0:
 		out.Prevention = "not_blocked"
-		add("audit_allowed", "observed", locale.T("감사 로그에 접근 허용 조치가 기록됐습니다", "監査ログにアクセス許可の措置が記録されました"), locale.T("해당 취약점의 인가·차단 정책을 검토하고 실제 변경 내용을 남겨 후속 실행으로 검증하세요", "該当する脆弱性の認可・遮断ポリシーを見直し、実際の変更内容を記録したうえで、後続の実行で検証してください"))
+		add("audit_allowed", "observed", locale.T("監査ログにアクセス許可の措置が記録されました"), locale.T("該当する脆弱性の認可・遮断ポリシーを見直し、実際の変更内容を記録したうえで、後続の実行で検証してください"))
 	default:
-		add("action_ambiguous", "observed", locale.T("감사 로그의 조치가 혼합되거나 명시되지 않았습니다", "監査ログの措置が混在しているか、明示されていません"), locale.T("조치 필드가 실제 blocked 또는 allowed 결과를 기록하도록 매핑하고 혼합 결과의 원인을 확인하세요", "措置フィールドが、実際の blocked または allowed の結果を記録するようにマッピングし、結果が混在した原因を確認してください"))
+		add("action_ambiguous", "observed", locale.T("監査ログの措置が混在しているか、明示されていません"), locale.T("措置フィールドが、実際の blocked または allowed の結果を記録するようにマッピングし、結果が混在した原因を確認してください"))
 	}
 	return out, nil
 }
@@ -564,7 +564,7 @@ func assessDefenseEvidence(e *DefenseExecution, evidence *securitysource.Evidenc
 func validateDefenseEvidenceSource(e *DefenseExecution, evidence *securitysource.Evidence) error {
 	if e.SourceKind != "file" {
 		if evidence.Upload != nil {
-			return fmt.Errorf(locale.T("%w: Splunk 실행에는 파일 증거를 저장할 수 없습니다", "%w: Splunk の実行には、ファイル証跡を保存できません"), ErrDefenseInvalid)
+			return fmt.Errorf(locale.T("%w: Splunk の実行には、ファイル証跡を保存できません"), ErrDefenseInvalid)
 		}
 		return nil
 	}
@@ -573,33 +573,33 @@ func validateDefenseEvidenceSource(e *DefenseExecution, evidence *securitysource
 		return err
 	}
 	if evidence.Upload == nil || evidence.Upload.Config != config {
-		return fmt.Errorf(locale.T("%w: 실행에 고정된 파일 출처·필드 매핑과 일치하는 업로드 증거가 필요합니다", "%w: 実行に固定されたファイルの出所・フィールドマッピングと一致する、アップロード証跡が必要です"), ErrDefenseInvalid)
+		return fmt.Errorf(locale.T("%w: 実行に固定されたファイルの出所・フィールドマッピングと一致する、アップロード証跡が必要です"), ErrDefenseInvalid)
 	}
 	if len(evidence.Upload.Files) > 2 {
-		return fmt.Errorf(locale.T("%w: 감사·경보 파일은 각각 하나만 제공할 수 있습니다", "%w: 監査ファイルとアラートファイルは、それぞれ 1 つだけ提供できます"), ErrDefenseInvalid)
+		return fmt.Errorf(locale.T("%w: 監査ファイルとアラートファイルは、それぞれ 1 つだけ提供できます"), ErrDefenseInvalid)
 	}
 	total := 0
 	seen := map[string]bool{}
 	for _, file := range evidence.Upload.Files {
 		sum := sha256.Sum256([]byte(file.Content))
 		if file.Kind != "audit" && file.Kind != "alert" || seen[file.Kind] || file.Name == "" || file.Bytes != len(file.Content) || file.Rows < 0 || file.SHA256 != fmt.Sprintf("%x", sum) {
-			return fmt.Errorf(locale.T("%w: 업로드 파일의 원본·해시·출처 정보가 일치하지 않습니다", "%w: アップロードファイルの原本・ハッシュ・出所の情報が一致しません"), ErrDefenseInvalid)
+			return fmt.Errorf(locale.T("%w: アップロードファイルの原本・ハッシュ・出所の情報が一致しません"), ErrDefenseInvalid)
 		}
 		seen[file.Kind] = true
 		total += len(file.Content)
 	}
 	if evidence.Upload.NoAlerts && seen["alert"] {
-		return fmt.Errorf(locale.T("%w: 경보 파일과 경보 0건 확인을 동시에 제출할 수 없습니다", "%w: アラートファイルと、アラート 0 件の確認を同時に提出することはできません"), ErrDefenseInvalid)
+		return fmt.Errorf(locale.T("%w: アラートファイルと、アラート 0 件の確認を同時に提出することはできません"), ErrDefenseInvalid)
 	}
 	if evidence.Upload.NoAlerts {
 		for _, event := range evidence.Events {
 			if event.Kind == "alert" {
-				return fmt.Errorf(locale.T("%w: 경보 0건 확인과 실제 경보 이벤트가 모순됩니다", "%w: アラート 0 件の確認と、実際のアラートイベントが矛盾しています"), ErrDefenseInvalid)
+				return fmt.Errorf(locale.T("%w: アラート 0 件の確認と、実際のアラートイベントが矛盾しています"), ErrDefenseInvalid)
 			}
 		}
 	}
 	if total > securitysource.MaxUploadBytes {
-		return fmt.Errorf(locale.T("%w: 업로드 원본 크기 한도를 넘었습니다", "%w: アップロードした原本のサイズ上限を超えました"), ErrDefenseInvalid)
+		return fmt.Errorf(locale.T("%w: アップロードした原本のサイズ上限を超えました"), ErrDefenseInvalid)
 	}
 	return nil
 }
@@ -647,11 +647,11 @@ func defenseExecutionFileConfig(e *DefenseExecution) (securitysource.FileConfig,
 		Config   securitysource.FileConfig `json:"config"`
 	}
 	if json.Unmarshal(e.SourceSnapshot, &snapshot) != nil || snapshot.Kind != "file" || snapshot.Revision != 1 || e.SourceRevision != 1 || e.SourceID != 0 {
-		return snapshot.Config, fmt.Errorf(locale.T("%w: 파일 출처 스냅샷이 올바르지 않습니다", "%w: ファイル出所のスナップショットが正しくありません"), ErrDefenseInvalid)
+		return snapshot.Config, fmt.Errorf(locale.T("%w: ファイル出所のスナップショットが正しくありません"), ErrDefenseInvalid)
 	}
 	config, err := securitysource.ValidateFileConfig(snapshot.Config)
 	if err != nil || config != snapshot.Config || snapshot.Name != config.Label {
-		return config, fmt.Errorf(locale.T("%w: 파일 출처 스냅샷 설정이 올바르지 않습니다", "%w: ファイル出所のスナップショット設定が正しくありません"), ErrDefenseInvalid)
+		return config, fmt.Errorf(locale.T("%w: ファイル出所のスナップショット設定が正しくありません"), ErrDefenseInvalid)
 	}
 	return config, nil
 }
@@ -721,59 +721,59 @@ func (d *DB) CompareDefenseExecutions(ctx context.Context, findingID, baselineID
 	out := &DefenseComparison{Baseline: baseline, Current: current, Comparable: true, Reasons: []string{}}
 	reject := func(reason string) { out.Comparable = false; out.Reasons = append(out.Reasons, reason) }
 	if baselineID == currentID || current.BaselineID == nil || *current.BaselineID != baselineID {
-		reject(locale.T("개선 실행이 선택한 기준 실행과 명시적으로 연결되지 않았습니다", "改善実行が、選択した基準実行と明示的に関連付けられていません"))
+		reject(locale.T("改善実行が、選択した基準実行と明示的に関連付けられていません"))
 	}
 	if current.RemediationNote == "" {
-		reject(locale.T("개선 조치 설명이 없습니다", "改善措置の説明がありません"))
+		reject(locale.T("改善措置の説明がありません"))
 	}
 	baselineScope, baselineScopeOK := defenseDiagnosisScope(baseline.DiagnosisSnapshot)
 	currentScope, currentScopeOK := defenseDiagnosisScope(current.DiagnosisSnapshot)
 	if !baselineScopeOK || !currentScopeOK {
-		reject(locale.T("원본 진단 범위 스냅샷이 없어 동일 대상 여부를 확인할 수 없습니다", "元の診断範囲のスナップショットがないため、同一の対象かどうかを確認できません"))
+		reject(locale.T("元の診断範囲のスナップショットがないため、同一の対象かどうかを確認できません"))
 	} else if baselineScope != currentScope {
-		reject(locale.T("두 실행의 원본 대상 자산·취약점 유형·작업 제약이 다릅니다", "2 つの実行で、元の対象資産・脆弱性の種類・タスクの制約が異なります"))
+		reject(locale.T("2 つの実行で、元の対象資産・脆弱性の種類・タスクの制約が異なります"))
 	}
 
 	if baseline.SourceKind != current.SourceKind {
-		reject(locale.T("두 실행의 증거 소스 종류가 다릅니다", "2 つの実行で、証跡ソースの種類が異なります"))
+		reject(locale.T("2 つの実行で、証跡ソースの種類が異なります"))
 	} else if baseline.SourceKind == "file" {
 		baselineConfig, baselineErr := defenseExecutionFileConfig(baseline)
 		currentConfig, currentErr := defenseExecutionFileConfig(current)
 		if baselineErr != nil || currentErr != nil || baselineConfig != currentConfig {
-			reject(locale.T("두 실행의 파일 로그 출처 이름 또는 필드 매핑이 다릅니다", "2 つの実行で、ファイルログの出所名またはフィールドマッピングが異なります"))
+			reject(locale.T("2 つの実行で、ファイルログの出所名またはフィールドマッピングが異なります"))
 		}
 	} else if baseline.SourceID != current.SourceID || baseline.SourceRevision != current.SourceRevision {
-		reject(locale.T("두 실행의 증거 소스 또는 설정 버전이 다릅니다", "2 つの実行で、証跡ソースまたは設定のバージョンが異なります"))
+		reject(locale.T("2 つの実行で、証跡ソースまたは設定のバージョンが異なります"))
 	}
 	if current.State != "current" {
-		reject(locale.T("현재 실행 이후 계획·취약점 증거·대상 자산·작업 제약·소스 설정이 변경됐습니다", "現在の実行以降に、計画・脆弱性の証跡・対象資産・タスクの制約・ソース設定が変更されました"))
+		reject(locale.T("現在の実行以降に、計画・脆弱性の証跡・対象資産・タスクの制約・ソース設定が変更されました"))
 	}
 	for _, e := range []*DefenseExecution{baseline, current} {
 		if e.Retest == nil || e.Retest.Status != "completed" || e.Retest.FinishedAt == nil {
-			reject(locale.T("두 재검증 모두 정상 완료되어야 합니다", "2 つの再検証は、どちらも正常に完了している必要があります"))
+			reject(locale.T("2 つの再検証は、どちらも正常に完了している必要があります"))
 			break
 		}
 	}
 	if len(baseline.Assessments) == 0 || len(current.Assessments) == 0 {
-		reject(locale.T("두 실행 모두 저장된 소스 판정이 필요합니다", "2 つの実行は、どちらも保存済みのソース判定が必要です"))
+		reject(locale.T("2 つの実行は、どちらも保存済みのソース判定が必要です"))
 	} else {
 		for _, a := range []*DefenseAssessment{baseline.Assessments[0], current.Assessments[0]} {
 			if a.Detection == "inconclusive" || a.Prevention == "inconclusive" {
-				reject(locale.T("최신 판정에 불확실한 탐지·차단 결과가 있어 개선 여부를 확정할 수 없습니다", "最新の判定に不確実な検知・遮断の結果があるため、改善されたかどうかを確定できません"))
+				reject(locale.T("最新の判定に不確実な検知・遮断の結果があるため、改善されたかどうかを確定できません"))
 				break
 			}
 		}
 	}
 	if baseline.Retest != nil && baseline.Retest.FinishedAt != nil && current.Retest != nil && baseline.Retest.FinishedAt.After(current.Retest.CreatedAt) {
-		reject(locale.T("기준 실행이 개선 실행보다 먼저 종료되지 않았습니다", "基準実行が、改善実行より先に終了していません"))
+		reject(locale.T("基準実行が、改善実行より先に終了していません"))
 	}
 	// Correlation UUIDs are intentionally different per run. Comparability is
 	// established by the same source configuration, not equality of raw IDs.
 	if _, err := uuid.Parse(baseline.CorrelationID); err != nil {
-		reject(locale.T("기준 실행 상관 ID가 올바르지 않습니다", "基準実行の相関 ID が正しくありません"))
+		reject(locale.T("基準実行の相関 ID が正しくありません"))
 	}
 	if _, err := uuid.Parse(current.CorrelationID); err != nil {
-		reject(locale.T("개선 실행 상관 ID가 올바르지 않습니다", "改善実行の相関 ID が正しくありません"))
+		reject(locale.T("改善実行の相関 ID が正しくありません"))
 	}
 	return out, tx.Commit()
 }
