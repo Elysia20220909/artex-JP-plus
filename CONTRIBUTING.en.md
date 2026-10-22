@@ -24,11 +24,15 @@ testing **autonomously**. Contributors are bound by the same scope limits as use
   intentionally vulnerable target you own, such as OWASP Juice Shop or DVWA launched with Docker).
 - We do not accept code that scans, probes, or exploits real, production, or remote systems
   outside the authorized scope, nor changes that encourage such use.
-- In the Republic of Korea, intruding into another party's information and communications
-  network without authorization, or causing a disruption to it, violates the Act on Promotion
-  of Information and Communications Network Utilization and Information Protection; and any
-  personal data collected or exposed falls under the Personal Information Protection Act. The
-  full notice is in the [README](README.en.md#️-read-first--authorized-use-and-legal-notice).
+- In Japan, using a telecommunications line to make a computer available for use that an
+  access-control function restricts, by entering someone else's identification code or by
+  entering information or a command that evades that function, is prohibited by the Act on
+  Prohibition of Unauthorized Computer Access (Act No. 128 of 1999). That Act does not, by its
+  terms, treat every port scan as a crime. Damaging a computer used in someone's business, or
+  causing it to operate contrary to its intended purpose and thereby obstructing that business,
+  can violate Penal Code Article 234-2. A personal information handling business operator that
+  handles personal information is subject to the Act on the Protection of Personal Information.
+  The full notice is in the [README](README.en.md#️-read-first--authorized-use-and-legal-notice).
 
 Legal responsibility for how the code or documentation you contribute is used rests with the
 user who runs it. This repository is provided "AS IS."

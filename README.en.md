@@ -52,7 +52,7 @@ The general finding-retest candidate-save and rerun APIs do not automatically ap
 >
 > ARTEX is an autonomous offensive tool powerful enough to carry an attack from reconnaissance through intrusion to data exfiltration with little human involvement, so the harm from misuse is correspondingly large. In October 2026, several Korean news outlets reported that investigators had found indications the upstream ARTEX was used in personal-data breaches targeting Korean financial institutions; the related investigation is ongoing. This Korean edition is not published to help attackers. Its purpose is to help defenders understand how such autonomous AI attacks work and build the capability to detect and block them.
 >
-> - **Unauthorized use is a crime in itself.** Do not run any scanning, probing, or exploitation against systems you do not own or for which you lack explicit written authorization. In the Republic of Korea, unauthorized intrusion into an information and communications network violates the Network Act, and the Personal Information Protection Act also applies where personal data is involved.
+> - **Unauthorized use can be a crime.** Do not run any scanning, probing, or exploitation against systems you do not own or for which you lack explicit written authorization. In Japan, rendering a computer available for restricted use by entering someone else's identification code, or by entering information or a command that evades an access-control function, can violate the **Act on Prohibition of Unauthorized Computer Access** (不正アクセス行為の禁止等に関する法律). Damaging a computer used in someone's business, or causing it to operate contrary to its intended purpose and thereby obstructing that business, can violate the **Penal Code**, Article 234-2 (電子計算機損壊等業務妨害). Handling personal information can fall under the **Act on the Protection of Personal Information** (個人情報の保護に関する法律).
 > - **Do not target live services or other parties' assets.** Verify only in learning, research, and locally isolated environments you own (deliberately vulnerable targets such as OWASP Juice Shop or DVWA).
 > - **Read it from a defender's point of view.** This repository also compiles defensive and detection material, such as detection signatures and hardening checklists, for autonomous AI attacks. → **[Defense & Detection Guide](docs/defense-en.md)** (also in [Korean](docs/defense.md))
 >
@@ -72,9 +72,10 @@ ARTEX is a system in which several LLM-driven agents autonomously run a penetrat
 
 ARTEX may be used **only against targets you own or for which you have explicit written authorization.** Any scanning, probing, or exploitation beyond the authorized scope may itself be illegal.
 
-- In the Republic of Korea, intruding into or disrupting another party's information and communications network without authorization violates the **Act on Promotion of Information and Communications Network Utilization and Information Protection** (정보통신망법).
-- Personal data collected or exposed during a penetration test is subject to the Korean **Personal Information Protection Act** (개인정보보호법). Even with authorization, handle the access, retention, and deletion of personal data with care.
-- Wherever you are, comply with your own jurisdiction's laws on network security, data protection, and computer crime.
+- In Japan, using a telecommunications line to make a computer available for use that an access-control function restricts, by entering someone else's identification code or by entering information or a command that evades that function, is prohibited by the **Act on Prohibition of Unauthorized Computer Access** (不正アクセス行為の禁止等に関する法律, Act No. 128 of 1999). The Act does not, by its terms, treat every port scan as a crime. Do not scan, probe, or exploit a system you do not own or have written authorization to test.
+- Damaging a computer or electromagnetic record used in another person's business, or giving a computer false information or an unauthorized command so that it operates contrary to its intended purpose and obstructs that business, can constitute **Penal Code** Article 234-2 (obstruction of business by damaging a computer; 電子計算機損壊等業務妨害).
+- A personal information handling business operator that handles personal information in Japan is subject to the **Act on the Protection of Personal Information** (個人情報の保護に関する法律). Even with authorization, keep access to, retention of, and deletion of personal information within that authorization and that Act.
+- Wherever you are, also comply with the laws of the place where you and the target system are located.
 - Use this for **learning, research, and verification in locally isolated environments.** Before targeting any live external system, secure written authorization and an agreed scope and time window.
 
 Full license terms, usage restrictions, and the disclaimer are in the [License and disclaimer](#license-and-disclaimer) section below. Using this tool constitutes your agreement to those terms.
@@ -87,7 +88,7 @@ Upstream ARTEX has its prompts, UI, and documentation entirely in Chinese, which
 
 - **Localize the output** — the findings, fact summaries, final reports, and chat replies that agents surface to a human are forced into Japanese. Commands, payloads, code, URLs, and raw logs are needed for analysis and are left in their original form.
 - **Preserve performance** — the internal reasoning prompts (the behavioral instruction body) that drive the agents' judgment are **not** translated. Behavior benchmarked in the original language is kept intact, and only the output language is changed, avoiding the quality drift that translation introduces.
-- **State the legal boundaries** — the notices on network and privacy law, including the Korean statutes named below, and the "authorized scope only" warning are provided in Japanese in the Japanese documents and in English here.
+- **State the legal boundaries** — the notices name the Japanese statutes that match the conduct described (unauthorized access, computer-related obstruction of business, and personal information), together with the "authorized scope only" warning, in Japanese in the Japanese documents and in English here.
 - **Support the local stack** — the LLM provider can be swapped from a frontier model to any OpenAI-compatible endpoint (domestic or open models). See [Configuration](#configuration).
 
 > The boundaries and design policy of this localization are documented in more detail in the repository's working notes. To make it easy to diff against the upstream repository, the original Chinese document is preserved as [`README.zh.md`](README.zh.md).
@@ -372,7 +373,7 @@ This repository aims to help the **defending side** understand how autonomous AI
   - The fingerprints a defender can observe (IoCs and behavioral signatures) — separated into the target view and the forensic view
   - The entry points attackers target and the corresponding hardening (auxiliary authentication, IDOR, credential stuffing, sessions and secrets)
   - WAF/SIEM/authentication-log detection rules (pseudo-rules), a hardening checklist, and an incident-response summary
-  - Korean official channels for indicators of compromise and advisories (KISA, FSI, PIPC) and the reporting duties under Korean law
+  - Japanese official channels for advisories (IPA, JPCERT/CC, JVN, and the Personal Information Protection Commission) and the leak-reporting duties under the Act on the Protection of Personal Information. The Telecommunications Business Act's accident report applies to telecommunications carriers
 - **[Deployable detection rules (detections/)](detections/)** — the guide's fingerprint detections shipped as ready-to-use rules: the host/log/SIEM layer as [Sigma](https://sigmahq.io) rules (atomic + correlation; use `sigma convert` for Splunk, Elasticsearch, and others), and the network layer as [Suricata](https://suricata.io) rules targeting the enrich prober and norma SDK WebFetch User-Agents.
   - **[ATT&CK coverage layer (detections/attack/)](detections/attack/)**: a [MITRE ATT&CK Navigator](https://mitre-attack.github.io/attack-navigator/) layer (JSON) that maps the rules above to the techniques they tag, so you can see at a glance which attack behavior each rule catches. Every technique comes only from a rule's `attack.*` tags, with nothing added by guesswork.
   - **[Machine-readable indicator list (detections/indicators/)](detections/indicators/)**: the unique fingerprints ARTEX itself emits, gathered into a single CSV (`artex_indicators.csv`) and shipped as a ready-to-import MISP event (`artex_indicators.misp.json`) as well, so you can drop them straight into a SIEM lookup table or a threat-intelligence platform (MISP, or anything that ingests the MISP format) as indicators of compromise (IoCs). Every value is a string verified in the repository source, and each row carries its source file and detection rule.
@@ -417,7 +418,7 @@ Anyone is free to use, modify, and distribute it, but **derivative works must al
 - Use this tool to **read and study the source code**, and to **verify its technical principles in a locally isolated environment.**
 - Unless the target is one you own or for which you have **explicit written authorization**, do not scan, probe, exploit, or attack any website, online service, or connected system.
 - Using it for illegal intrusion, data theft, denial of service (DoS), or any other destructive or criminal activity is strictly prohibited.
-- You must comply with all laws on network security, data protection, and computer crime in your country and region (in Korea, the 정보통신망법, 개인정보보호법, and others).
+- You must comply with the laws on network security, data protection, and computer crime of the place where you and the target system are located. In Japan, where they apply, those include the Act on Prohibition of Unauthorized Computer Access, Penal Code Article 234-2, and the Act on the Protection of Personal Information.
 
 ### Disclaimer
 

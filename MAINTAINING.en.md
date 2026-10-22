@@ -281,31 +281,30 @@ gh repo set-default --view   # check that jiwoochris/artex-ko shows up
 ### 8.2 Check external links in documents with GET, like a browser
 
 Section 7 of the defense guide ([`docs/defense-en.md`](docs/defense-en.md) ·
-[`defense.md`](docs/defense.md)) carries links to Korean official channels (boho.or.kr,
-fsec.or.kr, pipc.go.kr). When checking whether these links are alive, using only `curl -I` (a HEAD
-request) or the default User-Agent will **mistake a healthy link for a broken one**. Korean public and
-security agency sites refuse a simple check for three reasons.
-
-- **They reject HEAD requests.** For example, fsec.or.kr returns 400 to `curl -I` (HEAD).
-- **They block the default `curl` User-Agent.** fsec.or.kr and pipc.go.kr return 400 even to GET
-  requests sent with the default UA (they return 200 when sent with a browser UA).
-- **They redirect to a different address.** pipc.go.kr redirects twice, from `www.pipc.go.kr` to
-  `pipc.go.kr/np/`, so if you do not follow redirects you miss the final status.
+[`defense.md`](docs/defense.md)) links to Japanese official channels (ipa.go.jp, jpcert.or.jp,
+jvn.jp, ppc.go.jp, and the statute, MIC, NPA, and FSA pages). When checking whether these links
+are alive, using only `curl -I` (a HEAD request) or the default User-Agent can **mistake a healthy
+link for a broken one**. Some public sites reject HEAD, reject the default `curl` User-Agent, or
+redirect. This section does not claim that the current channels do any of those things.
 
 So check links **with a browser User-Agent, with GET, following redirects**.
 
 ```bash
 UA='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36'
-for u in https://www.boho.or.kr https://www.fsec.or.kr https://www.pipc.go.kr; do
+for u in \
+  https://www.ipa.go.jp/security/ \
+  https://www.jpcert.or.jp/ \
+  https://jvn.jp/ \
+  https://www.ppc.go.jp/
+do
   curl -sS -L -A "$UA" -o /dev/null -w "$u -> %{http_code} %{url_effective}\n" "$u"
 done
 ```
 
-A final status code of 200 means the link is valid. If the status code comes back 400 or 403, first
-suspect that the link is not broken but that **your checking method was blocked by the server's access
-policy**, and re-check by eliminating factors one at a time: HEAD, the default UA, and not following
-redirects. (As of the 2026-10-06 check, all three links return 200 with the method above, with
-pipc.go.kr returning 200 after two redirects.)
+A final status code of 200 means the link is valid at that moment. If the status code comes back
+400 or 403, first suspect that the link is not broken but that **your checking method was blocked
+by the server's access policy**, and re-check by eliminating factors one at a time: HEAD, the
+default UA, and not following redirects. This example does not record a dated result for these hosts.
 
 This manual procedure is automated as-is by `scripts/check-external-links.py`. It gathers the external
 links outside code fences and inline code from every tracked `.md` (excluding reserved and placeholder

@@ -266,30 +266,30 @@ gh repo set-default --view   # jiwoochris/artex-ko が見えるか確認
 
 ### 8.2 文書の外部リンクは、ブラウザのように GET で確認する
 
-防御ガイド（[`docs/defense.md`](docs/defense.md)、韓国語版 [`docs/defense.md`](docs/defense.md)、[`defense-en.md`](docs/defense-en.md)）の
-7 節は、韓国の公式窓口（boho.or.kr、fsec.or.kr、pipc.go.kr）へのリンクを載せます。このリンクが生きて
-いるかを確認するとき、`curl -I`（HEAD リクエスト）や既定の User-Agent だけで確認すると、**正常なリンクを
-壊れたものと誤解** します。韓国の公共・セキュリティ機関サイトは、次の三つの理由で単純な確認を拒否します。
-
-- **HEAD リクエストを拒否します。** たとえば fsec.or.kr は `curl -I`（HEAD）に 400 を返します。
-- **既定の `curl` User-Agent を遮断します。** fsec.or.kr と pipc.go.kr は、既定 UA で送った GET にも
-  400 を返します（ブラウザ UA で送ると 200）。
-- **別のアドレスへリダイレクトします。** pipc.go.kr は `www.pipc.go.kr` から `pipc.go.kr/np/` へ
-  二回リダイレクトするため、リダイレクトを追わないと最終状態を見逃します。
+防御ガイド（[`docs/defense.md`](docs/defense.md)、[`defense-en.md`](docs/defense-en.md)）の
+7 節は、日本の公式窓口（ipa.go.jp、jpcert.or.jp、jvn.jp、ppc.go.jp と、法令・総務省・警察庁・金融庁の案内）への
+リンクを載せます。このリンクが生きているかを確認するとき、`curl -I`（HEAD リクエスト）や既定の User-Agent だけで
+確認すると、サイトによっては **生きているリンクを壊れたものと誤解** します。公開サイトのなかには、HEAD を拒むもの、
+既定の `curl` User-Agent を拒むもの、別のアドレスへリダイレクトするものがあります。ここは、今の窓口がそう振る舞う、
+とは書きません。
 
 したがってリンク確認は、**ブラウザ User-Agent で、GET で、リダイレクトを追いながら** 行います。
 
 ```bash
 UA='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36'
-for u in https://www.boho.or.kr https://www.fsec.or.kr https://www.pipc.go.kr; do
+for u in \
+  https://www.ipa.go.jp/security/ \
+  https://www.jpcert.or.jp/ \
+  https://jvn.jp/ \
+  https://www.ppc.go.jp/
+do
   curl -sS -L -A "$UA" -o /dev/null -w "$u -> %{http_code} %{url_effective}\n" "$u"
 done
 ```
 
-最終ステータスコードが 200 ならリンクは有効です。ステータスコードが 400・403 なら、リンクが壊れたのでは
+最終ステータスコードが 200 なら、その時点ではリンクは有効です。ステータスコードが 400・403 なら、リンクが壊れたのでは
 なく **確認方法がサーバのアクセスポリシーに阻まれた** のではないかと先に疑い、HEAD、既定 UA、
-リダイレクト未追跡のような要因を一つずつ外して再確認します。（2026-10-06 の確認では、三つのリンクは
-すべて上の方法で 200 であり、pipc.go.kr は 2 回のリダイレクトのあと 200 です。）
+リダイレクト未追跡のような要因を一つずつ外して再確認します。この例のホストについて、特定の日付の結果は書きません。
 
 この手動手順は `scripts/check-external-links.py` がそのまま自動化します。追跡されるすべての `.md` から、
 コードフェンスとインラインコードの外の外部リンクを集め（予約・プレースホルダホストは除外）、上のように
