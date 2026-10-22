@@ -230,8 +230,8 @@ func (e *Engine) settleTask(ctx context.Context, t *Task) {
 // runFinalPlannerRound drives exactly ONE terminal planner round with the
 // task-timeout planner words (final goal judgment; no new intents). Waits for the
 // LLM to be ready (bounded by ctx) so a completable task isn't mis-judged timeout.
-// timeoutFinalRoundSummaryFmt 는 작업 시간 초과 시 마지막 계획 라운드의 표시 전용
-// 활동 요약이다(node_id 없음·전사에만 노출·되먹임 경로 미접촉). [[G132]]
+// timeoutFinalRoundSummaryFmt は、タスクが時間超過したときの最後の計画ラウンドの、表示専用
+// 活動要約である（node_id なし・トランスクリプトにだけ出る・フィードバック経路には触れない）。[[G132]]
 var timeoutFinalRoundSummaryFmt = locale.T("작업 시간 초과 마무리·최종 판정(%d차)", "タスクのタイムアウト時の締めくくり・最終判定(%d回目)")
 
 func (e *Engine) runFinalPlannerRound(ctx context.Context, t *Task) (met bool) {

@@ -11,12 +11,12 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// 자산 가로채기 규칙 검증기(validateAssetInterceptRuleReq)가 돌려주는 사용자 노출
-// 오류 네 가지다. 호출처는 전역 규칙 CRUD 핸들러(assetInterceptCreateRule·
-// assetInterceptUpdateRule)와 작업 수준 검증기(validateTaskInterceptRuleReq)뿐이고,
-// 모두 writeErr 로 HTTP 400 을 돌려주는 사용자 전용 경로다(에이전트 도구를 거치지
-// 않는다). 필드명과 kind 열거값(pattern·exact_ip·cidr·kind)은 클라이언트가 그대로
-// 주고받는 와이어 식별자라 번역하지 않고 원문을 유지한다.
+// 資産の横取りルール検証器（validateAssetInterceptRuleReq）が返す、利用者に見える
+// エラー四つである。呼び出し元はグローバルルールの CRUD ハンドラー（assetInterceptCreateRule・
+// assetInterceptUpdateRule）とタスク単位の検証器（validateTaskInterceptRuleReq）だけで、
+// すべて writeErr で HTTP 400 を返す利用者専用の経路である（エージェントツールは
+// 通らない）。フィールド名と kind の列挙値（pattern・exact_ip・cidr・kind）はクライアントがそのまま
+// やり取りするワイヤー識別子なので訳さず、原文を維持する。
 var (
 	errAssetInterceptPatternEmpty      = locale.T("패턴을 입력하세요", "パターンを入力してください")
 	errAssetInterceptInvalidExactIPFmt = locale.T("exact_ip 는 올바른 IP 주소여야 합니다: %s", "exact_ip は正しい IP アドレスにしてください: %s")

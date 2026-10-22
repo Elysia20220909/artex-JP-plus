@@ -20,12 +20,12 @@ import (
 	actool "github.com/Autumn-27/norma/tool"
 )
 
-// 사용자 노출 HTTP 에러 응답 문구. 아래 네 문구는 HTTP 핸들러(findingTrafficAccess·
-// bindFindingTraffic·editFindingTraffic)에서만 반환되고 에이전트 도구 경로
-// (toolGetFindingTraffic)에는 닿지 않으므로 한국어로 번역한다. 반대로
-// readEvidencePreview 의 errors.New(offset/length 검증)·이진 본문 플레이스홀더와
-// roTool("get_finding_traffic") 도구 설명은 에이전트가 읽는 두뇌 입력이라 원문을
-// 보존한다(각 지점 주석 참조, F16 두뇌 경계 계열).
+// 利用者に見える HTTP エラー応答の文言。下の四つの文言は HTTP ハンドラー（findingTrafficAccess・
+// bindFindingTraffic・editFindingTraffic）からだけ返され、エージェントツールの経路
+// （toolGetFindingTraffic）には届かないので韓国語に訳す。反対に
+// readEvidencePreview の errors.New（offset/length の検証）・バイナリ本文のプレースホルダと
+// roTool("get_finding_traffic") のツール説明は、エージェントが読む頭脳入力なので原文を
+// 保つ（各箇所のコメントを参照、F16 頭脳境界の系）。
 var (
 	errFindingTrafficInheritedReadonly  = locale.T("상속된 취약점은 읽기 전용이라 출처 작업에서 수정해야 합니다", "継承した脆弱性は読み取り専用のため、出典タスクで修正してください")
 	errFindingTrafficSelectRequired     = locale.T("트래픽을 선택하세요", "トラフィックを選択してください")
@@ -252,10 +252,10 @@ type evidencePreview struct {
 	Binary     bool   `json:"binary"`
 }
 
-// readEvidencePreview 는 HTTP 핸들러와 에이전트 도구(toolGetFindingTraffic)가 함께
-// 쓰는 공유 헬퍼다. 아래 두 errors.New 와 이진 본문 플레이스홀더(Content)는 에이전트
-// 도구 결과(actool.Errorf·body 콘텐츠)로 되먹여져 두뇌 입력이 되므로, 성능 드리프트를
-// 피하려고 중국어 원문을 보존한다(F16 두뇌 경계 계열 — 표시/입력 분리는 별도 결정 대기).
+// readEvidencePreview は HTTP ハンドラーとエージェントツール（toolGetFindingTraffic）が一緒に
+// 使う共有ヘルパーである。下の二つの errors.New とバイナリ本文のプレースホルダ（Content）はエージェント
+// ツールの結果（actool.Errorf・body の内容）として戻され頭脳入力になるので、性能ドリフトを
+// 避けるため中国語の原文を保つ（F16 頭脳境界の系。表示と入力の分離は別の決定待ち）。
 func readEvidencePreview(store *evidence.Store, snapshot db.TrafficEvidenceSnapshot, side string, offset, length int64) (out evidencePreview, err error) {
 	if offset < 0 || length < 0 {
 		return out, errors.New("offset / length 不能为负数")

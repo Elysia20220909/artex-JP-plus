@@ -16,11 +16,11 @@ import (
 // maxChatUpload caps a single chat-attachment upload request (memory + spill).
 const maxChatUpload = 128 << 20 // 128 MiB
 
-// chatUpload 의 사용자 노출 에러 응답(한국어). writeErr 로 그대로 UI 에 노출된다. 用語:
-// 附件→첨부 파일, scope/id/file 은 요청 필드명이라 원문 보존. scope 검증은 intercept.go 의
-// "값은 … 중 하나여야 합니다" 패턴, 作业 삭제 문구는 goals_api.go 와 같은 문형, "잘못된 id"
-// 는 workspace.go errWsIllegalPath("잘못된 경로입니다")와 같은 꼴이다. ...失败 세 종류는
-// task_archives.go:229 선례처럼 접두 상수 + err.Error() 로 이어 붙인다.
+// chatUpload の、利用者に見えるエラー応答（韓国語）。writeErr でそのまま UI に出る。用語:
+// 附件→添付ファイル。scope/id/file はリクエストのフィールド名なので原文を保つ。scope の検証は intercept.go の
+// 「値は … のいずれかでなければなりません」パターン、作业 の削除文言は goals_api.go と同じ文型、「正しくない id」
+// は workspace.go の errWsIllegalPath（「正しくないパスです」）と同じ形である。...失败 の三種類は
+// task_archives.go:229 の先例のように、接頭定数 + err.Error() でつなぐ。
 var (
 	errChatUploadScopeInvalid = locale.T("scope 값은 task, session, staging 중 하나여야 합니다", "scope の値は task, session, staging のいずれかにしてください")
 	errChatUploadBadID        = locale.T("잘못된 id입니다", "id が正しくありません")
@@ -149,11 +149,11 @@ func composeAgentMessage(msg string, atts []chatAttachment, baseDir string) stri
 	}
 	var b strings.Builder
 	b.WriteString(msg)
-	// [F10 경계 판정 · 두뇌 입력 보존] 이 첨부 매니페스트 헤더(`【用户上传的附件】…Read/Bash…`)는
-	// 번역하지 않는다. composeAgentMessage 의 반환값은 runConversation/ma.Chat 으로 에이전트에
-	// 보내지는 메시지라, 이 문구는 "업로드된 파일을 Read/Bash 로 열라"고 모델에 지시하는 에이전트
-	// 입력(두뇌)이다(BRIEF 경계 #1). 전사는 userActivityWithAttachments 가 첨부 JSON 으로 따로
-	// 렌더하므로 이 헤더 문자열 자체는 표시 경로에 노출되지 않는다(F16 동형 두뇌 전용).
+	// [F10 境界判定 · 頭脳入力の保持] この添付マニフェストのヘッダー（`【用户上传的附件】…Read/Bash…`）は
+	// 翻訳しない。composeAgentMessage の戻り値は runConversation/ma.Chat でエージェントへ
+	// 送られるメッセージなので、この文言は「アップロードされたファイルを Read/Bash で開け」とモデルに指示するエージェント
+	// 入力（頭脳）である（BRIEF 境界 #1）。トランスクリプトは userActivityWithAttachments が添付 JSON で別に
+	// 描くので、このヘッダー文字列自体は表示経路に出ない（F16 と同型の頭脳専用）。
 	b.WriteString("\n\n【用户上传的附件】(绝对路径，需要时用 Read/Bash 查看)：")
 	for _, a := range atts {
 		fmt.Fprintf(&b, "\n- %s（%s）", filepath.Join(baseDir, a.Path), humanBytes(a.Size))

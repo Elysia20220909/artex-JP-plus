@@ -27,7 +27,7 @@
  * キーは原文の sha1 先頭 8 文字。順序やファイルが変わっても同じ文言は同じキーになり、
  * 再実行の diff が小さい（上流アップデートの照合に有利）。
  *
- * 실행:  npm run extract:i18n
+ * 実行:  npm run extract:i18n
  */
 
 import * as ts from "typescript";

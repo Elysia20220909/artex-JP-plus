@@ -14,24 +14,24 @@ import (
 	actool "github.com/Autumn-27/norma/tool"
 )
 
-// 현지화 보존 판정(artex-ko): 이 파일의 중국어 문자열은 전부 에이전트(두뇌) 입력이고
-// HTTP 사용자 응답으로 나가지 않는다. BRIEF 경계 #1(두뇌는 번역하지 않는다 — 성능
-// 보존)에 따라 원문을 그대로 둔다. 이 파일에 writeErr 는 0 — 사용자 노출 경로가 없다.
-// 싱크는 세 갈래다(행 번호 대신 심볼로 가리킨다. 편집으로 밀려도 유효하게).
+// 現地化を保つ判断（artex-ko）: このファイルの中国語文字列はすべてエージェント（頭脳）入力であり、
+// HTTP の利用者応答には出ない。BRIEF 境界 #1（頭脳は翻訳しない — 性能を
+// 保つ）に従い、原文のままにする。このファイルに writeErr は 0 — 利用者に見える経路がない。
+// 通り道は三つである（行番号ではなくシンボルで指す。編集でずれても有効なように）。
 //
-//	(1) 도구 설명·스키마 description: report_finding 의 evidence_hint_id·hints.text,
-//	    bind_finding_traffic 의 wrTool 설명·finding_id strParam. LLM 이 읽는 도구
-//	    정의라 두뇌 입력이다.
-//	(2) 마이그레이션 매칭 문자열: seedFindingWorkflowTools 의 legacy 변수(옛 traffic_search
-//	    설명)는 traffic.TrafficSearchDescription(그 자체도 중국어 도구 설명)으로 올리는
-//	    UPDATE … WHERE description=$2 의 비교값이다. 번역하면 기존 행과 매칭되지 않아
-//	    업그레이드가 멈춘다.
-//	(3) actool.Errorf 도구 결과: agentFindingTrafficAccess 의 오류들은 유일 호출처
-//	    toolBindFindingTraffic(이 파일)과 get_finding_traffic(finding_traffic.go) 두
-//	    도구에서 모두 actool.Errorf(err.Error()) 로 감싸 에이전트에게 되돌아가고,
-//	    toolBindFindingTraffic 의 바인딩 비활성·빈 traffic_refs 문구는 직접 actool.Errorf 다.
+//	(1) ツール説明・スキーマ description: report_finding の evidence_hint_id・hints.text、
+//	    bind_finding_traffic の wrTool 説明・finding_id strParam。LLM が読むツール
+//	    定義なので頭脳入力である。
+//	(2) マイグレーションの照合文字列: seedFindingWorkflowTools の legacy 変数（旧 traffic_search
+//	    の説明）は traffic.TrafficSearchDescription（それ自体も中国語のツール説明）へ上げる
+//	    UPDATE … WHERE description=$2 の比較値である。訳すと既存行と一致せず、
+//	    アップグレードが止まる。
+//	(3) actool.Errorf のツール結果: agentFindingTrafficAccess のエラーは、唯一の呼び出し元である
+//	    toolBindFindingTraffic（このファイル）と get_finding_traffic（finding_traffic.go）の二つの
+//	    ツールで、どちらも actool.Errorf(err.Error()) に包まれてエージェントへ戻り、
+//	    toolBindFindingTraffic のバインディング無効・空の traffic_refs 文言は直接 actool.Errorf である。
 //
-// 다음 기여자가 "마저 번역"하다 벤치마크된 두뇌 입력을 바꾸지 않도록 둔다(F16 계열).
+// 次の貢献者が「残りも翻訳」して、ベンチマークされた頭脳入力を変えないように残す（F16 系）。
 func (s *Server) seedFindingWorkflowTools() {
 	const hostSearchDescriptionFlag = "finding_workflow_tools_v3_host_search_description"
 	if value, _, _ := s.m.pg.GetSetting(hostSearchDescriptionFlag); value != "true" {
