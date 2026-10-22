@@ -1,8 +1,8 @@
-> 이 저장소의 기본 문서는 일본어입니다. 한국어 UI 는 `ARTEX_LOCALE=ko`（프론트엔드는 `NEXT_PUBLIC_LOCALE=ko`）로 고릅니다.
+> 이 저장소의 기본 문서는 일본어입니다. 정본은 일본어 [README.md](README.md) 입니다. 한국어 UI 는 `ARTEX_LOCALE=ko`（프론트엔드는 `NEXT_PUBLIC_LOCALE=ko`）로 고릅니다.
 
 # ARTEX 탐지 규칙 (Suricata / 네트워크)
 
-한국어 · [English](README.md)
+한국어 · [English](README.en.md) · [日本語](README.md)
 
 [Sigma 규칙](../sigma/)의 네트워크 계층 짝입니다. 이 [Suricata](https://suricata.io) 시그니처는
 네트워크 선에서 관측되는 두 가지 ARTEX 산출물을 다루며, 모든 지표는 추정이 아니라 이 저장소

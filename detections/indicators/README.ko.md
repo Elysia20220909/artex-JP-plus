@@ -1,8 +1,8 @@
-> 이 저장소의 기본 문서는 일본어입니다. 한국어 UI 는 `ARTEX_LOCALE=ko`（프론트엔드는 `NEXT_PUBLIC_LOCALE=ko`）로 고릅니다.
+> 이 저장소의 기본 문서는 일본어입니다. 정본은 일본어 [README.md](README.md) 입니다. 한국어 UI 는 `ARTEX_LOCALE=ko`（프론트엔드는 `NEXT_PUBLIC_LOCALE=ko`）로 고릅니다.
 
 # ARTEX 침해지표 (기계가 읽는)
 
-한국어 · [English](README.md)
+한국어 · [English](README.en.md) · [日本語](README.md)
 
 ARTEX 가 스스로 내보내는 고유 지문을 한 파일로 모은, 기계가 읽는 목록입니다. 탐지 로직이 아니라
 원자 지표 자체를 원하는 방어자를 위한 것입니다: [`artex_indicators.csv`](artex_indicators.csv)를

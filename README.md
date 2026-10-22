@@ -175,7 +175,7 @@ docker compose --env-file .env.local -f docker-compose.local.yml stop
 >
 > - **許可のない使用は、それ自体が犯罪になります。**ご自身が所有している、または書面で明示的な許可を得た対象でない限り、いかなるシステムに対しても、スキャン・探知・エクスプロイトを実行しないでください。大韓民国では、権限なく情報通信網に侵入する行為は情報通信網法違反であり、個人情報が関わる場合は、個人情報保護法も併せて適用されます。
 > - **本番のサービスや他人の資産を対象にしないでください。**学習・研究、およびご自身が所有するローカルの隔離環境（OWASP Juice Shop・DVWA のように、意図的に脆弱に作られた環境）でのみ、検証してください。
-> - **防御する側の視点でお読みください。**このリポジトリーは、自律型 AI 攻撃の検知シグネチャーやハードニングのチェックリストのような、防御・検知の資料も、併せて整理していきます。→ **[自律型 AI 攻撃の防御・検知ガイド](docs/defense-ko.md)**（韓国語。[英語版](docs/defense-en.md)もあります）
+> - **防御する側の視点でお読みください。**このリポジトリーは、自律型 AI 攻撃の検知シグネチャーやハードニングのチェックリストのような、防御・検知の資料も、併せて整理していきます。→ **[自律型 AI 攻撃の防御・検知ガイド](docs/defense.md)**（[韓国語版](docs/defense-ko.md)、[英語版](docs/defense-en.md)もあります）
 > - **【日本語版の補足】日本の法令にも注意してください。**日本では、他人のコンピューターに権限なくアクセスする行為は**不正アクセス行為の禁止等に関する法律**に、個人情報が関わる場合は**個人情報の保護に関する法律**にも、抵触するおそれがあります。
 >
 > この警告と、下の[ライセンスと免責](#ライセンスと免責)に同意しない場合は、このリポジトリーをダウンロードしたり、使用したりしないでください。
@@ -485,20 +485,20 @@ flowchart TB
 
 ## 防御・検知の資料
 
-このリポジトリーは、自律型 AI 攻撃を**防御する側**が、その動作原理を理解し、検知・遮断の能力を養えるように助けることを、目標にしています。上のアーキテクチャーで見た ARTEX の動作を、**防御者の視点**に裏返して、何を観測し、どこを締めるべきかを、韓国語で整理したガイドを置いています。
+このリポジトリーは、自律型 AI 攻撃を**防御する側**が、その動作原理を理解し、検知・遮断の能力を養えるように助けることを、目標にしています。上のアーキテクチャーで見た ARTEX の動作を、**防御者の視点**に裏返して、何を観測し、どこを締めるべきかを整理したガイドを置いています。
 
-- **[自律型 AI 攻撃の防御・検知ガイド (docs/defense-ko.md)](docs/defense-ko.md)**（韓国語）
+- **[自律型 AI 攻撃の防御・検知ガイド (docs/defense.md)](docs/defense.md)**（[韓国語版](docs/defense-ko.md)、[英語版](docs/defense-en.md)）
   - 自律型 AI 攻撃が、従来のスキャナーと何が違うのか、なぜ検知が難しく、それでもどう検知するのか
   - 防御者が観測できる指紋（IoC・行動シグネチャー）：対象の視点とフォレンジックの視点に区分
   - 攻撃者が狙う入口と、ハードニング（補助認証・本人確認、API の認可、クレデンシャルスタッフィング、セッション・秘密の管理）
   - WAF・SIEM・認証ログの検知ルール（疑似ルール）、ハードニングのチェックリスト、インシデント対応の要約
   - 韓国の公式な侵害指標・セキュリティ勧告のチャンネル（KISA・金融保安院・個人情報保護委員会）と、韓国の国内法上の届出義務
 - **[Defense & Detection Guide (英語版 · docs/defense-en.md)](docs/defense-en.md)**：海外のチーム・協力者と共有できる、同じ内容の英語版です。
-- **[配布用の検知ルール (detections/README.ko.md)](detections/README.ko.md)**（韓国語）：上のガイドの指紋の検知を、すぐに使えるルールとして提供します。ホスト・ログ・SIEM の層は [Sigma](https://sigmahq.io) ルール（アトミック・相関、`sigma convert` で Splunk・Elasticsearch などに変換）に、ネットワークの層は、enrich のプローブと norma SDK の WebFetch の User-Agent を狙った [Suricata](https://suricata.io) ルールに、分けて収めました。
-  - **[ATT&CK カバレッジレイヤー (detections/attack/README.ko.md)](detections/attack/README.ko.md)**（韓国語）：上のルールが狙う MITRE ATT&CK の技術を、[Navigator](https://mitre-attack.github.io/attack-navigator/) のレイヤー（JSON）にまとめ、どの攻撃行為にどのルールがかかるのかを、ひと目で見られるようにしました。技術は、ルールの `attack.*` タグからだけ取っており、推測で入れた項目はありません。
-  - **[機械が読める侵害指標のリスト (detections/indicators/README.ko.md)](detections/indicators/README.ko.md)**（韓国語）：ARTEX が実際に出す固有の指紋を、CSV の1ファイル（`artex_indicators.csv`）に集め、同じ指標を MISP のイベント（`artex_indicators.misp.json`）としても併せて提供します。SIEM の参照テーブルや、脅威インテリジェンスのプラットフォーム（MISP・C-TAS・FSI など、MISP 形式を受け取るところ）に、そのまま取り込める侵害指標（IoC）です。すべての値は、リポジトリーのソースで確認した文字列で、各行に、出典のファイルと検知ルールを併せて記しました。
-  - **[ホストのトリアージ(triage)スクリプト (detections/triage/README.ko.md)](detections/triage/README.ko.md)**（韓国語）：SIEM やネットワークセンサーなしで、不審なホスト1台のシェルの前に立つ対応者のための、読み取り専用のスクリプト [`artex_host_triage.py`](detections/triage/artex_host_triage.py) です。上のルールと同じ指紋を点検し、さらに、ログやネットワークでは観測されないために、侵害指標の CSV が意図的に Sigma ルールなしで置いている、3つのホスト・DB の指標（サーバーのリッスンポート、記録プロキシのエンドポイント、PostgreSQL の探索スキーマ）まで、ホストで直接確認します。追加のインストールなしで、標準ライブラリーだけで動作し、各発見は、対応する侵害指標の行と同じ限界を持つ、トリアージの手がかりにすぎず、それ自体で断定する根拠ではありません。
-  - 上のルール・レイヤー・指標と、ホストのトリアージスクリプトの自己テストは、すべてリポジトリーのテスト（[detections/tests/README.ko.md](detections/tests/README.ko.md)）で再実行して検証します。動かせない検知ルールは、主張にすぎないという原則に従います。
+- **[配布用の検知ルール (detections/README.md)](detections/README.md)**（韓国語版は [detections/README.ko.md](detections/README.ko.md)）：上のガイドの指紋の検知を、すぐに使えるルールとして提供します。ホスト・ログ・SIEM の層は [Sigma](https://sigmahq.io) ルール（アトミック・相関、`sigma convert` で Splunk・Elasticsearch などに変換）に、ネットワークの層は、enrich のプローブと norma SDK の WebFetch の User-Agent を狙った [Suricata](https://suricata.io) ルールに、分けて収めました。
+  - **[ATT&CK カバレッジレイヤー (detections/attack/README.md)](detections/attack/README.md)**（韓国語版は [detections/attack/README.ko.md](detections/attack/README.ko.md)）：上のルールが狙う MITRE ATT&CK の技術を、[Navigator](https://mitre-attack.github.io/attack-navigator/) のレイヤー（JSON）にまとめ、どの攻撃行為にどのルールがかかるのかを、ひと目で見られるようにしました。技術は、ルールの `attack.*` タグからだけ取っており、推測で入れた項目はありません。
+  - **[機械が読める侵害指標のリスト (detections/indicators/README.md)](detections/indicators/README.md)**（韓国語版は [detections/indicators/README.ko.md](detections/indicators/README.ko.md)）：ARTEX が実際に出す固有の指紋を、CSV の1ファイル（`artex_indicators.csv`）に集め、同じ指標を MISP のイベント（`artex_indicators.misp.json`）としても併せて提供します。SIEM の参照テーブルや、脅威インテリジェンスのプラットフォーム（MISP・C-TAS・FSI など、MISP 形式を受け取るところ）に、そのまま取り込める侵害指標（IoC）です。すべての値は、リポジトリーのソースで確認した文字列で、各行に、出典のファイルと検知ルールを併せて記しました。
+  - **[ホストのトリアージ(triage)スクリプト (detections/triage/README.md)](detections/triage/README.md)**（韓国語版は [detections/triage/README.ko.md](detections/triage/README.ko.md)）：SIEM やネットワークセンサーなしで、不審なホスト1台のシェルの前に立つ対応者のための、読み取り専用のスクリプト [`artex_host_triage.py`](detections/triage/artex_host_triage.py) です。上のルールと同じ指紋を点検し、さらに、ログやネットワークでは観測されないために、侵害指標の CSV が意図的に Sigma ルールなしで置いている、3つのホスト・DB の指標（サーバーのリッスンポート、記録プロキシのエンドポイント、PostgreSQL の探索スキーマ）まで、ホストで直接確認します。追加のインストールなしで、標準ライブラリーだけで動作し、各発見は、対応する侵害指標の行と同じ限界を持つ、トリアージの手がかりにすぎず、それ自体で断定する根拠ではありません。
+  - 上のルール・レイヤー・指標と、ホストのトリアージスクリプトの自己テストは、すべてリポジトリーのテスト（[detections/tests/README.md](detections/tests/README.md)、韓国語版は [detections/tests/README.ko.md](detections/tests/README.ko.md)）で再実行して検証します。動かせない検知ルールは、主張にすぎないという原則に従います。
 
 > この資料は、これからも補強されます。補うべき検知ルール・ハードニングの項目は、Issue で提案してください。ルールを直接送るときは、[コントリビューションガイドの「検知ルール・検知テストへのコントリビューション」の節](CONTRIBUTING.md#検知ルール検知テストへのコントリビューション)にまとめた約束（観測できる事実に根拠を置く、限界を明記する、静的検証に通る、再現できるテストを添える）に従ってください。
 

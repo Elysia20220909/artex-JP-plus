@@ -1,8 +1,8 @@
-> 이 저장소의 기본 문서는 일본어입니다. 한국어 UI 는 `ARTEX_LOCALE=ko`（프론트엔드는 `NEXT_PUBLIC_LOCALE=ko`）로 고릅니다.
+> 이 저장소의 기본 문서는 일본어입니다. 정본은 일본어 [README.md](README.md) 입니다. 한국어 UI 는 `ARTEX_LOCALE=ko`（프론트엔드는 `NEXT_PUBLIC_LOCALE=ko`）로 고릅니다.
 
 # ARTEX 탐지 규칙
 
-한국어 · [English](README.md)
+한국어 · [English](README.en.md) · [日本語](README.md)
 
 > 이 디렉터리는 [방어·탐지 가이드(../docs/defense-ko.md)](../docs/defense-ko.md) 4절 "탐지 규칙"의
 > 의사 규칙을, 각자의 SIEM·EDR 질의 언어로 변환해 바로 배포할 수 있는 벤더 중립

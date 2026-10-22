@@ -279,7 +279,7 @@ gh repo set-default --view   # jiwoochris/artex-ko が見えるか確認
 
 ### 8.2 文書の外部リンクは、ブラウザのように GET で確認する
 
-防御ガイド（[`docs/defense-ko.md`](docs/defense-ko.md)、[`defense-en.md`](docs/defense-en.md)）の
+防御ガイド（[`docs/defense.md`](docs/defense.md)、韓国語版 [`docs/defense-ko.md`](docs/defense-ko.md)、[`defense-en.md`](docs/defense-en.md)）の
 7 節は、韓国の公式窓口（boho.or.kr、fsec.or.kr、pipc.go.kr）へのリンクを載せます。このリンクが生きて
 いるかを確認するとき、`curl -I`（HEAD リクエスト）や既定の User-Agent だけで確認すると、**正常なリンクを
 壊れたものと誤解** します。韓国の公共・セキュリティ機関サイトは、次の三つの理由で単純な確認を拒否します。

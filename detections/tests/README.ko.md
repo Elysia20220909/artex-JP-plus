@@ -1,8 +1,8 @@
-> 이 저장소의 기본 문서는 일본어입니다. 한국어 UI 는 `ARTEX_LOCALE=ko`（프론트엔드는 `NEXT_PUBLIC_LOCALE=ko`）로 고릅니다.
+> 이 저장소의 기본 문서는 일본어입니다. 정본은 일본어 [README.md](README.md) 입니다. 한국어 UI 는 `ARTEX_LOCALE=ko`（프론트엔드는 `NEXT_PUBLIC_LOCALE=ko`）로 고릅니다.
 
 # ARTEX 탐지 규칙 테스트
 
-한국어 · [English](README.md)
+한국어 · [English](README.en.md) · [日本語](README.md)
 
 [`../`](../) 아래의 탐지 규칙이 실제로 발화하는지, 그리고 그에 못지않게 중요한, 양성(benign)
 트래픽에는 침묵하는지를 재현 가능하게 증명하는 회귀 테스트입니다. 돌려 볼 수 없는 탐지 규칙은
