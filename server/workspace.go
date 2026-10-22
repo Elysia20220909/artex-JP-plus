@@ -25,8 +25,8 @@ const (
 	maxWorkspaceUpload = 512 << 20 // 512 MiB per upload request
 )
 
-// 사용자에게 노출되는 오류 문구(한국어). 경로·페이로드·err.Error() 원문은 그대로 둔다.
-// workspace → "작업 공간"(용어집 정본).
+// ユーザーに見えるエラー文言（韓国語）。パス・ペイロード・err.Error() の原文はそのままにする。
+// workspace → 「ワークスペース」（用語集の正本）。
 var (
 	errWsIllegalPath      = locale.T("잘못된 경로입니다", "パスが正しくありません")
 	errWsPathNotFound     = locale.T("경로가 존재하지 않습니다", "パスが存在しません")
@@ -36,7 +36,7 @@ var (
 	errWsTargetIsDir      = locale.T("대상 경로가 디렉터리입니다", "対象のパスはディレクトリーです")
 	errWsCannotDeleteRoot = locale.T("작업 공간 루트 디렉터리는 삭제할 수 없습니다", "ワークスペースのルートディレクトリーは削除できません")
 	errWsUploadDirMissing = locale.T("대상 디렉터리가 존재하지 않습니다", "対象のディレクトリーが存在しません")
-	errWsUploadParse      = locale.T("업로드 처리에 실패했거나 크기 제한을 초과했습니다: ", "アップロードの処理に失敗した、またはサイズの上限を超えました: ") // 뒤에 err.Error() 를 이어 붙인다
+	errWsUploadParse      = locale.T("업로드 처리에 실패했거나 크기 제한을 초과했습니다: ", "アップロードの処理に失敗した、またはサイズの上限を超えました: ") // 後ろに err.Error() を連結する
 	errWsNoUploadFile     = locale.T("업로드할 파일이 없습니다(폼 필드 file)", "アップロードするファイルがありません(フォームフィールド file)")
 )
 
@@ -107,7 +107,7 @@ func (s *Server) wsList(w http.ResponseWriter, r *http.Request) {
 			MTime: info.ModTime().UnixMilli(),
 		})
 	}
-	// 디렉터리를 먼저 두고, 각각 이름순으로 정렬한다.
+	// ディレクトリーを先に置き、それぞれ名前順に並べる。
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Dir != out[j].Dir {
 			return out[i].Dir

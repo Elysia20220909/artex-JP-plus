@@ -7,9 +7,9 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// hanFreeItems 는 CJK 한자가 없는 항목(ASCII 제목·유형·요약)만 만든다.
-// 라벨이 중국어로 되돌아가면 렌더 결과 전체에 한자가 생기므로, 데이터가
-// 한자 0 일 때만 "출력 전체에 한자 0" 단언이 라벨 회귀를 정확히 잡아낸다.
+// hanFreeItems は CJK 漢字のない項目（ASCII の件名・種類・要約）だけを作る。
+// ラベルが中国語に戻ると描画結果全体に漢字が出るので、データが
+// 漢字 0 のときだけ「出力全体が漢字 0」という断定がラベルの回帰を正確に捉えられる。
 func hanFreeItems(n int) []Item {
 	items := make([]Item, 0, n)
 	for i := 0; i < n; i++ {
@@ -25,17 +25,17 @@ func hanFreeItems(n int) []Item {
 	return items
 }
 
-// TestMarkdownTitleLocalized 는 markdown 계열 채널(dingtalk·wecom)과 제목을
-// 공유하는 feishu·html·telegram·webhook 이 함께 쓰는 markdownTitle 이 한국어인지
-// 검사한다. 하나라도 중국어로 되돌아가면 이 다섯 채널의 제목이 전부 혼재된다.
+// TestMarkdownTitleLocalized は markdown 系チャネル（dingtalk・wecom）と件名を
+// 共有する feishu・html・telegram・webhook が一緒に使う markdownTitle が韓国語かを
+// 検査する。一つでも中国語に戻ると、この五チャネルの件名がすべて混在する。
 func TestMarkdownTitleLocalized(t *testing.T) {
-	// 다건(汇总): "취약점 요약 · 총 N건"
+	// 複数件（汇总）: 「脆弱性のまとめ · 全N件」
 	got := markdownTitle(Message{Batch: true, Items: hanFreeItems(3)})
 	assertKorean(t, "markdownTitle(batch)", got)
 	if !strings.Contains(got, locale.T("취약점 요약", "脆弱性のまとめ")) || !strings.Contains(got, locale.T("총 3건", "全3件")) {
 		t.Errorf("다건 제목이 '취약점 요약 · 총 3건' 형태여야 합니다, 받은 값 %q", got)
 	}
-	// 항목 없음: "취약점 알림"
+	// 項目なし: 「脆弱性の通知」
 	empty := markdownTitle(Message{})
 	assertKorean(t, "markdownTitle(empty)", empty)
 	if empty != locale.T("취약점 알림", "脆弱性の通知") {
@@ -43,13 +43,13 @@ func TestMarkdownTitleLocalized(t *testing.T) {
 	}
 }
 
-// TestMarkdownBatchIntroLocalized 는 다이제스트 머리말(시간창·건수·초과 안내)이
-// 한국어인지 검사한다. 항목 데이터가 한자 0 이므로 출력에 한자가 보이면 머리말
-// 문구가 중국어로 회귀한 것이다.
+// TestMarkdownBatchIntroLocalized はダイジェスト前文（時間窓・件数・超過の案内）が
+// 韓国語かを検査する。項目データは漢字 0 なので、出力に漢字が見えれば前文の
+// 文言が中国語に回帰したことになる。
 func TestMarkdownBatchIntroLocalized(t *testing.T) {
 	items := hanFreeItems(3)
 
-	// 시간창 있음: "최근 N분간 신규 취약점 N건"
+	// 時間窓あり: 「直近N分間の新規脆弱性 N件」
 	win := markdownBatchIntro(Message{Batch: true, WindowMinutes: 30}, items, 3)
 	if hasHan(win) {
 		t.Errorf("시간창 머리말에 중국어 한자가 남았습니다: %q", win)
@@ -58,7 +58,7 @@ func TestMarkdownBatchIntroLocalized(t *testing.T) {
 		t.Errorf("시간창 머리말이 '최근 30분간 신규 취약점 3건' 형태여야 합니다, 받은 값 %q", win)
 	}
 
-	// 시간창 없음: "신규 취약점 N건"(분간 표기 없음)
+	// 時間窓なし: 「新規脆弱性 N件」（分間の表記なし）
 	noWin := markdownBatchIntro(Message{Batch: true}, items, 3)
 	if hasHan(noWin) {
 		t.Errorf("머리말에 중국어 한자가 남았습니다: %q", noWin)
@@ -67,7 +67,7 @@ func TestMarkdownBatchIntroLocalized(t *testing.T) {
 		t.Errorf("시간창 없는 머리말은 '신규 취약점 3건'(분간 표기 없음)이어야 합니다, 받은 값 %q", noWin)
 	}
 
-	// 일부만 담겼을 때: "(이 메시지에는 앞 N건만 … 나머지 N건은 다음 메시지에서 …)"
+	// 一部だけ入ったとき: 「（このメッセージには先頭の N 件のみ … 残りの N 件は次のメッセージで …）」
 	trunc := markdownBatchIntro(Message{Batch: true, WindowMinutes: 30}, items, 5)
 	if hasHan(trunc) {
 		t.Errorf("초과 안내에 중국어 한자가 남았습니다: %q", trunc)
@@ -79,8 +79,8 @@ func TestMarkdownBatchIntroLocalized(t *testing.T) {
 	}
 }
 
-// TestWriteItemLabelsLocalized 는 단건 상세 렌더(markdown 3채널 공유 경로)의
-// 필드 라벨(상태 변경·유형·자산·개요)과 상세 링크가 한국어인지 검사한다.
+// TestWriteItemLabelsLocalized は単件詳細の描画（markdown の 3 チャネル共有経路）の
+// フィールドラベル（状態変更・種類・資産・概要）と詳細リンクが韓国語かを検査する。
 func TestWriteItemLabelsLocalized(t *testing.T) {
 	it := Item{
 		Name:       "login-flaw",
@@ -110,8 +110,8 @@ func TestWriteItemLabelsLocalized(t *testing.T) {
 	}
 }
 
-// TestMarkdownBodyFooterLocalized 는 다건 본문 끝의 플랫폼 입구 링크가
-// 한국어인지 검사한다(HomeURL 이 있을 때만 붙는다).
+// TestMarkdownBodyFooterLocalized は複数件本文の末尾にあるプラットフォーム入口リンクが
+// 韓国語かを検査する（HomeURL があるときだけ付く）。
 func TestMarkdownBodyFooterLocalized(t *testing.T) {
 	m := Message{Batch: true, HomeURL: "https://platform.example", Items: hanFreeItems(2)}
 	body, kept := markdownBody(m, 0)

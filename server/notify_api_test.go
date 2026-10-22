@@ -50,11 +50,11 @@ func newNotifyFixture(t *testing.T) *notifyFixture {
 	// （防 SSRF 打到同机服务与云元数据）。测试显式打开这个开关；
 	// 守卫「默认拒绝」的行为由 notify 包的 ssrf_test.go 覆盖。
 	t.Setenv(notify.AllowLocalTargetsEnv, "1")
-	// 백그라운드 투递 루프(3초 tick)를 끈다. 이 파일의 케이스들은 stepRealtime·
-	// stepDigest 를 직접 호출해 한 번의 분배 결과(앞 K건 송달·나머지 보류)를 검증하는데,
-	// 백그라운드 루프가 같은 채널을 동시에 처리하면 집계가 타이밍에 따라 흔들려(느린 CI
-	// 에서 간헐 실패) 결정성이 깨진다. 이 변수는 trafficEvidenceServer 가 서버를 세우기
-	// 전에 설정돼야 효과가 있다.
+	// バックグラウンド配信ループ（3 秒 tick）を切る。このファイルのケースは stepRealtime・
+	// stepDigest を直接呼び出し、1 回の分配結果（先頭 K 件を送達・残りは保留）を検証するが、
+	// バックグラウンドループが同じチャンネルを同時に処理すると集計がタイミングで揺れ（遅い CI
+	// での間欠失敗）、決定性が壊れる。この変数は trafficEvidenceServer がサーバーを立てる
+	// 前に設定されていなければ効果がない。
 	t.Setenv(notifyBackgroundDisabledEnv, "1")
 	s, _, request := trafficEvidenceServer(t)
 	pg := s.m.pg
@@ -248,9 +248,9 @@ func TestNotifyEndToEndRealtimeDelivery(t *testing.T) {
 		t.Fatalf("应发出 1 条消息，实际 %d", hook.count())
 	}
 	text := markdownText(t, hook.last(t))
-	// "SQL注入" 은 입력으로 넣은 취약점 제목이라 카드에 그대로 에코된다(사용자 데이터,
-	// 번역 대상 아님). "높음"·"개요" 는 렌더 라벨이다 — 심각도는 notify.SeverityLabel("high")
-	// 가 내는 "🟠 높음", 요약 머리글은 writeItem 이 붙이는 "**개요**:" 에 각각 들어 있다.
+	// "SQL注入" は入力として入れた脆弱性のタイトルなので、カードにそのままエコーされる（ユーザーデータ、
+	// 翻訳対象ではない）。「高」・「概要」は描画ラベルである — 深刻度は notify.SeverityLabel("high") が
+	// 出す「🟠 高」、要約の見出しは writeItem が付ける「**概要**:」にそれぞれ入っている。
 	for _, want := range []string{"SQL注入", locale.T("높음", "高"), locale.T("개요", "概要")} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("消息正文缺少 %q:\n%s", want, text)
@@ -357,12 +357,12 @@ func TestNotifyChannelAPICreateValidation(t *testing.T) {
 		payload map[string]any
 		wantSub string
 	}{
-		// wantSub 는 server/notify_api.go 가 내보내는 한국어 검증 오류와 일치시킨다
-		// (notifyErrKindInvalidFmt·notifyErrNameMissing·notifyErrModeInvalid 의 안정 문구).
-		// webhook 두 건은 notify/dingtalk.go 의 Validate 가 내는 오류인데, 그 webhook 주소
-		// 검증 문구는 이미 한국어로 현지화됐으므로(notify/dingtalk_feishu_wecom_localized_test.go
-		// 가 "Webhook 주소가 없습니다"·"Webhook 주소가 올바르지 않습니다" 로 검증한다) 기대
-		// 문자열도 한국어 안정 문구로 맞춘다.
+		// wantSub は server/notify_api.go が出す韓国語の検証エラーと一致させる
+		// （notifyErrKindInvalidFmt・notifyErrNameMissing・notifyErrModeInvalid の安定した文言）。
+		// webhook の 2 件は notify/dingtalk.go の Validate が出すエラーで、その webhook アドレス
+		// 検証文言はすでに韓国語へローカライズされているので（notify/dingtalk_feishu_wecom_localized_test.go
+		// が「Webhook のアドレスがありません」・「Webhook のアドレスが正しくありません」で検証する）、期待
+		// 文字列も韓国語の安定した文言に合わせる。
 		{"类型非法", map[string]any{"name": "x", "kind": "nope", "config": map[string]any{}}, locale.T("채널 유형이 올바르지 않습니다", "チャンネルの種類が正しくありません")},
 		{"缺名称", map[string]any{"kind": notify.KindDingTalk, "config": map[string]any{"webhook": "https://e.com/h"}}, locale.T("채널 이름을 입력하세요", "チャンネル名を入力してください")},
 		{"缺 webhook", map[string]any{"name": "x", "kind": notify.KindDingTalk, "config": map[string]any{}}, locale.T("Webhook 주소가 없습니다", "Webhook のアドレスがありません")},
@@ -443,8 +443,8 @@ func TestNotifyDigestBatchesMultipleFindingsIntoOneMessage(t *testing.T) {
 		t.Fatalf("三条应汇总成一条消息，实际发了 %d 条", got)
 	}
 	text := markdownText(t, hook.last(t))
-	// 시간창이 있는 다이제스트 머리말은 markdown.go 가 "**최근 N분간 신규 취약점 N건**"
-	// 으로 렌더한다(digestInterval 기본 30분이라 WindowMinutes>0).
+	// 時間窓のあるダイジェストの見出しは、markdown.go が「**直近N分間の新規脆弱性N件**」
+	// として描画する（digestInterval の既定は 30 分なので WindowMinutes>0）。
 	if !strings.Contains(text, locale.T("최근", "直近")) || !strings.Contains(text, locale.T("신규 취약점 3건", "新規脆弱性 3件")) {
 		t.Fatalf("汇总消息缺少条数/时间窗文案:\n%s", text)
 	}
@@ -506,8 +506,8 @@ func TestNotifyStatusChangeDelivery(t *testing.T) {
 	found := false
 	for i := 0; i < hook.count(); i++ {
 		text := markdownText(t, hook.body(t, i))
-		// 상태 변경 카드는 markdown.go 가 "**상태 변경**: %s → %s" 로, 상태값은
-		// notify.StatusLabel 이 렌더한다(fixed → "수정됨").
+		// 状態変更カードは markdown.go が「**状態変更**: %s → %s」とし、状態値は
+		// notify.StatusLabel が描画する（fixed → 「修正済み」）。
 		if strings.Contains(text, locale.T("상태 변경", "状態変更")) && strings.Contains(text, locale.T("수정됨", "修正済み")) {
 			found = true
 		}
@@ -558,7 +558,7 @@ func TestNotifyTestMessageEndpoint(t *testing.T) {
 		t.Fatalf("假接收端应收到 1 条测试消息，得到 %d", hook.count())
 	}
 	// 测试消息必须一眼能看出是测试，不能被误当成真实漏洞。
-	// 테스트 메시지 제목은 notify_api.go 의 notifyTestName("테스트 메시지 · 채널 설정 정상").
+	// テストメッセージのタイトルは notify_api.go の notifyTestName（「テストメッセージ · チャンネル設定は正常」）。
 	if text := markdownText(t, hook.last(t)); !strings.Contains(text, locale.T("테스트", "テスト")) {
 		t.Fatalf("测试消息应标明是测试: %s", text)
 	}
@@ -737,9 +737,9 @@ func TestNotifyNoDeepLinkWithoutBaseURL(t *testing.T) {
 	if body["msgtype"] != "markdown" {
 		t.Fatalf("未配外部地址时应发 markdown，得到 %v", body["msgtype"])
 	}
-	// 상세 링크 머리글은 markdown.go 가 "[상세 보기](URL)" 로 렌더한다 — 외부 주소가
-	// 없으면 이 링크가 아예 나오지 않아야 한다(옛 중국어 "查看详情" 를 검사하면 라벨이
-	// 한국어로 바뀐 지금은 항상 통과해 회귀를 못 잡는다).
+	// 詳細リンクの見出しは markdown.go が "[詳細を見る](URL)" として描画する — 外部アドレスが
+	// なければこのリンクはまったく出てはならない（古い中国語 "查看详情" を検査すると、ラベルが
+	// 韓国語に変わった今は常に通過してしまい、回帰を捕まえられない）。
 	if text := markdownText(t, body); strings.Contains(text, locale.T("상세 보기", "詳細を見る")) {
 		t.Fatalf("未配外部地址时不该出现详情链接:\n%s", text)
 	}
@@ -800,7 +800,7 @@ func TestNotifyDigestSegmentsAndDefersRemainder(t *testing.T) {
 		t.Fatalf("条目数对不上：sent=%d pending=%d total=%d（既没送达也没待发=丢失）", sent, pending, total)
 	}
 	// 消息正文必须如实告知还有多少条没包含在本条里。
-	// 분절 안내는 markdown.go 가 "(이 메시지에는 앞 N건만 … 나머지 N건은 다음 메시지에서 …)" 로 렌더한다.
+	// 分割の案内は markdown.go が「（このメッセージには先頭 N 件だけ … 残りの N 件は次のメッセージで …）」として描画する。
 	if text := markdownText(t, hook.last(t)); !strings.Contains(text, locale.T("나머지", "残りの")) {
 		t.Fatalf("消息应说明还有条目未包含在本条:\n%.400s", text)
 	}

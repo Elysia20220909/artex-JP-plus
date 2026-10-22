@@ -15,8 +15,8 @@ import (
 
 const maxTaskTemplateRequestBytes = 512 << 10
 
-// 작업 템플릿 API 가 사용자에게 돌려주는 응답 문구. 식별자, JSON 필드명, 요청 본문
-// 키는 원문을 유지하고 사람이 읽는 메시지만 한국어로 둔다.
+// タスクテンプレート API がユーザーに返す応答文言。識別子、JSON フィールド名、リクエスト本文の
+// キーは原文のままにし、人が読むメッセージだけを韓国語のままにする。
 var (
 	errTaskTemplateRequestTooLarge = locale.T("요청 본문이 너무 큽니다", "リクエスト本文が大きすぎます")
 	errTaskTemplateNameConflict    = locale.T("이미 존재하는 템플릿 이름입니다", "すでに存在するテンプレート名です")

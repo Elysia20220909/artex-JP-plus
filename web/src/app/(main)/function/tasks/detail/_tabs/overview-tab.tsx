@@ -43,20 +43,20 @@ import type {
   TaskScopeRow,
 } from "@/lib/types";
 
-// token 수를 간결하게 표기한다(12345 → 12.3k, 2000000 → 2M).
+// token 数を短く表記する（12345 → 12.3k、2000000 → 2M）。
 function fmtTokens(n: number): string {
   if (n >= 1_000_000) return (n / 1_000_000).toFixed(n >= 10_000_000 ? 0 : 1) + "M";
   if (n >= 1000) return (n / 1000).toFixed(n >= 10000 ? 0 : 1) + "k";
   return String(n);
 }
 
-// 캐시 적중률 = 캐시 읽기 / 입력(InputTokens 는 cache_read 부분집합을 이미 포함하므로 비율은 0~100%).
+// キャッシュヒット率 = キャッシュ読み取り / 入力（InputTokens は cache_read の部分集合をすでに含むので、比率は 0〜100%）。
 function cacheHitRate(cacheRead: number, input: number): string {
   if (input <= 0) return "—";
   return Math.round((cacheRead / input) * 100) + "%";
 }
 
-// 테스트 범위 한 건의 표시 값: 도메인 / 대역 / 회사.
+// テスト範囲 1 件の表示値: ドメイン / アドレス帯 / 会社。
 function scopeValue(row: TaskScopeRow, companyFallback: (id: number | string) => string): string {
   if (row.value) return row.value;
   if (row.domain) return row.domain;
@@ -103,17 +103,17 @@ export function OverviewTab({ taskId }: { taskId: string }) {
     pct: number | null;
     by_type: { type: string; total: number; tested: number }[];
   } | null>(null);
-  // 재실행 중인 의도 id(배치는 "__all__"). 버튼 비활성 + 스피너에 쓴다.
+  // 再実行中の意図 id（一括は "__all__"）。ボタンの無効化とスピナーに使う。
   const [rerunning, setRerunning] = React.useState<Set<string>>(new Set());
-  // 테스트 범위 목록 + 추가 폼 상태.
+  // テスト範囲の一覧 + 追加フォームの状態。
   const [scope, setScope] = React.useState<TaskScopeRow[]>([]);
   const [scopeKind, setScopeKind] = React.useState<TaskScopeRow["kind"]>("root_domain");
   const [scopeValueInput, setScopeValueInput] = React.useState("");
   const [scopeBusy, setScopeBusy] = React.useState(false);
   const [scopeErr, setScopeErr] = React.useState("");
-  // 모델별 token 사용량(상시 켜진 llm_usage 계량 원장에서 가져와 호출마다 정확하다).
+  // モデル別の token 使用量（常時オンの llm_usage 計量台帳から取り、呼び出しごとに正確）。
   const [modelTokens, setModelTokens] = React.useState<ModelTokenStat[]>([]);
-  // 목표 관리: 목표 목록 + 추가 폼 + 인라인 편집 상태.
+  // 目標の管理: 目標一覧 + 追加フォーム + インライン編集の状態。
   const [goals, setGoals] = React.useState<TaskGoal[]>([]);
   const [goalText, setGoalText] = React.useState("");
   const [goalVuln, setGoalVuln] = React.useState("");
@@ -122,7 +122,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
   const [editingGoalId, setEditingGoalId] = React.useState<string | null>(null);
   const [editText, setEditText] = React.useState("");
   const [editVuln, setEditVuln] = React.useState("");
-  // 제약 관리: 제약 목록 + 추가 폼 + 인라인 편집 상태.
+  // 制約の管理: 制約一覧 + 追加フォーム + インライン編集の状態。
   const [constraints, setConstraints] = React.useState<TaskConstraint[]>([]);
   const [conText, setConText] = React.useState("");
   const [conKind, setConKind] = React.useState<TaskConstraint["kind"]>("deny");
@@ -137,7 +137,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       const resp = await api.tokensByModel(taskId);
       setModelTokens(resp.models);
     } catch {
-      // 무시: PG 가 없으면 API 가 오류를 내며, 카드는 자연히 비어 있다
+      // 無視: PG がなければ API がエラーを返し、カードは自然に空になる
     }
   }, [taskId]);
 
@@ -146,7 +146,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       const resp = await api.taskScope(taskId);
       setScope(resp.scope);
     } catch {
-      // 무시: asset store 가 없으면 API 가 503 을 내며, 범위 카드는 자연히 비어 있다
+      // 無視: asset store がなければ API が 503 を返し、範囲カードは自然に空になる
     }
   }, [taskId]);
 
@@ -155,7 +155,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       const resp = await api.taskGoals(taskId);
       setGoals(resp.goals);
     } catch {
-      // 무시: 순간 오류, 다음 폴링에서 재시도
+      // 無視: 一瞬のエラー。次のポーリングで再試行
     }
   }, [taskId]);
 
@@ -209,7 +209,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
     try {
       await api.deleteGoal(taskId, g.id);
     } catch {
-      await loadGoals(); // 삭제 실패: 다시 조회해 복원
+      await loadGoals(); // 削除失敗: 再取得して戻す
     }
   };
 
@@ -218,7 +218,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       const resp = await api.taskConstraints(taskId);
       setConstraints(resp.constraints);
     } catch {
-      // 무시: 순간 오류, 다음 폴링에서 재시도
+      // 無視: 一瞬のエラー。次のポーリングで再試行
     }
   }, [taskId]);
 
@@ -271,7 +271,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
     try {
       await api.deleteConstraint(taskId, c.id);
     } catch {
-      await loadConstraints(); // 삭제 실패: 다시 조회해 복원
+      await loadConstraints(); // 削除失敗: 再取得して戻す
     }
   };
 
@@ -296,7 +296,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
     try {
       await api.deleteTaskScope(taskId, row.id);
     } catch {
-      await loadScope(); // 삭제 실패: 다시 조회해 복원
+      await loadScope(); // 削除失敗: 再取得して戻す
     }
   };
 
@@ -308,20 +308,20 @@ export function OverviewTab({ taskId }: { taskId: string }) {
       return next;
     });
 
-  // 한 건 재실행: open 으로 되돌린다(로컬 state 를 낙관적으로 갱신, 3초 폴링이 보정). worker 가 다시 가져가 처음부터 실행한다.
+  // 1 件の再実行: open に戻す（ローカル state を楽観的に更新し、3 秒ポーリングが補正する）。worker が再び取り、最初から実行する。
   const rerunOne = async (id: string) => {
     markRerun(id, true);
     try {
       await api.rerunIntent(taskId, id);
       setIntents((prev) => prev.map((i) => (i.id === id ? { ...i, state: "open" } : i)));
     } catch {
-      // 실패 무시: 다음 폴링에서도 blocked 로 표시되어 사용자가 다시 누를 수 있다
+      // 失敗は無視: 次のポーリングでも blocked と出て、ユーザーがもう一度押せる
     } finally {
       markRerun(id, false);
     }
   };
 
-  // 현재 작업의 blocked 전체를 일괄 재실행.
+  // 現在のタスクの blocked をまとめて再実行。
   const rerunAll = async () => {
     markRerun("__all__", true);
     try {
@@ -404,7 +404,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
   const blocked = intents.filter((i) => i.state === "blocked");
   const taskFindings = findings.filter((f) => f.task_id === taskId);
   const goalsPct = task?.goals_total ? Math.round(((task.goals_met ?? 0) / task.goals_total) * 100) : 0;
-  // token 합계(모든 모델 합산), 카드 머리말 총괄에 쓴다.
+  // token 合計（全モデルの合算）。カード見出しの総括に使う。
   const tokenTotals = modelTokens.reduce(
     (acc, m) => {
       acc.input += m.input_tokens;
@@ -419,7 +419,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* 생성 시 입력한 원본 작업 설명과 목표. 언제든 다시 보도록 맨 위에 둔다. */}
+      {/* 作成時に入力した元のタスク説明と目標。いつでも見返せるよう一番上に置く。 */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
@@ -437,9 +437,9 @@ export function OverviewTab({ taskId }: { taskId: string }) {
           </div>
         </CardContent>
       </Card>
-      {/* 목표 관리: 현재 작업의 탐색 목표를 조회·추가·수정·삭제한다. 추가와 수정은 플래너에
-          알리고 작업을 재개하며, 삭제는 플래너에만 알린다(재개 없음). 목표 = 최종 산출·검증
-          가능한 결과이며, 공격 단계나 정찰 동작이 아니다. */}
+      {/* 目標の管理: 現在のタスクの探索目標を照会・追加・修正・削除する。追加と修正はプランナーに
+          知らせてタスクを再開し、削除はプランナーに知らせるだけ（再開なし）。目標 = 最終成果として検証
+          できる結果であり、攻撃段階や偵察の動作ではない。 */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
@@ -450,7 +450,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
           </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          {/* 추가 폼 */}
+          {/* 追加フォーム */}
           <div className="flex flex-wrap items-center gap-2">
             <Input
               className="h-7 min-w-56 flex-1 text-sm"
@@ -477,7 +477,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
             </Button>
             {goalErr && <span className="text-xs text-red-500">{goalErr}</span>}
           </div>
-          {/* 목표 목록 */}
+          {/* 目標一覧 */}
           {goals.length > 0 ? (
             <div className="flex flex-col gap-1.5">
               {goals.map((g) =>
@@ -560,9 +560,9 @@ export function OverviewTab({ taskId }: { taskId: string }) {
           )}
         </CardContent>
       </Card>
-      {/* 동작 제약 관리: allow=허용 / deny=금지. 제약은 다음 계획 회차에 planner/worker 의 시스템
-          프롬프트로 주입되어 탐색 경계를 설정한다(주입 범위는 시스템 설정에서 planner/worker 별로
-          켜고 끈다). 변경은 즉시 중단시키지 않고, 다음 계획 회차가 자연히 읽는다. */}
+      {/* 動作制約の管理: allow=許可 / deny=禁止。制約は次の計画回に planner/worker のシステム
+          プロンプトへ注入され、探索の境界を決める（注入範囲はシステム設定で planner/worker ごとに
+          オン・オフする）。変更はすぐには止めず、次の計画回が自然に読む。 */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
@@ -573,7 +573,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
           </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          {/* 추가 폼 */}
+          {/* 追加フォーム */}
           <div className="flex flex-wrap items-center gap-2">
             <NativeSelect
               size="sm"
@@ -603,7 +603,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
             </Button>
             {conErr && <span className="text-xs text-red-500">{conErr}</span>}
           </div>
-          {/* 제약 목록 */}
+          {/* 制約一覧 */}
           {constraints.length > 0 ? (
             <div className="flex flex-col gap-1.5">
               {constraints.map((c) =>
@@ -720,7 +720,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
           </CardContent>
         </Card>
       )}
-      {/* LLM Token 사용량: 모델별로 묶으며, 데이터는 llm_records 에서 온다(LLM 녹화 필요). */}
+      {/* LLM Token 使用量: モデルごとにまとめ、データは llm_records から来る（LLM の録画が必要）。 */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
@@ -733,7 +733,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
         <CardContent className="flex flex-col gap-3">
           {modelTokens.length > 0 ? (
             <>
-              {/* 합계 총괄 */}
+              {/* 合計の総括 */}
               <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
                 <span className="tabular-nums">
                   <span className="text-muted-foreground">{t("tokens.input")} </span>
@@ -754,7 +754,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
                   </span>
                 </span>
               </div>
-              {/* 모델별 명세표 */}
+              {/* モデル別の明細表 */}
               <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead>
@@ -791,7 +791,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
           )}
         </CardContent>
       </Card>
-      {/* 테스트 범위: 커버리지 분모 + 허가 경계. 직접 추가·삭제할 수 있다. */}
+      {/* テスト範囲: カバレッジの分母 + 許可境界。直接追加・削除できる。 */}
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-base">
@@ -802,7 +802,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
           </CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          {/* 추가 폼 */}
+          {/* 追加フォーム */}
           <div className="flex flex-wrap items-center gap-2">
             <NativeSelect
               size="sm"
@@ -847,7 +847,7 @@ export function OverviewTab({ taskId }: { taskId: string }) {
             </Button>
             {scopeErr && <span className="text-xs text-red-500">{scopeErr}</span>}
           </div>
-          {/* 범위 목록 */}
+          {/* 範囲一覧 */}
           {scope.length > 0 ? (
             <div className="flex flex-col gap-1.5">
               {scope.map((row) => (
@@ -988,8 +988,8 @@ export function OverviewTab({ taskId }: { taskId: string }) {
         </Card>
       </div>
 
-      {/* Blocked intents — 오류·차단(예: LLM 네트워크 문제)된 의도. 한 번에 재실행할 수 있다: open 으로
-          되돌리면 worker 가 다시 가져가 처음부터 실행한다(그래프에 쓴 데이터는 유지). 작업이 종료 상태·일시정지면 자동으로 재개된다. */}
+      {/* Blocked intents — エラーや遮断（例: LLM のネットワーク問題）で止まった意図。まとめて再実行できる: open に
+          戻すと worker が再び取り、最初から実行する（グラフに書いたデータは残る）。タスクが終了状態や一時停止なら自動で再開する。 */}
       {blocked.length > 0 && (
         <Card className="border-red-500/30">
           <CardHeader className="flex-row items-center justify-between gap-2 space-y-0">
@@ -1048,8 +1048,8 @@ const TASK_RULE_KIND_OPTIONS: { value: AssetInterceptKind; placeholder: string }
   { value: "cidr", placeholder: "192.168.0.0/16" },
 ];
 
-// TaskInterceptRulesCard 는 작업 상세 총람에서 「작업 단위 자산 가로채기 / 허용 규칙」을 관리한다:
-// 목록 + 추가 + 인라인 편집 + 삭제 + 사용 토글. 규칙은 현재 작업에만 적용되고 전역 표에는 들어가지 않는다.
+// TaskInterceptRulesCard はタスク詳細の概要で「タスク単位の資産インターセプト / 許可ルール」を管理する:
+// 一覧 + 追加 + インライン編集 + 削除 + 使用トグル。ルールは現在のタスクにだけ適用され、グローバル表には入らない。
 function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
   const t = useTranslations("taskDetail.overviewTab");
   const [rules, setRules] = React.useState<AssetInterceptRule[]>([]);
@@ -1069,7 +1069,7 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
     try {
       setRules(await api.taskInterceptRules(taskId));
     } catch {
-      // 순간 오류 무시
+      // 一瞬のエラーは無視
     }
   }, [taskId]);
 
@@ -1158,7 +1158,7 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {/* 추가 폼 */}
+        {/* 追加フォーム */}
         <div className="flex flex-wrap items-center gap-2">
           <NativeSelect size="sm" value={newAction} onChange={(e) => setNewAction(e.target.value as "block" | "allow")}>
             <NativeSelectOption value="block">{t("rule.block")}</NativeSelectOption>
@@ -1193,7 +1193,7 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
           </Button>
           {err && <span className="text-xs text-red-500">{err}</span>}
         </div>
-        {/* 규칙 목록 */}
+        {/* ルール一覧 */}
         {rules.length > 0 ? (
           <div className="flex flex-col gap-1.5">
             {rules.map((r) =>

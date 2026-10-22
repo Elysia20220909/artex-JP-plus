@@ -16,19 +16,19 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// Go 의 archive/zip 은 Store(0) 와 Deflate(8) 두 가지 해제기만 내장하고 있어서, 다른
-// 방식을 만나면 "zip: unsupported compression algorithm" 을 반환한다. 압축 프로그램은
-// 기본이 아닌 설정에서 다른 방식을 자주 쓰므로(7-Zip 의 bzip2, WinZip 의 zstd), 여기서
-// 순수 Go 로 풀 수 있는 두 가지를 보충한다. 정말로 풀 수 없는 경우(Deflate64 / LZMA /
-// XZ / PPMd / 암호화 파일)는 압축을 풀기 전에 한국어 안내를 내보내고, 하부 오류를 그대로
-// 사용자에게 넘기지 않는다.
+// Go の archive/zip は Store(0) と Deflate(8) の 2 つの展開器しか内蔵していないので、ほかの
+// 方式に出会うと "zip: unsupported compression algorithm" を返す。圧縮プログラムは
+// 既定でない設定で別の方式をよく使うので（7-Zip の bzip2、WinZip の zstd）、ここで
+// 純粋な Go で展開できる 2 つを補う。本当に展開できない場合（Deflate64 / LZMA /
+// XZ / PPMd / 暗号化ファイル）は、展開する前に韓国語の案内を出し、下位のエラーをそのまま
+// ユーザーに渡さない。
 const (
 	zipMethodStore     = 0
 	zipMethodDeflate   = 8
 	zipMethodDeflate64 = 9
 	zipMethodBzip2     = 12
 	zipMethodLZMA      = 14
-	zipMethodZstdPKW   = 20 // PKWARE 가 초기에 zstd 에 할당한 번호
+	zipMethodZstdPKW   = 20 // PKWARE が初期に zstd へ割り当てた番号
 	zipMethodZstd      = 93
 	zipMethodXZ        = 95
 	zipMethodJPEG      = 96
@@ -52,8 +52,8 @@ var zipMethodNames = map[uint16]string{
 	zipMethodAES:       locale.T("AES 암호화", "AES 暗号化"),
 }
 
-// 사용자에게 노출되는 스킬 업로드 오류 응답 문구. fsUploadSkill 이
-// writeErr(400, err.Error()) 로 그대로 내보낸다(server_mgmt.go).
+// ユーザーに見えるスキルアップロードのエラー応答文言。fsUploadSkill が
+// writeErr(400, err.Error()) でそのまま出す（server_mgmt.go）。
 var (
 	errSkillZipParse       = locale.T("압축 파일을 해석하지 못했습니다(zip 형식이어야 합니다): %w", "圧縮ファイルを解釈できませんでした(zip 形式にしてください): %w")
 	errSkillZipEncrypted   = locale.T("압축 파일이 암호화되어 있습니다(%s). 암호화하지 않은 zip 파일을 업로드하세요.", "圧縮ファイルが暗号化されています(%s)。暗号化していない zip ファイルをアップロードしてください。")
@@ -103,17 +103,17 @@ func skillZipEntries(zr *zip.Reader) []skillZipEntry {
 		name := zipEntryName(f)
 		if strings.HasPrefix(name, "__MACOSX/") || strings.Contains(name, "/__MACOSX/") ||
 			path.Base(name) == ".DS_Store" {
-			continue // macOS 가 압축할 때 남긴 잔여 항목
+			continue // macOS が圧縮するときに残した残余項目
 		}
 		out = append(out, skillZipEntry{f: f, name: name})
 	}
 	return out
 }
 
-// zipEntryName returns the entry path as UTF-8. Windows 의 7-Zip / WinRAR / 파일 탐색기는
-// UTF-8 플래그 비트를 세우지 않으면 한글·중국어 파일명을 GBK 로 zip 에 기록하고, Go 는 그
-// 바이트를 그대로 보존한다. 그러면 이름이 올바른 UTF-8 도 아니고 경로 검증도 통과하지
-// 못하므로, 여기서 GBK 로 대체 디코딩한다.
+// zipEntryName returns the entry path as UTF-8. Windows の 7-Zip / WinRAR / ファイルエクスプローラーは
+// UTF-8 フラグビットを立てないと、ハングル・中国語のファイル名を GBK で zip に記録し、Go はその
+// バイトをそのまま保持する。すると名前は正しい UTF-8 でもなく、パス検証も通らない
+// ので、ここで GBK として代替デコードする。
 func zipEntryName(f *zip.File) string {
 	if utf8.ValidString(f.Name) {
 		return f.Name

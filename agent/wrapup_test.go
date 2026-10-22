@@ -7,16 +7,16 @@ import (
 	"testing"
 )
 
-// A2: wrap-up / settlement 프롬프트 한국어화.
+// A2: wrap-up / settlement プロンプトの韓国語化。
 //
-// 이 상수들은 run 또는 task 가 단계/시간 예산에 걸려 종료될 때 settlement 단계에서
-// 주입되어, 사용자에게 그대로 노출되는 최종 요약을 직접 지시한다. 따라서 (1) 한국어로
-// 작성되어야 하고, (2) 중국어(CJK 한자) 잔재가 없어야 하며, (3) 도구 이름과
-// "한 문장 순수 텍스트" 같은 지시 의미가 보존되어야 한다.
+// これらの定数は、run または task がステップ／時間の予算に達して終了するとき、settlement 段階で
+// 注入され、ユーザーにそのまま見える最終要約を直接指示する。したがって (1) 韓国語で
+// 書かれていること、(2) 中国語（CJK 漢字）の残りがないこと、(3) ツール名と
+// 「1文の純粋なテキスト」のような指示の意味が保たれていることが必要である。
 //
-// DB 시드는 wrapup_prompt / task_timeout_wrapup_prompt 를 빈 문자열로 두고(db/db.go 의
-// builtin 에이전트 INSERT 는 이 컬럼을 채우지 않는다), 비어 있으면 이 상수로 떨어진다.
-// 즉 이 상수들이 wrap-up 문구의 유일한 원천이다.
+// DB のシードは wrapup_prompt / task_timeout_wrapup_prompt を空文字のままにし（db/db.go の
+// builtin エージェント INSERT はこの列を埋めない）、空ならこの定数に落ちる。
+// つまりこれらの定数が wrap-up 文言の唯一の源泉である。
 func TestWrapupPromptsLocalizedToKorean(t *testing.T) {
 	all := map[string]string{
 		"settleWrapUpPrompt":        settleWrapUpPrompt,
@@ -27,15 +27,15 @@ func TestWrapupPromptsLocalizedToKorean(t *testing.T) {
 		"plannerTaskTimeoutDefault": plannerTaskTimeoutDefault,
 	}
 
-	// 도구 이름은 ASCII 라 번역 대상이 아니다. ko 에서는 한글이 있고 한자가 없어야 하고,
-	// ja 에서는 한글이 없고 간체자(중국어)가 섞이지 않아야 한다.
+	// ツール名は ASCII なので翻訳対象ではない。ko ではハングルがあり漢字がなく、
+	// ja ではハングルがなく簡体字（中国語）が混ざらないようにする。
 	for name, p := range all {
 		localetest.Assert(t, name, p)
 	}
 
-	// 도구 이름은 식별자이므로 번역하지 않고 그대로 보존되어야 한다.
-	// worker 계열(per-run·task-timeout)은 record_fact 로 결론을, report_finding 으로
-	// 취약점을 쓰고, 마지막에 한 문장 순수 텍스트로 요약하라는 지시를 유지한다.
+	// ツール名は識別子なので翻訳せず、そのまま保つ。
+	// worker 系（per-run・task-timeout）は record_fact で結論を、report_finding で
+	// 脆弱性を書き、最後に 1 文の純粋なテキストで要約するよう指示し続ける。
 	mustContain := func(name, p string, subs ...string) {
 		for _, s := range subs {
 			if !strings.Contains(p, s) {
@@ -49,13 +49,13 @@ func TestWrapupPromptsLocalizedToKorean(t *testing.T) {
 		"insert_assets", "record_fact", "report_finding", locale.T("한 문장", "1文"), locale.T("순수 텍스트", "純粋なテキスト"))
 	mustContain("genericWrapUpDefault", genericWrapUpDefault, locale.T("한 문장", "1文"), locale.T("순수 텍스트", "純粋なテキスト"))
 	mustContain("mainAgentWrapUpDefault", mainAgentWrapUpDefault, locale.T("한 문장", "1文"), locale.T("순수 텍스트", "純粋なテキスト"))
-	// planner 는 요약 문장을 내지 않고(판정만 하고 종료) 의도·목표·할일 도구를 유지한다.
+	// planner は要約文を出さず（判定だけして終了し）、意図・目標・やることのツールを維持する。
 	mustContain("plannerWrapUpDefault", plannerWrapUpDefault, "add_intent", "prove_goal", "TodoWrite")
 	mustContain("plannerTaskTimeoutDefault", plannerTaskTimeoutDefault, "prove_goal")
 }
 
-// per-run 과 task-timeout 은 의미가 달라야 한다(특히 planner): per-run 은 "이번 라운드만
-// 끝난다"이고 task-timeout 은 "작업 전체가 끝난다"이다. 상수 매핑이 바뀌어 섞이면 안 된다.
+// per-run と task-timeout は意味が異ならなければならない（特に planner）。per-run は「今回のラウンドだけが
+// 終わる」であり、task-timeout は「タスク全体が終わる」。定数の対応が入れ替わってはならない。
 func TestWrapupDefaultsRouting(t *testing.T) {
 	if WrapupDefault("worker") != settleWrapUpPrompt {
 		t.Error("worker per-run 기본값이 settleWrapUpPrompt 가 아니다")
@@ -66,11 +66,11 @@ func TestWrapupDefaultsRouting(t *testing.T) {
 	if WrapupDefault("mainagent") != mainAgentWrapUpDefault {
 		t.Error("mainagent per-run 기본값이 mainAgentWrapUpDefault 가 아니다")
 	}
-	// 미등록 키(커스텀 에이전트)는 generic 으로 떨어진다.
+	// 未登録のキー（カスタムエージェント）は generic に落ちる。
 	if WrapupDefault("unknown-agent") != genericWrapUpDefault {
 		t.Error("미등록 키가 genericWrapUpDefault 로 떨어지지 않는다")
 	}
-	// task-timeout 은 worker/planner 에만 있고, 그 외는 빈 문자열(호출부가 per-run 으로 회귀).
+	// task-timeout は worker/planner にだけあり、それ以外は空文字（呼び出し側が per-run に戻る）。
 	if TaskTimeoutWrapupDefault("worker") != workerTaskTimeoutDefault {
 		t.Error("worker task-timeout 기본값이 workerTaskTimeoutDefault 가 아니다")
 	}
@@ -80,7 +80,7 @@ func TestWrapupDefaultsRouting(t *testing.T) {
 	if TaskTimeoutWrapupDefault("mainagent") != "" {
 		t.Error("mainagent 은 task-timeout 문구가 없어야 한다(빈 문자열)")
 	}
-	// per-run 과 task-timeout 문구가 동일하면 의미 구분이 사라진 것이다.
+	// per-run と task-timeout の文言が同じなら、意味の区別が消えたことになる。
 	if workerTaskTimeoutDefault == settleWrapUpPrompt {
 		t.Error("worker 의 per-run 과 task-timeout 문구가 동일하다")
 	}

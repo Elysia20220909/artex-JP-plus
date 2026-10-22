@@ -1,11 +1,11 @@
 package selfupdate
 
-// 셀프 업데이트 경로의 사용자 노출 진행·오류 문구가 한국어로 나오는지 고정하는
-// 회귀 테스트(F20). update.go 의 updateHub 가 Stage 의 진행 콜백 메시지를 SSE
-// progress.message 로, Stage/FetchLatest/Rollback 의 반환 오류를 progress.error·
-// writeErr 본문·boot_notice 로 그대로 프런트엔드(update-card)에 노출하므로, 이 문구가
-// 중국어로 되돌아가면 사용자 화면이 반한반중으로 섞인다. 로그(log.Printf)·주석은 Z2라
-// 범위 밖이고, 여기서는 "한글이 있고 중국어 한자가 없다"만 단언한다.
+// セルフアップデート経路のユーザー向け進捗・エラー文言が韓国語になることを固定する
+// 回帰テスト（F20）。update.go の updateHub が Stage の進捗コールバックメッセージを SSE
+// progress.message に、Stage/FetchLatest/Rollback の戻りエラーを progress.error・
+// writeErr 本文・boot_notice にそのままフロントエンド（update-card）へ出すので、この文言が
+// 中国語に戻るとユーザー画面が韓国語と中国語で混ざる。ログ（log.Printf）とコメントは Z2 なので
+// 範囲外であり、ここでは「ハングルがあり、中国語の漢字がない」だけを断定する。
 
 import (
 	"context"
@@ -27,8 +27,8 @@ func hasHangul(s string) bool {
 
 func hasHanzi(s string) bool { return localetest.ChineseLeak(s) }
 
-// assertKoreanError 는 오류가 존재하고, 한글을 포함하며, 중국어 한자가 없음을 단언한다.
-// %w 로 감싼 하부 stdlib 오류의 영어는 허용된다(한자만 금지).
+// assertKoreanError はエラーが存在し、ハングルを含み、中国語の漢字がないことを断定する。
+// %w で包んだ下位 stdlib エラーの英語は許す（漢字だけを禁じる）。
 func assertKoreanError(t *testing.T, label string, err error) {
 	t.Helper()
 	if err == nil {
@@ -37,7 +37,7 @@ func assertKoreanError(t *testing.T, label string, err error) {
 	localetest.Assert(t, label, err.Error())
 }
 
-// rtFunc 로 http.Client 에 가짜 응답을 주입한다. GitHub 에 실제로 접속하지 않는다.
+// rtFunc で http.Client に偽の応答を注入する。GitHub には実際には接続しない。
 type rtFunc func(*http.Request) (*http.Response, error)
 
 func (f rtFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
@@ -52,8 +52,8 @@ func stubClient(status int, body string) *http.Client {
 	})}
 }
 
-// TestCheckURLErrorsLocalized: 기존 TestCheckURLRejectsNonGitHub 는 거부 여부만 보고
-// 문구 언어는 보지 않는다. 여기서는 두 거부 경로의 오류가 한국어인지 확인한다.
+// TestCheckURLErrorsLocalized: 既存の TestCheckURLRejectsNonGitHub は拒否の有無だけを見て
+// 文言の言語は見ない。ここでは二つの拒否経路のエラーが韓国語かを確認する。
 func TestCheckURLErrorsLocalized(t *testing.T) {
 	nonHTTPS := checkURL(mustParse(t, "http://api.github.com/x"))
 	assertKoreanError(t, "non-https", nonHTTPS)
@@ -68,8 +68,8 @@ func TestCheckURLErrorsLocalized(t *testing.T) {
 	}
 }
 
-// TestFetchLatestErrorsLocalized: 버전 확인 경로의 네 가지 오류(요청 제한·미발행·기타
-// 상태·해석 실패·tag 누락)가 한국어인지 확인한다. 가짜 transport 로 네트워크를 쓰지 않는다.
+// TestFetchLatestErrorsLocalized: バージョン確認経路のエラー（リクエスト制限・未発行・その他の
+// 状態・解釈失敗・tag 欠落）が韓国語かを確認する。偽の transport でネットワークは使わない。
 func TestFetchLatestErrorsLocalized(t *testing.T) {
 	ctx := context.Background()
 
@@ -98,11 +98,11 @@ func TestFetchLatestErrorsLocalized(t *testing.T) {
 	}
 }
 
-// TestStageMissingAssetLocalized: 릴리스에 현재 플랫폼 패키지가 없으면 Stage 가
-// 내려받기 전에 한국어 오류로 멈춘다(FindAsset 실패 → 네트워크 접근 없음). 실행 환경에
-// 따라 checkWritable 가 먼저 막을 수도 있으나 그 오류도 한국어이므로 언어만 단언한다.
+// TestStageMissingAssetLocalized: リリースに現在のプラットフォーム向けパッケージがなければ Stage は
+// ダウンロードの前に韓国語のエラーで止まる（FindAsset 失敗 → ネットワークアクセスなし）。実行環境に
+// よっては checkWritable が先に止めることもあるが、そのエラーも韓国語なので言語だけを断定する。
 func TestStageMissingAssetLocalized(t *testing.T) {
-	rel := &Release{TagName: "v9.9.9"} // Assets 비어 있음
+	rel := &Release{TagName: "v9.9.9"} // Assets は空
 	err := Stage(context.Background(), &http.Client{}, rel, "0.0.1", nil)
 	assertKoreanError(t, "stage-missing-asset", err)
 }

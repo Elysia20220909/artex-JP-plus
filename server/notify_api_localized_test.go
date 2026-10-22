@@ -8,11 +8,11 @@ import (
 	"github.com/Autumn-27/artex/db"
 )
 
-// notify_api.go 의 알림 설정 API 응답 문구와 테스트 메시지를 한국어로 유지하는 회귀 방어
-// 테스트다. 한국어 판정은 F3a 가 만든 assertKoreanError(한글 포함·중국어 한자 0)를 재사용한다.
+// notify_api.go の通知設定 API の応答文言とテストメッセージを韓国語のまま維持する回帰防御
+// テストである。韓国語判定は F3a が作った assertKoreanError（ハングルを含み、中国語の漢字は 0）を再利用する。
 
-// TestNotifyErrorConstantsLocalized 는 응답 상수 10종과 테스트 메시지 상수 3종이 전부
-// 한국어임을 단언한다. 어느 하나라도 중국어로 되돌리면 이 테스트가 실패한다.
+// TestNotifyErrorConstantsLocalized は、応答定数 10 種とテストメッセージ定数 3 種がすべて
+// 韓国語であることを断言する。どれか 1 つでも中国語に戻すと、このテストは失敗する。
 func TestNotifyErrorConstantsLocalized(t *testing.T) {
 	cases := map[string]string{
 		"notifyErrBadJSON":         notifyErrBadJSON,
@@ -34,9 +34,9 @@ func TestNotifyErrorConstantsLocalized(t *testing.T) {
 	}
 }
 
-// TestNotifyChannelLookupErrLocalized 는 「채널 없음 → 404」 경로를 실제 코드로 검사한다.
-// notifyChannelLookupErr 는 Server/DB 없이 w 와 err 만으로 도는 패키지 함수라, 센티넬
-// 오류를 그대로 넘기면 404 응답 본문에 한국어 상수가 실리는 연결까지 DB 없이 확인된다.
+// TestNotifyChannelLookupErrLocalized は「チャンネルなし → 404」の経路を実際のコードで検査する。
+// notifyChannelLookupErr は Server/DB なしで w と err だけで動くパッケージ関数なので、センチネル
+// エラーをそのまま渡すと、404 応答本文に韓国語の定数が載る接続まで DB なしで確認できる。
 func TestNotifyChannelLookupErrLocalized(t *testing.T) {
 	rec := httptest.NewRecorder()
 	notifyChannelLookupErr(rec, db.ErrNotificationChannelNotFound)
@@ -50,8 +50,8 @@ func TestNotifyChannelLookupErrLocalized(t *testing.T) {
 	assertKoreanError(t, "channel_not_found", got)
 }
 
-// TestNotifyTestMessageLocalized 는 채널 연결 점검용 테스트 메시지를 순수 함수로 조립해
-// 사용자에게 발송되는 본문(제목·분류·요약)이 한국어임을 검사한다. DB·네트워크가 필요 없다.
+// TestNotifyTestMessageLocalized は、チャンネル接続点検用のテストメッセージを純関数で組み立て、
+// ユーザーに送信される本文（タイトル・分類・要約）が韓国語であることを検査する。DB・ネットワークは不要。
 func TestNotifyTestMessageLocalized(t *testing.T) {
 	const base = "https://artex.example.test"
 	msg := notifyTestMessage(base)

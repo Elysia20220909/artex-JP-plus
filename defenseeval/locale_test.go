@@ -8,7 +8,7 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// ARTEX_LOCALE=ja 에서는 검증 오류 문구가 일본어로 나오되 ErrInvalid 판별은 유지된다.
+// ARTEX_LOCALE=ja では検証エラーの文言が日本語になり、ErrInvalid の判別は維持される。
 func TestInvalidMessagesJapanese(t *testing.T) {
 	defer locale.SetForTest(locale.JA)()
 	_, err := Evaluate(`{"version":2}`, "[]", "[]")
@@ -19,8 +19,8 @@ func TestInvalidMessagesJapanese(t *testing.T) {
 		t.Fatalf("ja message expected, got %q", err.Error())
 	}
 	_, err = Evaluate(actionRule, "{not json", "[]")
-	// ErrInvalid 자체의 문구는 프로세스 시작 시 한 번 정해지므로(ARTEX_LOCALE),
-	// 여기서는 호출마다 선택되는 상세 문구만 확인한다.
+	// ErrInvalid 自体の文言はプロセス起動時に一度だけ決まるので（ARTEX_LOCALE）、
+	// ここでは呼び出しごとに選ばれる詳細文言だけを確認する。
 	if !errors.Is(err, ErrInvalid) || !strings.Contains(err.Error(), "ログ") {
 		t.Fatalf("ja parse detail expected, got %v", err)
 	}

@@ -65,19 +65,19 @@ func validSkillName(name string) bool {
 // lowercase letters / digits / underscores.
 var reAgentKey = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
-// F3b: 사용자(관리 콘솔 UI)에게 writeErr/writeJSON 으로 노출되는 응답 문구만 한국어로 모은다.
-// 두뇌 段[A]·에이전트 도구 설명·로그(log.Printf)·코드 주석은 BRIEF 방침대로 원문을 보존하고,
-// 식별자·필드명(key·llm_profile_id·file·SKILL.md·name)·enum·%s/%d·err.Error() 도 원문 그대로 둔다.
+// F3b: ユーザー（管理コンソール UI）に writeErr/writeJSON で出る応答文言だけを韓国語にまとめる。
+// 頭脳の 段[A]・エージェントのツール説明・ログ（log.Printf）・コードコメントは BRIEF の方針どおり原文を保持し、
+// 識別子・フィールド名（key・llm_profile_id・file・SKILL.md・name）・enum・%s/%d・err.Error() も原文のままにする。
 var (
-	// 모든 관리 핸들러가 거치는 공유 DB 게이트(pg).
+	// すべての管理ハンドラーが通る共有 DB ゲート（pg）。
 	errMgmtPGUnavailable = locale.T("관리 콘솔 데이터 소스(PostgreSQL)에 연결되어 있지 않습니다", "管理コンソールのデータソース(PostgreSQL)に接続されていません")
 
-	// 작업 삭제
+	// タスクの削除
 	errMgmtTaskIDInvalid = locale.T("작업 id 가 유효하지 않습니다", "タスク id が正しくありません")
 	errMgmtTaskDeleting  = locale.T("작업을 삭제하는 중입니다", "タスクを削除中です")
 	errMgmtTaskHasAgents = locale.T("실행 중인 에이전트가 남아 있어 작업 삭제를 취소했습니다", "実行中のエージェントが残っているため、タスクの削除を取り消しました")
 
-	// 에이전트 CRUD
+	// エージェント CRUD
 	errMgmtAgentKeyFormat     = locale.T("key 는 소문자로 시작하고, 소문자·숫자·밑줄만 사용할 수 있습니다", "key は小文字で始め、小文字・数字・アンダースコアのみ使えます")
 	errMgmtNameEmpty          = locale.T("이름은 비워 둘 수 없습니다", "名前は空にできません")
 	errMgmtAgentKeyExists     = locale.T("이미 존재하는 key 입니다", "すでに存在する key です")
@@ -87,47 +87,47 @@ var (
 	errMgmtLLMProfileInvalid  = locale.T("지정한 LLM 설정이 존재하지 않거나 유효하지 않습니다", "指定した LLM 設定が存在しないか、無効です")
 	errMgmtNoBuiltinPrompt    = locale.T("이 에이전트에는 내장 기본 프롬프트가 없어 복원할 수 없습니다", "このエージェントには組み込みの既定プロンプトがないため、復元できません")
 
-	// 도구 (뒤에 key 를 이어 붙임)
+	// ツール（後ろに key を連結する）
 	errMgmtToolNotFound   = locale.T("도구를 찾을 수 없습니다: ", "ツールが見つかりません: ")
 	errMgmtNotBuiltinTool = locale.T("내장 도구가 아니거나 존재하지 않습니다: ", "組み込みツールではないか、存在しません: ")
 
 	// MCP
 	errMgmtMCPNotFound      = locale.T("MCP 를 찾을 수 없습니다", "MCP が見つかりません")
-	errMgmtToolDiscoverFail = locale.T("도구 발견에 실패했습니다: ", "ツールの検出に失敗しました: ") // 뒤에 err.Error()
+	errMgmtToolDiscoverFail = locale.T("도구 발견에 실패했습니다: ", "ツールの検出に失敗しました: ") // 後ろに err.Error()
 
-	// 스킬 업로드
+	// スキルのアップロード
 	errMgmtSkillNameInvalid = locale.T("스킬 이름이 올바르지 않습니다", "スキル名が正しくありません")
 	errMgmtSkillNoFile      = locale.T("업로드 파일이 없거나(폼 필드 file) 크기 제한을 초과했습니다", "アップロードファイルがない(フォームフィールド file)か、サイズの上限を超えています")
 	errMgmtSkillNoMDInZip   = locale.T("압축 파일 안에서 SKILL.md 를 찾지 못했습니다", "圧縮ファイルの中に SKILL.md が見つかりませんでした")
-	errMgmtSkillReadMDFail  = locale.T("SKILL.md 를 읽지 못했습니다: ", "SKILL.md を読み取れませんでした: ") // 뒤에 err.Error()
+	errMgmtSkillReadMDFail  = locale.T("SKILL.md 를 읽지 못했습니다: ", "SKILL.md を読み取れませんでした: ") // 後ろに err.Error()
 	errMgmtSkillNamePre     = locale.T("스킬 이름이 올바르지 않습니다(SKILL.md 의 name 필드에서 가져옴): ", "スキル名が正しくありません(SKILL.md の name フィールドから取得): ")
 	errMgmtSkillNamePost    = locale.T(" (64자 이하, 글자로 시작, 소문자·숫자·하이픈 또는 한글 등 비 ASCII 글자만 쓸 수 있고, 공백·점·경로 구분자는 쓸 수 없습니다)", " (64文字以下、文字で始め、小文字・数字・ハイフンまたは日本語などの非 ASCII 文字のみ使え、空白・ピリオド・パス区切り文字は使えません)")
-	// "이미 존재" 는 web system/skills/page.tsx 가 includes("이미 존재") 로 덮어쓰기 흐름을
-	// 띄우는 교차 스택 센티넬이다. 이 접두어를 바꾸면 프론트 미러도 함께 고쳐야 한다.
+	// 「すでに存在」は web system/skills/page.tsx が includes("すでに存在") で上書きフローを
+	// 開くクロススタックのセンチネルである。この接頭辞を変えるなら、フロントのミラーも一緒に直す。
 	errMgmtSkillExistsPre    = locale.T("이미 존재하는 스킬입니다: ", "すでに存在するスキルです: ")
 	errMgmtSkillExistsPost   = locale.T(" (덮어쓰려면 확인 후 다시 시도하세요)", " (上書きするには、確認してからもう一度お試しください)")
-	errMgmtSkillZipBadPath   = locale.T("압축 파일에 잘못된 경로가 들어 있습니다 ", "圧縮ファイルに正しくないパスが含まれています ") // 뒤에 항목 이름 + ": " + 사유
+	errMgmtSkillZipBadPath   = locale.T("압축 파일에 잘못된 경로가 들어 있습니다 ", "圧縮ファイルに正しくないパスが含まれています ") // 後ろに項目名 + ": " + 理由
 	errMgmtSkillZipTooMany   = locale.T("압축 파일에 파일이 너무 많습니다", "圧縮ファイルにファイルが多すぎます")
-	errMgmtSkillFileTooLarge = locale.T("파일이 너무 큽니다: ", "ファイルが大きすぎます: ") // 뒤에 경로
+	errMgmtSkillFileTooLarge = locale.T("파일이 너무 큽니다: ", "ファイルが大きすぎます: ") // 後ろにパス
 	errMgmtSkillZipTooLarge  = locale.T("압축을 푼 뒤 크기가 너무 큽니다", "展開後のサイズが大きすぎます")
 	errMgmtSkillNoMDAfter    = locale.T("압축을 푼 뒤 SKILL.md 가 없습니다", "展開後に SKILL.md がありません")
-	errMgmtSkillInstallFail  = locale.T("설치에 실패했습니다: ", "インストールに失敗しました: ") // 뒤에 err.Error()
+	errMgmtSkillInstallFail  = locale.T("설치에 실패했습니다: ", "インストールに失敗しました: ") // 後ろに err.Error()
 
-	// LLM 설정 삭제
+	// LLM 設定の削除
 	errMgmtLLMActiveDelete = locale.T("현재 활성화된 LLM 설정은 삭제할 수 없습니다. 먼저 다른 설정을 활성화하세요", "現在有効な LLM 設定は削除できません。先に別の設定を有効にしてください")
 	errMgmtLLMRefChanged   = locale.T("LLM 설정이 작업이나 대화에서 수정되는 중입니다. 다시 시도하세요", "LLM 設定は、タスクや対話で変更されている最中です。もう一度お試しください")
 	errMgmtLLMRefTimeout   = locale.T("LLM 설정 참조가 해제되기를 기다리다 시간이 초과되었습니다. 다시 시도하세요", "LLM 設定の参照が解放されるのを待っていましたが、タイムアウトしました。もう一度お試しください")
 
-	// LLM 연결 테스트·모델 목록 조회 (pgListModels)
+	// LLM 接続テスト・モデル一覧の取得 (pgListModels)
 	errMgmtNoAPIKey      = locale.T("API Key 가 제공되지 않았습니다", "API Key が指定されていません")
-	errMgmtBuildReqFail  = locale.T("요청을 만들지 못했습니다: ", "リクエストを作成できませんでした: ")        // 뒤에 err.Error()
-	errMgmtReqFail       = locale.T("요청에 실패했습니다: ", "リクエストに失敗しました: ")               // 뒤에 err.Error()
+	errMgmtBuildReqFail  = locale.T("요청을 만들지 못했습니다: ", "リクエストを作成できませんでした: ")        // 後ろに err.Error()
+	errMgmtReqFail       = locale.T("요청에 실패했습니다: ", "リクエストに失敗しました: ")               // 後ろに err.Error()
 	errMgmtAPIReturned   = locale.T("API 가 %d 를 반환했습니다: %s", "API が %d を返しました: %s") // fmt.Sprintf
-	errMgmtParseRespFail = locale.T("응답을 해석하지 못했습니다: ", "レスポンスを解釈できませんでした: ")       // 뒤에 err.Error()
+	errMgmtParseRespFail = locale.T("응답을 해석하지 못했습니다: ", "レスポンスを解釈できませんでした: ")       // 後ろに err.Error()
 	errMgmtNoModelList   = locale.T("모델 목록을 가져오지 못했습니다", "モデルの一覧を取得できませんでした")
 
-	// 프롬프트 템플릿 편집기 (validateTemplate)
-	errMgmtTmplSyntax  = locale.T("템플릿 문법 오류: ", "テンプレートの構文エラー: ") // 뒤에 err.Error()
+	// プロンプトテンプレート編集器 (validateTemplate)
+	errMgmtTmplSyntax  = locale.T("템플릿 문법 오류: ", "テンプレートの構文エラー: ") // 後ろに err.Error()
 	errMgmtTmplVarPre  = locale.T("변수 {{.", "変数 {{.")
 	errMgmtTmplVarPost = locale.T("}} 는 이 에이전트의 허용 목록에 없습니다", "}} はこのエージェントの許可リストにありません")
 )

@@ -27,7 +27,7 @@ export function FindingLineageView({ findingId }: { findingId: string }) {
         setEdges(g.edges ?? []);
       })
       .catch(() => {
-        /* 조회 실패는 무시한다 (finally 에서 로딩 상태 해제) */
+        /* 取得失敗は無視する（finally で読み込み状態を解除） */
       })
       .finally(() => {
         if (alive) setLoaded(true);

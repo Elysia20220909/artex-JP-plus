@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// assertRetestReasonKorean 은 재검증 사유 상수가 한글을 포함하고 중국어 한자가 없음을
-// 단언한다(F9). FinishFindingRetest·RecoverFindingRetests 의 SQL 리터럴 자리에 상수로
-// 이어 붙이므로, 상수를 핀 고정하면 패널에 노출되는 사용자 문구도 함께 보호된다.
+// assertRetestReasonKorean は再検証理由の定数がハングルを含み、中国語の漢字がないことを
+// 断定する（F9）。FinishFindingRetest・RecoverFindingRetests の SQL リテラル位置に定数として
+// 連結するので、定数をピン留めすればパネルに見えるユーザー文言も一緒に守られる。
 func assertRetestReasonKorean(t *testing.T, name, s string) {
 	t.Helper()
 	if s == "" {
@@ -16,10 +16,10 @@ func assertRetestReasonKorean(t *testing.T, name, s string) {
 	localetest.Fatal(t, name, s)
 }
 
-// TestFindingRetestReasonsLocalized 는 finding_retests.error 컬럼에 저장돼 재검증 패널
-// (finding-retest-panel) 의 item.error 로 노출되는 종결 사유 두 상수가 한국어임을 단언한다.
-// server/conversations.go 의 형제 사유(convRetest*)와 같은 컬럼·패널이라, 둘 중 하나만
-// 한국어면 같은 패널에서 언어가 섞인다.
+// TestFindingRetestReasonsLocalized は finding_retests.error 列に保存され、再検証パネル
+// （finding-retest-panel）の item.error として見える終結理由の二つの定数が韓国語であることを断定する。
+// server/conversations.go の兄弟理由（convRetest*）と同じ列・パネルなので、どちらか片方だけが
+// 韓国語だと同じパネルで言語が混ざる。
 func TestFindingRetestReasonsLocalized(t *testing.T) {
 	assertRetestReasonKorean(t, "retestNoConclusionReason", retestNoConclusionReason)
 	assertRetestReasonKorean(t, "retestServiceRestartReason", retestServiceRestartReason)

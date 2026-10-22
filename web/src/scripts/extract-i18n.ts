@@ -1,31 +1,31 @@
 /**
  * Script: extract-i18n.ts
  *
- * ARTEX 한국어화 — UI 문자열 1차 추출기.
+ * ARTEX 韓国語化 — UI 文字列の一次抽出器。
  *
- * `src/` 아래 모든 `.ts`/`.tsx` 를 TypeScript AST 로 파싱해, 사용자에게 노출되는
- * 하드코딩 중국어 문자열만 뽑아낸다. 추출 대상은 세 종류다.
- *   1) 문자열 리터럴            예) title: "仪表盘"
- *   2) 템플릿 리터럴            예) `已删除 ${n} 个对话` → "已删除 {var0} 个对话"
- *   3) JSX 텍스트 노드          예) <span>故障转移</span>
- * 주석(`//`, `/* *\/`)은 AST 노드가 아니므로 저절로 제외된다. 선행·후행 주석에
- * 들어 있는 중국어는 번역 대상이 아니다(BRIEF: 주석 번역은 우선순위 최하).
+ * `src/` 以下のすべての `.ts`/`.tsx` を TypeScript AST で解析し、ユーザーに見える
+ * ハードコードされた中国語文字列だけを抜き出す。抽出対象は三種類。
+ *   1) 文字列リテラル            例) title: "仪表盘"
+ *   2) テンプレートリテラル      例) `已删除 ${n} 个对话` → "已删除 {var0} 个对话"
+ *   3) JSX テキストノード        例) <span>故障转移</span>
+ * コメント（`//`、`/* *\/`）は AST ノードではないので自然に除外される。先行・後行コメントに
+ * 含まれる中国語は翻訳対象ではない（BRIEF: コメント翻訳は優先度が最も低い）。
  *
- * 산출물(web/messages/):
- *   - zh.json          네임스페이스로 중첩된 { 키: "원문 중국어" }  (상류 대조용 원본 보존)
- *   - ko.json          같은 뼈대, 값은 "" (B3 에서 한국어로 채움)
- *   - zh.sources.json  키별 출처(파일:줄)·종류·플레이스홀더 — B2 배선, B3 번역, 드리프트 추적용
+ * 成果物（web/messages/）:
+ *   - zh.json          名前空間でネストした { キー: "原文の中国語" }  （上流照合用に原文を保存）
+ *   - ko.json          同じ骨格で、値は "" （B3 で韓国語を埋める）
+ *   - zh.sources.json  キーごとの出典（ファイル:行）・種類・プレースホルダ — B2 の配線、B3 の翻訳、ドリフト追跡用
  *
- * 재추출은 비파괴적이다. 추출이 만들어 내는 최상위 네임스페이스(파일 경로 기반:
- * app·components·lib 등)만 코드에서 새로 갱신하고, 그 밖의 "큐레이션 네임스페이스"
- * (손으로 번역해 둔 nav·search·header 등)는 기존 파일에서 그대로 보존한다. 규칙:
- * 추출 네임스페이스는 인벤토리라 손으로 고치지 않고, 런타임 번역은 큐레이션
- * 네임스페이스에만 둔다. 그래야 재추출이 번역을 덮어쓰지 않는다.
+ * 再抽出は非破壊である。抽出が作る最上位名前空間（ファイルパス基準:
+ * app・components・lib など）だけをコードから更新し、それ以外の「キュレーション名前空間」
+ * （手で訳してある nav・search・header など）は既存ファイルのまま残す。規則:
+ * 抽出名前空間はインベントリなので手で直さず、実行時の翻訳はキュレーション
+ * 名前空間にだけ置く。そうすれば再抽出が翻訳を上書きしない。
  *
- * 네임스페이스는 파일 경로에서 얻는다. 예) src/app/(main)/system/llm/page.tsx
- *   → app.main.system.llm.page  (라우트 그룹 괄호 제거, _폴더의 밑줄 제거)
- * 키는 원문의 sha1 앞 8자다. 순서·파일이 바뀌어도 같은 문구는 같은 키를 받아
- * 재실행 diff 가 작다(상류 업데이트 대조에 유리).
+ * 名前空間はファイルパスから得る。例) src/app/(main)/system/llm/page.tsx
+ *   → app.main.system.llm.page  （ルートグループの括弧を除き、_フォルダのアンダースコアを除く）
+ * キーは原文の sha1 先頭 8 文字。順序やファイルが変わっても同じ文言は同じキーになり、
+ * 再実行の diff が小さい（上流アップデートの照合に有利）。
  *
  * 실행:  npm run extract:i18n
  */
@@ -40,10 +40,10 @@ const SRC_DIR = path.resolve(__dirname, "..");
 const MESSAGES_DIR = path.resolve(__dirname, "../../messages");
 const REPO_WEB_DIR = path.resolve(__dirname, "../..");
 
-/** 한자(Han) 1자 이상 포함 여부. UI 번역 대상 판별의 유일한 기준. */
+/** 漢字（Han）を 1 字以上含むか。UI 翻訳対象を判定する唯一の基準。 */
 const HAN = /\p{Script=Han}/u;
 
-/** 추출에서 제외할 디렉터리(파싱 도구 자신·빌드 산출물). */
+/** 抽出から除くディレクトリ（パーサ自身とビルド成果物）。 */
 const SKIP_DIRS = new Set(["scripts", "node_modules", ".next"]);
 
 type Kind = "string" | "template" | "jsx";
@@ -53,18 +53,18 @@ interface Message {
   key: string;
   text: string;
   kind: Kind;
-  placeholders: string[]; // 템플릿의 ${...} 원본 표현식(참고용)
-  occurrences: string[]; // "상대경로:줄"
+  placeholders: string[]; // テンプレートの ${...} 元の式（参考）
+  occurrences: string[]; // "相対パス:行"
 }
 
-/** src 기준 상대경로 → 점으로 이은 네임스페이스. */
+/** src 基準の相対パス → ドットで結んだ名前空間。 */
 function toNamespace(absFile: string): string {
   const rel = path.relative(SRC_DIR, absFile).replace(/\.[tj]sx?$/, "");
   return rel
     .split(path.sep)
     .map((seg) =>
       seg
-        .replace(/^\((.*)\)$/, "$1") // (main) → main  (라우트 그룹)
+        .replace(/^\((.*)\)$/, "$1") // (main) → main  （ルートグループ）
         .replace(/^_/, "") // _components → components
         .replace(/[^A-Za-z0-9가-힣]+/g, "-")
         .replace(/^-+|-+$/g, ""),
@@ -77,7 +77,7 @@ function hashKey(text: string): string {
   return crypto.createHash("sha1").update(text).digest("hex").slice(0, 8);
 }
 
-/** 디렉터리 재귀 순회로 .ts/.tsx 파일 수집. */
+/** ディレクトリを再帰的に走査して .ts/.tsx ファイルを集める。 */
 function collectFiles(dir: string, out: string[] = []): string[] {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (entry.isDirectory()) {
@@ -90,7 +90,7 @@ function collectFiles(dir: string, out: string[] = []): string[] {
   return out;
 }
 
-/** 템플릿 리터럴을 "리터럴 부분 + {varN}" 으로 재구성. 반환 null = 리터럴 부분에 한자 없음. */
+/** テンプレートリテラルを「リテラル部分 + {varN}」に再構成する。戻り値 null = リテラル部分に漢字がない。 */
 function reconstructTemplate(node: ts.TemplateExpression): { text: string; placeholders: string[] } | null {
   let text = node.head.text;
   const placeholders: string[] = [];
@@ -98,21 +98,21 @@ function reconstructTemplate(node: ts.TemplateExpression): { text: string; place
     placeholders.push(span.expression.getText());
     text += `{var${i}}${span.literal.text}`;
   });
-  // 한자가 ${} 안에만 있고 고정 문구에는 없으면, 그 한자는 내부 노드로 따로 잡힌다.
+  // 漢字が ${} の中にだけあり固定文言になければ、その漢字は内部ノードとして別に拾われる。
   if (!HAN.test(node.head.text) && !node.templateSpans.some((s) => HAN.test(s.literal.text))) {
     return null;
   }
   return { text, placeholders };
 }
 
-/** JSX 텍스트 정규화: 양끝 공백 제거 + 내부 연속 공백/줄바꿈을 한 칸으로(브라우저 렌더 규칙과 동일). */
+/** JSX テキストの正規化: 両端の空白を除き、内部の連続空白／改行を 1 文字にする（ブラウザの描画規則と同じ）。 */
 function normalizeJsxText(raw: string): string {
   return raw.replace(/\s+/g, " ").trim();
 }
 
 const messages = new Map<string, Message>(); // "ns\u0000key" → Message
 const scannedFiles = collectFiles(SRC_DIR).sort();
-const capturedLines = new Map<string, Set<number>>(); // 파일 → 추출 노드가 걸린 줄 번호 집합
+const capturedLines = new Map<string, Set<number>>(); // ファイル → 抽出ノードが乗った行番号の集合
 let fileWithHan = 0;
 
 function record(ns: string, text: string, kind: Kind, placeholders: string[], relFile: string, line: number) {
@@ -145,7 +145,7 @@ for (const absFile of scannedFiles) {
 
   const visit = (node: ts.Node): void => {
     if (ts.isStringLiteralLike(node) && !ts.isTemplateExpression(node.parent)) {
-      // 문자열 리터럴 + 치환 없는 템플릿. (치환 있는 템플릿의 head/middle 은 여기 안 걸림)
+      // 文字列リテラル + 置換のないテンプレート。（置換のあるテンプレートの head/middle はここには掛からない）
       if (HAN.test(node.text)) {
         record(ns, node.text, "string", [], relFile, lineOf(node.getStart(sf)));
         markLine(node.getStart(sf));
@@ -168,7 +168,7 @@ for (const absFile of scannedFiles) {
   visit(sf);
 }
 
-// --- 중첩 JSON 조립 ---------------------------------------------------------
+// --- ネストした JSON の組み立て ---------------------------------------------------------
 type Tree = { [k: string]: Tree | string };
 
 function setNested(root: Tree, nsPath: string, key: string, value: string) {
@@ -181,7 +181,7 @@ function setNested(root: Tree, nsPath: string, key: string, value: string) {
   node[key] = value;
 }
 
-/** 키를 재귀적으로 정렬해 재실행 diff 를 최소화. */
+/** キーを再帰的にソートし、再実行の diff を最小にする。 */
 function sortTree(t: Tree): Tree {
   const out: Tree = {};
   for (const k of Object.keys(t).sort()) {
@@ -213,7 +213,7 @@ fs.mkdirSync(MESSAGES_DIR, { recursive: true });
 const write = (name: string, data: unknown) =>
   fs.writeFileSync(path.join(MESSAGES_DIR, name), `${JSON.stringify(data, null, 2)}\n`, "utf8");
 
-/** 기존 메시지 파일을 읽는다. 없거나 깨졌으면 빈 트리. */
+/** 既存のメッセージファイルを読む。無い、または壊れていれば空の木。 */
 function readTree(name: string): Tree {
   try {
     return JSON.parse(fs.readFileSync(path.join(MESSAGES_DIR, name), "utf8")) as Tree;
@@ -223,10 +223,10 @@ function readTree(name: string): Tree {
 }
 
 /**
- * 비파괴 병합. 추출이 새로 만든 트리(fresh)의 최상위 네임스페이스는 코드가 진실이므로
- * 그대로 쓰고, 기존 파일(existing)에만 있는 최상위 네임스페이스(=손으로 번역한 큐레이션
- * 네임스페이스)는 보존한다. 추출 네임스페이스 안의 오래된(상류에서 사라진) 키는 자연히
- * 빠진다(상류 대조에 유리).
+ * 非破壊マージ。抽出が新しく作った木（fresh）の最上位名前空間はコードが真実なので
+ * そのまま使い、既存ファイル（existing）にだけある最上位名前空間（=手で訳したキュレーション
+ * 名前空間）は残す。抽出名前空間の中の古い（上流から消えた）キーは自然に
+ * 落ちる（上流の照合に有利）。
  */
 function mergeCurated(fresh: Tree, existing: Tree): Tree {
   const extractedTop = new Set(Object.keys(fresh));
@@ -241,7 +241,7 @@ write("zh.json", sortTree(mergeCurated(zhTree, readTree("zh.json"))));
 write("ko.json", sortTree(mergeCurated(koTree, readTree("ko.json"))));
 write("zh.sources.json", sortedSources);
 
-// --- 요약 리포트 ------------------------------------------------------------
+// --- 要約レポート ------------------------------------------------------------
 const byKind: Record<Kind, number> = { string: 0, template: 0, jsx: 0 };
 const byNs = new Map<string, number>();
 let totalOccurrences = 0;
@@ -251,8 +251,8 @@ for (const msg of messages.values()) {
   totalOccurrences += msg.occurrences.length;
 }
 
-// 커버리지 추정: 한자 포함 소스 줄 중, 추출 노드가 걸린 줄의 비율.
-// 나머지는 거의 주석(=번역 비대상)이다.
+// カバレッジの見積もり: 漢字を含むソース行のうち、抽出ノードが乗った行の割合。
+// 残りはほぼコメント（=翻訳対象外）。
 let hanLines = 0;
 let capturedHanLines = 0;
 for (const absFile of scannedFiles) {

@@ -21,9 +21,9 @@ import (
 // 重启不由本进程完成：暂存好新版本后进程以 selfupdate.ExitRestart 退出，
 // 由守护脚本（start.sh / start.bat，Docker 下是 ENTRYPOINT）重新拉起。
 
-// 사용자에게 노출되는 업데이트 메시지(SSE 진행 메시지·검사 사유·에러 응답).
-// 프런트엔드(system/settings 의 update-card)가 progress.message·reason·writeErr
-// 본문을 그대로 렌더하므로 한국어로 둔다. 로그·중국어 주석은 Z2(로그 최하위)라 범위 밖.
+// ユーザーに見えるアップデートメッセージ（SSE の進行メッセージ・検査理由・エラー応答）。
+// フロントエンド（system/settings の update-card）が progress.message・reason・writeErr の
+// 本文をそのまま描画するので、韓国語のままにする。ログと中国語コメントは Z2（ログ最下位）なので範囲外。
 var (
 	updateMsgPreparing          = locale.T("준비 중…", "準備中…")
 	updateMsgFailed             = locale.T("업데이트 실패", "アップデートに失敗しました")

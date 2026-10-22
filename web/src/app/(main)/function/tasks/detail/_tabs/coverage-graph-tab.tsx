@@ -21,8 +21,8 @@ const FOLD_STEP = 20;
 
 type Kind = CoverageGraphNode["kind"];
 
-// label 은 더 이상 여기 두지 않는다. 노드 유형 이름은 화면에 노출되므로
-// `taskDetail.coverageGraph.kind.*` 에서 번역해 가져온다(캔버스 라벨 포함).
+// label はもうここには置かない。ノード種別の名前は画面に出るので
+// `taskDetail.coverageGraph.kind.*` から訳して取る（キャンバスのラベルを含む）。
 type KindMeta = { icon: LucideIcon; iconBg: string; hex: string; size: number };
 
 const kindMeta: Record<Kind, KindMeta> = {
@@ -188,7 +188,7 @@ function graphLabel(n: CoverageGraphNode): string {
     if (n.port) parts.push(`:${n.port}`);
     if (n.page_title) parts.push(n.page_title);
     if (n.status_code) parts.push(String(n.status_code));
-    // biome-ignore lint/nursery/useNullishCoalescing: 표시용 폴백 — 빈 문자열도 다음 후보(ip·label)로 넘겨야 하므로 || 가 의도된 동작이다(?? 는 빈 문자열을 그대로 노출한다)
+    // biome-ignore lint/nursery/useNullishCoalescing: 表示用フォールバック — 空文字も次の候補（ip・label）へ渡す必要があるので || が意図した動作（?? は空文字をそのまま出してしまう）
     return parts.length ? parts.join(" · ") : n.domain || n.ip || n.label;
   }
   if (n.kind === "endpoint" && n.url) {

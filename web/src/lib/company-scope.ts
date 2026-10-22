@@ -3,9 +3,9 @@ import type { CompanyScopeKind, CompanyScopeRule } from "@/lib/types";
 
 export const MAX_COMPANY_SCOPE_VALUE_LENGTH = 1024;
 
-// 검증 결과는 지역화 가능한 "오류 코드"로 돌려준다. 이 모듈은 React 밖 순수 함수라
-// 직접 번역할 수 없으므로, 노출 지점(scope-text-editor 는 next-intl 의 t(), mock
-// handler 는 companyScopeErrorText())이 코드를 각 언어 문구로 바꾼다.
+// 検証結果はローカライズできる「エラーコード」で返す。このモジュールは React の外の純関数なので
+// 直接は翻訳できない。露出箇所（scope-text-editor は next-intl の t()、mock
+// handler は companyScopeErrorText()）がコードを各言語の文言に変える。
 export type CompanyScopeErrorCode =
   | "empty"
   | "tooLong"
@@ -145,8 +145,8 @@ export function companyScopeRuleError(rule: CompanyScopeRule): CompanyScopeError
   return "";
 }
 
-// mock handler(React 밖) 전용: 오류 코드를 한국어 문구로 바꾼다. 실제 UI 는
-// scope-text-editor 가 next-intl 의 t("scopeEditor.error.*") 로 지역화한다.
+// mock handler（React の外）専用: エラーコードを各ロケールの文言に変える。実際の UI は
+// scope-text-editor が next-intl の t("scopeEditor.error.*") でローカライズする。
 export function companyScopeErrorText(code: CompanyScopeErrorCode | "" | undefined): string {
   switch (code) {
     case "empty":

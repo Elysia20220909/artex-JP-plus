@@ -9,10 +9,10 @@ import (
 	"testing"
 )
 
-// F3b(update.go): 셀프 업데이트 엔드포인트의 사용자 노출 문구가 한국어인지 지키는 회귀 테스트.
-// 프런트엔드(system/settings 의 update-card)가 progress.message·reason·writeErr 본문을 그대로
-// 렌더하므로, 이 문구가 중국어로 되돌아가면 업데이트 화면에 중국어 토스트·진행 메시지가 다시 뜬다.
-// assertKoreanError·decodeErrorField 헬퍼는 선행 F3b 테스트 파일(같은 package server)에서 재사용한다.
+// F3b(update.go): セルフアップデートエンドポイントのユーザー向け文言が韓国語であることを守る回帰テスト。
+// フロントエンド（system/settings の update-card）が progress.message・reason・writeErr の本文をそのまま
+// 描画するので、この文言が中国語に戻るとアップデート画面に中国語のトーストと進行メッセージが再び出る。
+// assertKoreanError・decodeErrorField ヘルパーは、先行する F3b テストファイル（同じ package server）から再利用する。
 
 func TestUpdateMessageConstantsLocalized(t *testing.T) {
 	assertKoreanError(t, "updateMsgPreparing", updateMsgPreparing)
@@ -21,7 +21,7 @@ func TestUpdateMessageConstantsLocalized(t *testing.T) {
 	assertKoreanError(t, "updateErrInProgress", updateErrInProgress)
 	assertKoreanError(t, "updateErrRollbackInProgress", updateErrRollbackInProgress)
 
-	// 형식 문자열 상수는 플레이스홀더를 채운 뒤 검사한다(%q/%s 가 치환되고 한자 0).
+	// 書式文字列の定数は、プレースホルダーを埋めてから検査する（%q/%s が置換され、漢字は 0）。
 	notRelease := fmt.Sprintf(updateErrNotReleaseFmt, "v0.0.0-dev")
 	assertKoreanError(t, "updateErrNotReleaseFmt", notRelease)
 	if !strings.Contains(notRelease, "v0.0.0-dev") {
@@ -34,8 +34,8 @@ func TestUpdateMessageConstantsLocalized(t *testing.T) {
 	}
 }
 
-// begin/finish 가 SSE 로 내보내는 진행 메시지가 한국어 상수로 설정되는지 실제 코드 경로로 확인한다.
-// 전역 updHub 오염을 피하려 로컬 인스턴스를 쓴다(DB·네트워크 불필요).
+// begin/finish が SSE で出す進行メッセージが韓国語の定数に設定されるかを、実際のコード経路で確認する。
+// グローバルな updHub の汚染を避けるため、ローカルインスタンスを使う（DB・ネットワークは不要）。
 func TestUpdateProgressMessagesLocalized(t *testing.T) {
 	h := &updateHub{subs: map[chan updateProgress]struct{}{}}
 
@@ -69,7 +69,7 @@ func TestUpdateProgressMessagesLocalized(t *testing.T) {
 	}
 }
 
-// updateRollback 의 "진행 중이라 롤백 불가" 409 응답이 한국어인지 DB 없이 실제 HTTP 로 확인한다.
+// updateRollback の「進行中のためロールバック不可」409 応答が韓国語かを、DB なしの実際の HTTP で確認する。
 func TestUpdateRollbackInProgressLocalized(t *testing.T) {
 	updHub.mu.Lock()
 	prev := updHub.running

@@ -12,15 +12,15 @@ import (
 	"github.com/Autumn-27/artex/db"
 )
 
-// task_control.go 의 작업·의도 제어 API 에러 응답을 한국어로 유지하는 회귀 방어 테스트다.
-// 한국어 판정은 F3a 의 assertKoreanError(한글 포함·중국어 한자 0)를, 응답 본문 추출은
-// task_categories 테스트의 decodeErrorField 를 재사용한다(같은 package server).
+// task_control.go のタスク・意図の制御 API エラー応答を韓国語のまま維持する回帰防御テストである。
+// 韓国語判定は F3a の assertKoreanError（ハングルを含み、中国語の漢字は 0）を、応答本文の抽出は
+// task_categories テストの decodeErrorField を再利用する（同じ package server）。
 
-// TestTaskControlErrorConstantsLocalized 는 제어 응답 상수 10종이 전부 한국어임을
-// 단언한다. 의도 제어 경로(applyIntentControl)는 첫 줄에서 t.Store.GetNode(DB)를 거쳐야
-// 도달하므로 DB 없는 이 호스트에서 끝까지 못 몰아, 그 6종은 상수 자체를 단언한다
-// (intent_intervention·goals_api 선례). 작업 제어·배치 경로는 아래 두 테스트가 실제
-// 함수 실행과 HTTP 응답 본문까지 확인한다.
+// TestTaskControlErrorConstantsLocalized は、制御応答の定数 10 種がすべて韓国語であることを
+// 断言する。意図の制御経路（applyIntentControl）は最初の行で t.Store.GetNode（DB）を通らなければ
+// 到達しないので、DB のないこのホストでは最後まで駆動できず、その 6 種は定数そのものを断言する
+// （intent_intervention・goals_api の先例）。タスク制御・バッチ経路は、下の 2 つのテストが実際の
+// 関数実行と HTTP 応答本文まで確認する。
 func TestTaskControlErrorConstantsLocalized(t *testing.T) {
 	cases := map[string]string{
 		"task_deleting":          errTaskCtrlDeleting,
@@ -39,24 +39,24 @@ func TestTaskControlErrorConstantsLocalized(t *testing.T) {
 	}
 }
 
-// TestTaskControlApplyResponsesLocalized 는 DB·엔진 상태를 거치지 않고 끝나는 pause 제어
-// 경로를 applyTaskControl 로 실제 실행해, 상수가 반환 오류에 실제로 실리는 연결을
-// 확인한다. 세 분기 모두 s.m.Task(맵 조회) → 삭제 장벽 → t.lifecycleSnapshot()(인메모리
-// 필드 Status/Paused 직접 읽기) 순이라, tasks 맵에 작업 하나와 빈 Engine 만 있으면
-// Store·DB 없이 돌아간다. 성공 경로(실제 일시정지)는 ApplyTaskPause(DB)를 거치므로
-// 여기서 몰지 않는다 — 오류 분기는 모두 그 전에 반환한다.
+// TestTaskControlApplyResponsesLocalized は、DB・エンジン状態を通らずに終わる pause 制御
+// 経路を applyTaskControl で実際に実行し、定数が戻りエラーに実際に載る接続を
+// 確認する。3 つの分岐はどれも s.m.Task（マップ参照）→ 削除の壁 → t.lifecycleSnapshot()（インメモリの
+// フィールド Status/Paused を直接読む）の順なので、tasks マップにタスク 1 つと空の Engine があれば
+// Store・DB なしで動く。成功経路（実際の一時停止）は ApplyTaskPause（DB）を通るので
+// ここでは駆動しない — エラー分岐はどれもその前に返る。
 func TestTaskControlApplyResponsesLocalized(t *testing.T) {
-	// 종료 상태 작업: isTerminalStatus(done) 분기.
+	// 終了状態のタスク: isTerminalStatus(done) 分岐。
 	terminalServer := func() (*Server, *Task) {
 		tk := &Task{ID: "1", Status: "done"}
 		return &Server{m: &Manager{tasks: map[string]*Task{"1": tk}}, engine: &Engine{}}, tk
 	}
-	// 이미 일시정지된 실행 작업: lifecycle.Paused 분기.
+	// すでに一時停止した実行中タスク: lifecycle.Paused 分岐。
 	pausedServer := func() (*Server, *Task) {
 		tk := &Task{ID: "1", Status: "running", Paused: true}
 		return &Server{m: &Manager{tasks: map[string]*Task{"1": tk}}, engine: &Engine{}}, tk
 	}
-	// 삭제 장벽이 세워진 작업: IsDeleting 분기.
+	// 削除の壁が立ったタスク: IsDeleting 分岐。
 	deletingServer := func() (*Server, *Task) {
 		tk := &Task{ID: "1", Status: "running"}
 		s := &Server{m: &Manager{tasks: map[string]*Task{"1": tk}}, engine: &Engine{}}
@@ -88,11 +88,11 @@ func TestTaskControlApplyResponsesLocalized(t *testing.T) {
 	}
 }
 
-// TestControlTasksBatchResponsesLocalized 는 배치 제어 엔드포인트의 응답 본문을 실제
-// HTTP 로 검사한다. ① 빈 task_ids 는 s.m 접근 전에 writeErr 로 400 + 크기 오류를 내므로
-// &Server{} 로도 도달한다. ② 종료 상태 작업 하나를 배치 pause 하면 200 items[].error 로
-// 작업 제어 오류가 그대로 실려, applyTaskControl 오류가 배치 JSON 까지 전파되는 연결을
-// 확인한다.
+// TestControlTasksBatchResponsesLocalized は、バッチ制御エンドポイントの応答本文を実際の
+// HTTP で検査する。① 空の task_ids は s.m に触れる前に writeErr で 400 + サイズエラーを出すので
+// &Server{} でも到達する。② 終了状態のタスク 1 つをバッチ pause すると 200 の items[].error に
+// タスク制御エラーがそのまま載り、applyTaskControl のエラーがバッチ JSON まで伝播する接続を
+// 確認する。
 func TestControlTasksBatchResponsesLocalized(t *testing.T) {
 	t.Run("size-error", func(t *testing.T) {
 		s := &Server{}
@@ -144,9 +144,9 @@ func TestControlTasksBatchResponsesLocalized(t *testing.T) {
 	})
 }
 
-// TestIntentStateConflictWrapsSentinel 은 의도 상태 충돌 문구가 한국어이면서도 %w 로
-// db.ErrIntentStateConflict 를 그대로 감싸, errors.Is 식별이 깨지지 않음을 확인한다.
-// enum 값 paused 는 원문대로 보존되어야 한다.
+// TestIntentStateConflictWrapsSentinel は、意図の状態衝突の文言が韓国語でありながら %w で
+// db.ErrIntentStateConflict をそのまま包み、errors.Is の識別が壊れないことを確認する。
+// enum 値 paused は原文のまま保持されなければならない。
 func TestIntentStateConflictWrapsSentinel(t *testing.T) {
 	err := fmt.Errorf(errIntentCtrlStateConflictFmt, db.ErrIntentStateConflict)
 	if !errors.Is(err, db.ErrIntentStateConflict) {
