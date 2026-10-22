@@ -10,12 +10,12 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// findings_groups.go 의 사용자 노출 문구를 한국어로 유지하는 회귀 방어 테스트다.
-// 한국어 판정은 F3a 가 만든 assertKoreanError(한글 포함·중국어 한자 0)를 재사용한다.
+// findings_groups.go の利用者に見える文言を韓国語のまま保つ回帰防御テストである。
+// 韓国語の判定は F3a が作った assertKoreanError（ハングルを含む・中国語の漢字 0）を再利用する。
 
-// TestDeepenFindingBodyTooLargeLocalized 는 본문 초과(413) 응답이 한국어임을 실제 HTTP 로
-// 확인한다. 이 경로는 MaxBytesReader 디코드 단계에서 반환되어 s.m.pg(DB) 에 닿기 전에 끝나므로
-// 빈 Server 로도 끝까지 돈다.
+// TestDeepenFindingBodyTooLargeLocalized は、本文超過（413）の応答が韓国語であることを実際の HTTP で
+// 確認する。この経路は MaxBytesReader のデコード段階で返り、s.m.pg（DB）に届く前に終わるので
+// 空の Server でも最後まで動く。
 func TestDeepenFindingBodyTooLargeLocalized(t *testing.T) {
 	s := &Server{}
 	body := `{"description":"` + strings.Repeat("a", 33<<10) + `"}`
@@ -40,10 +40,10 @@ func TestDeepenFindingBodyTooLargeLocalized(t *testing.T) {
 	assertKoreanError(t, "body_too_large", resp.Error)
 }
 
-// TestFindingFollowUpAuditSummaryLocalized 는 후속 의도 활동 요약 상수가 한국어임을 단언한다.
-// 이 요약을 저장하는 AddFindingFollowUpIntent 는 DB 트랜잭션이 필요해 DB 없는 이 호스트에서
-// 끝까지 못 도므로 상수 자체를 단언한다. 이 문구는 에이전트가 읽는 의도 payload(사용자가
-// 입력한 description)와 분리된, 활동 타임라인 표시 전용 요약이다.
+// TestFindingFollowUpAuditSummaryLocalized は、後続意図の活動要約定数が韓国語であることを断言する。
+// この要約を保存する AddFindingFollowUpIntent は DB トランザクションが必要で、DB のないこのホストでは
+// 最後まで進めないので定数そのものを断言する。この文言は、エージェントが読む意図 payload（利用者が
+// 入力した description）とは分かれ、活動タイムラインの表示専用の要約である。
 func TestFindingFollowUpAuditSummaryLocalized(t *testing.T) {
 	assertKoreanError(t, "follow_up_summary", auditFindingFollowUpSummary)
 }

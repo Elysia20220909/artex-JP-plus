@@ -2,16 +2,16 @@ package server
 
 import "testing"
 
-// manager.go 의 워크 에이전트 수 설정 검증 오류 문구를 한국어로 유지하는 회귀 방어
-// 테스트다. 한국어 판정은 F3a 가 만든 assertKoreanError(한글 포함·중국어 한자 0)를
-// 재사용한다. SetWorkers(n<=0) 분기는 m.pg.SetSetting 에 닿기 전에 반환하므로 DB 없는
-// 이 호스트에서 빈 Manager 로 실제 구동할 수 있다. 누군가 이 리터럴을 중국어로
-// 되돌리면 이 테스트가 실패한다.
+// manager.go のワークエージェント数設定の検証エラー文言を韓国語のまま保つ回帰防御
+// テストである。韓国語の判定は F3a が作った assertKoreanError（ハングルを含む・中国語の漢字 0）を
+// 再利用する。SetWorkers（n<=0）の分岐は m.pg.SetSetting に届く前に返るので、DB のない
+// このホストでは空の Manager で実際に動かせる。誰かがこのリテラルを中国語に
+// 戻すと、このテストは失敗する。
 //
-// 호출 그래프 판정(errWorkersPositive 상수 주석 참조): 이 문구는 설정 PUT 핸들러
-// (server.go:3512 → writeErr 400)로만 노출되는 사용자 전용이며, 에이전트 도구(actool)
-// 경로가 없어 두뇌 입력이 아니다. 같은 파일 384 행의 기동 복구 오류는 운영자 기동
-// 로그 성격이라 F3b 범위 밖(원문 보존)이므로 이 테스트의 대상이 아니다.
+// 呼び出しグラフの判定（errWorkersPositive 定数のコメントを参照）: この文言は設定 PUT ハンドラー
+// （server.go:3512 → writeErr 400）からだけ出る利用者専用であり、エージェントツール（actool）
+// の経路がないので頭脳入力ではない。同じファイル 384 行の起動復旧エラーは運用者の起動
+// ログの性格なので F3b の範囲外（原文を保つ）であり、このテストの対象ではない。
 func TestSetWorkersErrorLocalized(t *testing.T) {
 	err := (&Manager{}).SetWorkers(0)
 	if err == nil {
