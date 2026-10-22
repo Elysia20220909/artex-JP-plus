@@ -48,16 +48,16 @@
 생기면, 그 글자를 아래 `ALLOWED_HAN` 에 추가하고 왜 남기는지 주석으로 적는다. 그래야
 게이트는 엄격하게 유지되면서도 의도된 예외만 좁게 통과시킬 수 있다.
 
-일본어판(`NEXT_PUBLIC_LOCALE=ja`) 검사
--------------------------------------
-일본어 한자(漢字)는 정당한 화면 문자라 한자 블록을 금지할 수 없다. 대신 `--locale ja`
-(또는 환경변수 `NEXT_PUBLIC_LOCALE=ja`)를 주면 **한글** 누출을 탐지한다. 일본어판 빌드에
-한국어 문구가 하드코딩된 채 남으면 같은 방식으로 머지 게이트에서 막는다.
+既定（日本語）と --locale
+-----------------------
+既定の UI は日本語である。ロケール未指定、または `--locale ja`
+（環境変数 `NEXT_PUBLIC_LOCALE` が空または `ja`）のときは **ハングル** の漏れを探す。
+`NEXT_PUBLIC_LOCALE=ko` または `--locale ko` の韓国語ビルドは、従来どおり **漢字** の漏れを探す。
 
-표준 라이브러리만 쓰고 네트워크에 접속하지 않는다.
-실행: `python3 -I scripts/check-web-cjk.py [out 디렉터리] [--locale ja]`
-(기본값은 저장소 루트의 `web/out`. CI 는 `web` 작업 디렉터리에서
-`python3 -I ../scripts/check-web-cjk.py` 로 부른다.)
+標準ライブラリだけを使い、ネットワークには接続しない。
+実行: `python3 -I scripts/check-web-cjk.py [out ディレクトリ] [--locale ja|ko]`
+（パスを省略するとリポジトリルートの `web/out`。CI は `web` 作業ディレクトリから
+`python3 -I ../scripts/check-web-cjk.py` で呼ぶ。未指定なら日本語ビルドとして検査する。）
 """
 import os
 import re
@@ -80,6 +80,7 @@ ALLOWED_HAN: set = set()
 
 def parse_args():
     """(out 디렉터리 인자 또는 None, locale) 을 돌려준다."""
+    # 未指定は既定の日本語ビルド。ko だけ韓国語 UI の漢字漏れ検査。
     locale = os.environ.get("NEXT_PUBLIC_LOCALE", "")
     paths = []
     args = sys.argv[1:]
@@ -109,15 +110,15 @@ def find_out_dir(arg) -> str:
 
 def main() -> int:
     arg, locale = parse_args()
-    japanese = locale == "ja"
+    japanese = locale in ("", "ja")
     leak = HANGUL if japanese else HAN
     allowed = set() if japanese else ALLOWED_HAN
-    kind_name = "한글" if japanese else "중국어(한자)"
+    kind_name = "ハングル" if japanese else "中国語（漢字）"
     out_dir = find_out_dir(arg)
     if not os.path.isdir(out_dir):
         print(
-            f"오류: 검사할 디렉터리가 없습니다 — {out_dir}\n"
-            "먼저 `npm run build:static` 로 정적 내보내기를 만든 뒤 실행하세요."
+            f"エラー: 検査するディレクトリがありません — {out_dir}\n"
+            "先に `npm run build:static` で静的エクスポートを作ってから実行してください。"
         )
         return 2
 
@@ -137,27 +138,27 @@ def main() -> int:
                 kinds = "".join(sorted(set(found)))
                 offenders.append((rel, len(found), kinds))
 
-    print(f"검사한 HTML {checked}개 (대상: {out_dir})")
+    print(f"検査した HTML {checked} 件（対象: {out_dir}）")
     if offenders:
-        print(f"{kind_name} 누출 {len(offenders)}개 파일 — 사용자 노출 HTML 에 {kind_name}가 있습니다:")
+        print(f"{kind_name}の漏れ {len(offenders)} ファイル — ユーザーに見える HTML に{kind_name}があります:")
         for rel, count, kinds in offenders:
             preview = kinds if len(kinds) <= 30 else kinds[:30] + "…"
-            print(f"  out/{rel}: {kind_name} {count}개 · 종류 {preview}")
+            print(f"  out/{rel}: {kind_name} {count} 件 · 種類 {preview}")
         if japanese:
-            print("\n일본어로 번역하세요. 일본어판 HTML 에는 한국어 문구가 남으면 안 됩니다.")
+            print("\n日本語に訳してください。既定の日本語ビルドの HTML に韓国語が残っていてはいけません。")
         else:
             print(
-                "\n한글로 번역하거나, 상류 보존이 꼭 필요한 의도적 한자라면 "
-                "scripts/check-web-cjk.py 의 ALLOWED_HAN 에 사유와 함께 추가하세요."
+                "\n韓国語に訳するか、上流の保存のために意図した漢字なら "
+                "scripts/check-web-cjk.py の ALLOWED_HAN に理由とともに追加してください。"
             )
         return 1
     if checked == 0:
-        print("경고: 검사한 HTML 이 없습니다 — 빌드가 제대로 되었는지 확인하세요.")
+        print("警告: 検査した HTML がありません — ビルドが完了しているか確認してください。")
         return 2
     if japanese:
-        print("한글 누출 0 — 사용자 노출 HTML 에 한국어 문구가 남아 있지 않습니다.")
+        print("ハングルの漏れ 0 — ユーザーに見える HTML に韓国語は残っていません。")
     else:
-        print("중국어(한자) 누출 0 — 사용자 노출 HTML 이 전부 한국어/비한자입니다.")
+        print("中国語（漢字）の漏れ 0 — ユーザーに見える HTML は韓国語／非漢字です。")
     return 0
 
 

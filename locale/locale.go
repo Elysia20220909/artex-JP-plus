@@ -1,19 +1,19 @@
-// Package locale은 백엔드가 사용자에게 보내는 응답 문구의 언어를 고른다.
+// Package locale は、バックエンドがユーザーに返す文言の言語を選ぶ。
 //
-// 결정은 프로세스 시작 시 한 번, 환경 변수 ARTEX_LOCALE 을 읽어 끝난다(웹 UI 가
-// NEXT_PUBLIC_LOCALE 을 빌드 시점에 고르는 것과 같은 방식). 그래서 패키지 전역
-// 변수(var errXxx = locale.T(...))에서 호출해도 안전하며, 실행 중 전환은 지원하지
-// 않는다. 기본값은 "ko"(한국어)이고, "ja"(일본어)를 추가로 지원한다. 그 밖의 값은
-// 알 수 없는 설정으로 보아 기본값으로 떨어진다.
+// 決定はプロセス起動時に一度だけ、環境変数 ARTEX_LOCALE を読んで終わる（ウェブ UI が
+// NEXT_PUBLIC_LOCALE をビルド時に選ぶのと同じ方式）。そのためパッケージ広域の変数
+// （var errXxx = locale.T(...)）から呼んでも安全で、実行中の切り替えはサポートしない。
+// 既定は "ja"（日本語）で、"ko"（韓国語）も明示すれば使える。それ以外の値は
+// 未知の設定とみなし、既定の日本語に落ちる。
 //
-// 번역 대상은 사용자에게 노출되는 응답(오류 메시지·알림·리포트 본문)뿐이다. 에이전트
-// 성능을 좌우하는 내부 추론 프롬프트(agent/prompt.go 의 행동 지침 본문)는 이 패키지를
-// 쓰지 않고 원문을 그대로 유지한다.
+// 翻訳対象はユーザーに見える応答（エラーメッセージ・通知・レポート本文）だけである。
+// エージェントの性能を左右する内部推論プロンプト（agent/prompt.go の行動指針本文）は
+// このパッケージを使わず、原文のまま残す。
 package locale
 
 import "os"
 
-// Lang은 지원하는 로케일 값이다.
+// Lang は対応するロケール値である。
 type Lang string
 
 const (
@@ -21,25 +21,25 @@ const (
 	JA Lang = "ja"
 )
 
-// current는 ARTEX_LOCALE 환경 변수를 읽어 로케일을 고정한다. 패키지 var 초기화
-// 시점(프로세스 시작)에 딱 한 번 평가되도록 sync.Once 대신 단순 var 로 둔다.
+// current は ARTEX_LOCALE を読んでロケールを固定する。パッケージ var の初期化時
+// （プロセス起動時）に一度だけ評価されるよう、sync.Once ではなく素の var にする。
 var current = resolve(os.Getenv("ARTEX_LOCALE"))
 
 func resolve(v string) Lang {
-	if Lang(v) == JA {
-		return JA
+	if Lang(v) == KO {
+		return KO
 	}
-	return KO
+	return JA
 }
 
-// Current는 지금 프로세스가 쓰는 로케일을 돌려준다.
+// Current は、いまのプロセスが使うロケールを返す。
 func Current() Lang {
 	return current
 }
 
-// T는 로케일에 맞는 문구를 고른다. ko 는 항상 필수이며, 일본어 번역이 아직 없는
-// 자리에서는 ja 인자에 ko 와 같은 문자열을 그대로 넣어 둔다(TODO 로 남기지 않고
-// 일단 한국어가 그대로 보이게 해서, 조용히 깨지는 것보다 눈에 띄게 한다).
+// T はロケールに合う文言を選ぶ。ko は常に必須で、日本語訳がまだない箇所では
+// ja 引数に ko と同じ文字列をそのまま置く（TODO に残さず、いったん韓国語が見える
+// ようにして、静かに壊れるより目に付くようにする）。
 func T(ko, ja string) string {
 	if current == JA {
 		return ja
@@ -47,9 +47,9 @@ func T(ko, ja string) string {
 	return ko
 }
 
-// SetForTest는 테스트에서만 로케일을 임시로 바꾼다. 반환되는 함수를 defer 로
-// 호출해 원래 값으로 되돌린다. 프로덕션 코드에서는 쓰지 않는다(로케일은 시작 시
-// 한 번만 정해진다는 설계를 테스트 밖에서 깨지 않기 위함).
+// SetForTest はテスト専用にロケールを一時的に変える。返る関数を defer で呼び、
+// 元の値に戻す。本番コードでは使わない（ロケールは起動時に一度だけ決まる、
+// という設計をテストの外で壊さないため）。
 func SetForTest(l Lang) func() {
 	prev := current
 	current = l
