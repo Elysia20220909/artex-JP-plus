@@ -1,7 +1,7 @@
 ---
-
-## name: scopesentry-mcp
+name: scopesentry-mcp
 description: ScopeSentry MCP を通じて、セキュリティスキャンプラットフォーム（プロジェクト、タスク、テンプレート、資産、ノード）を管理します。ユーザーが ScopeSentry、MCP、API Key、スキャンタスク、資産照会に言及したときに使用します。
+---
 
 # ScopeSentry MCP 利用ガイド
 
