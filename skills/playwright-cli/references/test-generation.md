@@ -1,135 +1,135 @@
-# Test generation (plan → generate → heal)
+# テスト生成（plan → generate → heal）
 
-End-to-end workflow for authoring and maintaining Playwright tests with `playwright-cli`. Every `playwright-cli` action emits the equivalent Playwright TypeScript, and that generated code is the raw material for every test. The sections below can be used independently:
+`playwright-cli` を使って Playwright テストを作成・保守するための一連のワークフローです。`playwright-cli` のすべての操作は、対応する Playwright の TypeScript を出力し、その生成コードがすべてのテストの素材になります。以下の各節は、それぞれ独立して使えます。
 
-- **How generation works** — the core mechanic everything else relies on: actions become TypeScript, plus how to add assertions.
-- **Plan** — explore the app, produce a spec file describing what to test.
-- **Generate** — turn a spec into Playwright test files. Update the spec if it's vague or stale.
-- **Heal** — diagnose failing tests, fix the code, reconcile the spec with reality.
+- **生成の仕組み** — ほかのすべてが依存する中核の仕組み。操作が TypeScript になること、そしてアサーションの追加方法。
+- **Plan** — アプリを調べ、何をテストするかを記述した spec ファイルを作成する。
+- **Generate** — spec を Playwright のテストファイルに変換する。曖昧だったり古かったりする場合は spec を更新する。
+- **Heal** — 失敗しているテストを診断し、コードを修正し、spec を実態と整合させる。
 
-Plan / generate / heal lean on the same mechanic: run `npx playwright test --debug=cli` in the background, then `playwright-cli attach tw-XXXX` to drive the paused page interactively. See [playwright-tests.md](playwright-tests.md) for the debug/attach mechanics.
+Plan / generate / heal はいずれも同じ仕組みに依存します。`npx playwright test --debug=cli` をバックグラウンドで実行し、`playwright-cli attach tw-XXXX` で一時停止したページを対話的に操作します。debug/attach の仕組みについては [playwright-tests.md](playwright-tests.md) を参照してください。
 
 ---
 
-## 0. How generation works
+## 0. 生成の仕組み
 
-Every action you perform with `playwright-cli` generates corresponding Playwright TypeScript code. This code appears in the output and can be copied directly into your test files.
+`playwright-cli` で実行するすべての操作は、対応する Playwright の TypeScript コードを生成します。このコードは出力に現れ、そのままテストファイルにコピーできます。
 
 ```bash
-# Start a session
+# セッションを開始する
 playwright-cli open https://example.com/login
 
-# Take a snapshot to see elements
+# スナップショットを取得して要素を確認する
 playwright-cli snapshot
-# Output shows: e1 [textbox "Email"], e2 [textbox "Password"], e3 [button "Sign In"]
+# 出力例: e1 [textbox "Email"], e2 [textbox "Password"], e3 [button "Sign In"]
 
-# Fill form fields - generates code automatically
+# フォームフィールドを埋める - コードは自動生成される
 playwright-cli fill e1 "user@example.com"
-# Ran Playwright code:
+# 実行された Playwright コード:
 # await page.getByRole('textbox', { name: 'Email' }).fill('user@example.com');
 
 playwright-cli fill e2 "password123"
-# Ran Playwright code:
+# 実行された Playwright コード:
 # await page.getByRole('textbox', { name: 'Password' }).fill('password123');
 
 playwright-cli click e3
-# Ran Playwright code:
+# 実行された Playwright コード:
 # await page.getByRole('button', { name: 'Sign In' }).click();
 ```
 
-### Building a test file
+### テストファイルの組み立て
 
-Collect the generated code into a Playwright test:
+生成されたコードを集めて、Playwright のテストにまとめます。
 
 ```typescript
 import { test, expect } from '@playwright/test';
 
 test('login flow', async ({ page }) => {
-  // Generated code from playwright-cli session:
+  // playwright-cli セッションで生成されたコード:
   await page.goto('https://example.com/login');
   await page.getByRole('textbox', { name: 'Email' }).fill('user@example.com');
   await page.getByRole('textbox', { name: 'Password' }).fill('password123');
   await page.getByRole('button', { name: 'Sign In' }).click();
 
-  // Add assertions
+  // アサーションを追加する
   await expect(page).toHaveURL(/.*dashboard/);
 });
 ```
 
-### Use semantic locators
+### 意味のあるロケータを使う
 
-The generated code uses role-based locators when possible, which are more resilient:
+生成されるコードは、可能な場合はロール（役割）ベースのロケータを使います。こちらのほうが変更に強くなります。
 
 ```typescript
-// Generated (good - semantic)
+// 生成されたコード（良い例 - 意味に基づく）
 await page.getByRole('button', { name: 'Submit' }).click();
 
-// Avoid (fragile - CSS selectors)
+// 避けるべき例（壊れやすい - CSS セレクタ）
 await page.locator('#submit-btn').click();
 ```
 
-### Explore before recording
+### 記録の前に探索する
 
-Take snapshots to understand the page structure before recording actions:
+操作を記録する前に、スナップショットを取得してページ構造を把握します。
 
 ```bash
 playwright-cli open https://example.com
 playwright-cli snapshot
-# Review the element structure
+# 要素の構造を確認する
 playwright-cli click e5
 ```
 
-### Add assertions manually
+### アサーションは手動で追加する
 
-Generated code captures actions but not assertions. Add expectations in your test using one of the recommended matchers:
+生成コードは操作を捉えますが、アサーションは捉えません。推奨されるマッチャーのいずれかを使って、テストに期待値を追加してください。
 
-- `toBeVisible()` — element is rendered and visible
-- `toHaveText(text)` — element text content matches
-- `toHaveValue(value) / toBeEmpty()` — input/select value matches
-- `toBeChecked() / toBeUnchecked()` — checkbox state matches
-- `toMatchAriaSnapshot(snapshot)` — page (or locator) matches a partial accessibility snapshot
+- `toBeVisible()` — 要素が描画されて表示されている
+- `toHaveText(text)` — 要素のテキスト内容が一致する
+- `toHaveValue(value) / toBeEmpty()` — input/select の値が一致する
+- `toBeChecked() / toBeUnchecked()` — チェックボックスの状態が一致する
+- `toMatchAriaSnapshot(snapshot)` — ページ（またはロケータ）が部分的なアクセシビリティスナップショットに一致する
 
-Use `playwright-cli generate-locator <target>` to produce the locator expression for the assertion, and the snapshot/eval commands to capture the expected value.
+アサーション用のロケータ式を作るには `playwright-cli generate-locator <target>` を、期待値を取得するには snapshot/eval コマンドを使います。
 
-When asserting text content, make sure that generated locator does not contain text from the element itself. `getByTestId()` or `getByLabel()` usually work well with asserting text. When locator is text-based, prefer `toBeVisible()` instead.
+テキスト内容をアサートするときは、生成されたロケータがその要素自身のテキストを含まないようにしてください。`getByTestId()` や `getByLabel()` は、通常テキストのアサートとうまく組み合わせられます。ロケータがテキストベースの場合は、`toBeVisible()` を優先してください。
 
-Snapshot to be matched does not have to contain all the information - only capture what's necessary for the assertion. You can use regular expressions for unstable values.
+一致させるスナップショットは、すべての情報を含む必要はありません。アサーションに必要な分だけを捉えてください。不安定な値には正規表現を使えます。
 
 ```bash
-# Get a stable locator for an element ref to use in the assertion
+# アサーションで使う、要素 ref の安定したロケータを取得する
 playwright-cli --raw generate-locator e5
 # getByRole('button', { name: 'Submit' })
 
-# Capture expected text content for toHaveText
+# toHaveText 用に期待されるテキスト内容を取得する
 playwright-cli --raw eval "el => el.textContent" e5
 
-# Capture expected input value for toHaveValue/toBeEmpty
+# toHaveValue/toBeEmpty 用に期待される入力値を取得する
 playwright-cli --raw eval "el => el.value" e5
 
-# Capture expected aria snapshot for toMatchAriaSnapshot/toBeChecked
-# (whole page, or use a ref to scope to a region)
+# toMatchAriaSnapshot/toBeChecked 用に期待される aria スナップショットを取得する
+#（ページ全体、または ref を使って特定の領域に絞る）
 playwright-cli --raw snapshot
 playwright-cli --raw snapshot e5
 ```
 
 ```typescript
-// Generated action
+// 生成された操作
 await page.getByRole('button', { name: 'Submit' }).click();
 
-// Manual assertions using the outputs above:
+// 上記の出力を使った手動のアサーション:
 await expect(page.getByRole('alert', { name: 'Success' })).toBeVisible();
 await expect(page.getByTestId('main-header')).toHaveText('Welcome, user');
 await expect(page.getByRole('textbox', { name: 'Email' })).toHaveValue('user@example.com');
 await expect(page.getByRole('checkbox', { name: 'Enable notifications' })).toBeChecked();
 
-// toMatchAriaSnapshot on the whole page, finds a matching region
+// ページ全体に対する toMatchAriaSnapshot。一致する領域を探す
 await expect(page).toMatchAriaSnapshot(`
   - heading "Welcome, user"
   - link /\\d+ new messages?/
   - button "Sign out"
 `);
 
-// toMatchAriaSnapshot scoped to a region
+// 特定の領域に絞った toMatchAriaSnapshot
 await expect(page.getByRole('navigation')).toMatchAriaSnapshot(`
   - link "Home"
   - link /\\d+ new messages?/
@@ -139,31 +139,31 @@ await expect(page.getByRole('navigation')).toMatchAriaSnapshot(`
 
 ---
 
-## 1. Planning
+## 1. 計画（Planning）
 
-Goal: produce a spec file (e.g. `specs/<feature>.plan.md`) that enumerates the scenarios to test. **Always** write the spec to a file.
+目標: テストするシナリオを列挙した spec ファイル（例: `specs/<feature>.plan.md`）を作成すること。spec は **必ず** ファイルに書き出してください。
 
-### 1.1 Prerequisite: workspace
+### 1.1 前提条件: ワークスペース
 
-Check the workspace has Playwright installed before anything else:
+何よりもまず、ワークスペースに Playwright がインストールされているか確認します。
 
 ```bash
-# Either of these confirms a workspace:
+# 以下のいずれかでワークスペースを確認できる:
 test -f playwright.config.ts || test -f playwright.config.js
 npx --no-install playwright --version
 ```
 
-If there is no Playwright install, bootstrap one and let the user pick the defaults:
+Playwright がインストールされていない場合は、セットアップし、既定値はユーザーに選んでもらいます。
 
 ```bash
 npm init playwright@latest
 ```
 
-### 1.2 Prerequisite: seed test
+### 1.2 前提条件: シードテスト
 
-A **seed test** is a minimal test that lands the page in the state every scenario starts from: navigation to the app, any required login, feature flags, etc. Scenarios assume a fresh start *after* the seed. `--debug=cli` pauses *inside* this test, so the seed is where every planning and generation session begins.
+**シードテスト** とは、すべてのシナリオが開始する状態（アプリへのナビゲーション、必要なログイン、フィーチャーフラグなど）にページを到達させる、最小限のテストです。シナリオは、シードの *後* の新しい開始状態を前提とします。`--debug=cli` はこのテストの *内部* で一時停止するため、すべての計画・生成セッションはシードから始まります。
 
-Minimum viable seed:
+実用最小限のシード:
 
 ```ts
 // tests/seed.spec.ts
@@ -174,7 +174,7 @@ test('seed', async ({ page }) => {
 });
 ```
 
-Preferred — push navigation into a fixture so scenario tests reuse it:
+推奨 — シナリオのテストで再利用できるよう、ナビゲーションをフィクスチャに押し込む:
 
 ```ts
 // tests/fixtures.ts
@@ -194,46 +194,46 @@ export const test = baseTest.extend({
 import { test } from './fixtures';
 
 test('seed', async ({ page }) => {
-  // Fixture already navigates. This empty body tells agents where to start.
+  // フィクスチャがすでにナビゲートする。この空の本体は、エージェントに開始地点を伝える。
 });
 ```
 
-If no seed exists, create one that at least navigates to the app.
+シードが存在しない場合は、少なくともアプリへナビゲートするものを作成してください。
 
-### 1.3 Explore the app
+### 1.3 アプリの探索
 
-Launch the app via the seed in the background and attach:
+シードを通してアプリをバックグラウンドで起動し、アタッチします。
 
 ```bash
 PLAYWRIGHT_HTML_OPEN=never npx playwright test tests/seed.spec.ts --debug=cli
-# wait for "Debugging Instructions" and the session name tw-XXXX
+# "Debugging Instructions" とセッション名 tw-XXXX を待つ
 playwright-cli attach tw-XXXX
 ```
 
-Resume so the seed runs, then probe the app:
+再開してシードを実行し、アプリを調べます。
 
 ```bash
-playwright-cli resume                   # resume so that seed test runs fully
-playwright-cli snapshot                 # inventory of interactive elements
-playwright-cli click e5                 # follow a flow
-playwright-cli eval "location.href"     # read URL / state
-playwright-cli show --annotate          # ask the user to point at something
+playwright-cli resume                   # 再開してシードテストを最後まで実行する
+playwright-cli snapshot                 # 操作可能な要素の棚卸し
+playwright-cli click e5                 # フローをたどる
+playwright-cli eval "location.href"     # URL / 状態を読む
+playwright-cli show --annotate          # ユーザーに何かを指し示してもらう
 ```
 
-Map out:
+次を洗い出します。
 
-- Interactive surfaces (forms, buttons, lists, filters, modals).
-- Primary user journeys end-to-end.
-- Edge cases: empty states, validation errors, very long input, boundary values.
-- Persistence: reload, local/session storage, URL fragments.
-- Navigation: which controls change the URL, back/forward behaviour.
+- 操作対象の面（フォーム、ボタン、リスト、フィルター、モーダル）。
+- 主要なユーザージャーニーのエンドツーエンド。
+- エッジケース: 空の状態、検証エラー、非常に長い入力、境界値。
+- 永続化: リロード、local/session ストレージ、URL フラグメント。
+- ナビゲーション: どのコントロールが URL を変えるか、戻る／進むの挙動。
 
-**Important**: Do not just open the app url with playwright-cli, always go through the test to capture any custom setup done there.
-**Important**: Stop the background test when done exploring.
+**重要**: playwright-cli でアプリの URL を直接開くだけにせず、必ずテスト経由で行い、そこで行われるカスタムのセットアップを取り込んでください。
+**重要**: 探索が終わったら、バックグラウンドのテストを停止してください。
 
-### 1.4 Write the spec file
+### 1.4 spec ファイルの作成
 
-Save under `specs/<feature>.plan.md`. Use this structure:
+`specs/<feature>.plan.md` に保存します。次の構造を使ってください。
 
 ```markdown
 # <Feature> Test Plan
@@ -268,70 +268,70 @@ Save under `specs/<feature>.plan.md`. Use this structure:
 ...
 ```
 
-Guidelines:
+ガイドライン:
 
-- Each scenario is independent and starts from the seed's fresh state — never chain scenarios.
-- Scenario names are kebab-case and match the test file name (`should-add-single-todo` → `should-add-single-todo.spec.ts`).
-- Cover happy path, edge cases, validation, negative flows, persistence.
-- Write steps at the user level ("Type 'Buy milk' into the input"), not the API level ("call `fill`").
-- Put observable outcomes in `- expect:` bullets; each becomes an assertion during generation.
+- 各シナリオは独立しており、シードの新しい開始状態から始まります。シナリオを連鎖させないこと。
+- シナリオ名は kebab-case で、テストファイル名と一致させます（`should-add-single-todo` → `should-add-single-todo.spec.ts`）。
+- ハッピーパス、エッジケース、検証、異常系、永続化を網羅します。
+- ステップはユーザー目線で書きます（「入力欄に 'Buy milk' と入力する」）。API 目線では書きません（「`fill` を呼ぶ」）。
+- 観測可能な結果は `- expect:` の箇条書きに書きます。これらは生成時にそれぞれアサーションになります。
 
 ---
 
-## 2. Generate
+## 2. 生成（Generate）
 
-Goal: take a spec file and produce Playwright test files. Optionally update the spec if it has drifted.
+目標: spec ファイルを受け取り、Playwright のテストファイルを作成すること。必要なら、ずれてしまった spec を更新します。
 
-### 2.1 Inputs
+### 2.1 入力
 
-- **Spec file**, e.g. `specs/basic-operations.plan.md`.
-- **Target**: either a single scenario (e.g. `1.2`), a whole group (`1`), or all.
-- **Seed file**, read from the `**Seed:**` line of the scenario's group.
+- **spec ファイル**（例: `specs/basic-operations.plan.md`）。
+- **対象**: 単一のシナリオ（例: `1.2`）、グループ全体（`1`）、またはすべて。
+- **シードファイル**。シナリオが属するグループの `**Seed:**` 行から読み取ります。
 
-### 2.2 Generate one scenario
+### 2.2 1 つのシナリオを生成する
 
-For each target scenario, in sequence (never in parallel — scenarios share the seed session):
+対象の各シナリオについて、順番に（決して並行では行わない — シナリオはシードセッションを共有するため）進めます。
 
 ```bash
-PLAYWRIGHT_HTML_OPEN=never npx playwright test <seed-file> --debug=cli   # background
+PLAYWRIGHT_HTML_OPEN=never npx playwright test <seed-file> --debug=cli   # バックグラウンド
 playwright-cli attach tw-XXXX
-# resume
+# 再開する
 ```
 
-**Do not** just open the app url with playwright-cli, always go through the test to capture any custom setup done there.
+playwright-cli でアプリの URL を直接開くだけに **せず**、必ずテスト経由で行い、そこで行われるカスタムのセットアップを取り込んでください。
 
-Walk the scenario's `Steps:` one by one with `playwright-cli`, treating the spec as the plan and the live app as the source of truth. If a step is vague ("click the button" — which button?), references an element that no longer exists, or contradicts the app's actual behaviour, use your judgement: update the spec to match what the app really does, then keep going. Editing the spec mid-generation is expected.
+シナリオの `Steps:` を 1 つずつ `playwright-cli` でたどり、spec を計画として、動作中のアプリを信頼できる情報源として扱います。ステップが曖昧だったり（「ボタンをクリックする」— どのボタン？）、もう存在しない要素を参照していたり、アプリの実際の挙動と矛盾していたりする場合は、状況に応じて判断してください。アプリの実態に合わせて spec を更新し、そのまま続けます。生成の途中で spec を編集するのは想定どおりの動きです。
 
-Every action prints the equivalent Playwright TypeScript (see [How generation works](#0-how-generation-works)):
+すべての操作は、対応する Playwright の TypeScript を出力します（[生成の仕組み](#0-生成の仕組み) を参照）。
 
 ```bash
-playwright-cli snapshot                         # find refs
+playwright-cli snapshot                         # ref を探す
 playwright-cli fill e3 "John Doe"               # -> page.getByRole('textbox', {...}).fill(...)
 playwright-cli press Enter
 playwright-cli click e7
 ```
 
-For each `- expect:` bullet, add an explicit assertion. See [How generation works](#0-how-generation-works) for details.
+`- expect:` の箇条書きごとに、明示的なアサーションを追加します。詳しくは [生成の仕組み](#0-生成の仕組み) を参照してください。
 
-Collect the generated code and write the test file at the path given in the spec:
+生成されたコードを集め、spec で指定されたパスにテストファイルを書き出します。
 
 ```ts
 // spec: specs/basic-operations.plan.md
 // seed: tests/seed.spec.ts
-import { test, expect } from './fixtures';   // or '@playwright/test' if no fixtures file
+import { test, expect } from './fixtures';   // フィクスチャファイルがなければ '@playwright/test'
 
 test.describe('Signing in and out', () => {
   test('should sign in', async ({ page }) => {
-    // 1. Navigate to the application
-    // (handled by the seed fixture)
+    // 1. アプリケーションへナビゲートする
+    //（シードフィクスチャが処理する）
 
-    // 2. Type 'John Doe' into the username field
+    // 2. ユーザー名フィールドに 'John Doe' と入力する
     await page.getByRole('textbox', { name: 'username' }).fill('John Doe');
 
-    // 3. Type password
+    // 3. パスワードを入力する
     await page.getByRole('textbox', { name: 'password' }).fill('TestPassword');
 
-    // 4. Press Enter to submit
+    // 4. Enter を押して送信する
     await page.getByRole('textbox', { name: 'password' }).press('Enter');
 
     await expect(page.getByRole('heading')).toContainText('Welcome, John Doe!');
@@ -339,95 +339,95 @@ test.describe('Signing in and out', () => {
 });
 ```
 
-Rules:
+ルール:
 
-- **One test per file.** File path, describe name, and test name come verbatim from the spec (minus the ordinal).
-- Prefix each numbered step with a `// N. <step text>` comment before its actions.
-- Use the describe group name verbatim from the spec (no `1.` ordinal).
-- Import from `./fixtures` if the project has one; otherwise `@playwright/test`.
-- **Important**: close the CLI session and stop the background test before moving to the next scenario.
+- **1 ファイルにつき 1 テスト。** ファイルパス、describe 名、テスト名は（序数を除いて）spec からそのまま取ります。
+- 番号付きの各ステップには、その操作の前に `// N. <step text>` のコメントを付けます。
+- describe グループ名は spec からそのまま使います（`1.` の序数は付けない）。
+- プロジェクトにフィクスチャがあれば `./fixtures` から、なければ `@playwright/test` からインポートします。
+- **重要**: 次のシナリオに移る前に、CLI セッションを閉じ、バックグラウンドのテストを停止してください。
 
-### 2.3 Generate multiple scenarios
+### 2.3 複数のシナリオを生成する
 
-Loop 2.2 over the targeted scenarios one at a time, restarting the seed between each so every test starts from a clean page. This is safe to parallelise due to unique generated session names - just make sure each test run is stopped.
+対象のシナリオを 1 つずつ 2.2 でループし、各シナリオの間でシードを再起動して、どのテストも新しいページから始まるようにします。生成されるセッション名が一意なため、これは並列化しても安全です。ただし、各テスト実行を必ず停止するようにしてください。
 
-### 2.4 Run generated tests
+### 2.4 生成したテストを実行する
 
-After generation, run the new tests once:
+生成後、新しいテストを一度実行します。
 
 ```bash
 PLAYWRIGHT_HTML_OPEN=never npx playwright test tests/<group>/<scenario>.spec.ts
 ```
 
-Any failure goes to Section 3.
+失敗したものはすべてセクション 3 へ進みます。
 
 ---
 
-## 3. Heal
+## 3. 修復（Heal）
 
-Goal: fix failing tests, and update the spec if the app's intended behaviour changed.
+目標: 失敗しているテストを修正すること。また、アプリの意図した挙動が変わった場合は spec を更新すること。
 
-### 3.1 Find failing tests
+### 3.1 失敗しているテストを見つける
 
 ```bash
 PLAYWRIGHT_HTML_OPEN=never npx playwright test
 ```
 
-Record the list of failing `<file>:<line>` entries and process them one at a time. Do not attempt parallel fixes — shared state and the single CLI session make that fragile.
+失敗している `<file>:<line>` のエントリを記録し、1 つずつ処理します。並行して修正しようとしないこと — 共有状態と単一の CLI セッションのため、そのやり方は壊れやすくなります。
 
-### 3.2 Debug one failure
+### 3.2 1 つの失敗をデバッグする
 
-Run the single failing test in debug mode in the background, then attach:
+失敗している単一のテストをデバッグモードでバックグラウンド実行し、アタッチします。
 
 ```bash
 PLAYWRIGHT_HTML_OPEN=never npx playwright test tests/<group>/<scenario>.spec.ts:<line> --debug=cli
-# wait for "Debugging Instructions" and the tw-XXXX session name
+# "Debugging Instructions" と tw-XXXX のセッション名を待つ
 playwright-cli attach tw-XXXX
 ```
 
-The test is paused at the start. Step forward or run to until just before the failing action or assertion, then diagnose:
+テストは開始時に一時停止しています。失敗する操作またはアサーションの直前までステップを進めるか実行し、そこで診断します。
 
 ```bash
-playwright-cli snapshot                # did the element change / move / rename?
-playwright-cli console                 # app-side errors?
-playwright-cli requests                # failed request? wrong payload?
-playwright-cli show --annotate         # ask the user to point somewhere
+playwright-cli snapshot                # 要素が変わった／移動した／名前が変わった？
+playwright-cli console                 # アプリ側のエラー？
+playwright-cli requests                # 失敗したリクエスト？ ペイロードが違う？
+playwright-cli show --annotate         # ユーザーにどこかを指し示してもらう
 ```
 
-Common causes: selector drift, new wrapper element, label/ARIA rename, timing (transition, async load), assertion text updated in the app, test data leaking between runs.
+よくある原因: セレクタのずれ、新しいラッパー要素、ラベル/ARIA の名称変更、タイミング（トランジション、非同期読み込み）、アプリ側で更新されたアサーションのテキスト、実行間でのテストデータの漏れ出し。
 
-Rehearse the corrected interaction with `playwright-cli` — the generated code in the output is what you paste back into the test.
+修正した操作を `playwright-cli` でリハーサルします — 出力に現れる生成コードが、テストに貼り戻すものです。
 
-### 3.3 Apply the fix
+### 3.3 修正を適用する
 
-Edit the test file: update the locator, assertion, step order, or inputs to match the corrected behaviour. Stop the background debug run. Rerun the single test to confirm green.
+テストファイルを編集し、修正後の挙動に合わせてロケータ、アサーション、ステップの順序、または入力を更新します。バックグラウンドのデバッグ実行を停止します。単一のテストを再実行して、グリーンになることを確認します。
 
-Never skip hooks or add sleeps as a fix. Never use `networkidle`.
+修正としてフックをスキップしたり sleep を追加したりしないこと。`networkidle` は使わないこと。
 
-### 3.4 Reconcile with the spec
+### 3.4 spec との整合を取る
 
-Open the spec referenced by the `// spec:` header in the test file and locate the scenario that matches the test.
+テストファイルの `// spec:` ヘッダーが参照する spec を開き、そのテストに対応するシナリオを見つけます。
 
-- **Fix was purely technical** (locator drift, better assertion shape) and the spec's user-level behaviour still matches the app → leave the spec alone.
-- **Fix changed user-visible steps, inputs, order, or expected outcomes** that the spec describes → update the spec to match reality. Keep the scenario id and file path stable; only the step / expect lines change.
-- **Unclear whether the app change is intentional** (spec is stale) **or a regression** (test was right, app is wrong) → **stop and ask the user**. Provide:
-  - the scenario id (e.g. `2.3`),
-  - the spec lines that no longer match,
-  - the observed app behaviour (quote a snapshot excerpt or a concrete outcome).
+- **修正が純粋に技術的なもの**（ロケータのずれ、より良いアサーションの形）で、spec のユーザー目線の挙動がアプリと一致したまま → spec はそのままにします。
+- **修正が、spec に記述されたユーザーに見えるステップ、入力、順序、期待される結果を変えた** → 実態に合わせて spec を更新します。シナリオ ID とファイルパスは変えず、step / expect の行だけを変えます。
+- **アプリの変更が意図的か**（spec が古い）**、リグレッションか**（テストは正しく、アプリが誤っている）**が不明** → **作業を止めてユーザーに確認します**。次を提示してください。
+  - シナリオ ID（例: `2.3`）、
+  - もう一致しない spec の行、
+  - 観測されたアプリの挙動（スナップショットの抜粋や具体的な結果を引用する）。
 
-Only after the user answers, either update the spec (intentional change) or file/flag the test as covering a bug (regression).
+ユーザーの回答を得てから、spec を更新する（意図的な変更）か、バグを扱うテストとして記録／フラグ付けする（リグレッション）かのいずれかを行います。
 
-### 3.5 Iteration and giving up
+### 3.5 反復と見切り
 
-- Fix failures one at a time; rerun after each.
-- If after thorough investigation you are confident the test is correct but the app is wrong *and* the user has confirmed it's a bug: mark the test `test.fixme(...)` with a comment pointing at the user's decision or issue link. Never silently skip.
+- 失敗は 1 つずつ修正し、各修正の後で再実行します。
+- 十分に調査したうえで、テストは正しいがアプリが誤っていると確信でき、*かつ* ユーザーがバグであると確認した場合は、ユーザーの判断や課題へのリンクを指すコメントを添えて、そのテストに `test.fixme(...)` を付けます。黙ってスキップしないこと。
 
 ---
 
-## Cross-references
+## 相互参照
 
-| For... | See |
+| 目的 | 参照先 |
 |---|---|
-| `--debug=cli` / attach mechanics | [playwright-tests.md](playwright-tests.md) |
-| Mocking requests during exploration/generation | [request-mocking.md](request-mocking.md) |
-| Managing the CLI browser session | [session-management.md](session-management.md) |
+| `--debug=cli` / attach の仕組み | [playwright-tests.md](playwright-tests.md) |
+| 探索・生成中のリクエストのモック | [request-mocking.md](request-mocking.md) |
+| CLI のブラウザセッションの管理 | [session-management.md](session-management.md) |

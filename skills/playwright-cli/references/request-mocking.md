@@ -1,44 +1,44 @@
-# Request Mocking
+# リクエストのモック
 
-Intercept, mock, modify, and block network requests.
+ネットワークリクエストを傍受、モック、変更、ブロックします。
 
-## CLI Route Commands
+## CLI の route コマンド
 
 ```bash
-# Mock with custom status
+# カスタムのステータスでモックする
 playwright-cli route "**/*.jpg" --status=404
 
-# Mock with JSON body
+# JSON ボディでモックする
 playwright-cli route "**/api/users" --body='[{"id":1,"name":"Alice"}]' --content-type=application/json
 
-# Mock with custom headers
+# カスタムヘッダーでモックする
 playwright-cli route "**/api/data" --body='{"ok":true}' --header="X-Custom: value"
 
-# Remove headers from requests
+# リクエストからヘッダーを取り除く
 playwright-cli route "**/*" --remove-header=cookie,authorization
 
-# List active routes
+# 有効なルートを一覧表示する
 playwright-cli route-list
 
-# Remove a route or all routes
+# 1 つのルート、またはすべてのルートを削除する
 playwright-cli unroute "**/*.jpg"
 playwright-cli unroute
 ```
 
-## URL Patterns
+## URL パターン
 
 ```
-**/api/users           - Exact path match
-**/api/*/details       - Wildcard in path
-**/*.{png,jpg,jpeg}    - Match file extensions
-**/search?q=*          - Match query parameters
+**/api/users           - パスの完全一致
+**/api/*/details       - パス内のワイルドカード
+**/*.{png,jpg,jpeg}    - ファイル拡張子の一致
+**/search?q=*          - クエリパラメータの一致
 ```
 
-## Advanced Mocking with run-code
+## run-code を使った高度なモック
 
-For conditional responses, request body inspection, response modification, or delays:
+条件付きのレスポンス、リクエストボディの検査、レスポンスの変更、遅延を行う場合:
 
-### Conditional Response Based on Request
+### リクエストに応じた条件付きレスポンス
 
 ```bash
 playwright-cli run-code "async page => {
@@ -53,7 +53,7 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-### Modify Real Response
+### 実際のレスポンスの変更
 
 ```bash
 playwright-cli run-code "async page => {
@@ -66,16 +66,16 @@ playwright-cli run-code "async page => {
 }"
 ```
 
-### Simulate Network Failures
+### ネットワーク障害のシミュレーション
 
 ```bash
 playwright-cli run-code "async page => {
   await page.route('**/api/offline', route => route.abort('internetdisconnected'));
 }"
-# Options: connectionrefused, timedout, connectionreset, internetdisconnected
+# 選択肢: connectionrefused, timedout, connectionreset, internetdisconnected
 ```
 
-### Delayed Response
+### 遅延レスポンス
 
 ```bash
 playwright-cli run-code "async page => {
