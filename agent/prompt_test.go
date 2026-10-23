@@ -92,7 +92,7 @@ func TestLangDirectiveAppendedToUserFacingRoles(t *testing.T) {
 	// The directive forces Korean OUTPUT and preserves raw technical strings; both
 	// signals must be present. 韓国語マーカー + verbatim-preservation clause.
 	// ko は「韓国語」、ja は「日本語」（指示文の中では「日语（日本語）」）が出力言語の標識だ。
-	langName := locale.T("한국어", "日本語")
+	langName := locale.T("日本語")
 	dir := langDirective()
 	if !strings.Contains(dir, langName) {
 		t.Fatalf("langDirective must force Korean output, got %q", dir)

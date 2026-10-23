@@ -26,27 +26,27 @@ const (
 	maxConversationTitleRunes    = 200
 )
 
-// 対話（チャット）エンドポイントが HTTP 応答で返す、利用者に見える文言である。韓国語 UI で
-// リクエストが失敗すると、この文言がそのままトーストに出るので韓国語のままにする。リクエストのフィールド名
+// 対話（チャット）エンドポイントが HTTP 応答で返す、利用者に見える日本語の文言である。
+// リクエストが失敗すると、この文言がそのままトーストに出る。リクエストのフィールド名
 // （agent_key・title・pinned・ids・id）と識別子（LLM・API Key・token）は、利用者がリクエストを直すのに
-// 使う値なので原文のままにする。用語: 配置→설정(B4c-5)、agent→エージェント。%d を含む定数は
+// 使う値なので原文のままにする。用語: 配置→設定(B4c-5)、agent→エージェント。%d を含む定数は
 // fmt.Sprintf の書式文字列である。既定の対話タイトルとセンチネルは下の convDefaultTitle・
 // convAttachmentTitle に分け（F8）、再検証の理由とトランスクリプトのエラー文言は下の
 // convRetest* 定数と transcriptErrorSummary に分けた（F9）。トリガーメッセージの骨格はまだ
 // この束の外である（F10・ジャーナル参照）。ログとコメントは BRIEF 方針上、優先度が最も低い。
 var (
-	convErrRequestTooLarge = locale.T("요청 본문이 너무 큽니다", "リクエスト本文が大きすぎます")
-	convErrAgentKeyEmpty   = locale.T("agent_key 는 비어 있을 수 없습니다", "agent_key は空にできません")
-	convErrAgentKeyTooLong = locale.T("agent_key 는 최대 %d자까지 입력할 수 있습니다", "agent_key は最大%d文字まで入力できます")
-	convErrAgentNotFound   = locale.T("에이전트를 찾을 수 없습니다", "エージェントが見つかりません")
-	convErrLLMProfile      = locale.T("지정한 LLM 설정이 존재하지 않거나 API Key 가 설정되지 않았습니다", "指定した LLM 設定が存在しないか、API Key が設定されていません")
-	convErrTitleTooLong    = locale.T("제목은 최대 %d자까지 입력할 수 있습니다", "タイトルは最大%d文字まで入力できます")
-	convErrTitleOrPinned   = locale.T("title 또는 pinned 중 하나 이상을 제공해야 합니다", "title または pinned のどちらかを指定してください")
-	convErrTitleEmpty      = locale.T("제목은 비어 있을 수 없습니다", "タイトルは空にできません")
-	convErrBadConvID       = locale.T("대화 id 가 올바르지 않습니다", "対話 id が正しくありません")
-	convErrIDsCount        = locale.T("ids 개수는 1에서 %d 사이여야 합니다", "ids の件数は1~%d件にしてください")
-	convErrMessageEmpty    = locale.T("메시지는 비어 있을 수 없습니다", "メッセージは空にできません")
-	convErrBusy            = locale.T("이 대화가 이전 메시지를 처리하고 있습니다. 잠시 기다려 주세요", "この対話は、前のメッセージを処理しています。しばらくお待ちください")
+	convErrRequestTooLarge = locale.T("リクエスト本文が大きすぎます")
+	convErrAgentKeyEmpty   = locale.T("agent_key は空にできません")
+	convErrAgentKeyTooLong = locale.T("agent_key は最大%d文字まで入力できます")
+	convErrAgentNotFound   = locale.T("エージェントが見つかりません")
+	convErrLLMProfile      = locale.T("指定した LLM 設定が存在しないか、API Key が設定されていません")
+	convErrTitleTooLong    = locale.T("タイトルは最大%d文字まで入力できます")
+	convErrTitleOrPinned   = locale.T("title または pinned のどちらかを指定してください")
+	convErrTitleEmpty      = locale.T("タイトルは空にできません")
+	convErrBadConvID       = locale.T("対話 id が正しくありません")
+	convErrIDsCount        = locale.T("ids の件数は1~%d件にしてください")
+	convErrMessageEmpty    = locale.T("メッセージは空にできません")
+	convErrBusy            = locale.T("この対話は、前のメッセージを処理しています。しばらくお待ちください")
 )
 
 // 対話の既定タイトル。convDefaultTitle は表示文言でありセンチネルでもある。対話を作るときのタイトルに
@@ -54,8 +54,8 @@ var (
 // （sendConversationMessage）。代入する側と比較する側がずれると自動タイトルの分岐が
 // 壊れるので、一つの定数にまとめる。convAttachmentTitle は添付だけを送った最初のメッセージの既定タイトルである。
 var (
-	convDefaultTitle    = locale.T("새 대화", "新しい対話")
-	convAttachmentTitle = locale.T("첨부 메시지", "添付メッセージ")
+	convDefaultTitle    = locale.T("新しい対話")
+	convAttachmentTitle = locale.T("添付メッセージ")
 )
 
 // 再検証（finding_retest）の終了理由。runConversationTurn が再検証の対話を封じるときに使い、
@@ -64,9 +64,9 @@ var (
 // 同じ列・パネルなので、そのファイルで一緒に韓国語のままにする。終了状態の値（"failed"/"stopped"/
 // "completed"）は StatusLabel で韓国語ラベルに写されるセンチネルなので ASCII のままにする（F9）。
 var (
-	convRetestFailedToStart    = locale.T("재검증을 시작하지 못했습니다", "再検証を開始できませんでした")
-	convRetestStatusReadFailed = locale.T("재검증 상태를 읽지 못했습니다. 다시 시작해 주세요", "再検証の状態を読み取れませんでした。もう一度開始してください")
-	convRetestStoppedOrClosed  = locale.T("재검증이 중지되었거나 서비스가 종료되었습니다", "再検証が停止された、またはサービスが終了しました")
+	convRetestFailedToStart    = locale.T("再検証を開始できませんでした")
+	convRetestStatusReadFailed = locale.T("再検証の状態を読み取れませんでした。もう一度開始してください")
+	convRetestStoppedOrClosed  = locale.T("再検証が停止された、またはサービスが終了しました")
 )
 
 // isDefaultConversationTitle は、対話がまだ自動生成の既定タイトル（空、または
@@ -552,7 +552,7 @@ func transcriptErrorSummary(label, errMsg string) string {
 	if label != "" {
 		label += " "
 	}
-	return "(" + label + locale.T("오류: ", "エラー: ") + errMsg + ")"
+	return "(" + label + locale.T("エラー: ") + errMsg + ")"
 }
 
 func (s *Server) runConversationTurn(ctx context.Context, cancel context.CancelCauseFunc, c *db.Conversation, msg, busyKey string) {

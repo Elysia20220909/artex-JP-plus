@@ -31,7 +31,7 @@ func TestControlWorkNoRunningWorkErrorLocalized(t *testing.T) {
 	e := NewEngine(nil)
 	err := e.ControlWork(context.Background(), 42, "pause")
 	if err == nil {
-		t.Fatal("실행 중 work 가 없는데 ControlWork 가 nil 을 반환했습니다")
+		t.Fatal("実行中の work がないのに ControlWork が nil を返しました")
 	}
 	if !errors.Is(err, errWorkControlConflict) {
 		t.Fatalf("errors.Is(err, errWorkControlConflict) = false, err=%v", err)

@@ -107,10 +107,10 @@ func TestTaskContextHeaderTruncatesLongGoal(t *testing.T) {
 func TestTriggerSynthesisChineseFramingPreserved(t *testing.T) {
 	// タスクコンテキストヘッダーの目標フレーミング（（目标：…））を保持する — 入力に CJK を入れず、フレーミングだけを検証する。
 	if h := taskContextHeader(7, "d", "g"); !strings.Contains(h, "（目标：") {
-		t.Fatalf("작업 컨텍스트 헤더의 목표 프레이밍이 바뀌었습니다(두뇌 입력 번역 금지): %q", h)
+		t.Fatalf("作業コンテキストヘッダの目標フレーミングが変わりました(頭脳への入力は翻訳しない): %q", h)
 	}
 	// by-task マージ案内のフレーミングを保持する。
 	if out := mergeTriggeredRuns(sameTaskFires(3)); !strings.Contains(out.message, "【本会话合并了") {
-		t.Fatalf("by-task 머지 안내 프레이밍이 바뀌었습니다(두뇌 입력 번역 금지): %q", out.message)
+		t.Fatalf("by-task マージ案内のフレーミングが変わりました(頭脳への入力は翻訳しない): %q", out.message)
 	}
 }

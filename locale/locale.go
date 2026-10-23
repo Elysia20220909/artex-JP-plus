@@ -1,14 +1,14 @@
-// Package locale は、バックエンドがユーザーに返す文言の言語を選ぶ。
+// Package locale は、バックエンドがユーザーに返す文言を日本語で返す。
 //
-// 決定はプロセス起動時に一度だけ、環境変数 ARTEX_LOCALE を読んで終わる（ウェブ UI が
-// NEXT_PUBLIC_LOCALE をビルド時に選ぶのと同じ方式）。そのためパッケージ広域の変数
+// このリポジトリは日本語版である。以前の韓国語ロケール（ARTEX_LOCALE=ko）は廃止し、
+// 未設定・ko・未知の値はすべて日本語に落とす。ウェブ UI の NEXT_PUBLIC_LOCALE も
+// 同じ既定（ja）で、対応するのは ja と上流照合用の zh だけである。
+// 決定はプロセス起動時に一度だけ読む。パッケージ広域の変数
 // （var errXxx = locale.T(...)）から呼んでも安全で、実行中の切り替えはサポートしない。
-// 既定は "ja"（日本語）で、"ko"（韓国語）も明示すれば使える。それ以外の値は
-// 未知の設定とみなし、既定の日本語に落ちる。
 //
 // 翻訳対象はユーザーに見える応答（エラーメッセージ・通知・レポート本文）だけである。
 // エージェントの性能を左右する内部推論プロンプト（agent/prompt.go の行動指針本文）は
-// このパッケージを使わず、原文のまま残す。
+// このパッケージを使わず、原文のまま残す。出力言語の指定だけは日本語に固定する。
 package locale
 
 import "os"
@@ -17,7 +17,7 @@ import "os"
 type Lang string
 
 const (
-	KO Lang = "ko"
+	// JA は唯一のユーザー向け言語である。
 	JA Lang = "ja"
 )
 
@@ -26,25 +26,18 @@ const (
 var current = resolve(os.Getenv("ARTEX_LOCALE"))
 
 func resolve(v string) Lang {
-	if Lang(v) == KO {
-		return KO
-	}
+	// 日本語版では選択の余地はない。ko を含む未知の値も日本語に落とす。
 	return JA
 }
 
-// Current は、いまのプロセスが使うロケールを返す。
+// Current は、いまのプロセスが使うロケールを返す。常に日本語である。
 func Current() Lang {
 	return current
 }
 
-// T はロケールに合う文言を選ぶ。ko は常に必須で、日本語訳がまだない箇所では
-// ja 引数に ko と同じ文字列をそのまま置く（TODO に残さず、いったん韓国語が見える
-// ようにして、静かに壊れるより目に付くようにする）。
-func T(ko, ja string) string {
-	if current == JA {
-		return ja
-	}
-	return ko
+// T はユーザーに見せる日本語の文言を返す。引数は日本語だけを置く。
+func T(ja string) string {
+	return ja
 }
 
 // SetForTest はテスト専用にロケールを一時的に変える。返る関数を defer で呼び、

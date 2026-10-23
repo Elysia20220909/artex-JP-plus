@@ -46,7 +46,7 @@ func TestUpdateTaskMetadataResponsesLocalized(t *testing.T) {
 			Error string `json:"error"`
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-			t.Fatalf("응답 JSON 파싱 실패: %v (본문 %q)", err, rec.Body.String())
+			t.Fatalf("応答 JSON の解析に失敗しました: %v (本文 %q)", err, rec.Body.String())
 		}
 		return resp.Error
 	}
@@ -62,16 +62,16 @@ func TestUpdateTaskMetadataResponsesLocalized(t *testing.T) {
 		// name・pinned をどちらも外すと、更新するフィールドがない。
 		{"no_fields", `{}`, http.StatusBadRequest, errTaskMetaNoFields},
 		{"name_empty", `{"name":"  "}`, http.StatusBadRequest, errTaskMetaNameEmpty},
-		{"name_too_long", `{"name":"` + strings.Repeat("가", maxTaskNameRunes+1) + `"}`, http.StatusBadRequest, fmt.Sprintf(errTaskMetaNameTooLongFmt, maxTaskNameRunes)},
+		{"name_too_long", `{"name":"` + strings.Repeat("あ", maxTaskNameRunes+1) + `"}`, http.StatusBadRequest, fmt.Sprintf(errTaskMetaNameTooLongFmt, maxTaskNameRunes)},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			rec := call(c.body)
 			if rec.Code != c.code {
-				t.Fatalf("상태 코드 = %d, 기대 = %d (본문 %q)", rec.Code, c.code, rec.Body.String())
+				t.Fatalf("ステータスコード = %d, 期待 = %d (本文 %q)", rec.Code, c.code, rec.Body.String())
 			}
 			if got := errBody(t, rec); got != c.want {
-				t.Fatalf("응답 문구 = %q, 기대 = %q", got, c.want)
+				t.Fatalf("応答文言 = %q, 期待 = %q", got, c.want)
 			}
 			assertKoreanError(t, c.name, errBody(t, rec))
 		})

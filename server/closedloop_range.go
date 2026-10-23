@@ -143,14 +143,14 @@ func (s *Server) proxyClosedLoopRange(w http.ResponseWriter, r *http.Request, me
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if r.URL.RawQuery != "" {
-		writeErr(w, 400, locale.T("실습 연결 API에는 추가 조회 조건을 전달할 수 없습니다", "演習接続 API には、追加の検索条件を渡せません"))
+		writeErr(w, 400, locale.T("演習接続 API には、追加の検索条件を渡せません"))
 		return
 	}
 	if strings.Contains(path, "{id}") {
 		id := r.PathValue("id")
 		parsed, err := uuid.Parse(id)
 		if err != nil || parsed.String() != strings.ToLower(id) {
-			writeErr(w, 400, locale.T("올바른 실습 반복 UUID를 입력하세요", "正しい演習の反復 UUID を入力してください"))
+			writeErr(w, 400, locale.T("正しい演習の反復 UUID を入力してください"))
 			return
 		}
 		path = strings.Replace(path, "{id}", parsed.String(), 1)
@@ -158,32 +158,32 @@ func (s *Server) proxyClosedLoopRange(w http.ResponseWriter, r *http.Request, me
 	cfg, configured := loadClosedLoopRangeConfig()
 	if cfg == nil {
 		if method == http.MethodGet && path == "/status" {
-			message := locale.T("AWS 실습 브리지가 연결되지 않았습니다", "AWS 演習ブリッジが接続されていません")
+			message := locale.T("AWS 演習ブリッジが接続されていません")
 			if configured {
-				message = locale.T("실습 브리지의 서버 연결 설정을 확인하세요", "演習ブリッジのサーバー接続設定を確認してください")
+				message = locale.T("演習ブリッジのサーバー接続設定を確認してください")
 			}
 			writeJSON(w, 200, map[string]any{"configured": configured, "ready": false, "message": message})
 			return
 		}
-		writeErr(w, 409, locale.T("실습 브리지의 서버 연결 설정을 먼저 확인하세요", "演習ブリッジのサーバー接続設定を先に確認してください"))
+		writeErr(w, 409, locale.T("演習ブリッジのサーバー接続設定を先に確認してください"))
 		return
 	}
 	var body io.Reader
 	if method == http.MethodPost {
 		raw, err := io.ReadAll(io.LimitReader(r.Body, closedLoopRangeMaxBody+1))
 		if err != nil {
-			writeErr(w, 400, locale.T("실습 요청 본문을 읽지 못했습니다", "演習のリクエスト本文を読み取れませんでした"))
+			writeErr(w, 400, locale.T("演習のリクエスト本文を読み取れませんでした"))
 			return
 		}
 		if len(raw) > closedLoopRangeMaxBody {
-			writeErr(w, 413, locale.T("실습 요청은 1 MiB 이하여야 합니다", "演習のリクエストは1 MiB 以下にしてください"))
+			writeErr(w, 413, locale.T("演習のリクエストは1 MiB 以下にしてください"))
 			return
 		}
 		if len(bytes.TrimSpace(raw)) == 0 {
 			raw = []byte(`{}`)
 		}
 		if _, err = decodeRangeJSON(raw); err != nil {
-			writeErr(w, 400, locale.T("실습 요청은 하나의 JSON 객체여야 합니다", "演習のリクエストは1つの JSON オブジェクトにしてください"))
+			writeErr(w, 400, locale.T("演習のリクエストは1つの JSON オブジェクトにしてください"))
 			return
 		}
 		body = bytes.NewReader(raw)
@@ -194,7 +194,7 @@ func (s *Server) proxyClosedLoopRange(w http.ResponseWriter, r *http.Request, me
 	endpoint.Path = path
 	req, err := http.NewRequestWithContext(ctx, method, endpoint.String(), body)
 	if err != nil {
-		writeErr(w, 502, locale.T("실습 브리지 요청을 만들지 못했습니다", "演習ブリッジへのリクエストを作成できませんでした"))
+		writeErr(w, 502, locale.T("演習ブリッジへのリクエストを作成できませんでした"))
 		return
 	}
 	req.Header.Set("Authorization", "Bearer "+cfg.token)
@@ -206,19 +206,19 @@ func (s *Server) proxyClosedLoopRange(w http.ResponseWriter, r *http.Request, me
 	response, err := client.Do(req)
 	if err != nil {
 		if ctx.Err() != nil {
-			writeErr(w, 504, locale.T("실습 브리지 응답이 지연됐습니다. 새 공격을 반복 시작하지 말고 반복 기록 상태를 확인하세요", "演習ブリッジの応答が遅れています。新しい攻撃の反復を開始せず、反復記録の状態を確認してください"))
+			writeErr(w, 504, locale.T("演習ブリッジの応答が遅れています。新しい攻撃の反復を開始せず、反復記録の状態を確認してください"))
 			return
 		}
-		writeErr(w, 502, locale.T("실습 브리지에 연결하지 못했습니다. 서버 연결 상태를 확인하세요", "演習ブリッジに接続できませんでした。サーバー接続の状態を確認してください"))
+		writeErr(w, 502, locale.T("演習ブリッジに接続できませんでした。サーバー接続の状態を確認してください"))
 		return
 	}
 	defer response.Body.Close()
 	if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
-		writeErr(w, 502, locale.T("실습 브리지 인증 설정을 확인하세요", "演習ブリッジの認証設定を確認してください"))
+		writeErr(w, 502, locale.T("演習ブリッジの認証設定を確認してください"))
 		return
 	}
 	if response.StatusCode >= 300 && response.StatusCode < 400 || response.StatusCode >= 500 {
-		writeErr(w, 502, locale.T("실습 브리지가 요청을 처리하지 못했습니다. 반복 기록 상태를 확인하세요", "演習ブリッジがリクエストを処理できませんでした。反復記録の状態を確認してください"))
+		writeErr(w, 502, locale.T("演習ブリッジがリクエストを処理できませんでした。反復記録の状態を確認してください"))
 		return
 	}
 	// Original Sysmon XML and native search replies are only returned by the
@@ -231,23 +231,23 @@ func (s *Server) proxyClosedLoopRange(w http.ResponseWriter, r *http.Request, me
 	raw, err := io.ReadAll(io.LimitReader(response.Body, int64(maxResponse)+1))
 	if err != nil {
 		if ctx.Err() != nil {
-			writeErr(w, 504, locale.T("실습 브리지 응답이 지연됐습니다. 반복 기록 상태를 확인하세요", "演習ブリッジの応答が遅れています。反復記録の状態を確認してください"))
+			writeErr(w, 504, locale.T("演習ブリッジの応答が遅れています。反復記録の状態を確認してください"))
 		} else {
-			writeErr(w, 502, locale.T("실습 브리지 응답을 끝까지 읽지 못했습니다", "演習ブリッジの応答を最後まで読み取れませんでした"))
+			writeErr(w, 502, locale.T("演習ブリッジの応答を最後まで読み取れませんでした"))
 		}
 		return
 	}
 	if len(raw) > maxResponse {
 		if export {
-			writeErr(w, 502, locale.T("실습 원본 내보내기가 64 MiB 한도를 초과했습니다", "演習の元データのエクスポートが64 MiBの上限を超えました"))
+			writeErr(w, 502, locale.T("演習の元データのエクスポートが64 MiBの上限を超えました"))
 		} else {
-			writeErr(w, 502, locale.T("실습 브리지 응답이 1 MiB 한도를 초과했습니다", "演習ブリッジの応答が1 MiBの上限を超えました"))
+			writeErr(w, 502, locale.T("演習ブリッジの応答が1 MiBの上限を超えました"))
 		}
 		return
 	}
 	value, err := decodeRangeJSON(raw)
 	if err != nil {
-		writeErr(w, 502, locale.T("실습 브리지의 JSON 응답을 확인하지 못했습니다", "演習ブリッジの JSON 応答を確認できませんでした"))
+		writeErr(w, 502, locale.T("演習ブリッジの JSON 応答を確認できませんでした"))
 		return
 	}
 	// Only structured client errors (validation/conflict/not found) are relayed.
@@ -255,7 +255,7 @@ func (s *Server) proxyClosedLoopRange(w http.ResponseWriter, r *http.Request, me
 	switch response.StatusCode {
 	case 200, 201, 202, 400, 404, 409, 422, 429:
 	default:
-		writeErr(w, 502, locale.T("실습 브리지 응답 상태를 확인하지 못했습니다", "演習ブリッジの応答状態を確認できませんでした"))
+		writeErr(w, 502, locale.T("演習ブリッジの応答状態を確認できませんでした"))
 		return
 	}
 	if path == "/status" && response.StatusCode == 200 {

@@ -18,10 +18,10 @@ import (
 // 通らない）。フィールド名と kind の列挙値（pattern・exact_ip・cidr・kind）はクライアントがそのまま
 // やり取りするワイヤー識別子なので訳さず、原文を維持する。
 var (
-	errAssetInterceptPatternEmpty      = locale.T("패턴을 입력하세요", "パターンを入力してください")
-	errAssetInterceptInvalidExactIPFmt = locale.T("exact_ip 는 올바른 IP 주소여야 합니다: %s", "exact_ip は正しい IP アドレスにしてください: %s")
-	errAssetInterceptInvalidCIDRFmt    = locale.T("cidr 는 올바른 네트워크 대역이어야 합니다(예: 192.168.0.0/16): %s", "cidr は正しいネットワークのアドレス帯にしてください(例: 192.168.0.0/16): %s")
-	errAssetInterceptInvalidKindFmt    = locale.T("kind 값이 올바르지 않습니다: %s", "kind の値が正しくありません: %s")
+	errAssetInterceptPatternEmpty      = locale.T("パターンを入力してください")
+	errAssetInterceptInvalidExactIPFmt = locale.T("exact_ip は正しい IP アドレスにしてください: %s")
+	errAssetInterceptInvalidCIDRFmt    = locale.T("cidr は正しいネットワークのアドレス帯にしてください(例: 192.168.0.0/16): %s")
+	errAssetInterceptInvalidKindFmt    = locale.T("kind の値が正しくありません: %s")
 )
 
 // --- asset intercept rule CRUD ---

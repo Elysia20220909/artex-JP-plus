@@ -74,10 +74,10 @@ func markdownText(s string, maxRunes int) string {
 // 出现了 `\(1\)` 这种可见的反斜杠。
 func markdownTitle(m Message) string {
 	if m.Batch {
-		return fmt.Sprintf(locale.T("취약점 요약 · 총 %d건", "脆弱性のまとめ · 全%d件"), len(m.Items))
+		return fmt.Sprintf(locale.T("脆弱性のまとめ · 全%d件"), len(m.Items))
 	}
 	if len(m.Items) == 0 {
-		return locale.T("취약점 알림", "脆弱性の通知")
+		return locale.T("脆弱性の通知")
 	}
 	it := m.Items[0]
 	return fmt.Sprintf("[%s] %s", SeverityLabel(it.Severity), OneLine(it.Title(), 0))
@@ -105,7 +105,7 @@ func markdownBody(m Message, maxBytes int) (string, int) {
 
 	footer := ""
 	if m.HomeURL != "" {
-		footer = fmt.Sprintf(locale.T("\n[플랫폼에서 전체 보기](%s)\n", "\n[プラットフォームで全体を見る](%s)\n"), m.HomeURL)
+		footer = fmt.Sprintf(locale.T("\n[プラットフォームで全体を見る](%s)\n"), m.HomeURL)
 	}
 	kept := packItemCount(m.Items, maxBytes, markdownReservedBytes, footer, byteSize, func(it Item, idx int) string {
 		var b strings.Builder
@@ -132,12 +132,12 @@ func markdownBody(m Message, maxBytes int) (string, int) {
 func markdownBatchIntro(m Message, items []Item, total int) string {
 	var b strings.Builder
 	if m.WindowMinutes > 0 {
-		fmt.Fprintf(&b, locale.T("**최근 %d분간 신규 취약점 %d건**", "**直近%d分間の新規脆弱性 %d件**"), m.WindowMinutes, total)
+		fmt.Fprintf(&b, locale.T("**直近%d分間の新規脆弱性 %d件**"), m.WindowMinutes, total)
 	} else {
-		fmt.Fprintf(&b, locale.T("**신규 취약점 %d건**", "**新規脆弱性 %d件**"), total)
+		fmt.Fprintf(&b, locale.T("**新規脆弱性 %d件**"), total)
 	}
 	if extra := total - len(items); extra > 0 {
-		fmt.Fprintf(&b, locale.T("(이 메시지에는 앞 %d건만 표시하며, 나머지 %d건은 다음 메시지에서 이어서 보냅니다)", "(このメッセージには先頭の%d件のみ表示し、残りの%d件は次のメッセージで続けて送ります)"), len(items), extra)
+		fmt.Fprintf(&b, locale.T("(このメッセージには先頭の%d件のみ表示し、残りの%d件は次のメッセージで続けて送ります)"), len(items), extra)
 	}
 	// 按级别给出分布，让读者一眼看到有没有严重项。只统计**本条实际包含**的
 	// 条目，保证「严重 3」和下面能数出来的条目一致。
@@ -185,21 +185,21 @@ func writeItem(b *strings.Builder, it Item, prefix string, single bool) {
 	}
 	b.WriteString(line + "\n")
 	if it.IsStatusChange() {
-		fmt.Fprintf(b, locale.T("**상태 변경**: %s → %s\n", "**状態変更**: %s → %s\n"),
+		fmt.Fprintf(b, locale.T("**状態変更**: %s → %s\n"),
 			markdownText(StatusLabel(it.FromStatus), 0), markdownText(StatusLabel(it.ToStatus), 0))
 	}
 	if it.VulnClass != "" && it.VulnClass != it.Title() {
-		fmt.Fprintf(b, locale.T("**유형**: %s\n", "**種類**: %s\n"), markdownText(it.VulnClass, 0))
+		fmt.Fprintf(b, locale.T("**種類**: %s\n"), markdownText(it.VulnClass, 0))
 	}
 	if a := assetLine(it.Assets, maxAssetsShown); a != "" {
-		fmt.Fprintf(b, locale.T("**자산**: %s\n", "**資産**: %s\n"), markdownText(a, 0))
+		fmt.Fprintf(b, locale.T("**資産**: %s\n"), markdownText(a, 0))
 	}
 	if it.Summary != "" {
 		if s := markdownText(it.Summary, maxSummaryRunes); s != "" {
-			fmt.Fprintf(b, locale.T("**개요**: %s\n", "**概要**: %s\n"), s)
+			fmt.Fprintf(b, locale.T("**概要**: %s\n"), s)
 		}
 	}
 	if it.DetailURL != "" {
-		fmt.Fprintf(b, locale.T("[상세 보기](%s)\n", "[詳細を見る](%s)\n"), it.DetailURL)
+		fmt.Fprintf(b, locale.T("[詳細を見る](%s)\n"), it.DetailURL)
 	}
 }

@@ -31,10 +31,10 @@ type mcpClient interface {
 // （stdio/http/sse）と URL はワイヤー識別子なので原文を維持し、UI の mcpPage（転送方式・コマンド・
 // リモート URL）と表記を合わせる。
 var (
-	errMCPStdioNoCommand      = locale.T("stdio 전송 방식에 명령이 없습니다", "stdio の転送方式にコマンドがありません")
-	errMCPHTTPNoURL           = locale.T("http 전송 방식에 URL 이 없습니다", "http の転送方式に URL がありません")
-	errMCPSSENoURL            = locale.T("sse 전송 방식에 URL 이 없습니다", "sse の転送方式に URL がありません")
-	errMCPUnknownTransportFmt = locale.T("알 수 없는 전송 방식입니다: %q", "不明な転送方式です: %q")
+	errMCPStdioNoCommand      = locale.T("stdio の転送方式にコマンドがありません")
+	errMCPHTTPNoURL           = locale.T("http の転送方式に URL がありません")
+	errMCPSSENoURL            = locale.T("sse の転送方式に URL がありません")
+	errMCPUnknownTransportFmt = locale.T("不明な転送方式です: %q")
 )
 
 // connectMCP dials one MCP server per its transport. Callers must Close the client.
@@ -80,7 +80,7 @@ func (s *Server) discoverAndCacheMCP(ctx context.Context, m *db.MCPServer) error
 	if err := s.m.pg.SaveMCPTools(m.ID, tools); err != nil {
 		return err
 	}
-	log.Printf(locale.T("[mcp] %s 에서 도구 %d개를 발견해 캐시했습니다", "[mcp] %s でツール%d件を見つけ、キャッシュしました"), m.Name, len(tools))
+	log.Printf(locale.T("[mcp] %s でツール%d件を見つけ、キャッシュしました"), m.Name, len(tools))
 	return nil
 }
 
@@ -91,7 +91,7 @@ func (s *Server) discoverAndCacheMCP(ctx context.Context, m *db.MCPServer) error
 func (s *Server) discoverEmptyMCPsOnStartup() {
 	servers, err := s.m.pg.ListMCP()
 	if err != nil {
-		log.Printf(locale.T("[mcp] 시작 시 자동 발견: 목록을 읽지 못했습니다: %v", "[mcp] 起動時の自動検出: 一覧を読み取れませんでした: %v"), err)
+		log.Printf(locale.T("[mcp] 起動時の自動検出: 一覧を読み取れませんでした: %v"), err)
 		return
 	}
 	for _, m := range servers {
@@ -100,7 +100,7 @@ func (s *Server) discoverEmptyMCPsOnStartup() {
 		}
 		ctx, cancel := context.WithTimeout(s.ctx, 90*time.Second)
 		if err := s.discoverAndCacheMCP(ctx, m); err != nil {
-			log.Printf(locale.T("[mcp] 시작 시 %s 자동 발견에 실패했습니다: %v", "[mcp] 起動時の %s の自動検出に失敗しました: %v"), m.Name, err)
+			log.Printf(locale.T("[mcp] 起動時の %s の自動検出に失敗しました: %v"), m.Name, err)
 		}
 		cancel()
 	}

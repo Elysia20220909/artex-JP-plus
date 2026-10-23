@@ -1,13 +1,13 @@
-[韓国語](README.ko.md) · 日本語 · [English](README.en.md)
+日本語 · [English](README.en.md)
 
 # ARTEX 検知ルール（Suricata / ネットワーク）
 
-> このリポジトリの正本は日本語です。韓国語 UI は `ARTEX_LOCALE=ko`（フロントエンドは `NEXT_PUBLIC_LOCALE=ko`）で選びます。
+> このリポジトリの正本は日本語です。`ARTEX_LOCALE=ko` と `NEXT_PUBLIC_LOCALE=ko` は廃止され、日本語になります。
 
 [Sigma ルール](../sigma/) のネットワーク層の対です。この [Suricata](https://suricata.io) シグネチャは
 ネットワーク上で観測される二種類の ARTEX の成果物を扱い、すべての指標は推定ではなく、このリポジトリの
 ソースで確認した文字列または行動に根拠を置きます。ホスト・ログ・SIEM の層は [`../sigma/`](../sigma/) に
-あり、全体像は防御ガイド（[defense.md](../../docs/defense.md)（日本語の正本）。韓国語は [defense-ko.md](../../docs/defense-ko.md)、英語は [defense-en.md](../../docs/defense-en.md)）が
+あり、全体像は防御ガイド（[defense.md](../../docs/defense.md)（日本語の正本）。韓国語は [defense.md](../../docs/defense.md)、英語は [defense-en.md](../../docs/defense-en.md)）が
 説明します。
 
 ## ルール: [`artex.rules`](artex.rules)

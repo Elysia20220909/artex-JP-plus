@@ -25,15 +25,15 @@ func TestTriggerErrorConstantsLocalized(t *testing.T) {
 // pgCreateTrigger・pgUpdateTrigger が writeErr(400, msg) でユーザーにそのまま出す。
 func TestValidateTriggerLocalized(t *testing.T) {
 	if msg := validateTrigger(&triggerReq{}); msg != errTriggerNoCondition {
-		t.Fatalf("조건 누락 문구 = %q, 기대 = %q", msg, errTriggerNoCondition)
+		t.Fatalf("条件欠落の文言 = %q, 期待 = %q", msg, errTriggerNoCondition)
 	}
 	if msg := validateTrigger(&triggerReq{OnToolCall: true}); msg != errTriggerToolSetEmpty {
-		t.Fatalf("도구 미선택 문구 = %q, 기대 = %q", msg, errTriggerToolSetEmpty)
+		t.Fatalf("ツール未選択の文言 = %q, 期待 = %q", msg, errTriggerToolSetEmpty)
 	}
 	if msg := validateTrigger(&triggerReq{OnFinding: true}); msg != "" {
-		t.Fatalf("유효 입력 문구 = %q, 기대 = 빈 문자열", msg)
+		t.Fatalf("有効な入力の文言 = %q, 期待 = 空文字列", msg)
 	}
 	if msg := validateTrigger(&triggerReq{OnToolCall: true, ToolNames: []string{"nmap"}}); msg != "" {
-		t.Fatalf("유효 도구 호출 문구 = %q, 기대 = 빈 문자열", msg)
+		t.Fatalf("有効なツール呼び出しの文言 = %q, 期待 = 空文字列", msg)
 	}
 }

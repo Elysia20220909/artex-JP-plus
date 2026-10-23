@@ -1,4 +1,3 @@
-> 韓国語版は [attack-range-aws-deployment-2026-10-11.ko.md](attack-range-aws-deployment-2026-10-11.ko.md) です。
 
 # AWS Attack Range の手動運用構築記録
 

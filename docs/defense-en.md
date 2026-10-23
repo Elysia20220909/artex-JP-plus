@@ -1,8 +1,8 @@
 # Defending Against and Detecting Autonomous AI Attacks
 
-> This document helps **defenders** understand how an **autonomous AI penetration agent** such as ARTEX operates, so that you can build the capability to **detect and block** such attacks. It is not a guide to carrying out attacks. Use everything here only to protect systems you own or have explicit written authorization to test. Probing or attacking someone else's information and communications network without authorization is itself a crime (see the [security and misuse warning in the top-level README](../README.en.md)).
+> This document helps **defenders** understand how an **autonomous AI penetration agent** such as ARTEX operates, so that you can build the capability to **detect and block** such attacks. It is not a guide to carrying out attacks. Use everything here only to protect systems you own or have explicit written authorization to test. Probing or attacking someone else's system without authorization can violate the **Act on Prohibition of Unauthorized Computer Access** or **Penal Code** Article 234-2. Not every probe is a crime under those statutes (see the [legal notice in the top-level README](../README.en.md)).
 >
-> 한국어판: **[자율 AI 공격 방어·탐지 가이드 (defense-ko.md)](defense-ko.md)**.
+> 日本語: **[自律型 AI 攻撃の防御・検知ガイド (defense.md)](defense.md)**.
 
 An autonomous AI attack tool turns a penetration test — once a manual process a single operator ran by hand — into a 24/7 automated process in which an LLM agent **breaks goals down on its own, executes real tools, and accumulates discoveries**. The adversary a defender faces shifts from "one skilled attacker" to "a swarm of agents that never tire and never rest." This guide sets out what that shift demands of detection and response.
 
@@ -84,7 +84,7 @@ An autonomous agent targets the **same weaknesses** a human attacker does, but r
 The first and most reliable entry point an autonomous agent targets is not a clever zero-day but a **known, already-disclosed vulnerability left exposed and unpatched**. Typical targets are perimeter devices (VPNs, firewalls), externally reachable management/operations consoles, application servers, middleware, and frameworks (for example widely exploited WebLogic- or Struts-class software), and **auxiliary systems attached for partners, recruitment, or employees rather than the main service**. An autonomous agent enumerates the exposed surface automatically from its asset graph, then targets n-days with public exploits (PoCs) **before the patch is applied**, across hundreds of assets at once. The speed of this find-an-exposed-weakness-and-try-it loop is where the asymmetry with a human attacker opens up.
 
 - **Reduce the attack surface.** Continuously maintain an inventory of internet-exposed assets, management consoles, and auxiliary systems, and move anything that does not need to be external behind the internal network, a VPN, or an allowlist.
-- **Patch known vulnerabilities fast.** Disclosed vulnerabilities (n-days) in perimeter devices, web servers, application servers, and middleware are an autonomous agent's top target, so keep the patch-application interval as short as possible, starting with components that have public PoCs. To decide what to patch first, use a catalog of vulnerabilities with confirmed in-the-wild exploitation as a prioritization input: cross-reference the [CISA KEV (Known Exploited Vulnerabilities) catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) with the domestic advisories in 7.1 (KISA / Boho Nara). Relying on a living official list like this, rather than pinning specific CVE numbers in a document, keeps you from falling behind as an autonomous agent shifts to whichever n-day is circulating next.
+- **Patch known vulnerabilities fast.** Disclosed vulnerabilities (n-days) in perimeter devices, web servers, application servers, and middleware are an autonomous agent's top target, so keep the patch-application interval as short as possible, starting with components that have public PoCs. To decide what to patch first, use a catalog of vulnerabilities with confirmed in-the-wild exploitation as a prioritization input: cross-reference the [CISA KEV (Known Exploited Vulnerabilities) catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) with the advisories in 7.1 (IPA and JVN). Relying on a living official list like this, rather than pinning specific CVE numbers in a document, keeps you from falling behind as an autonomous agent shifts to whichever n-day is circulating next.
 - **Tighten interfaces that must stay exposed.** For management/operations interfaces you cannot avoid exposing, add source restrictions (IP allowlists), MFA, and a VPN to block unauthenticated enumeration itself.
 - **Manage auxiliary systems to the same standard as the main service.** Keep partner, recruitment, and employee auxiliary systems at the same patch and monitoring level as the main service. The entry point an autonomous agent works through is often one of these auxiliary paths rather than the main service. Hardening of the authentication flow itself continues in 3.2 below.
 
@@ -156,7 +156,7 @@ description: |
     signature; tune the count and window to your own baseline. On its own this leg is low signal
     and earns weight only inside the correlation below.
 references:
-    - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense-ko.md
+    - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense.md
     - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense-en.md
 author: artex-ko defense guide (generic template)
 date: 2026-10-07
@@ -186,7 +186,7 @@ description: |
     correlation below. Extend the marker list to your own probe corpus and WAF categories; it is
     a coarse proxy for the broader "adapts requests to responses" behaviour the guide describes.
 references:
-    - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense-ko.md
+    - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense.md
     - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense-en.md
 author: artex-ko defense guide (generic template)
 date: 2026-10-07
@@ -219,7 +219,7 @@ description: |
     often expose weaker identity-verification endpoints than the main service and belong here
     too. This leg is broad by design and is only meaningful inside the correlation below.
 references:
-    - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense-ko.md
+    - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense.md
     - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense-en.md
 author: artex-ko defense guide (generic template)
 date: 2026-10-07
@@ -257,7 +257,7 @@ description: |
     session identifier if you have one) and tune the window to your baseline. If three legs are
     too strict and miss cases, relax to any two of the three.
 references:
-    - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense-ko.md
+    - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense.md
     - https://github.com/jiwoochris/artex-ko/blob/main/docs/defense-en.md
 author: artex-ko defense guide (generic template)
 date: 2026-10-07
@@ -355,27 +355,32 @@ Static indicators (ports, User-Agents, markers) can be changed or deleted by an 
 
 ---
 
-## 7. Korean official channels: indicators, advisories, and reporting duties
+## 7. Japanese official channels: advisories and reports
 
-Defending teams in Korea should take their indicators of compromise and security advisories from official channels, and, when an incident occurs, meet the reporting duties the law sets. Make the official sources below your first reference instead of circulating unofficial lists.
+Teams defending systems in Japan should take vulnerability information and advisories from official channels, and, when an incident occurs, check the reports that actually apply to them. Make the official sources below your first reference instead of circulating unofficial lists. What follows is a summary, not legal advice. Confirm scope, deadlines, and procedure against the current statute and each authority's own guidance. Korea's 72-hour personal-data notice and 24-hour network-incident notice are not Japanese deadlines.
 
-### 7.1 Where to get indicators and advisories
+### 7.1 Where to get advisories
 
-- **KISA (Korea Internet & Security Agency), via [Boho Nara / KrCERT/CC](https://www.boho.or.kr)**, publishes security advisories, vulnerability notices, and incident-response information, and shares threat intelligence across organizations through C-TAS (the Cyber Threat Analysis and Sharing system; unlike the open portal, C-TAS is shared among enrolled organizations and takes a separate application).
-- **[FSI (Financial Security Institute)](https://www.fsec.or.kr)** shares intrusion and threat information across the financial sector (the finance-sector ISAC). If you are in finance, watch this channel as well.
-- **[PIPC (Personal Information Protection Commission)](https://www.pipc.go.kr)** publishes the criteria for breach notification and the guidance on protective measures.
+- **[IPA (Information-technology Promotion Agency)](https://www.ipa.go.jp/security/)** publishes information-security alerts and vulnerability information.
+- **[JPCERT/CC](https://www.jpcert.or.jp/)** coordinates incident response and publishes advisories.
+- **[JVN (Japan Vulnerability Notes)](https://jvn.jp/)** is the vulnerability catalog that IPA and JPCERT/CC publish together.
+- The **[Personal Information Protection Commission](https://www.ppc.go.jp/)** publishes guidance on leak reports under the Act on the Protection of Personal Information, and the related guidelines.
 
-These channels are exactly what the section 5 hardening checklist means by "take official indicators of compromise from a trusted source." Even an official IoC is applied only after you review its validity window and false-blocking risk, the same principle explained in section 2, "Why IP-address blocking is a weak first line of defense."
+These are the domestic sources the section 5 hardening checklist means by "take official indicators of compromise from a trusted source." Even an official notice is applied only after you review its validity window and false-blocking risk, the same principle explained in section 2, "Why IP-address blocking is a weak first line of defense."
 
-### 7.2 Reporting duties under Korean law
+### 7.2 Reports under Japanese law
 
-Because autonomous attacks spread fast, build the statutory reporting steps into your section 6 incident-response procedure in advance. The following is a summary; confirm the exact scope, deadlines, and conditions against each authority's current rules.
+Because autonomous attacks spread fast, write into your section 6 incident-response procedure, in advance, whether a report applies to you and who owns it.
 
-- **Personal-data breach:** under Article 34 of the Personal Information Protection Act, within 72 hours of becoming aware of the breach, report to the PIPC or KISA and notify the affected data subjects (the reporting conditions include a breach affecting 1,000 or more data subjects, a breach of sensitive or unique-identifier data, and a breach caused by unlawful external access).
-- **Security incident:** under the Network Act, an information and communications service provider reports the incident to the Ministry of Science and ICT and KISA (KrCERT/CC) within 24 hours of becoming aware of it.
-- **Financial companies:** under financial-sector supervisory rules you may additionally have to report to bodies such as the Financial Supervisory Service and FSI, so check those rules as well.
-
-To actually file: report a security incident through [Boho Nara](https://www.boho.or.kr) or by calling 118 with no area code (the KISA cyber help center), and a personal-data breach through the PIPC [personal-information portal](https://www.privacy.go.kr). The deadlines are short, so record the responsible owner and the contact path in your section 6 incident-response procedure in advance.
+- **Leakage of personal data (a personal information handling business operator).** Article 26(1) of the **Act on the Protection of Personal Information** requires a report when a situation that the Personal Information Protection Commission Rules define as likely to harm individual rights and interests has occurred. Under Article 7 of the Rules, that covers leakage, loss, or damage — or a risk of it — in any of the following cases. Personal data protected by advanced encryption or another measure necessary to protect individual rights and interests is excluded, as the Rules provide.
+  1. The data includes special-care-required personal information (要配慮個人情報).
+  2. Misuse of the data may cause property damage.
+  3. The leakage results from an act against that business operator that may have been done for a wrongful purpose. This includes personal information the operator has acquired, or is trying to acquire, that is intended to be handled as personal data.
+  4. The number of persons concerned exceeds 1,000. The threshold is "more than 1,000," not "1,000 or more."
+  Article 8 of the Rules requires a prompt report of the facts known at that time, and a report of the prescribed matters within **30 days** of learning of the situation (**60 days** when the situation is item 3). Commission guidance describes "promptly" as a rule of thumb of about three to five days. That figure is guidance, not a statutory 72-hour deadline. Notice to the person is Article 26(2) of the Act and Article 10 of the Rules. An entrusted operator notifying the entrusting operator is the proviso to Article 26(1) and Article 9 of the Rules. Where authority is delegated under Article 150(1), the report goes to the competent minister. The categories above are for a personal information handling business operator. Administrative organs have separate criteria. Sources: the [Act on e-Gov](https://laws.e-gov.go.jp/law/415AC0000000057), the [Rules on e-Gov](https://laws.e-gov.go.jp/law/428M60020000003), and the [Commission's leak-report page](https://www.ppc.go.jp/personalinfo/legal/leakAction/).
+- **Telecommunications-business accidents.** The reporting duty in Article 28 of the **Telecommunications Business Act** applies to a **telecommunications carrier**. It does not require every organization to report an incident within 24 hours. A carrier reports, without delay and with the reason or cause, to the Minister for Internal Affairs and Communications: a partial suspension of telecommunications business under Article 8(2); leakage of communications secrecy; for a carrier designated under Article 27-5, leakage of the specified user information that the MIC ordinance designates from among the information in Article 27-5(ii); any other serious accident the ordinance defines; and a situation the ordinance defines as one in which those accidents are likely to occur. For a secrecy leak, the Ministry's procedure page describes a prompt first report and a detailed report within 30 days of learning of the case. That 30-day step is the ordinance and the Ministry's procedure, not the words "without delay" in Article 28. Sources: the [Telecommunications Business Act](https://laws.e-gov.go.jp/law/359AC0000000086) and the [Ministry's secrecy-leak page](https://www.soumu.go.jp/main_sosiki/joho_tsusin/d_syohi/rouei_houkoku.html). The statute that prohibits unauthorized access itself is the Act on Prohibition of Unauthorized Computer Access, not the Telecommunications Business Act.
+- **Harm from unauthorized computer access.** The Act on Prohibition of Unauthorized Computer Access does not impose a single nationwide 24-hour report on every organization. One place to consult is a prefectural police cybercrime desk. The National Police Agency directory is at [npa.go.jp/bureau/cyber](https://www.npa.go.jp/bureau/cyber/).
+- **Finance.** The Banking Act, other industry statutes, or Financial Services Agency supervision may require a separate report. This document does not set that deadline or that addressee. Check the [Financial Services Agency](https://www.fsa.go.jp/) and the rules that apply to your organization.
 
 ---
 
@@ -383,7 +388,7 @@ To actually file: report a security incident through [Boho Nara](https://www.boh
 
 - Upstream project: [Autumn-27/ARTEX](https://github.com/Autumn-27/ARTEX) (AGPL-3.0). This document is the defensive material of its Korean-edition repository.
 - The top-level [README security and misuse warning, scope of use, and legal notice](../README.en.md).
-- This edition is localized for Korea; where personal data is involved, Korean law (the Network Act and the Personal Information Protection Act) applies. Unauthorized testing is a crime in most jurisdictions regardless — always secure written authorization and an agreed scope first.
+- The Japanese statutes this edition names are the Act on Prohibition of Unauthorized Computer Access for unauthorized access, Penal Code Article 234-2 for computer damage or misuse that obstructs someone's business, and the Act on the Protection of Personal Information for handling personal information. Each applies when its own elements are met. Unauthorized testing can also be unlawful where the target system is located. Secure written authorization and an agreed scope first.
 - Standard references for general web-security hardening: [OWASP Top 10](https://owasp.org/www-project-top-ten/), [OWASP ASVS (Application Security Verification Standard)](https://owasp.org/www-project-application-security-verification-standard/), [OWASP API Security Top 10](https://api-security.owasp.org/).
 
 > This guide is continually expanded to support defense and detection capability. Suggestions for additional detection rules or hardening items are welcome as repository issues.

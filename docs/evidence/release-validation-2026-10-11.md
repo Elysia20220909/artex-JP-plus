@@ -1,4 +1,3 @@
-> 韓国語版は [release-validation-2026-10-11.ko.md](release-validation-2026-10-11.ko.md) です。
 
 # ソース配布の検証 — 2026-10-11（利用ガイド追加の前）
 

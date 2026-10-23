@@ -30,7 +30,7 @@ func liveCycleID(w http.ResponseWriter, r *http.Request) (int64, bool) {
 	w.Header().Set("Cache-Control", "no-store")
 	id, ok := pathInt(r, "id")
 	if !ok || id <= 0 {
-		writeErr(w, 400, locale.T("올바른 Closed-loop 실행 ID를 입력하세요", "正しい Closed-loop の実行 ID を入力してください"))
+		writeErr(w, 400, locale.T("正しい Closed-loop の実行 ID を入力してください"))
 		return 0, false
 	}
 	return id, true
@@ -247,7 +247,7 @@ func (s *Server) collectClosedLoopLive(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !complete {
-		writeErr(w, 409, locale.T("실제 실행 종료 후 60초의 관측 기간이 끝난 뒤 수집해 주세요", "実際の実行が終わってから60秒の観測期間が終わったあとに、収集してください"))
+		writeErr(w, 409, locale.T("実際の実行が終わってから60秒の観測期間が終わったあとに、収集してください"))
 		return
 	}
 	scope := investigation.Scope{Target: c.LogTarget, PathPrefix: c.LogPath, Start: q.Start, End: q.End}
@@ -256,7 +256,7 @@ func (s *Server) collectClosedLoopLive(w http.ResponseWriter, r *http.Request) {
 	if execution.SourceKind == "file" {
 		native, err = pg.GetLatestClosedLoopNativeAssessment(r.Context(), c.FindingID, execution.ID)
 		if err != nil {
-			writeErr(w, 409, locale.T("이 실행의 감사·경보 파일을 먼저 업로드하세요", "この実行の監査・アラートのファイルを先にアップロードしてください"))
+			writeErr(w, 409, locale.T("この実行の監査・アラートのファイルを先にアップロードしてください"))
 			return
 		}
 		var snapshot struct {
@@ -272,7 +272,7 @@ func (s *Server) collectClosedLoopLive(w http.ResponseWriter, r *http.Request) {
 		scope.Start, scope.End = q.Start, q.End
 		shadow, err = securitysource.EvaluateClosedLoopFile(securitysource.Config{CorrelationField: snapshot.Config.CorrelationField}, q, scope, c.LogMapping, c.BaselineRule, candidate, native.Evidence)
 		if shadow == nil {
-			writeErr(w, 400, locale.T("업로드 원본·실행 ID·필드 매핑을 확인하세요", "アップロードの元データ・実行 ID・フィールドの対応付けを確認してください"))
+			writeErr(w, 400, locale.T("アップロードの元データ・実行 ID・フィールドの対応付けを確認してください"))
 			return
 		}
 	} else {
@@ -288,21 +288,21 @@ func (s *Server) collectClosedLoopLive(w http.ResponseWriter, r *http.Request) {
 		}
 		auth, authErr := s.securitySourceCredentials(source)
 		if authErr != nil {
-			writeErr(w, 409, locale.T("저장된 보안 로그 인증 정보를 확인하세요", "保存されたセキュリティログの認証情報を確認してください"))
+			writeErr(w, 409, locale.T("保存されたセキュリティログの認証情報を確認してください"))
 			return
 		}
 		select {
 		case defenseCollectSlots <- struct{}{}:
 			defer func() { <-defenseCollectSlots }()
 		default:
-			writeErr(w, 429, locale.T("다른 증거 수집이 진행 중입니다. 잠시 후 다시 시도하세요", "別の証跡収集が進行中です。しばらくしてから、もう一度お試しください"))
+			writeErr(w, 429, locale.T("別の証跡収集が進行中です。しばらくしてから、もう一度お試しください"))
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 60*time.Second)
 		defer cancel()
 		evidence, fetchErr := securitysource.Fetch(ctx, source.Config, auth, q)
 		if fetchErr != nil {
-			evidence = &securitysource.Evidence{Complete: false, CollectedAt: time.Now().UTC(), WindowStart: q.Start, WindowEnd: q.End, Warnings: []string{locale.T("실제 감사·경보 검색이 실패했습니다. 수집 근거가 부족합니다", "実際の監査・アラートの検索に失敗しました。収集の根拠が不足しています")}, Events: []securitysource.Event{}}
+			evidence = &securitysource.Evidence{Complete: false, CollectedAt: time.Now().UTC(), WindowStart: q.Start, WindowEnd: q.End, Warnings: []string{locale.T("実際の監査・アラートの検索に失敗しました。収集の根拠が不足しています")}, Events: []securitysource.Event{}}
 		}
 		native, err = pg.SaveDefenseAssessment(ctx, c.FindingID, execution.ID, evidence)
 		if err != nil {
@@ -311,7 +311,7 @@ func (s *Server) collectClosedLoopLive(w http.ResponseWriter, r *http.Request) {
 		}
 		shadow, err = securitysource.FetchClosedLoopRules(ctx, source.Config, auth, q, scope, c.LogMapping, c.BaselineRule, candidate)
 		if shadow == nil {
-			writeErr(w, 502, locale.T("구조화된 규칙 평가 검색을 시작하지 못했습니다. 원본 필드 매핑을 확인하세요", "構造化されたルール評価の検索を開始できませんでした。元のフィールドの対応付けを確認してください"))
+			writeErr(w, 502, locale.T("構造化されたルール評価の検索を開始できませんでした。元のフィールドの対応付けを確認してください"))
 			return
 		}
 	}

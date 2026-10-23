@@ -16,18 +16,18 @@ import (
 
 const maxChatMentions = 10
 
-// User-facing @メンション（引用） error messages surfaced through the HTTP API, localized
-// to Korean (BRIEF の現地化方針). 用語: 引用→인용（UI の mentionTextarea 名前空間と
+// User-facing @メンション（引用） error messages surfaced through the HTTP API, in
+// Japanese (BRIEF の現地化方針). 用語: 引用→引用（UI の mentionTextarea 名前空間と
 // 揃える）。ここで保つ対象はない。ワイヤートークンのラベル（chatMentionPattern・
 // chatMentionKinds）と、エージェント入力スナップショットのヘッダー・切り詰め表示（composeChatMentionMessage
 // の中）は表示文言ではなく頭脳入力の形式なので、原文のままにする。
 var (
-	errChatMentionBadID       = locale.T("인용 ID 가 올바르지 않습니다. 다시 선택해 주세요", "引用 ID が正しくありません。もう一度選択してください")
-	errChatMentionTooMany     = locale.T("메시지 한 건에는 레코드를 최대 10개까지 인용할 수 있습니다", "1件のメッセージで引用できるレコードは最大10件です")
-	errChatMentionBadSearch   = locale.T("인용 유형이 올바르지 않거나 검색어가 200자를 초과했습니다", "引用の種類が正しくないか、検索語が200文字を超えています")
-	errChatMentionDataUnavail = locale.T("인용 데이터를 현재 사용할 수 없습니다", "引用データは現在使えません")
-	errChatMentionTooLarge    = locale.T("인용한 내용이 너무 큽니다. 인용 레코드를 줄인 뒤 다시 시도해 주세요", "引用した内容が大きすぎます。引用するレコードを減らしてから、もう一度お試しください")
-	errChatMentionNotFoundFmt = locale.T("인용한 %s #%d 레코드가 존재하지 않거나 유형이 일치하지 않습니다. 제거한 뒤 다시 선택해 주세요", "引用した %s #%d のレコードが存在しない、または種類が一致しません。削除してから、もう一度選択してください")
+	errChatMentionBadID       = locale.T("引用 ID が正しくありません。もう一度選択してください")
+	errChatMentionTooMany     = locale.T("1件のメッセージで引用できるレコードは最大10件です")
+	errChatMentionBadSearch   = locale.T("引用の種類が正しくないか、検索語が200文字を超えています")
+	errChatMentionDataUnavail = locale.T("引用データは現在使えません")
+	errChatMentionTooLarge    = locale.T("引用した内容が大きすぎます。引用するレコードを減らしてから、もう一度お試しください")
+	errChatMentionNotFoundFmt = locale.T("引用した %s #%d のレコードが存在しない、または種類が一致しません。削除してから、もう一度選択してください")
 )
 
 // chatMentionKindLabel: 利用者に見えるエラーだけで使う、表示専用の韓国語ラベル。
@@ -35,8 +35,8 @@ var (
 // chatMentionKinds）とエージェント入力（ref.Name、composeChatMentionMessage の中）は
 // 中国語ラベルをそのまま保つ。フロントのメンションチップ表示 i18n（F30）とは別件である。
 var chatMentionKindLabel = map[string]string{
-	"finding": locale.T("취약점", "脆弱性"), "asset": locale.T("자산", "資産"), "company": locale.T("기업", "企業"), "endpoint": locale.T("엔드포인트", "エンドポイント"),
-	"ip": "IP", "app": locale.T("앱", "アプリ"), "root_domain": locale.T("도메인", "ドメイン"), "subdomain": locale.T("서브도메인", "サブドメイン"), "service": locale.T("서비스", "サービス"),
+	"finding": locale.T("脆弱性"), "asset": locale.T("資産"), "company": locale.T("企業"), "endpoint": locale.T("エンドポイント"),
+	"ip": "IP", "app": locale.T("アプリ"), "root_domain": locale.T("ドメイン"), "subdomain": locale.T("サブドメイン"), "service": locale.T("サービス"),
 }
 
 // The visible token survives drafts, uploads, retries and conversation history.

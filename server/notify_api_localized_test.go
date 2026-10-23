@@ -41,11 +41,11 @@ func TestNotifyChannelLookupErrLocalized(t *testing.T) {
 	rec := httptest.NewRecorder()
 	notifyChannelLookupErr(rec, db.ErrNotificationChannelNotFound)
 	if rec.Code != 404 {
-		t.Fatalf("상태 코드 = %d, 기대 = 404 (본문 %q)", rec.Code, rec.Body.String())
+		t.Fatalf("ステータスコード = %d, 期待 = 404 (本文 %q)", rec.Code, rec.Body.String())
 	}
 	got := decodeErrorField(t, rec.Body.Bytes())
 	if got != notifyErrChannelNotFound {
-		t.Fatalf("응답 문구 = %q, 기대 = %q", got, notifyErrChannelNotFound)
+		t.Fatalf("応答文言 = %q, 期待 = %q", got, notifyErrChannelNotFound)
 	}
 	assertKoreanError(t, "channel_not_found", got)
 }
@@ -56,13 +56,13 @@ func TestNotifyTestMessageLocalized(t *testing.T) {
 	const base = "https://artex.example.test"
 	msg := notifyTestMessage(base)
 	if len(msg.Items) != 1 {
-		t.Fatalf("테스트 메시지 항목 수 = %d, 기대 = 1", len(msg.Items))
+		t.Fatalf("テストメッセージの項目数 = %d, 期待 = 1", len(msg.Items))
 	}
 	item := msg.Items[0]
 	assertKoreanError(t, "test.name", item.Name)
 	assertKoreanError(t, "test.class", item.VulnClass)
 	assertKoreanError(t, "test.summary", item.Summary)
 	if msg.HomeURL != base || item.DetailURL != base {
-		t.Fatalf("링크 보존 실패: HomeURL=%q DetailURL=%q (기대 %q)", msg.HomeURL, item.DetailURL, base)
+		t.Fatalf("リンクの保持に失敗しました: HomeURL=%q DetailURL=%q (期待 %q)", msg.HomeURL, item.DetailURL, base)
 	}
 }

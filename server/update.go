@@ -25,13 +25,13 @@ import (
 // フロントエンド（system/settings の update-card）が progress.message・reason・writeErr の
 // 本文をそのまま描画するので、韓国語のままにする。ログと中国語コメントは Z2（ログ最下位）なので範囲外。
 var (
-	updateMsgPreparing          = locale.T("준비 중…", "準備中…")
-	updateMsgFailed             = locale.T("업데이트 실패", "アップデートに失敗しました")
-	updateMsgStaged             = locale.T("새 버전이 준비되었습니다. 재시작 중…", "新しいバージョンの準備ができました。再起動しています…")
-	updateErrNotReleaseFmt      = locale.T("현재 버전 %q 은(는) 정식 릴리스 버전이 아니므로 원클릭 업데이트를 사용할 수 없습니다", "現在のバージョン %q は正式なリリース版ではないため、ワンクリックアップデートは使えません")
-	updateErrAlreadyLatestFmt   = locale.T("이미 최신 버전입니다 (%s)", "すでに最新バージョンです (%s)")
-	updateErrInProgress         = locale.T("이미 업데이트가 진행 중입니다", "すでにアップデートが進行中です")
-	updateErrRollbackInProgress = locale.T("업데이트가 진행 중이어서 롤백할 수 없습니다", "アップデートが進行中のため、ロールバックできません")
+	updateMsgPreparing          = locale.T("準備中…")
+	updateMsgFailed             = locale.T("アップデートに失敗しました")
+	updateMsgStaged             = locale.T("新しいバージョンの準備ができました。再起動しています…")
+	updateErrNotReleaseFmt      = locale.T("現在のバージョン %q は正式なリリース版ではないため、ワンクリックアップデートは使えません")
+	updateErrAlreadyLatestFmt   = locale.T("すでに最新バージョンです (%s)")
+	updateErrInProgress         = locale.T("すでにアップデートが進行中です")
+	updateErrRollbackInProgress = locale.T("アップデートが進行中のため、ロールバックできません")
 )
 
 // restartCh 在升级就绪或回滚完成后关闭，main 收到后以 ExitRestart 退出。

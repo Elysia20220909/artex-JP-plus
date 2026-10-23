@@ -32,7 +32,7 @@ func hasHanzi(s string) bool { return localetest.ChineseLeak(s) }
 func assertKoreanError(t *testing.T, label string, err error) {
 	t.Helper()
 	if err == nil {
-		t.Fatalf("%s: 오류를 기대했으나 nil 이었습니다", label)
+		t.Fatalf("%s: エラーを期待しましたが nil でした", label)
 	}
 	localetest.Assert(t, label, err.Error())
 }
@@ -58,13 +58,13 @@ func TestCheckURLErrorsLocalized(t *testing.T) {
 	nonHTTPS := checkURL(mustParse(t, "http://api.github.com/x"))
 	assertKoreanError(t, "non-https", nonHTTPS)
 	if !strings.Contains(nonHTTPS.Error(), "HTTPS") {
-		t.Errorf("non-https 오류에 HTTPS 표기가 없습니다: %q", nonHTTPS.Error())
+		t.Errorf("non-https のエラーに HTTPS の表記がありません: %q", nonHTTPS.Error())
 	}
 
 	nonGitHub := checkURL(mustParse(t, "https://evil.example.com/x"))
 	assertKoreanError(t, "non-github-host", nonGitHub)
 	if !strings.Contains(nonGitHub.Error(), "GitHub") {
-		t.Errorf("non-github 오류에 GitHub 표기가 없습니다: %q", nonGitHub.Error())
+		t.Errorf("non-github のエラーに GitHub の表記がありません: %q", nonGitHub.Error())
 	}
 }
 
@@ -76,7 +76,7 @@ func TestFetchLatestErrorsLocalized(t *testing.T) {
 	_, errRate := FetchLatest(ctx, stubClient(http.StatusForbidden, ""))
 	assertKoreanError(t, "rate-limited", errRate)
 	if !strings.Contains(errRate.Error(), "60") {
-		t.Errorf("요청 제한 오류에 60 표기가 없습니다: %q", errRate.Error())
+		t.Errorf("レート制限のエラーに 60 の表記がありません: %q", errRate.Error())
 	}
 
 	_, errNF := FetchLatest(ctx, stubClient(http.StatusNotFound, ""))
@@ -85,7 +85,7 @@ func TestFetchLatestErrorsLocalized(t *testing.T) {
 	_, errStatus := FetchLatest(ctx, stubClient(http.StatusInternalServerError, ""))
 	assertKoreanError(t, "bad-status", errStatus)
 	if !strings.Contains(errStatus.Error(), "GitHub") {
-		t.Errorf("상태 오류에 GitHub 표기가 없습니다: %q", errStatus.Error())
+		t.Errorf("ステータスエラーに GitHub の表記がありません: %q", errStatus.Error())
 	}
 
 	_, errJSON := FetchLatest(ctx, stubClient(http.StatusOK, "{not json"))
@@ -94,7 +94,7 @@ func TestFetchLatestErrorsLocalized(t *testing.T) {
 	_, errTag := FetchLatest(ctx, stubClient(http.StatusOK, "{}"))
 	assertKoreanError(t, "missing-tag", errTag)
 	if !strings.Contains(errTag.Error(), "tag") {
-		t.Errorf("tag 누락 오류에 tag 표기가 없습니다: %q", errTag.Error())
+		t.Errorf("tag 欠落のエラーに tag の表記がありません: %q", errTag.Error())
 	}
 }
 

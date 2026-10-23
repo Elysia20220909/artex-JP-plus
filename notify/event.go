@@ -53,7 +53,7 @@ func (i Item) Title() string {
 	if i.VulnClass != "" {
 		return i.VulnClass
 	}
-	return locale.T("(이름 없는 취약점)", "(名前のない脆弱性)")
+	return locale.T("(名前のない脆弱性)")
 }
 
 // Message 是一次渠道发送的完整内容。

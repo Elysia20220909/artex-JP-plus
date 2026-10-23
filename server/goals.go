@@ -20,8 +20,8 @@ import (
 // に固定されていて再開チェックに届かないので、頭脳入力ではない。用語は task_control.go の
 // 終了状態・一時停止の文言に合わせる（resume=再開）。
 var (
-	errGoalResumeTerminal  = locale.T("종료된 작업은 재개할 수 없습니다", "終了したタスクは再開できません")
-	errGoalResumeNotPaused = locale.T("일시정지된 작업만 재개할 수 있습니다", "一時停止したタスクのみ再開できます")
+	errGoalResumeTerminal  = locale.T("終了したタスクは再開できません")
+	errGoalResumeNotPaused = locale.T("一時停止したタスクのみ再開できます")
 )
 
 type goalSpec struct {
@@ -41,10 +41,10 @@ type goalSpec struct {
 // 初期の目標分解ラウンドと、同時実行の待機列の状態案内である。韓国語にしても頭脳入力
 // （BRIEF 境界 #1）には触れない。書式引数（%d）は形を保つ。[[G132]]
 var (
-	goalBreakdownRound0Summary       = locale.T("0차 목표 분해", "0回目の目標分解")
-	queuedConcurrencyLimitSummaryFmt = locale.T("대기열 등록: 동시 실행 상한 %d개에 도달해, 빈자리가 나면 자동으로 시작합니다", "待機列に登録: 同時実行の上限%d件に達したため、空きができると自動で開始します")
-	queuedNoLLMSummary               = locale.T("대기열 등록: 현재 실행 가능한 LLM 설정이 없어, 설정이 복구되면 자동으로 시작합니다", "待機列に登録: 現在実行できる LLM 設定がないため、設定が復旧すると自動で開始します")
-	queuedFIFOSummary                = locale.T("대기열 등록: 먼저 대기 중인 작업이 있어, FIFO 순서대로 자동으로 시작합니다", "待機列に登録: 先に待機中のタスクがあるため、FIFO の順に自動で開始します")
+	goalBreakdownRound0Summary       = locale.T("0回目の目標分解")
+	queuedConcurrencyLimitSummaryFmt = locale.T("待機列に登録: 同時実行の上限%d件に達したため、空きができると自動で開始します")
+	queuedNoLLMSummary               = locale.T("待機列に登録: 現在実行できる LLM 設定がないため、設定が復旧すると自動で開始します")
+	queuedFIFOSummary                = locale.T("待機列に登録: 先に待機中のタスクがあるため、FIFO の順に自動で開始します")
 )
 
 func (s *Server) launchTask(t *Task, seedText string, seedFirstIntent bool) {
@@ -199,8 +199,8 @@ func (s *Server) admitTaskWhen(t *Task, mode string, requirePaused bool) (queued
 	// this ordering, its already-running worker loops can claim the newly-opened
 	// intent in the gap between status=running and queued=true.
 	if shouldQueue || wasTerminal || wasPaused || wasQueued {
-		s.engine.Pause(t.ID, agent.Causef("queued_for_admission", locale.T("任务等待运行准入", "タスクは実行の受け入れを待っています"),
-			"%s", locale.T("任务正在等待并发队列或准入状态提交，本次执行已停止；只有获得运行槽后才会重新领取意图", "タスクは、並行実行のキューまたは受け入れ状態のコミットを待っており、今回の実行は停止しました。実行スロットを得てから初めて、意図を再び受け取ります")))
+		s.engine.Pause(t.ID, agent.Causef("queued_for_admission", locale.T("タスクは実行の受け入れを待っています"),
+			"%s", locale.T("タスクは、並行実行のキューまたは受け入れ状態のコミットを待っており、今回の実行は停止しました。実行スロットを得てから初めて、意図を再び受け取ります")))
 	}
 
 	status := lifecycle.Status
@@ -288,8 +288,8 @@ func (s *Server) reconcileConcurrency() {
 				continue
 			}
 			mode := s.resumeAdmissionMode(task)
-			s.engine.Pause(task.ID, agent.Causef("llm_unavailable_queued", locale.T("LLM 不可用，任务进入等待队列", "LLM が利用できないため、タスクは待機キューに入りました"),
-				"%s", locale.T("任务当前无法解析可运行的 Planner/Worker LLM，已释放并发槽；配置恢复后按队列顺序继续", "タスクは、現在、実行可能な Planner/Worker 用の LLM を解決できないため、並行実行のスロットを解放しました。設定が復旧したら、キューの順に続行します")))
+			s.engine.Pause(task.ID, agent.Causef("llm_unavailable_queued", locale.T("LLM が利用できないため、タスクは待機キューに入りました"),
+				"%s", locale.T("タスクは、現在、実行可能な Planner/Worker 用の LLM を解決できないため、並行実行のスロットを解放しました。設定が復旧したら、キューの順に続行します")))
 			if err := s.m.EnqueueTask(task.ID, mode); err != nil {
 				s.engine.Resume(task)
 				log.Printf("[concurrency] task %s 因 LLM 不可用入队失败: %v", task.ID, err)

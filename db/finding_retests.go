@@ -21,8 +21,8 @@ const FindingRetestAgentKey = "retester"
 // retestServiceRestartReason は再起動復旧（RecoverFindingRetests）が未完の再検証を封じるときに使う。
 // シングルクォートのない定数なので、SQL リテラルの位置にそのまま連結しても安全である。
 var (
-	retestNoConclusionReason   = locale.T("에이전트가 재검증 결론을 저장하지 않았습니다. 대화를 확인한 뒤 다시 재검증해 주세요", "エージェントが再検証の結論を保存しませんでした。会話を確認してから、再度再検証してください")
-	retestServiceRestartReason = locale.T("서비스가 재시작되어 재검증이 중단되었습니다. 다시 시작해 주세요", "サービスが再起動されたため、再検証が中断されました。再度開始してください")
+	retestNoConclusionReason   = locale.T("エージェントが再検証の結論を保存しませんでした。会話を確認してから、再度再検証してください")
+	retestServiceRestartReason = locale.T("サービスが再起動されたため、再検証が中断されました。再度開始してください")
 )
 
 var ErrRetestNotRunning = errors.New("本次复测已结束或尚未开始，请从漏洞详情发起新的复测")

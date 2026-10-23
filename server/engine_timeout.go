@@ -232,7 +232,7 @@ func (e *Engine) settleTask(ctx context.Context, t *Task) {
 // LLM to be ready (bounded by ctx) so a completable task isn't mis-judged timeout.
 // timeoutFinalRoundSummaryFmt は、タスクが時間超過したときの最後の計画ラウンドの、表示専用
 // 活動要約である（node_id なし・トランスクリプトにだけ出る・フィードバック経路には触れない）。[[G132]]
-var timeoutFinalRoundSummaryFmt = locale.T("작업 시간 초과 마무리·최종 판정(%d차)", "タスクのタイムアウト時の締めくくり・最終判定(%d回目)")
+var timeoutFinalRoundSummaryFmt = locale.T("タスクのタイムアウト時の締めくくり・最終判定(%d回目)")
 
 func (e *Engine) runFinalPlannerRound(ctx context.Context, t *Task) (met bool) {
 	if e.IsDeleting(t.ID) {

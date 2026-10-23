@@ -4,8 +4,8 @@
 姉妹スクリプト `check-doc-links.py` はリポジトリ内の内部リンク・アンカーだけを見て、外部 URL は
 設計上飛ばす（ネットワークに依存して flaky なので、マージゲートでは扱わない）。この
 スクリプトがその別点検を担う。README 最上部・防御ガイド・detections README が
-訪問者と防御者に辿る先として案内する外部リンク（インシデント届出窓口 boho.or.kr・
-privacy.go.kr・pipc.go.kr・fsec.or.kr、CISA KEV、OWASP・SigmaHQ・Suricata・MITRE・MISP、
+訪問者と防御者に辿る先として案内する外部リンク（注意喚起と報告の窓口 ipa.go.jp・
+jpcert.or.jp・jvn.jp・ppc.go.jp、CISA KEV、OWASP・SigmaHQ・Suricata・MITRE・MISP、
 原典デモ artex-demo.vercel.app、GitHub バッジなど）が変質・移動・閉鎖されると、静かに壊れた
 まま残る。それを定期的に、また手動で拾う。
 
@@ -20,8 +20,8 @@ privacy.go.kr・pipc.go.kr・fsec.or.kr、CISA KEV、OWASP・SigmaHQ・Suricata�
   `*.example.*`・`.test`・`.invalid`・`.local`・`.tld`）、点がなく FQDN でない名前（例: `target`）。
 
 生きているかを確認する方法（MAINTAINING.md 8.2 の教訓をコードに移したもの）
-韓国の公共・セキュリティ機関サイトは HEAD リクエストや既定の User-Agent を拒否したり、何度も
-リダイレクトしたりするので、単純な確認は健全なリンクを壊れたものと誤解する。そのためこのスクリプトは
+公開サイトのなかには、HEAD リクエストや既定の User-Agent を拒否したり、リダイレクトしたり
+するものがある。単純な確認は、生きているリンクを壊れたものと誤解しうる。そのためこのスクリプトは
 **ブラウザ User-Agent で、GET で、リダイレクトを辿りながら** 確認する。状態は三つに分ける。
 - OK: 最終状態が 2xx・3xx。リンクは有効。
 - RESTRICTED: 401・403・405・429。ホストは生きているが、確認方法がサーバのアクセス方針（ボット遮断・

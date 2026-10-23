@@ -28,18 +28,18 @@ import (
 // the exchange status, localized to Korean (BRIEF のローカライズ方針). "Worker" and
 // "メインエージェント"/"メイン対話" match the UI terms; "[btw]" log lines stay as-is.
 var (
-	sideErrCtxNotSaved        = locale.T("곁질문 컨텍스트가 아직 저장되지 않았습니다. 다시 시도해 주세요.", "ちょっと質問のコンテキストがまだ保存されていません。もう一度お試しください。")
-	sideErrModelConfigChanged = locale.T("모델 설정이 삭제되었거나 변경되었습니다. 먼저 메인 에이전트를 실행해 컨텍스트를 갱신해 주세요.", "モデル設定が削除または変更されました。先にメインエージェントを実行して、コンテキストを更新してください。")
-	sideErrServiceUnavailable = locale.T("곁질문 서비스를 사용할 수 없습니다.", "ちょっと質問サービスは使えません。")
-	sideErrTaskArchived       = locale.T("작업이 보관되었거나 삭제되는 중입니다.", "タスクはアーカイブされた、または削除中です。")
-	sideErrWorkerDeleted      = locale.T("Worker 가 삭제되었습니다.", "Worker は削除されました。")
-	sideErrBadQuestion        = locale.T("질문은 1–4000자여야 하며, 유효한 요청 ID 를 함께 보내야 합니다.", "質問は1~4000文字にし、有効なリクエスト ID を一緒に送ってください。")
-	sideErrTaskArchiving      = locale.T("작업을 보관하거나 삭제하는 중입니다.", "タスクをアーカイブまたは削除しています。")
-	sideErrRequestIDReused    = locale.T("같은 요청 ID 를 서로 다른 질문에 사용할 수 없습니다.", "同じリクエスト ID を、別の質問には使えません。")
-	sideErrNoSnapshot         = locale.T("아직 컨텍스트 스냅샷이 없습니다. 먼저 메인 에이전트를 실행해 주세요.", "まだコンテキストのスナップショットがありません。先にメインエージェントを実行してください。")
-	sideErrConcurrencyLimit   = locale.T("곁질문 요청이 동시 실행 상한에 도달했습니다. 잠시 후 다시 시도해 주세요.", "ちょっと質問のリクエストが、同時実行の上限に達しました。しばらくしてから、もう一度お試しください。")
-	sideErrAnswerStopped      = locale.T("답변이 중지되었습니다.", "回答が停止されました。")
-	sideErrAnswerTimeout      = locale.T("곁질문 답변이 120초를 초과하여 중지되었습니다.", "ちょっと質問の回答が120秒を超えたため、停止しました。")
+	sideErrCtxNotSaved        = locale.T("ちょっと質問のコンテキストがまだ保存されていません。もう一度お試しください。")
+	sideErrModelConfigChanged = locale.T("モデル設定が削除または変更されました。先にメインエージェントを実行して、コンテキストを更新してください。")
+	sideErrServiceUnavailable = locale.T("ちょっと質問サービスは使えません。")
+	sideErrTaskArchived       = locale.T("タスクはアーカイブされた、または削除中です。")
+	sideErrWorkerDeleted      = locale.T("Worker は削除されました。")
+	sideErrBadQuestion        = locale.T("質問は1~4000文字にし、有効なリクエスト ID を一緒に送ってください。")
+	sideErrTaskArchiving      = locale.T("タスクをアーカイブまたは削除しています。")
+	sideErrRequestIDReused    = locale.T("同じリクエスト ID を、別の質問には使えません。")
+	sideErrNoSnapshot         = locale.T("まだコンテキストのスナップショットがありません。先にメインエージェントを実行してください。")
+	sideErrConcurrencyLimit   = locale.T("ちょっと質問のリクエストが、同時実行の上限に達しました。しばらくしてから、もう一度お試しください。")
+	sideErrAnswerStopped      = locale.T("回答が停止されました。")
+	sideErrAnswerTimeout      = locale.T("ちょっと質問の回答が120秒を超えたため、停止しました。")
 )
 
 type sideRun struct {

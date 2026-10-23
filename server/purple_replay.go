@@ -63,7 +63,7 @@ func (s *Server) exportFindingDefenseReplay(w http.ResponseWriter, r *http.Reque
 	}
 	runID, ok := pathInt(r, "runID")
 	if !ok || runID <= 0 {
-		writeErr(w, http.StatusBadRequest, locale.T("올바른 재생 기록 ID를 입력해 주세요", "正しい再生記録 ID を入力してください"))
+		writeErr(w, http.StatusBadRequest, locale.T("正しい再生記録 ID を入力してください"))
 		return
 	}
 	pg := s.pg(w)

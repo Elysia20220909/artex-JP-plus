@@ -809,13 +809,13 @@ func ensureDefenseExecutionsFinishedTx(tx *sql.Tx, taskID int64) error {
 		return err
 	}
 	if active {
-		return fmt.Errorf(locale.T("%w: 방어 검증 재검증을 종료한 뒤 작업을 보관해 주세요", "%w: 防御検証の再検証を終了してから、タスクをアーカイブしてください"), ErrTaskArchiveState)
+		return fmt.Errorf(locale.T("%w: 防御検証の再検証を終了してから、タスクをアーカイブしてください"), ErrTaskArchiveState)
 	}
 	if err := tx.QueryRow(`SELECT EXISTS(SELECT 1 FROM finding_investigation_runs r JOIN findings f ON f.id=r.finding_id WHERE f.task_id=$1 AND r.status IN ('queued','running'))`, taskID).Scan(&active); err != nil {
 		return err
 	}
 	if active {
-		return fmt.Errorf(locale.T("%w: 침해 조사를 종료한 뒤 작업을 보관해 주세요", "%w: 侵害調査を終了してから、タスクをアーカイブしてください"), ErrTaskArchiveState)
+		return fmt.Errorf(locale.T("%w: 侵害調査を終了してから、タスクをアーカイブしてください"), ErrTaskArchiveState)
 	}
 	return nil
 }

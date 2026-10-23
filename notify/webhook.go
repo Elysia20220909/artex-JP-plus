@@ -85,17 +85,17 @@ type webhookItem struct {
 func (webhookChannel) Validate(cfg map[string]any) error {
 	raw := cfgString(cfg, "url")
 	if raw == "" {
-		return errors.New(locale.T("대상 URL이 없습니다", "対象 URL がありません"))
+		return errors.New(locale.T("対象 URL がありません"))
 	}
 	if err := validateHTTPURL(raw); err != nil {
-		return fmt.Errorf(locale.T("대상 URL이 올바르지 않습니다: %w", "対象 URL が正しくありません: %w"), err)
+		return fmt.Errorf(locale.T("対象 URL が正しくありません: %w"), err)
 	}
 	if m := strings.ToUpper(cfgString(cfg, "method")); m != "" && m != http.MethodGet && m != http.MethodPost && m != http.MethodPut && m != http.MethodPatch {
-		return fmt.Errorf(locale.T("지원하지 않는 메서드입니다: %s (GET/POST/PUT/PATCH 중에서 선택하세요)", "対応していないメソッドです: %s (GET/POST/PUT/PATCH から選んでください)"), m)
+		return fmt.Errorf(locale.T("対応していないメソッドです: %s (GET/POST/PUT/PATCH から選んでください)"), m)
 	}
 	if tpl := cfgString(cfg, "body_template"); tpl != "" {
 		if _, err := parseWebhookTemplate(tpl); err != nil {
-			return fmt.Errorf(locale.T("요청 본문 템플릿 문법이 올바르지 않습니다: %w", "リクエスト本文のテンプレートの構文が正しくありません: %w"), err)
+			return fmt.Errorf(locale.T("リクエスト本文のテンプレートの構文が正しくありません: %w"), err)
 		}
 	}
 	return nil
@@ -121,7 +121,7 @@ func (c webhookChannel) Send(ctx context.Context, cfg map[string]any, m Message)
 		// 模板渲染出的是字符串形式的 JSON，这里转成 json.RawMessage 原样发出，
 		// 避免二次转义把用户精心构造的结构套进一个 JSON 字符串里。
 		if !json.Valid([]byte(body)) {
-			return 0, Permanent(errors.New(locale.T("요청 본문 템플릿의 렌더링 결과가 올바른 JSON이 아닙니다", "リクエスト本文のテンプレートのレンダリング結果が、正しい JSON ではありません")))
+			return 0, Permanent(errors.New(locale.T("リクエスト本文のテンプレートのレンダリング結果が、正しい JSON ではありません")))
 		}
 		payload = json.RawMessage(body)
 	}
@@ -149,11 +149,11 @@ func renderWebhookBody(tpl string, m Message) (string, error) {
 	}
 	t, err := parseWebhookTemplate(tpl)
 	if err != nil {
-		return "", fmt.Errorf(locale.T("요청 본문 템플릿 문법이 올바르지 않습니다: %w", "リクエスト本文のテンプレートの構文が正しくありません: %w"), err)
+		return "", fmt.Errorf(locale.T("リクエスト本文のテンプレートの構文が正しくありません: %w"), err)
 	}
 	var buf bytes.Buffer
 	if err := t.Execute(&buf, newWebhookTemplateData(m)); err != nil {
-		return "", fmt.Errorf(locale.T("요청 본문 템플릿을 렌더링하지 못했습니다: %w", "リクエスト本文のテンプレートをレンダリングできませんでした: %w"), err)
+		return "", fmt.Errorf(locale.T("リクエスト本文のテンプレートをレンダリングできませんでした: %w"), err)
 	}
 	return buf.String(), nil
 }

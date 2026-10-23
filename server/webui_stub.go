@@ -17,6 +17,6 @@ import (
 //	go build -tags embedui ./cmd/artex
 func (s *Server) webuiHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		http.Error(w, locale.T("이 바이너리에는 프런트엔드가 내장되어 있지 않습니다(개발 시에는 next dev 로 실행하고, 배포용은 -tags embedui 로 빌드하세요).", "このバイナリにはフロントエンドが組み込まれていません(開発時は next dev で実行し、配布用は -tags embedui でビルドしてください)。"), http.StatusNotFound)
+		http.Error(w, locale.T("このバイナリにはフロントエンドが組み込まれていません(開発時は next dev で実行し、配布用は -tags embedui でビルドしてください)。"), http.StatusNotFound)
 	})
 }

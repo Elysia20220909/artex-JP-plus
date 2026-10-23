@@ -69,7 +69,7 @@ func NewClient(proxy string) *http.Client {
 		Timeout:   30 * time.Minute, // 下载整包，不能按请求级超时卡死
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 10 {
-				return errors.New(locale.T("리다이렉트 횟수가 너무 많습니다", "リダイレクトの回数が多すぎます"))
+				return errors.New(locale.T("リダイレクトの回数が多すぎます"))
 			}
 			return checkURL(req.URL)
 		},
@@ -79,10 +79,10 @@ func NewClient(proxy string) *http.Client {
 // checkURL 强制 https + 域名白名单。
 func checkURL(u *url.URL) error {
 	if u.Scheme != "https" {
-		return fmt.Errorf(locale.T("HTTPS 가 아닌 주소를 거부합니다: %s", "HTTPS ではないアドレスを拒否します: %s"), u.Scheme+"://"+u.Host)
+		return fmt.Errorf(locale.T("HTTPS ではないアドレスを拒否します: %s"), u.Scheme+"://"+u.Host)
 	}
 	if !allowedHosts[strings.ToLower(u.Hostname())] {
-		return fmt.Errorf(locale.T("GitHub 도메인이 아닌 주소를 거부합니다: %s", "GitHub のドメインではないアドレスを拒否します: %s"), u.Hostname())
+		return fmt.Errorf(locale.T("GitHub のドメインではないアドレスを拒否します: %s"), u.Hostname())
 	}
 	return nil
 }
@@ -101,26 +101,26 @@ func FetchLatest(ctx context.Context, c *http.Client) (*Release, error) {
 
 	resp, err := c.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf(locale.T("GitHub 에 접속하지 못했습니다(시스템 설정에서 전역 프록시를 설정할 수 있습니다): %w", "GitHub に接続できませんでした(システム設定でグローバルプロキシを設定できます): %w"), err)
+		return nil, fmt.Errorf(locale.T("GitHub に接続できませんでした(システム設定でグローバルプロキシを設定できます): %w"), err)
 	}
 	defer resp.Body.Close()
 
 	switch {
 	case resp.StatusCode == http.StatusForbidden, resp.StatusCode == http.StatusTooManyRequests:
 		// 未认证的 GitHub API 是每 IP 每小时 60 次，共用出口 IP 时很容易撞上。
-		return nil, errors.New(locale.T("GitHub API 요청 제한에 걸렸습니다(시간당 60회). 잠시 후 다시 시도하세요", "GitHub API のリクエスト制限にかかりました(1時間あたり60回)。しばらくしてから、もう一度お試しください"))
+		return nil, errors.New(locale.T("GitHub API のリクエスト制限にかかりました(1時間あたり60回)。しばらくしてから、もう一度お試しください"))
 	case resp.StatusCode == http.StatusNotFound:
-		return nil, fmt.Errorf(locale.T("저장소 %s 에 아직 정식 릴리스가 없습니다", "リポジトリー %s には、まだ正式なリリースがありません"), Repo)
+		return nil, fmt.Errorf(locale.T("リポジトリー %s には、まだ正式なリリースがありません"), Repo)
 	case resp.StatusCode != http.StatusOK:
-		return nil, fmt.Errorf(locale.T("GitHub 응답 코드 %d", "GitHub の応答コード %d"), resp.StatusCode)
+		return nil, fmt.Errorf(locale.T("GitHub の応答コード %d"), resp.StatusCode)
 	}
 
 	var rel Release
 	if err := json.NewDecoder(resp.Body).Decode(&rel); err != nil {
-		return nil, fmt.Errorf(locale.T("Release 해석 실패: %w", "Release の解釈に失敗しました: %w"), err)
+		return nil, fmt.Errorf(locale.T("Release の解釈に失敗しました: %w"), err)
 	}
 	if strings.TrimSpace(rel.TagName) == "" {
-		return nil, errors.New(locale.T("Release 에 tag 가 없습니다", "Release に tag がありません"))
+		return nil, errors.New(locale.T("Release に tag がありません"))
 	}
 	return &rel, nil
 }

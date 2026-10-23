@@ -35,12 +35,12 @@ func TestRuntimeActivitySummariesLocalized(t *testing.T) {
 	}
 	for label, f := range fmtCases {
 		if !strings.Contains(f, "%d") {
-			t.Fatalf("%s: 포맷 인자 %%d 가 사라졌습니다: %q", label, f)
+			t.Fatalf("%s: 書式引数 %%d が消えました: %q", label, f)
 		}
 		got := fmt.Sprintf(f, 7)
 		assertKoreanError(t, label, got)
 		if !strings.Contains(got, "7") {
-			t.Fatalf("%s: 포맷 인자가 결과에 반영되지 않았습니다: %q", label, got)
+			t.Fatalf("%s: 書式引数が結果に反映されていません: %q", label, got)
 		}
 	}
 }

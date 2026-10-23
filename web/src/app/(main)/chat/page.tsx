@@ -471,7 +471,7 @@ function DraftChat({
           <Bot className="text-primary size-6" />
         </div>
         <div className="text-sm font-medium">
-          {t("emptyStart", { agent: agent?.name ?? byLocale("에이전트", "エージェント") })}
+          {t("emptyStart", { agent: agent?.name ?? byLocale("エージェント") })}
         </div>
         {agent?.description && <p className="text-muted-foreground max-w-md text-xs">{agent.description}</p>}
       </div>

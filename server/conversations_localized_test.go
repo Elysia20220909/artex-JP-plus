@@ -53,19 +53,19 @@ func TestDecodeConversationRequestTooLargeLocalized(t *testing.T) {
 		Title string `json:"title"`
 	}
 	if decodeConversationRequest(rec, req, &dst) {
-		t.Fatal("본문이 한도를 넘었는데 decodeConversationRequest 가 true 를 돌려줬다")
+		t.Fatal("本文が上限を超えたのに decodeConversationRequest が true を返しました")
 	}
 	if rec.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("상태 코드 = %d, 기대 = %d", rec.Code, http.StatusRequestEntityTooLarge)
+		t.Fatalf("ステータスコード = %d, 期待 = %d", rec.Code, http.StatusRequestEntityTooLarge)
 	}
 	var resp struct {
 		Error string `json:"error"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("응답 JSON 파싱 실패: %v (본문=%q)", err, rec.Body.String())
+		t.Fatalf("応答 JSON の解析に失敗しました: %v (本文=%q)", err, rec.Body.String())
 	}
 	if resp.Error != convErrRequestTooLarge {
-		t.Fatalf("응답 error = %q, 기대 = %q", resp.Error, convErrRequestTooLarge)
+		t.Fatalf("応答 error = %q, 期待 = %q", resp.Error, convErrRequestTooLarge)
 	}
 	assertKoreanError(t, "decode.too_large.response", resp.Error)
 }
@@ -77,7 +77,7 @@ func TestConversationDefaultTitlesLocalized(t *testing.T) {
 	assertKoreanError(t, "default_title", convDefaultTitle)
 	assertKoreanError(t, "attachment_title", convAttachmentTitle)
 	if convDefaultTitle == convAttachmentTitle {
-		t.Fatal("기본 제목과 첨부 기본 제목이 같으면 안 된다")
+		t.Fatal("既定のタイトルと添付の既定タイトルが同じではいけません")
 	}
 }
 
@@ -86,13 +86,13 @@ func TestConversationDefaultTitlesLocalized(t *testing.T) {
 // 既定値とセンチネルが同じ定数なので、両者がずれて自動タイトルが付かない回帰を防ぐ。
 func TestIsDefaultConversationTitle(t *testing.T) {
 	if !isDefaultConversationTitle("") {
-		t.Fatal("빈 제목은 자동 제목 대상이어야 한다")
+		t.Fatal("空のタイトルは自動タイトルの対象であるべきです")
 	}
 	if !isDefaultConversationTitle(convDefaultTitle) {
-		t.Fatalf("생성 기본값 %q 는 자동 제목 대상이어야 한다", convDefaultTitle)
+		t.Fatalf("作成時の既定値 %q は自動タイトルの対象であるべきです", convDefaultTitle)
 	}
-	if isDefaultConversationTitle("사용자가 지은 제목") {
-		t.Fatal("사용자가 지은 제목은 자동 제목 대상이 아니어야 한다")
+	if isDefaultConversationTitle("ユーザーが付けたタイトル") {
+		t.Fatal("ユーザーが付けたタイトルは自動タイトルの対象ではないべきです")
 	}
 }
 
@@ -115,23 +115,23 @@ func TestTranscriptErrorSummaryLocalized(t *testing.T) {
 		errm  string
 		want  string
 	}{
-		{"chat_turn", "", "connection reset", locale.T("(오류: connection reset)", "(エラー: connection reset)")},
-		{"main_agent", locale.T("메인 에이전트", "メインエージェント"), "connection reset", locale.T("(메인 에이전트 오류: connection reset)", "(メインエージェント エラー: connection reset)")},
+		{"chat_turn", "", "connection reset", locale.T("(エラー: connection reset)")},
+		{"main_agent", locale.T("メインエージェント"), "connection reset", locale.T("(メインエージェント エラー: connection reset)")},
 	}
 	for _, c := range cases {
 		got := transcriptErrorSummary(c.label, c.errm)
 		if got != c.want {
-			t.Fatalf("%s: transcriptErrorSummary = %q, 기대 = %q", c.name, got, c.want)
+			t.Fatalf("%s: transcriptErrorSummary = %q, 期待 = %q", c.name, got, c.want)
 		}
 		if !strings.Contains(got, c.errm) {
-			t.Fatalf("%s: err 원문이 보존되지 않았습니다: %q", c.name, got)
+			t.Fatalf("%s: err の原文が残っていません: %q", c.name, got)
 		}
 		// 全角の括弧・コロンが ASCII に置き換わったかを確認する（F1・fluent-korean 方針）。
 		if strings.ContainsAny(got, "（）：") {
-			t.Fatalf("%s: 전각 부호가 남아 있습니다: %q", c.name, got)
+			t.Fatalf("%s: 全角記号が残っています: %q", c.name, got)
 		}
-		// ラッパーのラベルにハングルがあり、中国語の漢字があってはならない（err の原文は検査対象ではなく
-		// ASCII に固定する）。ラベルのないチャットのターンもハングルの「오류」を含む。
+		// ラッパーのラベルは日本語であり、簡体字の漏れがあってはならない（err の原文は検査対象ではなく
+		// ASCII に固定する）。ラベルのないチャットのターンも「エラー」を含む。
 		wrapper := strings.ReplaceAll(got, c.errm, "")
 		assertKoreanError(t, c.name+".wrapper", wrapper)
 	}

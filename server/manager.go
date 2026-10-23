@@ -332,9 +332,9 @@ func (m *Manager) Workers() int {
 // errWorkersPositive は、ワークエージェント数の設定（settingWorkers）が 1 未満のとき SetWorkers が
 // 返す、利用者に見えるエラーである。唯一の呼び出し元である設定 PUT ハンドラー（server.go:3512）が
 // writeErr(400, err.Error()) でそのまま応答し、エージェントツール（actool）へ戻す経路は
-// ないので利用者専用と見て韓国語を維持する。用語は UI の設定画面（ko.json
+// ないので利用者専用と見て日本語にする。用語は UI の設定画面（ja.json
 // settings.workers「ワークエージェント数」）に合わせる。
-var errWorkersPositive = locale.T("워크 에이전트 수는 1 이상이어야 합니다", "ワークエージェント数は1以上にしてください")
+var errWorkersPositive = locale.T("ワークエージェント数は1以上にしてください")
 
 // SetWorkers persists the concurrent work-agent count. Values <=0 are rejected.
 func (m *Manager) SetWorkers(n int) error {
@@ -366,7 +366,7 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	if err != nil {
 		return nil, err
 	}
-	log.Printf(locale.T("[pg] 데이터베이스 설정 출처: %s", "[pg] データベース設定の出所: %s"), source)
+	log.Printf(locale.T("[pg] データベース設定の出所: %s"), source)
 	pg, err := pgdb.Open(dsn)
 	if err != nil {
 		return nil, err
@@ -685,9 +685,9 @@ func (m *Manager) syncBrowserMCPProxy() {
 		return
 	}
 	if proxy != "" {
-		log.Printf(locale.T("[mcp] browser MCP 캡처 프록시 연결: %s (CA %s)", "[mcp] browser MCP キャプチャープロキシの接続: %s (CA %s)"), proxy, cert)
+		log.Printf(locale.T("[mcp] browser MCP キャプチャープロキシの接続: %s (CA %s)"), proxy, cert)
 	} else {
-		log.Print(locale.T("[mcp] browser MCP 캡처 프록시 설정 제거", "[mcp] browser MCP キャプチャープロキシの設定を削除"))
+		log.Print(locale.T("[mcp] browser MCP キャプチャープロキシの設定を削除"))
 	}
 }
 

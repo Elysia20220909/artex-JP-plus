@@ -22,8 +22,8 @@ const maxCompanyMutationBodyBytes = 2 << 20
 // 会社・資産 API が利用者へ返すエラー応答の文言。用語集では company は
 // 「会社」とする。人が読むメッセージだけを韓国語にし、識別子とフィールド名は原文のままにする。
 var (
-	errCompanyRequestTooLarge = locale.T("요청 본문이 너무 큽니다", "リクエスト本文が大きすぎます")
-	errCompanyNameConflict    = locale.T("이미 존재하는 회사 이름입니다", "すでに存在する会社名です")
+	errCompanyRequestTooLarge = locale.T("リクエスト本文が大きすぎます")
+	errCompanyNameConflict    = locale.T("すでに存在する会社名です")
 )
 
 // 資産の出所（provenance）summary ラベル。task_asset_links.source_summary に保存され、タスク
@@ -31,8 +31,8 @@ var (
 // 同じパネルで出所ラベルが言語ごとにずれないようにする（db.manualTaskScopeSummary
 // も同じ性格の、手追加ラベル）。比較や分岐には使わない表示専用の値である。
 var (
-	taskAssetSourceAPISummary  = locale.T("자산 API 로 등록", "資産 API で登録")
-	taskAssetSourceTaskSummary = locale.T("작업 설명 또는 목표로 초기화", "タスクの説明または目標から初期化")
+	taskAssetSourceAPISummary  = locale.T("資産 API で登録")
+	taskAssetSourceTaskSummary = locale.T("タスクの説明または目標から初期化")
 )
 
 func decodeCompanyMutationRequest(w http.ResponseWriter, r *http.Request, value any) bool {

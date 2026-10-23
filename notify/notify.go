@@ -49,13 +49,13 @@ func SeverityRank(severity string) int { return severityRank[severity] }
 func SeverityLabel(severity string) string {
 	switch severity {
 	case "critical":
-		return locale.T("🔴 심각", "🔴 緊急")
+		return locale.T("🔴 緊急")
 	case "high":
-		return locale.T("🟠 높음", "🟠 高")
+		return locale.T("🟠 高")
 	case "medium":
-		return locale.T("🟡 중간", "🟡 中")
+		return locale.T("🟡 中")
 	case "low":
-		return locale.T("🔵 낮음", "🔵 低")
+		return locale.T("🔵 低")
 	default:
 		return severity
 	}
@@ -65,23 +65,23 @@ func SeverityLabel(severity string) string {
 func StatusLabel(status string) string {
 	switch status {
 	case "pending":
-		return locale.T("처리 대기", "対応待ち")
+		return locale.T("対応待ち")
 	case "in_progress":
-		return locale.T("처리 중", "対応中")
+		return locale.T("対応中")
 	case "confirmed":
-		return locale.T("확인됨", "確認済み")
+		return locale.T("確認済み")
 	case "resolved":
-		return locale.T("처리됨", "対応済み")
+		return locale.T("対応済み")
 	case "fixed":
-		return locale.T("수정됨", "修正済み")
+		return locale.T("修正済み")
 	case "false_positive":
-		return locale.T("오탐", "誤検知")
+		return locale.T("誤検知")
 	case "ignored":
-		return locale.T("무시", "無視")
+		return locale.T("無視")
 	case "duplicate":
-		return locale.T("중복", "重複")
+		return locale.T("重複")
 	case "risk_accepted":
-		return locale.T("위험 수용", "リスク受容")
+		return locale.T("リスク受容")
 	default:
 		return status
 	}

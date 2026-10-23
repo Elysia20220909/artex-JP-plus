@@ -1,8 +1,8 @@
-[韓国語](README.ko.md) · 日本語 · [English](README.en.md)
+日本語 · [English](README.en.md)
 
 # ARTEX 検知ルールのテスト
 
-> このリポジトリの正本は日本語です。韓国語 UI は `ARTEX_LOCALE=ko`（フロントエンドは `NEXT_PUBLIC_LOCALE=ko`）で選びます。
+> このリポジトリの正本は日本語です。`ARTEX_LOCALE=ko` と `NEXT_PUBLIC_LOCALE=ko` は廃止され、日本語になります。
 
 [`../`](../) の下にある検知ルールが実際に発火するか、そしてそれに劣らず重要な、良性（benign）の
 トラフィックでは沈黙するかを、再現可能に証明する回帰テストです。回して確かめられない検知ルールは

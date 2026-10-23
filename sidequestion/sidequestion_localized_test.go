@@ -14,7 +14,7 @@ import (
 func assertKorean(t *testing.T, label, msg string) {
 	t.Helper()
 	if msg == "" {
-		t.Fatalf("%s: 빈 메시지", label)
+		t.Fatalf("%s: 空のメッセージ", label)
 	}
 	localetest.Fatal(t, label, msg)
 }
@@ -41,7 +41,7 @@ func TestSideQuestionOutputsLocalized(t *testing.T) {
 // context_test.go, which relies on it after the recovery path gives up).
 func TestSideQuestionBudgetSentinelPreserved(t *testing.T) {
 	if !errors.Is(fmt.Errorf("prepare: %w", ErrContextBudget), ErrContextBudget) {
-		t.Fatal("ErrContextBudget 센티넬 식별(errors.Is)이 깨졌습니다")
+		t.Fatal("ErrContextBudget センチネルの識別(errors.Is)が壊れています")
 	}
 }
 
@@ -62,7 +62,7 @@ func TestSideQuestionBrainPreserved(t *testing.T) {
 			}
 		}
 		if !han {
-			t.Errorf("%s: 두뇌 프롬프트가 더 이상 중국어가 아닙니다(벤치마크 드리프트 위험)", c.label)
+			t.Errorf("%s: 頭脳プロンプトが中国語ではなくなりました(ベンチマークがドリフトする危険)", c.label)
 		}
 	}
 }

@@ -22,13 +22,13 @@ const maxChatUpload = 128 << 20 // 128 MiB
 // は workspace.go の errWsIllegalPath（「正しくないパスです」）と同じ形である。...失败 の三種類は
 // task_archives.go:229 の先例のように、接頭定数 + err.Error() でつなぐ。
 var (
-	errChatUploadScopeInvalid = locale.T("scope 값은 task, session, staging 중 하나여야 합니다", "scope の値は task, session, staging のいずれかにしてください")
-	errChatUploadBadID        = locale.T("잘못된 id입니다", "id が正しくありません")
-	errChatUploadTaskDeleting = locale.T("작업을 삭제하는 중이라 첨부 파일을 업로드할 수 없습니다", "タスクを削除中のため、添付ファイルをアップロードできません")
-	errChatUploadMkdir        = locale.T("디렉터리를 만들지 못했습니다: ", "ディレクトリーを作成できませんでした: ")
-	errChatUploadParse        = locale.T("업로드를 해석하지 못했거나 크기 제한을 초과했습니다: ", "アップロードを解釈できなかった、またはサイズの上限を超えました: ")
-	errChatUploadNoFile       = locale.T("업로드할 파일이 없습니다(폼 필드 file)", "アップロードするファイルがありません(フォームフィールド file)")
-	errChatUploadSaveFailed   = locale.T("저장하지 못했습니다: ", "保存できませんでした: ")
+	errChatUploadScopeInvalid = locale.T("scope の値は task, session, staging のいずれかにしてください")
+	errChatUploadBadID        = locale.T("id が正しくありません")
+	errChatUploadTaskDeleting = locale.T("タスクを削除中のため、添付ファイルをアップロードできません")
+	errChatUploadMkdir        = locale.T("ディレクトリーを作成できませんでした: ")
+	errChatUploadParse        = locale.T("アップロードを解釈できなかった、またはサイズの上限を超えました: ")
+	errChatUploadNoFile       = locale.T("アップロードするファイルがありません(フォームフィールド file)")
+	errChatUploadSaveFailed   = locale.T("保存できませんでした: ")
 )
 
 // safeChatID guards the {id} path segment against traversal — task ids are numeric,

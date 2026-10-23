@@ -70,66 +70,66 @@ var reAgentKey = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 // 識別子・フィールド名（key・llm_profile_id・file・SKILL.md・name）・enum・%s/%d・err.Error() も原文のままにする。
 var (
 	// すべての管理ハンドラーが通る共有 DB ゲート（pg）。
-	errMgmtPGUnavailable = locale.T("관리 콘솔 데이터 소스(PostgreSQL)에 연결되어 있지 않습니다", "管理コンソールのデータソース(PostgreSQL)に接続されていません")
+	errMgmtPGUnavailable = locale.T("管理コンソールのデータソース(PostgreSQL)に接続されていません")
 
 	// タスクの削除
-	errMgmtTaskIDInvalid = locale.T("작업 id 가 유효하지 않습니다", "タスク id が正しくありません")
-	errMgmtTaskDeleting  = locale.T("작업을 삭제하는 중입니다", "タスクを削除中です")
-	errMgmtTaskHasAgents = locale.T("실행 중인 에이전트가 남아 있어 작업 삭제를 취소했습니다", "実行中のエージェントが残っているため、タスクの削除を取り消しました")
+	errMgmtTaskIDInvalid = locale.T("タスク id が正しくありません")
+	errMgmtTaskDeleting  = locale.T("タスクを削除中です")
+	errMgmtTaskHasAgents = locale.T("実行中のエージェントが残っているため、タスクの削除を取り消しました")
 
 	// エージェント CRUD
-	errMgmtAgentKeyFormat     = locale.T("key 는 소문자로 시작하고, 소문자·숫자·밑줄만 사용할 수 있습니다", "key は小文字で始め、小文字・数字・アンダースコアのみ使えます")
-	errMgmtNameEmpty          = locale.T("이름은 비워 둘 수 없습니다", "名前は空にできません")
-	errMgmtAgentKeyExists     = locale.T("이미 존재하는 key 입니다", "すでに存在する key です")
-	errMgmtBuiltinNoEditMeta  = locale.T("내장 에이전트는 이름/설명을 수정할 수 없습니다", "組み込みエージェントは名前/説明を変更できません")
-	errMgmtBuiltinNoDelete    = locale.T("내장 에이전트는 삭제할 수 없습니다", "組み込みエージェントは削除できません")
-	errMgmtLLMProfileIDFormat = locale.T("llm_profile_id 형식이 올바르지 않습니다", "llm_profile_id の形式が正しくありません")
-	errMgmtLLMProfileInvalid  = locale.T("지정한 LLM 설정이 존재하지 않거나 유효하지 않습니다", "指定した LLM 設定が存在しないか、無効です")
-	errMgmtNoBuiltinPrompt    = locale.T("이 에이전트에는 내장 기본 프롬프트가 없어 복원할 수 없습니다", "このエージェントには組み込みの既定プロンプトがないため、復元できません")
+	errMgmtAgentKeyFormat     = locale.T("key は小文字で始め、小文字・数字・アンダースコアのみ使えます")
+	errMgmtNameEmpty          = locale.T("名前は空にできません")
+	errMgmtAgentKeyExists     = locale.T("すでに存在する key です")
+	errMgmtBuiltinNoEditMeta  = locale.T("組み込みエージェントは名前/説明を変更できません")
+	errMgmtBuiltinNoDelete    = locale.T("組み込みエージェントは削除できません")
+	errMgmtLLMProfileIDFormat = locale.T("llm_profile_id の形式が正しくありません")
+	errMgmtLLMProfileInvalid  = locale.T("指定した LLM 設定が存在しないか、無効です")
+	errMgmtNoBuiltinPrompt    = locale.T("このエージェントには組み込みの既定プロンプトがないため、復元できません")
 
 	// ツール（後ろに key を連結する）
-	errMgmtToolNotFound   = locale.T("도구를 찾을 수 없습니다: ", "ツールが見つかりません: ")
-	errMgmtNotBuiltinTool = locale.T("내장 도구가 아니거나 존재하지 않습니다: ", "組み込みツールではないか、存在しません: ")
+	errMgmtToolNotFound   = locale.T("ツールが見つかりません: ")
+	errMgmtNotBuiltinTool = locale.T("組み込みツールではないか、存在しません: ")
 
 	// MCP
-	errMgmtMCPNotFound      = locale.T("MCP 를 찾을 수 없습니다", "MCP が見つかりません")
-	errMgmtToolDiscoverFail = locale.T("도구 발견에 실패했습니다: ", "ツールの検出に失敗しました: ") // 後ろに err.Error()
+	errMgmtMCPNotFound      = locale.T("MCP が見つかりません")
+	errMgmtToolDiscoverFail = locale.T("ツールの検出に失敗しました: ") // 後ろに err.Error()
 
 	// スキルのアップロード
-	errMgmtSkillNameInvalid = locale.T("스킬 이름이 올바르지 않습니다", "スキル名が正しくありません")
-	errMgmtSkillNoFile      = locale.T("업로드 파일이 없거나(폼 필드 file) 크기 제한을 초과했습니다", "アップロードファイルがない(フォームフィールド file)か、サイズの上限を超えています")
-	errMgmtSkillNoMDInZip   = locale.T("압축 파일 안에서 SKILL.md 를 찾지 못했습니다", "圧縮ファイルの中に SKILL.md が見つかりませんでした")
-	errMgmtSkillReadMDFail  = locale.T("SKILL.md 를 읽지 못했습니다: ", "SKILL.md を読み取れませんでした: ") // 後ろに err.Error()
-	errMgmtSkillNamePre     = locale.T("스킬 이름이 올바르지 않습니다(SKILL.md 의 name 필드에서 가져옴): ", "スキル名が正しくありません(SKILL.md の name フィールドから取得): ")
-	errMgmtSkillNamePost    = locale.T(" (64자 이하, 글자로 시작, 소문자·숫자·하이픈 또는 한글 등 비 ASCII 글자만 쓸 수 있고, 공백·점·경로 구분자는 쓸 수 없습니다)", " (64文字以下、文字で始め、小文字・数字・ハイフンまたは日本語などの非 ASCII 文字のみ使え、空白・ピリオド・パス区切り文字は使えません)")
+	errMgmtSkillNameInvalid = locale.T("スキル名が正しくありません")
+	errMgmtSkillNoFile      = locale.T("アップロードファイルがない(フォームフィールド file)か、サイズの上限を超えています")
+	errMgmtSkillNoMDInZip   = locale.T("圧縮ファイルの中に SKILL.md が見つかりませんでした")
+	errMgmtSkillReadMDFail  = locale.T("SKILL.md を読み取れませんでした: ") // 後ろに err.Error()
+	errMgmtSkillNamePre     = locale.T("スキル名が正しくありません(SKILL.md の name フィールドから取得): ")
+	errMgmtSkillNamePost    = locale.T(" (64文字以下、文字で始め、小文字・数字・ハイフンまたは日本語などの非 ASCII 文字のみ使え、空白・ピリオド・パス区切り文字は使えません)")
 	// 「すでに存在」は web system/skills/page.tsx が includes("すでに存在") で上書きフローを
 	// 開くクロススタックのセンチネルである。この接頭辞を変えるなら、フロントのミラーも一緒に直す。
-	errMgmtSkillExistsPre    = locale.T("이미 존재하는 스킬입니다: ", "すでに存在するスキルです: ")
-	errMgmtSkillExistsPost   = locale.T(" (덮어쓰려면 확인 후 다시 시도하세요)", " (上書きするには、確認してからもう一度お試しください)")
-	errMgmtSkillZipBadPath   = locale.T("압축 파일에 잘못된 경로가 들어 있습니다 ", "圧縮ファイルに正しくないパスが含まれています ") // 後ろに項目名 + ": " + 理由
-	errMgmtSkillZipTooMany   = locale.T("압축 파일에 파일이 너무 많습니다", "圧縮ファイルにファイルが多すぎます")
-	errMgmtSkillFileTooLarge = locale.T("파일이 너무 큽니다: ", "ファイルが大きすぎます: ") // 後ろにパス
-	errMgmtSkillZipTooLarge  = locale.T("압축을 푼 뒤 크기가 너무 큽니다", "展開後のサイズが大きすぎます")
-	errMgmtSkillNoMDAfter    = locale.T("압축을 푼 뒤 SKILL.md 가 없습니다", "展開後に SKILL.md がありません")
-	errMgmtSkillInstallFail  = locale.T("설치에 실패했습니다: ", "インストールに失敗しました: ") // 後ろに err.Error()
+	errMgmtSkillExistsPre    = locale.T("すでに存在するスキルです: ")
+	errMgmtSkillExistsPost   = locale.T(" (上書きするには、確認してからもう一度お試しください)")
+	errMgmtSkillZipBadPath   = locale.T("圧縮ファイルに正しくないパスが含まれています ") // 後ろに項目名 + ": " + 理由
+	errMgmtSkillZipTooMany   = locale.T("圧縮ファイルにファイルが多すぎます")
+	errMgmtSkillFileTooLarge = locale.T("ファイルが大きすぎます: ") // 後ろにパス
+	errMgmtSkillZipTooLarge  = locale.T("展開後のサイズが大きすぎます")
+	errMgmtSkillNoMDAfter    = locale.T("展開後に SKILL.md がありません")
+	errMgmtSkillInstallFail  = locale.T("インストールに失敗しました: ") // 後ろに err.Error()
 
 	// LLM 設定の削除
-	errMgmtLLMActiveDelete = locale.T("현재 활성화된 LLM 설정은 삭제할 수 없습니다. 먼저 다른 설정을 활성화하세요", "現在有効な LLM 設定は削除できません。先に別の設定を有効にしてください")
-	errMgmtLLMRefChanged   = locale.T("LLM 설정이 작업이나 대화에서 수정되는 중입니다. 다시 시도하세요", "LLM 設定は、タスクや対話で変更されている最中です。もう一度お試しください")
-	errMgmtLLMRefTimeout   = locale.T("LLM 설정 참조가 해제되기를 기다리다 시간이 초과되었습니다. 다시 시도하세요", "LLM 設定の参照が解放されるのを待っていましたが、タイムアウトしました。もう一度お試しください")
+	errMgmtLLMActiveDelete = locale.T("現在有効な LLM 設定は削除できません。先に別の設定を有効にしてください")
+	errMgmtLLMRefChanged   = locale.T("LLM 設定は、タスクや対話で変更されている最中です。もう一度お試しください")
+	errMgmtLLMRefTimeout   = locale.T("LLM 設定の参照が解放されるのを待っていましたが、タイムアウトしました。もう一度お試しください")
 
 	// LLM 接続テスト・モデル一覧の取得 (pgListModels)
-	errMgmtNoAPIKey      = locale.T("API Key 가 제공되지 않았습니다", "API Key が指定されていません")
-	errMgmtBuildReqFail  = locale.T("요청을 만들지 못했습니다: ", "リクエストを作成できませんでした: ")        // 後ろに err.Error()
-	errMgmtReqFail       = locale.T("요청에 실패했습니다: ", "リクエストに失敗しました: ")               // 後ろに err.Error()
-	errMgmtAPIReturned   = locale.T("API 가 %d 를 반환했습니다: %s", "API が %d を返しました: %s") // fmt.Sprintf
-	errMgmtParseRespFail = locale.T("응답을 해석하지 못했습니다: ", "レスポンスを解釈できませんでした: ")       // 後ろに err.Error()
-	errMgmtNoModelList   = locale.T("모델 목록을 가져오지 못했습니다", "モデルの一覧を取得できませんでした")
+	errMgmtNoAPIKey      = locale.T("API Key が指定されていません")
+	errMgmtBuildReqFail  = locale.T("リクエストを作成できませんでした: ")  // 後ろに err.Error()
+	errMgmtReqFail       = locale.T("リクエストに失敗しました: ")      // 後ろに err.Error()
+	errMgmtAPIReturned   = locale.T("API が %d を返しました: %s") // fmt.Sprintf
+	errMgmtParseRespFail = locale.T("レスポンスを解釈できませんでした: ")  // 後ろに err.Error()
+	errMgmtNoModelList   = locale.T("モデルの一覧を取得できませんでした")
 
 	// プロンプトテンプレート編集器 (validateTemplate)
-	errMgmtTmplSyntax  = locale.T("템플릿 문법 오류: ", "テンプレートの構文エラー: ") // 後ろに err.Error()
-	errMgmtTmplVarPre  = locale.T("변수 {{.", "変数 {{.")
-	errMgmtTmplVarPost = locale.T("}} 는 이 에이전트의 허용 목록에 없습니다", "}} はこのエージェントの許可リストにありません")
+	errMgmtTmplSyntax  = locale.T("テンプレートの構文エラー: ") // 後ろに err.Error()
+	errMgmtTmplVarPre  = locale.T("変数 {{.")
+	errMgmtTmplVarPost = locale.T("}} はこのエージェントの許可リストにありません")
 )
 
 // pgReady returns the PG handle, or writes 503 and returns nil if unavailable.
@@ -2185,8 +2185,8 @@ func (s *Server) pgListModels(w http.ResponseWriter, r *http.Request) {
 // (see agent.nowStr, rendered fresh each turn), so a prompt may always reference
 // {{.Now}} — e.g. subtract it from a fixed start stamp to reason about elapsed time.
 var globalPromptVars = []db.PromptVar{
-	{Name: "Now", Description: locale.T("서버 현재 시각(실행할 때마다 실시간으로 갱신되며, 고정된 시작 시각에서 빼면 경과 시간을 계산할 수 있습니다)", "サーバーの現在時刻(実行するたびにリアルタイムで更新され、固定された開始時刻から引くと経過時間を計算できます)"), Example: "2026-08-11 14:30:00 CST", Source: "runtime"},
-	{Name: "DataDir", Description: locale.T("서버 데이터 루트 디렉터리(모든 작업/대화 산출물의 루트이며, 각 에이전트는 그 아래 하위 디렉터리에 실제로 기록합니다. 예: <DataDir>/<taskID>)", "サーバーのデータルートディレクトリー(すべてのタスク/対話の成果物のルートで、各エージェントはその下のサブディレクトリーに実際に記録します。例: <DataDir>/<taskID>)"), Example: "/app/data", Source: "runtime"},
+	{Name: "Now", Description: locale.T("サーバーの現在時刻(実行するたびにリアルタイムで更新され、固定された開始時刻から引くと経過時間を計算できます)"), Example: "2026-08-11 14:30:00 CST", Source: "runtime"},
+	{Name: "DataDir", Description: locale.T("サーバーのデータルートディレクトリー(すべてのタスク/対話の成果物のルートで、各エージェントはその下のサブディレクトリーに実際に記録します。例: <DataDir>/<taskID>)"), Example: "/app/data", Source: "runtime"},
 }
 
 // withGlobalVars appends the universal runtime vars onto an agent's own catalog,

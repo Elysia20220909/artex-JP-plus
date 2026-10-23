@@ -1,6 +1,6 @@
 # 上流同期と翻訳ドリフトの防止（メンテナー案内）
 
-> 韓国語版は [MAINTAINING.ko.md](MAINTAINING.ko.md)、英語版は [MAINTAINING.en.md](MAINTAINING.en.md) です。
+> 英語版は [MAINTAINING.en.md](MAINTAINING.en.md) です。
 
 この文書は、**メンテナー**が原作リポジトリ [Autumn-27/ARTEX](https://github.com/Autumn-27/ARTEX) の
 変更に追いつきながら、日本語を既定とするローカライズを維持する手順です。貢献範囲、法的責任、
@@ -8,8 +8,8 @@
 あります。この文書は、その方針を **実際にどう執行するか** に集中します。
 
 ローカライズの中心目標は一文にまとまります。原作の **判断性能をそのまま保ち、利用者に見える
-成果物の既定を日本語にする** ことです。韓国語 UI は削除せず、`ARTEX_LOCALE=ko`（フロントエンドは
-`NEXT_PUBLIC_LOCALE=ko`）で選べます。上流が更新されるたびにこの境界は崩れやすいので、下の手順と
+成果物の既定を日本語にする** ことです。韓国語カタログは削除しました。`ARTEX_LOCALE=ko` と
+`NEXT_PUBLIC_LOCALE=ko` は日本語にフォールバックします。上流が更新されるたびにこの境界は崩れやすいので、下の手順と
 検査で翻訳ドリフトを防ぎます。
 
 ---
@@ -25,12 +25,10 @@
 
 - **原文のまま置く資産**（下の 2 節）。翻訳すると性能や上流との対照が壊れます。
 - **コードに固定した出力言語の指示。** `agent/prompt.go` の `langDirective()` が、各役割の system
-  プロンプトの末尾に利用者向け出力の言語指示を足します。`locale.Current()` が `ja`（未設定・未知の値を
-  含む既定）のときは日本語、明示的な `ARTEX_LOCALE=ko` のときは韓国語です。内部の中国語推論プロンプトは
-  原文のままです。
-- **利用者に見える文字列。** UI は `web/messages/ja.json`（既定）、`web/messages/ko.json`（韓国語）、
-  `web/messages/zh.json`（上流の中国語原文）です。サーバの利用者向け文言は `locale.T(ko, ja)` です。
-  韓国語の第 1 引数と `ko.json` は残します。
+  プロンプトの末尾に利用者向け出力の言語指示を足します。指示は常に日本語です。`ARTEX_LOCALE=ko` を
+  指定しても日本語にフォールバックします。内部の中国語推論プロンプトは原文のままです。
+- **利用者に見える文字列。** UI は `web/messages/ja.json`（既定）と
+  `web/messages/zh.json`（上流の中国語原文）です。サーバの利用者向け文言は `locale.T` の日本語です。
 
 ---
 
@@ -47,8 +45,7 @@
   など）は、一つのレコードが二つの用途を兼ねるため原文を保存します。判定根拠は
   `work/DECISIONS-FOR-JIWOO.md` の「頭脳境界の記録」に案件ごとに書いてあります。
 - **原本の中国語文書・文字列。** 文書は `README.zh.md`、UI 文字列は `web/messages/zh.json` に
-  原文を残し、上流の変更と対照しやすくします。日本語は `web/messages/ja.json`、韓国語は
-  `web/messages/ko.json` に置きます。
+  原文を残し、上流の変更と対照しやすくします。日本語は `web/messages/ja.json` に置きます。
 - **コマンド、ペイロード、コード、URL、識別子、ログ原文。** 分析に必要な原本なので翻訳しません。
   Go のコードコメントは優先度が最も低く、上流との対照が終わるまで原文（中国語または既存の韓国語
   コメント）のままにすることがあります。識別子と API 名は変えません。
@@ -99,11 +96,9 @@ git log --name-status --oneline d003372..upstream/main
 - `agent/promptcatalog.go`、`agent_prompts` シード、および 2 節の表示兼入力文字列が変わったなら
   → **翻訳せずそのまま反映** します。
 - Go バックエンドのロジック（`db/`、`llmrec/`、`server/` など）が変わったなら → ロジックはそのまま
-  反映し、**新しく生じた利用者向け応答文言**（`writeErr` など）があれば `locale.T(ko, ja)` の
-  両方に訳を置きます。韓国語側だけ、または日本語側だけにしないでください。
+  反映し、**新しく生じた利用者向け応答文言**（`writeErr` など）があれば `locale.T` に日本語を置きます。
 - UI（`web/src/**`）が変わり **新しい画面文字列** が生じたなら → ハードコードせず、
-  `web/messages/zh.json`（原文）、`web/messages/ko.json`（韓国語）、`web/messages/ja.json`（日本語）に
-  同じキーで追加します。
+  `web/messages/zh.json`（原文）と `web/messages/ja.json`（日本語）に同じキーで追加します。
 - **検知ルールが固定した上流指標**（`enrich/enrich.go` のプローバー User-Agent、`selfupdate/` の
   自己更新 User-Agent、`guard/guard.go` の監査マーカー、`db/db.go` の破壊コマンド deny 一覧、
   `cmd/artex/main.go` の既定リッスン・記録プロキシポート）が変わったなら → `detections/` の
@@ -113,8 +108,8 @@ git log --name-status --oneline d003372..upstream/main
 
 ### 4.3 反映する
 
-機能単位でマージするか選んで反映したあと、4.2 で分けた新しい文字列を日本語と韓国語の両方へ訳します。
-マージの過程で `ja.json`・`ko.json`・`zh.json` のキーがずれたり、利用者に見える場所へ原文が漏れたり
+機能単位でマージするか選んで反映したあと、4.2 で分けた新しい文字列を日本語へ訳します。
+マージの過程で `ja.json` と `zh.json` のキーがずれたり、利用者に見える場所へ原文が漏れたり
 しやすいので、反映直後に必ず 5 節の検査を回します。
 
 > **例（2026-10-05 時点の未反映コミット）。** `git fetch upstream` の結果、上流 `main` が
@@ -123,7 +118,7 @@ git log --name-status --oneline d003372..upstream/main
 > `llmrec/llmrec.go`、`server/intercept.go`、`server/server.go` などの Go ロジックと、
 > `web/src/app/(main)/system/intercept/page.tsx`、`web/src/lib/api.ts`、`web/src/lib/mock/handler.ts`、
 > `web/src/lib/types.ts` に触れます。したがってメンテナーは Go ロジックをそのまま反映し、intercept
-> 設定ページに新しく生じた画面文字列だけを `ja.json`・`ko.json`・`zh.json` のキーとして抜き出して
+> 設定ページに新しく生じた画面文字列だけを `ja.json` と `zh.json` のキーとして抜き出して
 > 翻訳します。（この 2 コミットは、この文書を書いた時点ではまだ反映していないため、ベースは
 > `d003372` のままにします。）
 
@@ -133,18 +128,16 @@ git log --name-status --oneline d003372..upstream/main
 
 上流の反映や翻訳作業のあと、下を確認します。
 
-### 5.1 ja・ko・zh メッセージの対称
+### 5.1 ja・zh メッセージの対称
 
-`ja.json` と `zh.json` のキーが `ko.json` と一致し、`ja.json` の値にハングルが残っていないことを、
-次のスクリプトが検査します。ICU プレースホルダとリッチテキストタグは `ja` と `ko` で揃えます。
-`zh` は上流原文の保存用なので、キー集合だけを見ます。`ko.json` は韓国語 UI の正本なので削除しません。
+`zh.json` のキーが `ja.json` と一致し、`ja.json` の値にハングルが残っていないことを、
+次のスクリプトが検査します。`zh` は上流原文の保存用なので、キー集合だけを見ます。
 
 ```bash
 python3 -I scripts/check-i18n-parity.py
 ```
 
-基準（2026-10-05 の手動計数）: `ko` と `zh` のリーフキーはともに 2950、差は 0、`ko` の値に CJK 漢字は 0。
-キー数は上流反映で増えてよいですが、三つのカタログのキーは常に一致し、`ja.json` にハングルが残っては
+キー数は上流反映で増えてよいですが、`ja.json` と `zh.json` のキーは一致し、`ja.json` にハングルが残っては
 いけません。
 
 ### 5.2 頭脳資産の原文保存を確認する
@@ -168,12 +161,7 @@ cd web && npm ci && NEXT_EXPORT=1 npm run build   # out/ を生成
 cd .. && python3 -I scripts/check-web-cjk.py      # 未指定は日本語ビルドのハングル検査
 ```
 
-韓国語 UI を確認するときは、`NEXT_PUBLIC_LOCALE=ko` でビルドし、漢字漏れを検査します。
-
-```bash
-cd web && NEXT_PUBLIC_LOCALE=ko NEXT_EXPORT=1 npm run build
-cd .. && python3 -I scripts/check-web-cjk.py --locale ko
-```
+`NEXT_PUBLIC_LOCALE=ko` は廃止され、日本語ビルドと同じハングル検査になります。
 
 ### 5.4 検知指標が上流ソースとまだ一致するか
 
@@ -222,8 +210,7 @@ docker run --rm -v "$PWD":/src -w /src \
   golang:1.26 sh -c 'go build ./... && go vet ./... && go test ./... -count=1'
 ```
 
-環境変数を付けない `go test` は既定の日本語で動きます。韓国語の文言を確認するときは
-`ARTEX_LOCALE=ko go test ./...` を使います。
+環境変数を付けない `go test` は日本語で動きます。`ARTEX_LOCALE=ko` を付けても日本語のままです。
 
 利用者に見える文言を翻訳するときは、その文言を断言する回帰テスト（`*_localized_test.go`）を一緒に
 置き、後から上流の変更が再び中国語を引き込んでもテストが捉えるようにします。`locale.T` を使うテストは
@@ -279,30 +266,30 @@ gh repo set-default --view   # jiwoochris/artex-ko が見えるか確認
 
 ### 8.2 文書の外部リンクは、ブラウザのように GET で確認する
 
-防御ガイド（[`docs/defense.md`](docs/defense.md)、韓国語版 [`docs/defense-ko.md`](docs/defense-ko.md)、[`defense-en.md`](docs/defense-en.md)）の
-7 節は、韓国の公式窓口（boho.or.kr、fsec.or.kr、pipc.go.kr）へのリンクを載せます。このリンクが生きて
-いるかを確認するとき、`curl -I`（HEAD リクエスト）や既定の User-Agent だけで確認すると、**正常なリンクを
-壊れたものと誤解** します。韓国の公共・セキュリティ機関サイトは、次の三つの理由で単純な確認を拒否します。
-
-- **HEAD リクエストを拒否します。** たとえば fsec.or.kr は `curl -I`（HEAD）に 400 を返します。
-- **既定の `curl` User-Agent を遮断します。** fsec.or.kr と pipc.go.kr は、既定 UA で送った GET にも
-  400 を返します（ブラウザ UA で送ると 200）。
-- **別のアドレスへリダイレクトします。** pipc.go.kr は `www.pipc.go.kr` から `pipc.go.kr/np/` へ
-  二回リダイレクトするため、リダイレクトを追わないと最終状態を見逃します。
+防御ガイド（[`docs/defense.md`](docs/defense.md)、[`defense-en.md`](docs/defense-en.md)）の
+7 節は、日本の公式窓口（ipa.go.jp、jpcert.or.jp、jvn.jp、ppc.go.jp と、法令・総務省・警察庁・金融庁の案内）への
+リンクを載せます。このリンクが生きているかを確認するとき、`curl -I`（HEAD リクエスト）や既定の User-Agent だけで
+確認すると、サイトによっては **生きているリンクを壊れたものと誤解** します。公開サイトのなかには、HEAD を拒むもの、
+既定の `curl` User-Agent を拒むもの、別のアドレスへリダイレクトするものがあります。ここは、今の窓口がそう振る舞う、
+とは書きません。
 
 したがってリンク確認は、**ブラウザ User-Agent で、GET で、リダイレクトを追いながら** 行います。
 
 ```bash
 UA='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36'
-for u in https://www.boho.or.kr https://www.fsec.or.kr https://www.pipc.go.kr; do
+for u in \
+  https://www.ipa.go.jp/security/ \
+  https://www.jpcert.or.jp/ \
+  https://jvn.jp/ \
+  https://www.ppc.go.jp/
+do
   curl -sS -L -A "$UA" -o /dev/null -w "$u -> %{http_code} %{url_effective}\n" "$u"
 done
 ```
 
-最終ステータスコードが 200 ならリンクは有効です。ステータスコードが 400・403 なら、リンクが壊れたのでは
+最終ステータスコードが 200 なら、その時点ではリンクは有効です。ステータスコードが 400・403 なら、リンクが壊れたのでは
 なく **確認方法がサーバのアクセスポリシーに阻まれた** のではないかと先に疑い、HEAD、既定 UA、
-リダイレクト未追跡のような要因を一つずつ外して再確認します。（2026-10-06 の確認では、三つのリンクは
-すべて上の方法で 200 であり、pipc.go.kr は 2 回のリダイレクトのあと 200 です。）
+リダイレクト未追跡のような要因を一つずつ外して再確認します。この例のホストについて、特定の日付の結果は書きません。
 
 この手動手順は `scripts/check-external-links.py` がそのまま自動化します。追跡されるすべての `.md` から、
 コードフェンスとインラインコードの外の外部リンクを集め（予約・プレースホルダホストは除外）、上のように

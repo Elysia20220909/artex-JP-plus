@@ -29,18 +29,18 @@ const (
 // エラー文言はログイン画面（web messages の auth.login.errorCredential）と表記を合わせた。
 // token は技術用語なので原文のままにする（ログとコメントは BRIEF 方針上、優先度が最も低く、手を入れない）。
 var (
-	authErrUnauthorized         = locale.T("인증이 필요합니다", "認証が必要です")
-	authErrTokenInvalid         = locale.T("token 이 유효하지 않거나 만료되었습니다", "token が無効か期限切れです")
-	authErrPasswordAlreadySet   = locale.T("비밀번호가 이미 설정되어 있습니다", "パスワードはすでに設定されています")
-	authErrPasswordEmpty        = locale.T("비밀번호를 입력해 주세요", "パスワードを入力してください")
-	authErrNewPasswordEmpty     = locale.T("새 비밀번호를 입력해 주세요", "新しいパスワードを入力してください")
-	authErrPasswordHash         = locale.T("비밀번호 암호화에 실패했습니다", "パスワードの暗号化に失敗しました")
-	authErrSaveFailedPrefix     = locale.T("저장에 실패했습니다: ", "保存に失敗しました: ")
-	authErrTokenGen             = locale.T("token 생성에 실패했습니다", "token の生成に失敗しました")
-	authErrBadRequest           = locale.T("요청 형식이 올바르지 않습니다", "リクエストの形式が正しくありません")
-	authErrPasswordNotInit      = locale.T("비밀번호가 초기화되지 않았습니다. 먼저 비밀번호를 설정해 주세요", "パスワードが初期化されていません。先にパスワードを設定してください")
-	authErrCurrentPasswordWrong = locale.T("현재 비밀번호가 올바르지 않습니다", "現在のパスワードが正しくありません")
-	authErrBadCredential        = locale.T("사용자 이름 또는 비밀번호가 올바르지 않습니다", "ユーザー名またはパスワードが正しくありません")
+	authErrUnauthorized         = locale.T("認証が必要です")
+	authErrTokenInvalid         = locale.T("token が無効か期限切れです")
+	authErrPasswordAlreadySet   = locale.T("パスワードはすでに設定されています")
+	authErrPasswordEmpty        = locale.T("パスワードを入力してください")
+	authErrNewPasswordEmpty     = locale.T("新しいパスワードを入力してください")
+	authErrPasswordHash         = locale.T("パスワードの暗号化に失敗しました")
+	authErrSaveFailedPrefix     = locale.T("保存に失敗しました: ")
+	authErrTokenGen             = locale.T("token の生成に失敗しました")
+	authErrBadRequest           = locale.T("リクエストの形式が正しくありません")
+	authErrPasswordNotInit      = locale.T("パスワードが初期化されていません。先にパスワードを設定してください")
+	authErrCurrentPasswordWrong = locale.T("現在のパスワードが正しくありません")
+	authErrBadCredential        = locale.T("ユーザー名またはパスワードが正しくありません")
 )
 
 // loadOrCreateJWTKey reads the 32-byte signing key from keyDir/jwt.key. keyDir is
@@ -58,7 +58,7 @@ func loadOrCreateJWTKey(keyDir, dataDir string) ([]byte, error) {
 			if data, rerr := os.ReadFile(legacy); rerr == nil {
 				if werr := os.WriteFile(path, data, 0o600); werr == nil {
 					_ = os.Remove(legacy)
-					log.Printf(locale.T("[auth] JWT 키를 %s 에서 %s 로 이전(탐색 가능한 워크스페이스 밖으로 이동)", "[auth] JWT キーを %s から %s へ移動(参照できるワークスペースの外へ)"), legacy, path)
+					log.Printf(locale.T("[auth] JWT キーを %s から %s へ移動(参照できるワークスペースの外へ)"), legacy, path)
 				}
 			}
 		}
@@ -77,7 +77,7 @@ func loadOrCreateJWTKey(keyDir, dataDir string) ([]byte, error) {
 	if err := os.WriteFile(path, buf, 0600); err != nil {
 		return nil, fmt.Errorf("write jwt key: %w", err)
 	}
-	log.Printf(locale.T("[auth] 새 JWT 키를 %s 에 기록", "[auth] 新しい JWT キーを %s に記録"), path)
+	log.Printf(locale.T("[auth] 新しい JWT キーを %s に記録"), path)
 	return buf, nil
 }
 

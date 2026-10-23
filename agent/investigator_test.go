@@ -52,7 +52,7 @@ func (p *certScriptProvider) Complete(ctx context.Context, req llm.CompletionReq
 		return llm.Message{}, "", llm.Usage{}, c.err
 	}
 	if c.tool == "" {
-		return llm.Message{Role: llm.RoleAssistant, Content: []llm.ContentBlock{llm.TextBlock("단계 종료")}}, "end_turn", llm.Usage{InputTokens: 10, OutputTokens: 3}, nil
+		return llm.Message{Role: llm.RoleAssistant, Content: []llm.ContentBlock{llm.TextBlock("段階終了")}}, "end_turn", llm.Usage{InputTokens: 10, OutputTokens: 3}, nil
 	}
 	return llm.Message{Role: llm.RoleAssistant, Content: []llm.ContentBlock{{Type: llm.BlockToolUse, ID: fmt.Sprintf("call-%d", p.calls), Name: c.tool, Input: json.RawMessage(c.input)}}}, "tool_use", llm.Usage{InputTokens: 10, OutputTokens: 3}, nil
 }
@@ -97,19 +97,19 @@ func certFixture() InvestigatorOptions {
 	e2.Line = 2
 	e2.Raw = `{"path":"/ftp/b.txt"}`
 	e2.KnownARTEX = true
-	return InvestigatorOptions{Finding: investigation.FindingContext{Name: "정적 파일 노출", Evidence: "GET /ftp"}, Collection: investigation.Collection{SourceKind: "file", Scope: scope, Complete: true, Events: []investigation.Event{e1, e2}}, NonStreaming: true}
+	return InvestigatorOptions{Finding: investigation.FindingContext{Name: "静的ファイルの露出", Evidence: "GET /ftp"}, Collection: investigation.Collection{SourceKind: "file", Scope: scope, Complete: true, Events: []investigation.Event{e1, e2}}, NonStreaming: true}
 }
 func certHappyScript() []certScriptCall {
 	return []certScriptCall{
-		{"plan_investigation", `{"action":"investigate","reason":"노출 경로 접근 기록 확인","hypothesis":"과거 파일 접근이 있을 수 있다","objective":"첫 파일 접근 확인"}`, nil},
+		{"plan_investigation", `{"action":"investigate","reason":"露出パスへのアクセス記録を確認","hypothesis":"過去のファイルアクセスがあり得る","objective":"最初のファイルアクセスを確認"}`, nil},
 		{"search_evidence", `{"path_contains":"a.txt"}`, nil},
 		{"read_evidence", `{"refs":["ref-one"]}`, nil},
-		{"record_observation", `{"kind":"observed","summary":"/ftp/a.txt 요청이 로그에 기록됨. 내용 탈취 여부는 알 수 없음","evidence_refs":["ref-one"],"alternatives":["정상 사용자 접근일 수 있음"],"next_steps":["같은 출발지의 추가 파일 접근 확인"]}`, nil},
-		{"plan_investigation", `{"action":"investigate","reason":"첫 접근 뒤 다른 파일 요청 확인","hypothesis":"같은 IP에서 후속 접근이 있을 수 있다","objective":"추가 파일 요청의 재현 트래픽 여부 확인","evidence_refs":["ref-one"]}`, nil},
+		{"record_observation", `{"kind":"observed","summary":"/ftp/a.txt への要求がログに記録された。内容の持ち出しは不明","evidence_refs":["ref-one"],"alternatives":["正常なユーザーアクセスかもしれない"],"next_steps":["同じ送信元からの追加ファイルアクセスを確認"]}`, nil},
+		{"plan_investigation", `{"action":"investigate","reason":"最初のアクセスの後の別ファイル要求を確認","hypothesis":"同じ IP から後続アクセスがあり得る","objective":"追加ファイル要求が再現トラフィックかを確認","evidence_refs":["ref-one"]}`, nil},
 		{"search_evidence", `{"path_contains":"b.txt","source_ip":"192.0.2.4"}`, nil},
 		{"read_evidence", `{"refs":["ref-two"]}`, nil},
-		{"record_observation", `{"kind":"inferred","summary":"두 요청의 출발 IP는 같지만 동일 공격자 여부는 확인되지 않음","evidence_refs":["ref-one","ref-two"],"alternatives":["공유 IP이며 ARTEX 재현 요청도 포함"],"next_steps":["인증 로그가 필요함"]}`, nil},
-		{"plan_investigation", `{"action":"complete","reason":"허용된 파일 로그 조사를 완료했고 후속 인증 판단에는 별도 로그가 필요함","evidence_refs":["ref-one","ref-two"],"needed_logs":["인증 감사 로그"],"next_steps":["별도 인증 경로 범위로 조사"]}`, nil},
+		{"record_observation", `{"kind":"inferred","summary":"2 件の要求の送信元 IP は同じだが同一攻撃者かは確認されていない","evidence_refs":["ref-one","ref-two"],"alternatives":["共有 IP であり ARTEX の再現要求も含む"],"next_steps":["認証ログが必要"]}`, nil},
+		{"plan_investigation", `{"action":"complete","reason":"許可したファイルログの調査を終え、後続の認証判断には別ログが必要","evidence_refs":["ref-one","ref-two"],"needed_logs":["認証監査ログ"],"next_steps":["別の認証経路の範囲で調査"]}`, nil},
 	}
 }
 
@@ -311,7 +311,7 @@ func TestInvestigatorMissingLogsEndsWithoutFabricatedObservation(t *testing.T) {
 	o := certFixture()
 	o.Collection.Events = nil
 	o.Collection.Complete = false
-	o.Provider = &certScriptProvider{t: t, script: []certScriptCall{{"plan_investigation", `{"action":"insufficient_data","reason":"확인할 로그가 없음","needed_logs":["해당 시간 웹 감사 로그"],"next_steps":["로그를 업로드한 뒤 재조사"]}`, nil}, {}}}
+	o.Provider = &certScriptProvider{t: t, script: []certScriptCall{{"plan_investigation", `{"action":"insufficient_data","reason":"確認するログがない","needed_logs":["当該時刻のウェブ監査ログ"],"next_steps":["ログをアップロードしてから再調査"]}`, nil}, {}}}
 	r, err := RunInvestigation(t.Context(), o)
 	if err != nil || r.Status != "insufficient_data" || len(r.Observations) != 0 || len(r.Gaps) < 2 {
 		t.Fatalf("report=%+v err=%v", r, err)

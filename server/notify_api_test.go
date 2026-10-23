@@ -251,7 +251,7 @@ func TestNotifyEndToEndRealtimeDelivery(t *testing.T) {
 	// "SQL注入" は入力として入れた脆弱性のタイトルなので、カードにそのままエコーされる（ユーザーデータ、
 	// 翻訳対象ではない）。「高」・「概要」は描画ラベルである — 深刻度は notify.SeverityLabel("high") が
 	// 出す「🟠 高」、要約の見出しは writeItem が付ける「**概要**:」にそれぞれ入っている。
-	for _, want := range []string{"SQL注入", locale.T("높음", "高"), locale.T("개요", "概要")} {
+	for _, want := range []string{"SQL注入", locale.T("高"), locale.T("概要")} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("消息正文缺少 %q:\n%s", want, text)
 		}
@@ -363,11 +363,11 @@ func TestNotifyChannelAPICreateValidation(t *testing.T) {
 		// 検証文言はすでに韓国語へローカライズされているので（notify/dingtalk_feishu_wecom_localized_test.go
 		// が「Webhook のアドレスがありません」・「Webhook のアドレスが正しくありません」で検証する）、期待
 		// 文字列も韓国語の安定した文言に合わせる。
-		{"类型非法", map[string]any{"name": "x", "kind": "nope", "config": map[string]any{}}, locale.T("채널 유형이 올바르지 않습니다", "チャンネルの種類が正しくありません")},
-		{"缺名称", map[string]any{"kind": notify.KindDingTalk, "config": map[string]any{"webhook": "https://e.com/h"}}, locale.T("채널 이름을 입력하세요", "チャンネル名を入力してください")},
-		{"缺 webhook", map[string]any{"name": "x", "kind": notify.KindDingTalk, "config": map[string]any{}}, locale.T("Webhook 주소가 없습니다", "Webhook のアドレスがありません")},
-		{"webhook 协议非法", map[string]any{"name": "x", "kind": notify.KindDingTalk, "config": map[string]any{"webhook": "file:///etc/passwd"}}, locale.T("Webhook 주소가 올바르지 않습니다", "Webhook のアドレスが正しくありません")},
-		{"模式非法", map[string]any{"name": "x", "kind": notify.KindDingTalk, "mode": "sometimes", "config": map[string]any{"webhook": "https://e.com/h"}}, locale.T("발송 모드가 올바르지 않습니다", "送信モードが正しくありません")},
+		{"类型非法", map[string]any{"name": "x", "kind": "nope", "config": map[string]any{}}, locale.T("チャンネルの種類が正しくありません")},
+		{"缺名称", map[string]any{"kind": notify.KindDingTalk, "config": map[string]any{"webhook": "https://e.com/h"}}, locale.T("チャンネル名を入力してください")},
+		{"缺 webhook", map[string]any{"name": "x", "kind": notify.KindDingTalk, "config": map[string]any{}}, locale.T("Webhook のアドレスがありません")},
+		{"webhook 协议非法", map[string]any{"name": "x", "kind": notify.KindDingTalk, "config": map[string]any{"webhook": "file:///etc/passwd"}}, locale.T("Webhook のアドレスが正しくありません")},
+		{"模式非法", map[string]any{"name": "x", "kind": notify.KindDingTalk, "mode": "sometimes", "config": map[string]any{"webhook": "https://e.com/h"}}, locale.T("送信モードが正しくありません")},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -445,7 +445,7 @@ func TestNotifyDigestBatchesMultipleFindingsIntoOneMessage(t *testing.T) {
 	text := markdownText(t, hook.last(t))
 	// 時間窓のあるダイジェストの見出しは、markdown.go が「**直近N分間の新規脆弱性N件**」
 	// として描画する（digestInterval の既定は 30 分なので WindowMinutes>0）。
-	if !strings.Contains(text, locale.T("최근", "直近")) || !strings.Contains(text, locale.T("신규 취약점 3건", "新規脆弱性 3件")) {
+	if !strings.Contains(text, locale.T("直近")) || !strings.Contains(text, locale.T("新規脆弱性 3件")) {
 		t.Fatalf("汇总消息缺少条数/时间窗文案:\n%s", text)
 	}
 	for i := 1; i <= 3; i++ {
@@ -508,7 +508,7 @@ func TestNotifyStatusChangeDelivery(t *testing.T) {
 		text := markdownText(t, hook.body(t, i))
 		// 状態変更カードは markdown.go が「**状態変更**: %s → %s」とし、状態値は
 		// notify.StatusLabel が描画する（fixed → 「修正済み」）。
-		if strings.Contains(text, locale.T("상태 변경", "状態変更")) && strings.Contains(text, locale.T("수정됨", "修正済み")) {
+		if strings.Contains(text, locale.T("状態変更")) && strings.Contains(text, locale.T("修正済み")) {
 			found = true
 		}
 	}
@@ -559,7 +559,7 @@ func TestNotifyTestMessageEndpoint(t *testing.T) {
 	}
 	// 测试消息必须一眼能看出是测试，不能被误当成真实漏洞。
 	// テストメッセージのタイトルは notify_api.go の notifyTestName（「テストメッセージ · チャンネル設定は正常」）。
-	if text := markdownText(t, hook.last(t)); !strings.Contains(text, locale.T("테스트", "テスト")) {
+	if text := markdownText(t, hook.last(t)); !strings.Contains(text, locale.T("テスト")) {
 		t.Fatalf("测试消息应标明是测试: %s", text)
 	}
 	// 配置坏掉时应把渠道的原始错误如实回给用户。
@@ -740,7 +740,7 @@ func TestNotifyNoDeepLinkWithoutBaseURL(t *testing.T) {
 	// 詳細リンクの見出しは markdown.go が "[詳細を見る](URL)" として描画する — 外部アドレスが
 	// なければこのリンクはまったく出てはならない（古い中国語 "查看详情" を検査すると、ラベルが
 	// 韓国語に変わった今は常に通過してしまい、回帰を捕まえられない）。
-	if text := markdownText(t, body); strings.Contains(text, locale.T("상세 보기", "詳細を見る")) {
+	if text := markdownText(t, body); strings.Contains(text, locale.T("詳細を見る")) {
 		t.Fatalf("未配外部地址时不该出现详情链接:\n%s", text)
 	}
 }
@@ -801,7 +801,7 @@ func TestNotifyDigestSegmentsAndDefersRemainder(t *testing.T) {
 	}
 	// 消息正文必须如实告知还有多少条没包含在本条里。
 	// 分割の案内は markdown.go が「（このメッセージには先頭 N 件だけ … 残りの N 件は次のメッセージで …）」として描画する。
-	if text := markdownText(t, hook.last(t)); !strings.Contains(text, locale.T("나머지", "残りの")) {
+	if text := markdownText(t, hook.last(t)); !strings.Contains(text, locale.T("残りの")) {
 		t.Fatalf("消息应说明还有条目未包含在本条:\n%.400s", text)
 	}
 

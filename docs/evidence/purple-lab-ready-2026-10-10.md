@@ -1,4 +1,3 @@
-> 韓国語版は [purple-lab-ready-2026-10-10.ko.md](purple-lab-ready-2026-10-10.ko.md) です。
 
 # 実際のローカル環境の準備確認 — 2026-10-10
 

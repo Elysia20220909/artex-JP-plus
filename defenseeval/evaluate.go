@@ -30,7 +30,7 @@ const (
 )
 
 // ErrInvalid identifies invalid or oversized input, including malformed logs.
-var ErrInvalid = errors.New(locale.T("방어 규칙 평가 입력이 올바르지 않습니다", "防御ルール評価の入力が正しくありません"))
+var ErrInvalid = errors.New(locale.T("防御ルール評価の入力が正しくありません"))
 
 type DatasetSummary struct {
 	Total   int `json:"total"`
@@ -77,17 +77,17 @@ func invalid(format string, args ...any) error {
 // matching, and no unevaluable referenced fields. This is log replay only.
 func Evaluate(ruleText, targetLogs, controlLogs string) (*Result, error) {
 	if len(targetLogs) > MaxCombinedLogBytes || len(controlLogs) > MaxCombinedLogBytes-len(targetLogs) {
-		return nil, invalidMsg(locale.T("대상·대조 로그 합계는 1 MiB 이하여야 합니다", "対象・対照ログの合計は 1 MiB 以下である必要があります"))
+		return nil, invalidMsg(locale.T("対象・対照ログの合計は 1 MiB 以下である必要があります"))
 	}
 	rule, err := parseRule(ruleText)
 	if err != nil {
 		return nil, err
 	}
-	target, err := parseLogs(targetLogs, locale.T("대상", "対象"), MaxEvents)
+	target, err := parseLogs(targetLogs, locale.T("対象"), MaxEvents)
 	if err != nil {
 		return nil, err
 	}
-	control, err := parseLogs(controlLogs, locale.T("대조", "対照"), MaxEvents-len(target))
+	control, err := parseLogs(controlLogs, locale.T("対照"), MaxEvents-len(target))
 	if err != nil {
 		return nil, err
 	}
@@ -115,19 +115,19 @@ func Evaluate(ruleText, targetLogs, controlLogs string) (*Result, error) {
 		}
 	}
 	if out.Target.Total == 0 {
-		out.Reasons = append(out.Reasons, locale.T("대상 로그가 비어 있어 평가를 완료할 수 없습니다", "対象ログが空のため、評価を完了できません"))
+		out.Reasons = append(out.Reasons, locale.T("対象ログが空のため、評価を完了できません"))
 	}
 	if out.Control.Total == 0 {
-		out.Reasons = append(out.Reasons, locale.T("대조 로그가 비어 있어 오탐 여부를 평가할 수 없습니다", "対照ログが空のため、誤検知の有無を評価できません"))
+		out.Reasons = append(out.Reasons, locale.T("対照ログが空のため、誤検知の有無を評価できません"))
 	}
 	if out.Target.Inconclusive+out.Control.Inconclusive > 0 {
-		out.Reasons = append(out.Reasons, locale.T("일부 이벤트의 참조 필드가 없거나 자료형이 달라 판정할 수 없습니다", "一部のイベントで参照フィールドが存在しない、または型が異なるため、判定できません"))
+		out.Reasons = append(out.Reasons, locale.T("一部のイベントで参照フィールドが存在しない、または型が異なるため、判定できません"))
 	}
 	if out.Target.Missed > 0 {
-		out.Reasons = append(out.Reasons, fmt.Sprintf(locale.T("대상 이벤트 %d개가 규칙과 일치하지 않습니다", "対象イベント %d 件がルールに一致しません"), out.Target.Missed))
+		out.Reasons = append(out.Reasons, fmt.Sprintf(locale.T("対象イベント %d 件がルールに一致しません"), out.Target.Missed))
 	}
 	if out.Control.Matched > 0 {
-		out.Reasons = append(out.Reasons, fmt.Sprintf(locale.T("대조 이벤트 %d개가 규칙과 일치하여 오탐이 발생했습니다", "対照イベント %d 件がルールに一致したため、誤検知が発生しました"), out.Control.Matched))
+		out.Reasons = append(out.Reasons, fmt.Sprintf(locale.T("対照イベント %d 件がルールに一致したため、誤検知が発生しました"), out.Control.Matched))
 	}
 	if out.Target.Missed > 0 || out.Control.Matched > 0 {
 		out.Verdict = "fail"
@@ -140,50 +140,50 @@ func Evaluate(ruleText, targetLogs, controlLogs string) (*Result, error) {
 
 func parseRule(raw string) ([]condition, error) {
 	if len(raw) > MaxRuleBytes {
-		return nil, invalidMsg(locale.T("규칙은 64 KiB 이하여야 합니다", "ルールは 64 KiB 以下である必要があります"))
+		return nil, invalidMsg(locale.T("ルールは 64 KiB 以下である必要があります"))
 	}
 	v, err := parseObject(raw)
 	if err != nil {
-		return nil, invalid(locale.T("규칙 JSON: %s", "ルール JSON: %s"), err)
+		return nil, invalid(locale.T("ルール JSON: %s"), err)
 	}
 	if len(v) != 2 || v["version"] != json.Number("1") {
-		return nil, invalidMsg(locale.T("규칙에는 version: 1과 all 필드만 있어야 합니다", "ルールには version: 1 と all フィールドのみを含めてください"))
+		return nil, invalidMsg(locale.T("ルールには version: 1 と all フィールドのみを含めてください"))
 	}
 	all, ok := v["all"].([]any)
 	if !ok || len(all) == 0 || len(all) > MaxConditions {
-		return nil, invalidMsg(locale.T("all에는 1~16개의 조건이 필요합니다", "all には 1〜16 個の条件が必要です"))
+		return nil, invalidMsg(locale.T("all には 1〜16 個の条件が必要です"))
 	}
 	conditions := make([]condition, 0, len(all))
 	for i, rawCondition := range all {
 		c, ok := rawCondition.(map[string]any)
 		if !ok || len(c) != 3 {
-			return nil, invalid(locale.T("조건 %d에는 field, op, value만 있어야 합니다", "条件 %d には field、op、value のみを含めてください"), i+1)
+			return nil, invalid(locale.T("条件 %d には field、op、value のみを含めてください"), i+1)
 		}
 		field, fieldOK := c["field"].(string)
 		op, opOK := c["op"].(string)
 		value, valueOK := c["value"]
 		if !fieldOK || field == "" || utf8.RuneCountInString(field) > MaxFieldLength || !opOK || !valueOK {
-			return nil, invalid(locale.T("조건 %d의 필드 이름 또는 연산자가 올바르지 않습니다", "条件 %d のフィールド名または演算子が正しくありません"), i+1)
+			return nil, invalid(locale.T("条件 %d のフィールド名または演算子が正しくありません"), i+1)
 		}
 		// Referenced names can appear in missing_fields and be persisted as
 		// JSONB. PostgreSQL cannot represent a decoded NUL in a JSON string.
 		if strings.ContainsRune(field, 0) {
-			return nil, invalid(locale.T("조건 %d의 필드 이름에는 NUL 문자를 사용할 수 없습니다", "条件 %d のフィールド名に NUL 文字は使用できません"), i+1)
+			return nil, invalid(locale.T("条件 %d のフィールド名に NUL 文字は使用できません"), i+1)
 		}
 		if op != "eq" && op != "neq" && op != "contains" {
-			return nil, invalid(locale.T("조건 %d: eq, neq, contains 연산자만 지원합니다", "条件 %d: 対応している演算子は eq、neq、contains のみです"), i+1)
+			return nil, invalid(locale.T("条件 %d: 対応している演算子は eq、neq、contains のみです"), i+1)
 		}
 		switch value := value.(type) {
 		case string:
 			if len(value) > MaxRuleValueBytes {
-				return nil, invalidMsg(locale.T("조건 값은 4096바이트 이하여야 합니다", "条件の値は 4096 バイト以下である必要があります"))
+				return nil, invalidMsg(locale.T("条件の値は 4096 バイト以下である必要があります"))
 			}
 		case json.Number, bool:
 			if op == "contains" {
-				return nil, invalidMsg(locale.T("contains 조건 값은 문자열이어야 합니다", "contains 条件の値は文字列である必要があります"))
+				return nil, invalidMsg(locale.T("contains 条件の値は文字列である必要があります"))
 			}
 		default:
-			return nil, invalidMsg(locale.T("조건 값은 null이 아닌 문자열·숫자·참거짓이어야 합니다", "条件の値は null ではない文字列・数値・真偽値である必要があります"))
+			return nil, invalidMsg(locale.T("条件の値は null ではない文字列・数値・真偽値である必要があります"))
 		}
 		conditions = append(conditions, condition{field: field, op: op, value: value})
 	}

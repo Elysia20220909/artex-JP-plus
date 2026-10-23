@@ -57,7 +57,7 @@ func (s *Server) readInvestigationRun(w http.ResponseWriter, r *http.Request) (*
 	}
 	id, ok := pathInt(r, "runID")
 	if !ok || id <= 0 {
-		writeErr(w, 400, locale.T("조사 실행 ID를 확인해 주세요", "調査実行 ID を確認してください"))
+		writeErr(w, 400, locale.T("調査実行 ID を確認してください"))
 		return nil, nil, false
 	}
 	run, err := s.m.pg.GetInvestigationRun(r.Context(), base.FindingID, id)
@@ -146,7 +146,7 @@ func (s *Server) startInvestigationRun(w http.ResponseWriter, r *http.Request) {
 	}
 	in.Question = strings.TrimSpace(in.Question)
 	if utf8.RuneCountInString(in.Question) > 4000 || strings.ContainsRune(in.Question, 0) {
-		writeErr(w, 400, locale.T("조사 질문은 NUL 문자 없이 4000자 이내로 입력해 주세요", "調査の質問は NUL 文字を含めず、4000文字以内で入力してください"))
+		writeErr(w, 400, locale.T("調査の質問は NUL 文字を含めず、4000文字以内で入力してください"))
 		return
 	}
 	if in.Question == "" {
@@ -161,7 +161,7 @@ func (s *Server) startInvestigationRun(w http.ResponseWriter, r *http.Request) {
 	ready := s.llmOn && provider != nil
 	s.cfgMu.Unlock()
 	if !ready {
-		writeErr(w, 503, locale.T("AI 조사에는 활성 LLM 연결이 필요합니다. 시스템 → LLM 설정을 확인해 주세요", "AI 調査には、有効な LLM 接続が必要です。システム → LLM 設定を確認してください"))
+		writeErr(w, 503, locale.T("AI 調査には、有効な LLM 接続が必要です。システム → LLM 設定を確認してください"))
 		return
 	}
 	parent := s.ctx
@@ -169,7 +169,7 @@ func (s *Server) startInvestigationRun(w http.ResponseWriter, r *http.Request) {
 		parent = context.Background()
 	}
 	if parent.Err() != nil {
-		writeErr(w, 503, locale.T("서비스가 종료 중입니다", "サービスは終了中です"))
+		writeErr(w, 503, locale.T("サービスは終了中です"))
 		return
 	}
 	// Resolve query scope before creating a paid model run. Credentials never
@@ -199,7 +199,7 @@ func (s *Server) startInvestigationRun(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.investigationMu.Unlock()
-		writeErr(w, 409, locale.T("다른 AI 조사가 진행 중입니다. 완료하거나 중지한 뒤 시작해 주세요", "別の AI 調査が進行中です。完了または停止したあとに開始してください"))
+		writeErr(w, 409, locale.T("別の AI 調査が進行中です。完了または停止したあとに開始してください"))
 		return
 	}
 	run, created, err := s.m.pg.CreateInvestigationRun(r.Context(), base.FindingID, base.ID, options)
@@ -248,7 +248,7 @@ func (s *Server) investigationRunSource(ctx context.Context, base *db.FindingInv
 	// Old default-source records are compatible. Old custom selections need a
 	// new evidence collection because their authorization isn't separately stored.
 	if query != base.Collection.Query {
-		return nil, nil, fmt.Errorf(locale.T("%w: 저장된 조회 범위가 달라졌습니다. Splunk 근거를 다시 수집해 주세요", "%w: 保存された検索範囲が変わりました。Splunk の根拠をもう一度収集してください"), db.ErrDefenseInvalid)
+		return nil, nil, fmt.Errorf(locale.T("%w: 保存された検索範囲が変わりました。Splunk の根拠をもう一度収集してください"), db.ErrDefenseInvalid)
 	}
 	return source, snapshot.InvestigationSourcetypes, nil
 }
@@ -263,13 +263,13 @@ func validateInvestigationPivot(base investigation.Scope, query agent.Investigat
 		return err
 	}
 	if query.Scope.Target != base.Target || query.Scope.Start.Before(base.Start) || query.Scope.End.After(base.End) {
-		return errors.New(locale.T("조사 대상 또는 시간 범위를 넓힐 수 없습니다", "調査の対象や時間範囲は広げられません"))
+		return errors.New(locale.T("調査の対象や時間範囲は広げられません"))
 	}
 	if base.PathPrefix != "" && base.PathPrefix != "/" && !investigation.MatchPath(query.Scope.PathPrefix, base.PathPrefix) {
-		return errors.New(locale.T("조사 경로 범위를 넓힐 수 없습니다", "調査のパスの範囲は広げられません"))
+		return errors.New(locale.T("調査のパスの範囲は広げられません"))
 	}
 	if !query.Remote || query.Offset != 0 {
-		return errors.New(locale.T("원격 조회는 첫 페이지의 범위 제한 검색만 지원합니다", "リモート検索は、最初のページの範囲を限定した検索のみ対応しています"))
+		return errors.New(locale.T("リモート検索は、最初のページの範囲を限定した検索のみ対応しています"))
 	}
 	return nil
 }
@@ -280,7 +280,7 @@ func (s *Server) executeInvestigationRun(ctx context.Context, cancel context.Can
 	started, err := s.m.pg.StartInvestigationRun(ctx, run.ID)
 	if err != nil {
 		finishCtx, done := context.WithTimeout(context.Background(), 10*time.Second)
-		_, finishErr := s.m.pg.FinishInvestigationRun(finishCtx, run.ID, "interrupted", json.RawMessage(`{}`), locale.T("조사 실행을 시작하지 못했습니다. 다시 실행해 주세요", "調査の実行を開始できませんでした。もう一度実行してください"), db.InvestigationRunUsage{})
+		_, finishErr := s.m.pg.FinishInvestigationRun(finishCtx, run.ID, "interrupted", json.RawMessage(`{}`), locale.T("調査の実行を開始できませんでした。もう一度実行してください"), db.InvestigationRunUsage{})
 		done()
 		if finishErr != nil {
 			log.Printf("[investigation] run %d start cleanup failed: %v", run.ID, finishErr)
@@ -300,7 +300,7 @@ func (s *Server) executeInvestigationRun(ctx context.Context, cancel context.Can
 			return err
 		}
 		if storedBytes+len(raw) > 20<<20 {
-			return errors.New(locale.T("조사 증거 보존 한도에 도달했습니다", "調査の証跡の保存上限に達しました"))
+			return errors.New(locale.T("調査の証跡の保存上限に達しました"))
 		}
 		_, err = s.m.pg.AppendInvestigationRunEvent(ctx, run.ID, kind, raw, usage)
 		if err == nil {
@@ -349,7 +349,7 @@ func (s *Server) executeInvestigationRun(ctx context.Context, cancel context.Can
 			mu.Lock()
 			if persistErr != nil || remoteCalls >= 3 {
 				mu.Unlock()
-				return empty, errors.New(locale.T("Splunk 후속 조회 한도에 도달했습니다", "Splunk の追加検索の上限に達しました"))
+				return empty, errors.New(locale.T("Splunk の追加検索の上限に達しました"))
 			}
 			remoteCalls++
 			mu.Unlock()
@@ -398,28 +398,28 @@ func (s *Server) executeInvestigationRun(ctx context.Context, cancel context.Can
 	message := ""
 	if persistErr != nil && !errors.Is(persistErr, db.ErrInvestigationRunInactive) {
 		report.Status = "interrupted"
-		message = locale.T("조사 과정 저장에 실패하여 추가 조회와 모델 호출을 중단했습니다", "調査過程の保存に失敗したため、追加の検索とモデル呼び出しを中断しました")
+		message = locale.T("調査過程の保存に失敗したため、追加の検索とモデル呼び出しを中断しました")
 	} else if runErr != nil && report.Status == "model_error" {
-		message = locale.T("LLM 호출을 완료하지 못했습니다. 저장된 진행 과정과 LLM 연결·한도를 확인해 주세요", "LLM の呼び出しを完了できませんでした。保存された進行過程と LLM の接続・上限を確認してください")
+		message = locale.T("LLM の呼び出しを完了できませんでした。保存された進行過程と LLM の接続・上限を確認してください")
 	}
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		report.Status = "budget_exhausted"
-		message = locale.T("조사 제한시간에 도달했습니다. 그전에 저장된 진행 과정과 근거를 확인하세요", "調査の制限時間に達しました。それまでに保存された進行過程と根拠を確認してください")
+		message = locale.T("調査の制限時間に達しました。それまでに保存された進行過程と根拠を確認してください")
 	}
 	if s.ctx != nil && s.ctx.Err() != nil {
 		report.Status = "interrupted"
-		message = locale.T("서비스 종료로 조사가 중단되었습니다. 저장된 근거를 확인한 뒤 새 실행을 시작하세요", "サービスの終了により調査が中断されました。保存された根拠を確認してから、新しい実行を開始してください")
+		message = locale.T("サービスの終了により調査が中断されました。保存された根拠を確認してから、新しい実行を開始してください")
 	}
 	raw, err := json.Marshal(report)
 	if err != nil {
 		raw = json.RawMessage(`{}`)
 		report.Status = "interrupted"
-		message = locale.T("조사 결과를 직렬화하지 못했습니다", "調査結果をシリアライズできませんでした")
+		message = locale.T("調査結果をシリアライズできませんでした")
 	}
 	finishCtx, done := context.WithTimeout(context.Background(), 10*time.Second)
 	_, err = s.m.pg.FinishInvestigationRun(finishCtx, run.ID, report.Status, raw, message, usage)
 	if err != nil { // Preserve a terminal state even when the final report is too large.
-		_, err = s.m.pg.FinishInvestigationRun(finishCtx, run.ID, "interrupted", json.RawMessage(locale.T(`{"summary":"결과 저장 한도에 도달했습니다. 보존된 조사 과정과 근거를 확인하세요."}`, `{"summary":"結果の保存上限に達しました。保存された調査過程と根拠を確認してください。"}`)), locale.T("최종 결과 저장 한도", "最終結果の保存上限"), usage)
+		_, err = s.m.pg.FinishInvestigationRun(finishCtx, run.ID, "interrupted", json.RawMessage(locale.T(`{"summary":"結果の保存上限に達しました。保存された調査過程と根拠を確認してください。"}`)), locale.T("最終結果の保存上限"), usage)
 	}
 	done()
 	mu.Unlock()

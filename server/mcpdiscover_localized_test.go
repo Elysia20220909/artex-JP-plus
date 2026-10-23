@@ -37,7 +37,7 @@ func TestConnectMCPErrorsLocalized(t *testing.T) {
 	} {
 		_, err := connectMCP(context.Background(), c.srv)
 		if err == nil {
-			t.Fatalf("%s: 오류가 없습니다(검증을 통과함)", c.label)
+			t.Fatalf("%s: エラーがありません(検証を通過しました)", c.label)
 		}
 		assertKoreanError(t, c.label, err.Error())
 	}

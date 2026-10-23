@@ -1,8 +1,8 @@
 # ARTEX detection rule tests
 
-[日本語](README.md) · English · [한국어](README.ko.md)
+[日本語](README.md) · English
 
-> Japanese canonical: [README.md](README.md). Korean: [README.ko.md](README.ko.md).
+> Japanese canonical: [README.md](README.md). Korean: [README.md](README.md).
 
 Reproducible regression tests that prove the rules under [`../`](../) actually fire — and, just as
 important, stay silent on benign traffic. A detection rule you cannot run is a claim; these tests turn the

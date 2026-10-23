@@ -82,14 +82,14 @@ func applyStaged(p Paths) (Action, State) {
 		log.Printf("[update] 暂存的新版本未通过校验，已丢弃，继续运行当前版本：%v", err)
 		cleanStaged(p)
 		_ = os.Remove(p.Marker)
-		return Continue, State{FailedStage: true, Detail: locale.T("새 버전 검증에 실패해 폐기했습니다: ", "新しいバージョンの検証に失敗したため、破棄しました: ") + err.Error()}
+		return Continue, State{FailedStage: true, Detail: locale.T("新しいバージョンの検証に失敗したため、破棄しました: ") + err.Error()}
 	}
 
 	if err := swap(p); err != nil {
 		log.Printf("[update] 换装失败，继续运行当前版本：%v", err)
 		cleanStaged(p)
 		_ = os.Remove(p.Marker)
-		return Continue, State{FailedStage: true, Detail: locale.T("버전 교체에 실패했습니다: ", "バージョンの入れ替えに失敗しました: ") + err.Error()}
+		return Continue, State{FailedStage: true, Detail: locale.T("バージョンの入れ替えに失敗しました: ") + err.Error()}
 	}
 
 	// 换装成功。保留标记，交给下一次启动（跑的就是新版）确认是否稳定。
@@ -117,12 +117,12 @@ func confirmOrRollback(p Paths, m marker) (Action, State) {
 			// 让进程按当前状态起——起不来的话用户至少能在日志里看到原因。
 			log.Printf("[update] 新版本连续 %d 次启动失败，且回滚失败：%v", maxAttempts, err)
 			_ = os.Remove(p.Marker)
-			return Continue, State{Detail: locale.T("새 버전 시작에 실패하고 롤백도 실패했습니다: ", "新しいバージョンの起動に失敗し、ロールバックにも失敗しました: ") + err.Error()}
+			return Continue, State{Detail: locale.T("新しいバージョンの起動に失敗し、ロールバックにも失敗しました: ") + err.Error()}
 		}
 		log.Printf("[update] 新版本连续 %d 次启动失败，已回滚到 %s，退出以重启（exit %d）",
 			maxAttempts, orUnknown(m.From), ExitRestart)
 		_ = os.Remove(p.Marker)
-		return Restart, State{RolledBack: true, Detail: fmt.Sprintf(locale.T("새 버전 시작에 실패해 이전 버전으로 롤백했습니다(%s)", "新しいバージョンの起動に失敗したため、以前のバージョンにロールバックしました(%s)"), orUnknown(m.From))}
+		return Restart, State{RolledBack: true, Detail: fmt.Sprintf(locale.T("新しいバージョンの起動に失敗したため、以前のバージョンにロールバックしました(%s)"), orUnknown(m.From))}
 	}
 	if err := writeMarker(p.Marker, m); err != nil {
 		log.Printf("[update] 更新升级标记失败：%v", err)
@@ -162,14 +162,14 @@ const SettleDelay = 30 * time.Second
 func verifyStaged(p Paths) error {
 	want, err := os.ReadFile(p.Sum)
 	if err != nil {
-		return fmt.Errorf(locale.T("체크섬 읽기 실패: %w", "チェックサムの読み取りに失敗しました: %w"), err)
+		return fmt.Errorf(locale.T("チェックサムの読み取りに失敗しました: %w"), err)
 	}
 	got, err := fileSHA256(p.New)
 	if err != nil {
-		return fmt.Errorf(locale.T("체크섬 계산 실패: %w", "チェックサムの計算に失敗しました: %w"), err)
+		return fmt.Errorf(locale.T("チェックサムの計算に失敗しました: %w"), err)
 	}
 	if !strings.EqualFold(strings.TrimSpace(string(want)), got) {
-		return errors.New(locale.T("SHA256 이 일치하지 않습니다(다운로드가 손상됐거나 변조됨)", "SHA256 が一致しません(ダウンロードが破損したか、改ざんされています)"))
+		return errors.New(locale.T("SHA256 が一致しません(ダウンロードが破損したか、改ざんされています)"))
 	}
 	return smokeTest(p.New)
 }
@@ -178,7 +178,7 @@ func verifyStaged(p Paths) error {
 // 这能挡掉下载截断、架构选错（exec format error）、缺依赖等一大类问题。
 func smokeTest(bin string) error {
 	if err := os.Chmod(bin, 0o755); err != nil {
-		return fmt.Errorf(locale.T("실행 권한 부여 실패: %w", "実行権限の付与に失敗しました: %w"), err)
+		return fmt.Errorf(locale.T("実行権限の付与に失敗しました: %w"), err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -187,14 +187,14 @@ func smokeTest(bin string) error {
 	cmd.Env = append(os.Environ(), smokeEnv+"=1")
 	out, err := cmd.CombinedOutput()
 	if ctx.Err() != nil {
-		return errors.New(locale.T("스모크 테스트 시간 초과(새 바이너리가 응답하지 않음)", "スモークテストがタイムアウトしました(新しいバイナリーが応答しません)"))
+		return errors.New(locale.T("スモークテストがタイムアウトしました(新しいバイナリーが応答しません)"))
 	}
 	if err != nil {
 		snippet := strings.TrimSpace(string(out))
 		if len(snippet) > 300 {
 			snippet = snippet[:300] + "…"
 		}
-		return fmt.Errorf(locale.T("스모크 테스트 실패: %v: %s", "スモークテストに失敗しました: %v: %s"), err, snippet)
+		return fmt.Errorf(locale.T("スモークテストに失敗しました: %v: %s"), err, snippet)
 	}
 	return nil
 }
@@ -206,17 +206,17 @@ func smokeTest(bin string) error {
 func swap(p Paths) error {
 	// Windows 的 rename 不会覆盖已存在的目标，上一轮升级留下的 .old 必须先清掉。
 	if err := os.Remove(p.Old); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf(locale.T("이전 백업 %s 정리 실패: %w", "以前のバックアップ %s の整理に失敗しました: %w"), p.Old, err)
+		return fmt.Errorf(locale.T("以前のバックアップ %s の整理に失敗しました: %w"), p.Old, err)
 	}
 	if err := os.Rename(p.Current, p.Old); err != nil {
-		return fmt.Errorf(locale.T("현재 버전 백업 실패: %w", "現在のバージョンのバックアップに失敗しました: %w"), err)
+		return fmt.Errorf(locale.T("現在のバージョンのバックアップに失敗しました: %w"), err)
 	}
 	if err := os.Rename(p.New, p.Current); err != nil {
 		// 换装失败但当前版本已经被挪走了，必须原样放回去，否则下次启动没有可执行文件。
 		if rerr := os.Rename(p.Old, p.Current); rerr != nil {
-			return fmt.Errorf(locale.T("새 버전 설치 실패(%v), 현재 버전 복구도 실패: %w", "新しいバージョンのインストールに失敗し(%v)、現在のバージョンの復旧にも失敗しました: %w"), err, rerr)
+			return fmt.Errorf(locale.T("新しいバージョンのインストールに失敗し(%v)、現在のバージョンの復旧にも失敗しました: %w"), err, rerr)
 		}
-		return fmt.Errorf(locale.T("새 버전 설치 실패: %w", "新しいバージョンのインストールに失敗しました: %w"), err)
+		return fmt.Errorf(locale.T("新しいバージョンのインストールに失敗しました: %w"), err)
 	}
 	_ = os.Remove(p.Sum)
 	return nil
@@ -225,16 +225,16 @@ func swap(p Paths) error {
 // rollback 把 swap 备份的旧版本换回来。
 func rollback(p Paths) error {
 	if _, err := os.Stat(p.Old); err != nil {
-		return fmt.Errorf(locale.T("롤백할 백업이 없습니다(%s): %w", "ロールバックするバックアップがありません(%s): %w"), p.Old, err)
+		return fmt.Errorf(locale.T("ロールバックするバックアップがありません(%s): %w"), p.Old, err)
 	}
 	// 把起不来的新版挪到 .failed 留作排查，而不是直接删掉。
 	failed := p.Current + ".failed"
 	_ = os.Remove(failed)
 	if err := os.Rename(p.Current, failed); err != nil {
-		return fmt.Errorf(locale.T("실패한 버전 이동 실패: %w", "失敗したバージョンの移動に失敗しました: %w"), err)
+		return fmt.Errorf(locale.T("失敗したバージョンの移動に失敗しました: %w"), err)
 	}
 	if err := os.Rename(p.Old, p.Current); err != nil {
-		return fmt.Errorf(locale.T("이전 버전 복구 실패: %w", "以前のバージョンの復旧に失敗しました: %w"), err)
+		return fmt.Errorf(locale.T("以前のバージョンの復旧に失敗しました: %w"), err)
 	}
 	return nil
 }
@@ -247,21 +247,21 @@ func Rollback() error {
 		return err
 	}
 	if _, err := os.Stat(p.Old); err != nil {
-		return errors.New(locale.T("롤백할 이전 버전이 없습니다(", "ロールバックできる以前のバージョンがありません(") + p.Old + locale.T(" 없음)", " なし)"))
+		return errors.New(locale.T("ロールバックできる以前のバージョンがありません(") + p.Old + locale.T(" なし)"))
 	}
 	cleanStaged(p)
 	if err := smokeTest(p.Old); err != nil {
-		return fmt.Errorf(locale.T("이전 버전을 실행할 수 없어 롤백을 거부합니다: %w", "以前のバージョンを実行できないため、ロールバックを拒否します: %w"), err)
+		return fmt.Errorf(locale.T("以前のバージョンを実行できないため、ロールバックを拒否します: %w"), err)
 	}
 	// 交换当前与备份：回滚之后还能再滚回来。
 	tmp := p.Current + ".swap"
 	_ = os.Remove(tmp)
 	if err := os.Rename(p.Current, tmp); err != nil {
-		return fmt.Errorf(locale.T("현재 버전 이동 실패: %w", "現在のバージョンの移動に失敗しました: %w"), err)
+		return fmt.Errorf(locale.T("現在のバージョンの移動に失敗しました: %w"), err)
 	}
 	if err := os.Rename(p.Old, p.Current); err != nil {
 		_ = os.Rename(tmp, p.Current)
-		return fmt.Errorf(locale.T("이전 버전 설치 실패: %w", "以前のバージョンのインストールに失敗しました: %w"), err)
+		return fmt.Errorf(locale.T("以前のバージョンのインストールに失敗しました: %w"), err)
 	}
 	if err := os.Rename(tmp, p.Old); err != nil {
 		log.Printf("[update] 回滚后整理备份失败（不影响运行）：%v", err)
@@ -295,7 +295,7 @@ func fileSHA256(path string) (string, error) {
 
 func orUnknown(s string) string {
 	if strings.TrimSpace(s) == "" {
-		return locale.T("알 수 없는 버전", "不明なバージョン")
+		return locale.T("不明なバージョン")
 	}
 	return s
 }

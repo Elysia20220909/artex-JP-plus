@@ -90,7 +90,7 @@ func TestDingTalkFallsBackToMarkdownForBatch(t *testing.T) {
 			t.Fatalf("汇总消息应发 markdown，得到 %v", body["msgtype"])
 		}
 		md, _ := body["markdown"].(map[string]any)
-		if !strings.Contains(md["text"].(string), locale.T("최근 30분간", "直近30分間")) {
+		if !strings.Contains(md["text"].(string), locale.T("直近30分間")) {
 			t.Errorf("汇总正文缺少时间窗: %v", md["text"])
 		}
 	})
@@ -253,7 +253,7 @@ func TestWebhookDefaultTemplateProducesValidJSON(t *testing.T) {
 	// 这条是默认模板存在的意义：标题里带引号与换行时，任何朴素的
 	// `"title": "{{.Title}}"` 写法都会产出非法 JSON。{{json .}} 才不会。
 	srv := capturePost(t, `{"ok":true}`, func(t *testing.T, body map[string]any, _ *http.Request) {
-		if body["title"] != "[🟠 "+locale.T("높음", "高")+`] 登录处 "SQL注入" 风险` {
+		if body["title"] != "[🟠 "+locale.T("高")+`] 登录处 "SQL注入" 风险` {
 			t.Errorf("标题未正确还原: %v", body["title"])
 		}
 		items, _ := body["items"].([]any)
@@ -416,8 +416,8 @@ func TestChannelValidateReportsMissingFields(t *testing.T) {
 		{KindTelegram, map[string]any{}, "Bot Token"},
 		{KindTelegram, map[string]any{"bot_token": "t"}, "Chat ID"},
 		{KindEmail, map[string]any{}, "SMTP"},
-		{KindEmail, map[string]any{"host": "h"}, locale.T("포트", "ポート")},
-		{KindEmail, map[string]any{"host": "h", "port": 587, "from": "f"}, locale.T("수신자", "宛先")},
+		{KindEmail, map[string]any{"host": "h"}, locale.T("ポート")},
+		{KindEmail, map[string]any{"host": "h", "port": 587, "from": "f"}, locale.T("宛先")},
 	}
 	for _, tc := range cases {
 		ch, ok := Get(tc.kind)

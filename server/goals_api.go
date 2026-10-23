@@ -14,13 +14,13 @@ import (
 // gid）と enum は原文のままにし、人が読むメッセージだけを韓国語にする。英語の writeErr
 // （task not found・invalid JSON・bad goal id）は F3b の中国語専用の範囲なので保つ。
 var (
-	errGoalTaskDeletingAdd    = locale.T("작업을 삭제하는 중이라 목표를 추가할 수 없습니다", "タスクを削除中のため、目標を追加できません")
-	errGoalTaskDeletingEdit   = locale.T("작업을 삭제하는 중이라 목표를 수정할 수 없습니다", "タスクを削除中のため、目標を変更できません")
-	errGoalTaskDeletingDelete = locale.T("작업을 삭제하는 중이라 목표를 삭제할 수 없습니다", "タスクを削除中のため、目標を削除できません")
-	errGoalTextEmpty          = locale.T("목표 내용은 비워 둘 수 없습니다", "目標の内容は空にできません")
-	errGoalNotFound           = locale.T("목표를 찾을 수 없습니다", "目標が見つかりません")
-	errGoalReadAfterAdd       = locale.T("목표를 저장한 뒤 읽지 못했습니다", "目標を保存したあと、読み取れませんでした")
-	errGoalReadAfterEdit      = locale.T("목표를 수정한 뒤 읽지 못했습니다", "目標を変更したあと、読み取れませんでした")
+	errGoalTaskDeletingAdd    = locale.T("タスクを削除中のため、目標を追加できません")
+	errGoalTaskDeletingEdit   = locale.T("タスクを削除中のため、目標を変更できません")
+	errGoalTaskDeletingDelete = locale.T("タスクを削除中のため、目標を削除できません")
+	errGoalTextEmpty          = locale.T("目標の内容は空にできません")
+	errGoalNotFound           = locale.T("目標が見つかりません")
+	errGoalReadAfterAdd       = locale.T("目標を保存したあと、読み取れませんでした")
+	errGoalReadAfterEdit      = locale.T("目標を変更したあと、読み取れませんでした")
 )
 
 // 总览「目标管理」的人工 CRUD 接口。与 agent 侧的 set_goals 工具写同一批 goal 节点,

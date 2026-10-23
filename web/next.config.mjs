@@ -41,8 +41,8 @@ const nextConfig = {
         }),
 };
 
-// next-intl 플러그인. 요청 설정은 src/i18n/request.ts 에 둔다. i18n 경로 라우팅을
-// 쓰지 않으므로 미들웨어는 추가하지 않는다(정적 내보내기 output: "export" 와 호환).
+// next-intl プラグイン。リクエスト設定は src/i18n/request.ts に置く。i18n のパスルーティングは
+// 使わないので、ミドルウェアは追加しない（静的エクスポート output: "export" と両立する）。
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
 export default withNextIntl(nextConfig);

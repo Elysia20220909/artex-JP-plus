@@ -79,14 +79,14 @@ var notifyBackoff = []time.Duration{
 // notify_api.go の配信履歴応答を経て、通知ページの「送信記録」表（delivery-list.tsx）に
 // そのまま表示される。したがってユーザーに見える文言なので韓国語のままにする（診断ログ log.Printf は原文保持、Z2）。
 var (
-	errDeliveryChannelKindUnregistered = locale.T("등록되지 않은 채널 유형입니다: %q", "登録されていないチャンネルの種類です: %q")
-	errDeliverySnapshotUnrenderable    = locale.T("이벤트 스냅샷을 해석하지 못해 이 취약점을 메시지로 만들지 못했습니다", "イベントのスナップショットを解釈できず、この脆弱性をメッセージにできませんでした")
-	errDeliveryChannelLengthCapped     = locale.T("이 메시지가 채널 길이 상한에 도달해 앞의 %d건만 전송했고, 나머지는 다음 배치로 미룹니다", "このメッセージがチャンネルの長さの上限に達したため、先頭の%d件だけ送信し、残りは次のバッチに回します")
-	errDeliveryNoDeliveredCount        = locale.T("채널이 전송 건수를 보고하지 않았습니다(delivered=%d)", "チャンネルが送信件数を報告しませんでした(delivered=%d)")
-	errDeliveryRetryExhausted          = locale.T("%d회 재시도 후에도 실패했습니다: %s", "%d回再試行しても失敗しました: %s")
-	errDeliverySnapshotEmpty           = locale.T("전달 항목 #%d 의 이벤트 스냅샷이 비어 있습니다", "配信項目 #%d のイベントのスナップショットが空です")
-	errDeliverySnapshotParse           = locale.T("전달 항목 #%d 의 이벤트 스냅샷을 해석하지 못했습니다: %w", "配信項目 #%d のイベントのスナップショットを解釈できませんでした: %w")
-	errDeliveryBatchAllUnparseable     = locale.T("요약 배치의 전달 %d건을 모두 해석하지 못했습니다", "まとめバッチの配信%d件を、すべて解釈できませんでした")
+	errDeliveryChannelKindUnregistered = locale.T("登録されていないチャンネルの種類です: %q")
+	errDeliverySnapshotUnrenderable    = locale.T("イベントのスナップショットを解釈できず、この脆弱性をメッセージにできませんでした")
+	errDeliveryChannelLengthCapped     = locale.T("このメッセージがチャンネルの長さの上限に達したため、先頭の%d件だけ送信し、残りは次のバッチに回します")
+	errDeliveryNoDeliveredCount        = locale.T("チャンネルが送信件数を報告しませんでした(delivered=%d)")
+	errDeliveryRetryExhausted          = locale.T("%d回再試行しても失敗しました: %s")
+	errDeliverySnapshotEmpty           = locale.T("配信項目 #%d のイベントのスナップショットが空です")
+	errDeliverySnapshotParse           = locale.T("配信項目 #%d のイベントのスナップショットを解釈できませんでした: %w")
+	errDeliveryBatchAllUnparseable     = locale.T("まとめバッチの配信%d件を、すべて解釈できませんでした")
 )
 
 // Notifier 是漏洞推送的投递引擎。

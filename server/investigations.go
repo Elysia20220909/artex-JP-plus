@@ -46,12 +46,12 @@ func investigationError(w http.ResponseWriter, err error) {
 	case errors.Is(err, db.ErrInvestigationRunNotFound), errors.Is(err, db.ErrInvestigationNotFound), errors.Is(err, db.ErrFindingNotFound), errors.Is(err, db.ErrSecuritySourceNotFound):
 		writeErr(w, 404, err.Error())
 	case errors.Is(err, db.ErrInvestigationRunInactive), errors.Is(err, db.ErrDefenseConflict), errors.Is(err, db.ErrTaskArchiveState):
-		writeErr(w, 409, locale.T("취약점 근거·로그 연결 또는 작업 상태가 변경됐습니다. 새로고침 후 다시 조사해 주세요", "脆弱性の根拠・ログ接続またはタスクの状態が変更されました。再読み込みしてから、もう一度調査してください"))
+		writeErr(w, 409, locale.T("脆弱性の根拠・ログ接続またはタスクの状態が変更されました。再読み込みしてから、もう一度調査してください"))
 	case errors.Is(err, db.ErrDefenseInvalid), errors.Is(err, securitysource.ErrInvalid):
 		writeErr(w, 400, err.Error())
 	default:
 		log.Printf("[investigation] operation failed: %v", err)
-		writeErr(w, 500, locale.T("침해 조사 기록을 처리하지 못했습니다", "侵害調査の記録を処理できませんでした"))
+		writeErr(w, 500, locale.T("侵害調査の記録を処理できませんでした"))
 	}
 }
 func (s *Server) listFindingInvestigations(w http.ResponseWriter, r *http.Request) {
@@ -73,7 +73,7 @@ func (s *Server) listFindingInvestigations(w http.ResponseWriter, r *http.Reques
 }
 func validateInvestigationRequest(in investigationRequest) error {
 	if in.SourceKind != "file" && in.SourceKind != "splunk" {
-		return errors.New(locale.T("로그 연결 방식을 선택해 주세요", "ログ接続の方式を選んでください"))
+		return errors.New(locale.T("ログ接続の方式を選んでください"))
 	}
 	if err := investigation.ValidateScope(in.Scope, time.Now()); err != nil {
 		return err
@@ -82,20 +82,20 @@ func validateInvestigationRequest(in investigationRequest) error {
 		return err
 	}
 	if in.ExpectedEvidenceVersion == nil || *in.ExpectedEvidenceVersion < 0 || len(in.ExpectedSourceFingerprint) != 32 {
-		return errors.New(locale.T("취약점 근거를 새로고침해 주세요", "脆弱性の根拠を再読み込みしてください"))
+		return errors.New(locale.T("脆弱性の根拠を再読み込みしてください"))
 	}
 	if len([]rune(in.Title)) > 200 || len([]rune(in.Question)) > 4000 || strings.ContainsRune(in.Title+in.Question, 0) {
-		return errors.New(locale.T("제목은 200자, 조사 질문은 4000자 이내로 입력해 주세요", "タイトルは200文字、調査の質問は4000文字以内で入力してください"))
+		return errors.New(locale.T("タイトルは200文字、調査の質問は4000文字以内で入力してください"))
 	}
 	if in.SourceKind == "file" {
 		if in.SourceID != 0 || in.ExpectedSourceRevision != 0 || len(in.Sourcetypes) > 0 {
-			return errors.New(locale.T("파일 조사에는 Splunk 연결을 지정하지 않습니다", "ファイル調査には Splunk の接続を指定しません"))
+			return errors.New(locale.T("ファイル調査には Splunk の接続を指定しません"))
 		}
 		if len([]rune(strings.TrimSpace(in.FileLabel))) < 1 || len([]rune(in.FileLabel)) > 120 || strings.ContainsRune(in.FileLabel, 0) {
-			return errors.New(locale.T("파일 로그 출처 이름을 1~120자로 입력해 주세요", "ファイルのログの出所の名前を1~120文字で入力してください"))
+			return errors.New(locale.T("ファイルのログの出所の名前を1~120文字で入力してください"))
 		}
 	} else if in.SourceID <= 0 || in.ExpectedSourceRevision <= 0 || len(in.Files) > 0 {
-		return errors.New(locale.T("활성 Splunk 연결을 선택하고 파일은 별도로 조사해 주세요", "有効な Splunk の接続を選び、ファイルは別途調査してください"))
+		return errors.New(locale.T("有効な Splunk の接続を選び、ファイルは別途調査してください"))
 	}
 	return nil
 }
@@ -108,7 +108,7 @@ func (s *Server) investigationSource(ctx context.Context, pg *db.DB, in investig
 		return nil, err
 	}
 	if !source.Enabled || !source.CredentialSet {
-		return nil, fmt.Errorf(locale.T("%w: 인증 정보가 있는 활성 연결을 선택해 주세요", "%w: 認証情報のある有効な接続を選んでください"), securitysource.ErrInvalid)
+		return nil, fmt.Errorf(locale.T("%w: 認証情報のある有効な接続を選んでください"), securitysource.ErrInvalid)
 	}
 	if source.Revision != in.ExpectedSourceRevision {
 		return nil, db.ErrDefenseConflict
@@ -142,7 +142,7 @@ func (s *Server) previewFindingInvestigation(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	if in.SourceKind != "splunk" {
-		writeErr(w, 400, locale.T("검색 미리보기는 Splunk 연결에서 사용할 수 있습니다", "検索のプレビューは Splunk の接続で使えます"))
+		writeErr(w, 400, locale.T("検索のプレビューは Splunk の接続で使えます"))
 		return
 	}
 	source, err := s.investigationSource(r.Context(), pg, in)
@@ -195,7 +195,7 @@ func (s *Server) runFindingInvestigation(w http.ResponseWriter, r *http.Request)
 	}
 	title := strings.TrimSpace(in.Title)
 	if title == "" {
-		title = locale.T("과거 로그 침해 조사", "過去のログによる侵害調査")
+		title = locale.T("過去のログによる侵害調査")
 	}
 	out := db.FindingInvestigation{Title: title, Question: in.Question, Scope: in.Scope, Mapping: in.Mapping, SourceKind: in.SourceKind, SourceID: in.SourceID, SourceRevision: in.ExpectedSourceRevision, EvidenceVersion: overview.EvidenceVersion, SourceFingerprint: overview.SourceFingerprint}
 	if in.SourceKind == "file" {
@@ -262,7 +262,7 @@ func boundInvestigationMarkers(c *investigation.Collection, runs []db.Investigat
 		}
 	}
 	if c.Stats.KnownARTEX > 0 {
-		c.Warnings = append(c.Warnings, locale.T("ARTEX 구분은 같은 취약점의 등록 실행 ID와 시간 구간 일치에 근거합니다. 표식은 인증 수단이 아니므로 원본 요청·점검 일정과 대조하세요.", "ARTEX の区別は、同じ脆弱性に登録された実行 ID と時間区間が一致することに基づきます。目印は認証手段ではないため、元のリクエスト・点検スケジュールと照らし合わせてください。"))
+		c.Warnings = append(c.Warnings, locale.T("ARTEX の区別は、同じ脆弱性に登録された実行 ID と時間区間が一致することに基づきます。目印は認証手段ではないため、元のリクエスト・点検スケジュールと照らし合わせてください。"))
 	}
 }
 func investigationPreview(out *db.FindingInvestigation) *db.FindingInvestigation {
@@ -282,7 +282,7 @@ func (s *Server) readInvestigation(w http.ResponseWriter, r *http.Request) (*db.
 	}
 	iid, ok := pathInt(r, "investigationID")
 	if !ok || iid <= 0 {
-		writeErr(w, 400, locale.T("조사 ID를 확인해 주세요", "調査 ID を確認してください"))
+		writeErr(w, 400, locale.T("調査 ID を確認してください"))
 		return nil, false
 	}
 	pg := s.pg(w)

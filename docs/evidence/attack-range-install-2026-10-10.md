@@ -1,4 +1,3 @@
-> 韓国語版は [attack-range-install-2026-10-10.ko.md](attack-range-install-2026-10-10.ko.md) です。
 
 # Attack Range 管理サービスのインストール確認 — 2026-10-10
 

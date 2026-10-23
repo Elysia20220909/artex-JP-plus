@@ -609,7 +609,7 @@ RETURNING id`, domainB, companyB).Scan(&companyAssetB); err != nil {
 			t.Errorf("company asset %d missing from task", assetID)
 			continue
 		}
-		if asset.TaskSource != taskCompanyAssetSource || asset.TaskSourceSummary != locale.T("작업 생성 시 연결된 회사: ", "タスク作成時に関連付けられた会社: ")+companyName {
+		if asset.TaskSource != taskCompanyAssetSource || asset.TaskSourceSummary != locale.T("タスク作成時に関連付けられた会社: ")+companyName {
 			t.Errorf("asset %d provenance=%q/%q", assetID, asset.TaskSource, asset.TaskSourceSummary)
 		}
 	}

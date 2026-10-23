@@ -38,8 +38,8 @@ const banner = `
 // printBanner writes the startup banner + version/runtime info to stdout.
 func printBanner(addr string) {
 	fmt.Print(banner)
-	fmt.Println(locale.T("  AI 자율 침투 테스트 시스템", "  AI 自律型ペネトレーションテストシステム"))
-	fmt.Printf(locale.T("  버전 %s  ·  %s/%s  ·  %s  ·  수신 대기 %s\n\n", "  バージョン %s  ·  %s/%s  ·  %s  ·  待ち受け %s\n\n"),
+	fmt.Println(locale.T("  AI 自律型ペネトレーションテストシステム"))
+	fmt.Printf(locale.T("  バージョン %s  ·  %s/%s  ·  %s  ·  待ち受け %s\n\n"),
 		version, runtime.GOOS, runtime.GOARCH, runtime.Version(), addr)
 }
 
@@ -86,9 +86,9 @@ func run() int {
 		cfgPath = abs
 	}
 	if _, e := os.Stat(cfgPath); e == nil {
-		log.Printf(locale.T("[config] 설정 파일: %s", "[config] 設定ファイル: %s"), cfgPath)
+		log.Printf(locale.T("[config] 設定ファイル: %s"), cfgPath)
 	} else {
-		log.Printf(locale.T("[config] 설정 파일: %s (파일 없음 · 환경 변수 ARTEX_PG_DSN 만 사용)", "[config] 設定ファイル: %s (ファイルなし · 環境変数 ARTEX_PG_DSN のみ使用)"), cfgPath)
+		log.Printf(locale.T("[config] 設定ファイル: %s (ファイルなし · 環境変数 ARTEX_PG_DSN のみ使用)"), cfgPath)
 	}
 
 	sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -112,7 +112,7 @@ func run() int {
 	if abs, err := filepath.Abs(skillDir); err == nil {
 		skillDir = abs
 	}
-	log.Printf(locale.T("[config] skill 디렉터리: %s", "[config] skill ディレクトリー: %s"), skillDir)
+	log.Printf(locale.T("[config] skill ディレクトリー: %s"), skillDir)
 	srv := server.New(ctx, mgr, skillDir, *dataDir, config.BaseDir())
 	httpSrv := &http.Server{
 		Addr:              *addr,

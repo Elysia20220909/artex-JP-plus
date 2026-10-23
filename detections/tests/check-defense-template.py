@@ -3,7 +3,7 @@
 # Documentation-claim consistency check for the inline Sigma correlation template
 # in the defense guide. check-defense-template.sh launches this inside a container
 # that has a pinned sigma-cli (plus the splunk, elasticsearch, loki, and kusto
-# backends) installed, with docs/defense-ko.md and docs/defense-en.md mounted
+# backends) installed, with docs/defense.md and docs/defense-en.md mounted
 # read-only under /docs.
 #
 # Why this is a gate and not one of the eight detection suites. The rules under
@@ -25,7 +25,7 @@
 #
 # The ko/en parity assertion compares the Sigma rule BODY, not the whole block.
 # The block's leading comment header is prose and is translated (Korean in
-# defense-ko.md, English in defense-en.md) by the same rule as the rest of the
+# defense.md, English in defense-en.md) by the same rule as the rest of the
 # guide; only the canonical rule content below it — every id, detection, and
 # correlation line a SIEM actually compiles — must stay byte-identical between the
 # two files. Asserting byte-identity of the whole block would wrongly fail on the
@@ -58,7 +58,7 @@ import sys
 import tempfile
 
 DOCS = os.environ.get("ARTEX_DOCS_DIR", "/docs")
-KO = os.path.join(DOCS, "defense-ko.md")
+KO = os.path.join(DOCS, "defense.md")
 EN = os.path.join(DOCS, "defense-en.md")
 
 # The auth leg of the template matches `/login`, `/auth`, `/verify`, `/otp`. The
@@ -154,10 +154,10 @@ def main():
     ko_body = rule_body(ko_block)
     en_body = rule_body(en_block)
     if ko_body == en_body:
-        ok("defense-ko.md and defense-en.md carry the identical Sigma rule body")
+        ok("defense.md and defense-en.md carry the identical Sigma rule body")
     else:
         bad(
-            "the Sigma rule body differs between defense-ko.md and defense-en.md "
+            "the Sigma rule body differs between defense.md and defense-en.md "
             "(the localized comment header may differ; the rule content below it "
             "must not)"
         )
@@ -185,7 +185,7 @@ def main():
         print("== 2  sigma check passes with zero errors (both languages parse) ==")
         # Check the ko block, then the en block: the localized header must not break
         # parsing in either language.
-        for label, block in (("defense-ko.md", ko_block), ("defense-en.md", en_block)):
+        for label, block in (("defense.md", ko_block), ("defense-en.md", en_block)):
             with tempfile.NamedTemporaryFile(
                 "w", suffix=".yml", encoding="utf-8", delete=False
             ) as tf2:

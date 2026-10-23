@@ -23,24 +23,24 @@ import (
 // 通知推送→通知（Chrome の nav「通知の送信」）、投递→送信、推送模式→送信モード。ログとコメントは BRIEF
 // の方針上最下位なので、この束の外である。
 var (
-	notifyErrBadJSON         = locale.T("요청 본문이 올바른 JSON 형식이 아닙니다: ", "リクエスト本文が正しい JSON 形式ではありません: ")
-	notifyErrKindInvalidFmt  = locale.T("채널 유형이 올바르지 않습니다. 가능한 값: %s", "チャンネルの種類が正しくありません。使える値: %s")
-	notifyErrNameMissing     = locale.T("채널 이름을 입력하세요", "チャンネル名を入力してください")
-	notifyErrNameEmpty       = locale.T("채널 이름은 비워 둘 수 없습니다", "チャンネル名は空にできません")
-	notifyErrModeInvalid     = locale.T("발송 모드가 올바르지 않습니다. 가능한 값: realtime / digest", "送信モードが正しくありません。使える値: realtime / digest")
-	notifyErrRateNegative    = locale.T("전송 제한 값은 음수일 수 없습니다", "送信制限の値は負の数にできません")
-	notifyErrChannelID       = locale.T("채널 id 가 올바르지 않습니다", "チャンネル id が正しくありません")
-	notifyErrKindUnregFmt    = locale.T("채널 유형 %q 는 등록되어 있지 않습니다", "チャンネルの種類 %q は登録されていません")
-	notifyErrDeliveryID      = locale.T("전송 id 가 올바르지 않습니다", "送信 id が正しくありません")
-	notifyErrChannelNotFound = locale.T("알림 채널을 찾을 수 없습니다", "通知チャンネルが見つかりません")
+	notifyErrBadJSON         = locale.T("リクエスト本文が正しい JSON 形式ではありません: ")
+	notifyErrKindInvalidFmt  = locale.T("チャンネルの種類が正しくありません。使える値: %s")
+	notifyErrNameMissing     = locale.T("チャンネル名を入力してください")
+	notifyErrNameEmpty       = locale.T("チャンネル名は空にできません")
+	notifyErrModeInvalid     = locale.T("送信モードが正しくありません。使える値: realtime / digest")
+	notifyErrRateNegative    = locale.T("送信制限の値は負の数にできません")
+	notifyErrChannelID       = locale.T("チャンネル id が正しくありません")
+	notifyErrKindUnregFmt    = locale.T("チャンネルの種類 %q は登録されていません")
+	notifyErrDeliveryID      = locale.T("送信 id が正しくありません")
+	notifyErrChannelNotFound = locale.T("通知チャンネルが見つかりません")
 )
 
 // チャンネル接続を点検するときに送るテストメッセージの本文。ユーザーが登録したチャンネルへ実際に送信するので
 // 韓国語のままにするが、受け手が実際の脆弱性と誤解しないよう、一目でテストだと分かるようにする。
 var (
-	notifyTestName    = locale.T("테스트 메시지 · 채널 설정 정상", "テストメッセージ · チャンネル設定は正常")
-	notifyTestClass   = locale.T("연결 테스트", "接続テスト")
-	notifyTestSummary = locale.T("ARTEX 알림 채널 테스트 메시지입니다. 이 메시지를 받으셨다면 채널 설정이 정상입니다.", "ARTEX の通知チャンネルのテストメッセージです。このメッセージを受け取れたなら、チャンネルの設定は正常です。")
+	notifyTestName    = locale.T("テストメッセージ · チャンネル設定は正常")
+	notifyTestClass   = locale.T("接続テスト")
+	notifyTestSummary = locale.T("ARTEX の通知チャンネルのテストメッセージです。このメッセージを受け取れたなら、チャンネルの設定は正常です。")
 )
 
 // notifyChannelDTO 是渠道的对外表述。

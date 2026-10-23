@@ -1,6 +1,5 @@
 # 変更履歴
 
-> 韓国語版は [CHANGELOG.ko.md](CHANGELOG.ko.md) です。
 
 日本語 · [English](CHANGELOG.en.md) · [中文（原文・上流）](CHANGELOG.zh.md)
 
@@ -12,8 +11,8 @@
 
 ### 日本語を既定ロケールにする
 
-- UI とバックエンドの既定言語を日本語（`ja`）に変更しました。未設定の `ARTEX_LOCALE` / `NEXT_PUBLIC_LOCALE` は日本語です。韓国語は `ARTEX_LOCALE=ko`（フロントエンドは `NEXT_PUBLIC_LOCALE=ko`）で選べます。`web/messages/ko.json` と `locale.T` の韓国語文字列は削除していません。
-- 標準の README・コントリビューションガイド・セキュリティポリシー・行動規範、ローカル実行の案内、主要な利用文書を日本語にしました。韓国語版は対応する `*.ko.md` に残しています。
+- UI とバックエンドの言語を日本語にしました。未設定の `ARTEX_LOCALE` / `NEXT_PUBLIC_LOCALE`、および廃止した `ko` は日本語です。`web/messages/ko.json` は削除し、サーバの利用者向け文言は `locale.T` の日本語だけです。上流照合用の `zh.json` は残しています。
+- 標準の README・コントリビューションガイド・セキュリティポリシー・行動規範、ローカル実行の案内、主要な利用文書を日本語にしました。韓国語版の `*.ko.md` は削除し、リンクは日本語の文書へ向けています。
 
 ### 実環境テストの準備
 
@@ -43,16 +42,16 @@
 
 ### ローカライズ（i18n）
 
-以下は、このフォークが最初に韓国語版として入ったときの記録です。現在の既定は日本語で、韓国語は `ARTEX_LOCALE=ko` で選べます。
+以下は、このフォークが最初に韓国語版として入ったときの記録です。現在の利用者向け言語は日本語です。
 
 - **ユーザーに見える出力を韓国語にするよう指示しました。** ベンチマーク済みのエージェントの行動指針本文（頭脳）は性能を保つため原文のままにし、コードで固定した区間（`langDirective`）で、ユーザーに見える成果物（脆弱性レポート、事実の要約、最終要約、チャット応答）だけを韓国語で書くよう指示します。コマンド・ペイロード・コード・ログの原文は原本を残します。のちに同じ機構で、`ARTEX_LOCALE=ja`（現在の既定）のときは日本語へ誘導します。
 - **ウェブ UI を韓国語へ移しました。** Next App Router に `next-intl` を入れ、文字列を `web/messages/ko.json` と `web/messages/zh.json` に分けました。その後 `web/messages/ja.json` を追加しています。原文の中国語は `zh.json` に残し、上流の更新と照合します。
 - **サーバー API の、ユーザーに見えるエラーと応答を韓国語へ移しました。** ブラウザへ返る HTTP エラー・応答の文言を韓国語に置き換えました。ただしエージェントの頭脳へフィードバックされる文言は、ベンチマークのドリフトを防ぐため原文を維持し、その判断根拠はリポジトリの作業文書に記録しました。のちにユーザー向け文言は `locale.T(ko, ja)` で日韓を切り替えます。
-- **文書を韓国語に整えました。** 韓国語の `README` を作り、英語の `README.en.md` を併置し、原文の中国語は `README.zh.md` として保存しました。現在の標準 README は日本語です。韓国語版は `README.ko.md` です。
+- **文書を韓国語に整えました。** 韓国語の `README` を作り、英語の `README.en.md` を併置し、原文の中国語は `README.zh.md` として保存しました。現在の標準 README は日本語です。韓国語版は `README.md` です。
 
 ### 防御・検知の資料
 
-- **防御・検知ガイドを追加しました。** 自律 AI 攻撃が既存スキャナと何が違うか、防御側が観測できる指紋（IoC）、入口とハードニング、検知ルール、インシデント対応をまとめた韓国語ガイド（[`docs/defense-ko.md`](docs/defense-ko.md)）と、同じ内容の英語版（[`docs/defense-en.md`](docs/defense-en.md)）を置きました。
+- **防御・検知ガイドを追加しました。** 自律 AI 攻撃が既存スキャナと何が違うか、防御側が観測できる指紋（IoC）、入口とハードニング、検知ルール、インシデント対応をまとめた韓国語ガイド（[`docs/defense.md`](docs/defense.md)）と、同じ内容の英語版（[`docs/defense-en.md`](docs/defense-en.md)）を置きました。
 - **配布用の検知ルールを提供します。** ガイドの指紋を、すぐ使えるルールへ移しました。ホスト・ログ層は [Sigma](https://sigmahq.io) の原子・相関ルール（[`detections/sigma/`](detections/sigma/)）、ネットワーク層は enrich プローブと norma SDK WebFetch の User-Agent を対象にした [Suricata](https://suricata.io) ルール（[`detections/suricata/`](detections/suricata/)）です。
 - **ATT&CK カバレッジを可視化しました。** ルールがタグ付けする技法を、MITRE ATT&CK Navigator レイヤー（[`detections/attack/`](detections/attack/)）にまとめました。
 - **機械可読の侵害指標（IoC）を標準形式で提供します。** ARTEX が出す固有の指紋を一つのファイルに集めた CSV（[`detections/indicators/artex_indicators.csv`](detections/indicators/artex_indicators.csv)）と、同じ指標を脅威インテリジェンス基盤へすぐ取り込める MISP イベント（[`detections/indicators/artex_indicators.misp.json`](detections/indicators/artex_indicators.misp.json)）です。ルールが支える指標は `to_ids`、ホストフォレンジックのポートは分類用の手がかりとして分けて表記します。
@@ -60,9 +59,9 @@
 
 ### リポジトリの整備
 
-- **セキュリティと誤用の警告、国内法の告知を入れました。** README の先頭に、使用範囲、情報通信網法・個人情報保護法の告知、誤用禁止の警告を追加しました。日本語版では、日本の不正アクセス禁止法と個人情報保護法の告知も併記しています。
+- **セキュリティと誤用の警告、国内法の告知を入れました。** 元のフォークは、README の先頭に、使用範囲、情報通信網法・個人情報保護法の告知、誤用禁止の警告を追加しました。この日本語版の現行の告知は、それらに代えて、不正アクセス行為の禁止等に関する法律、刑法第234条の2、個人情報の保護に関する法律を記載しています。
 - **韓国語 UI のスクリーンショットへ、画面プレビューを差し替えました。**
-- **メンテナーのランブックとコントリビューションガイドを整えました。** 上流の同期と翻訳ドリフトを防ぐランブック（[`MAINTAINING.md`](MAINTAINING.md)）と、検知ルール貢献の契約（[`CONTRIBUTING.md`](CONTRIBUTING.md)）を置きました。ランブックには、リリース発行パイプラインのビルド前提と、タグなしでローカルにその前提を検証する手順もまとめています。韓国語版は [`MAINTAINING.ko.md`](MAINTAINING.ko.md) と [`CONTRIBUTING.ko.md`](CONTRIBUTING.ko.md) です。
+- **メンテナーのランブックとコントリビューションガイドを整えました。** 上流の同期と翻訳ドリフトを防ぐランブック（[`MAINTAINING.md`](MAINTAINING.md)）と、検知ルール貢献の契約（[`CONTRIBUTING.md`](CONTRIBUTING.md)）を置きました。ランブックには、リリース発行パイプラインのビルド前提と、タグなしでローカルにその前提を検証する手順もまとめています。韓国語版は [`MAINTAINING.md`](MAINTAINING.md) と [`CONTRIBUTING.md`](CONTRIBUTING.md) です。
 - **プッシュと PR のマージゲート CI を追加しました。** 上流リポジトリはタグリリースのときだけ CI が動きましたが、このフォークはすべてのプッシュと PR で、Go のビルド、静的解析（`go vet`）、ユニットテスト（[`.github/workflows/ci.yml`](.github/workflows/ci.yml)）、韓国語 UI の静的ビルド（[`.github/workflows/web.yml`](.github/workflows/web.yml)）、文書のリポジトリ内リンクと画像参照の完全性（[`.github/workflows/docs.yml`](.github/workflows/docs.yml)）を回し、ローカライズで生じた回帰をマージ前に捉えます。データベースが必要な統合テストは、パッケージごとに隔離した PostgreSQL サービスで一緒に検証します。文書リンク検査は、外部ネットワークに依存しない決定的なスクリプト（[`scripts/check-doc-links.py`](scripts/check-doc-links.py)）で回し、多言語文書が互いを指す多数の相対リンクと画面プレビュー画像が壊れたままマージされるのを防ぎます。文書アンカー（`#見出し`）のリンクも、GitHub と同じ slug 規則で見出しと照合し、見出しの文字が変わって静かに切れた目次・相互参照も捉えます。検知ルール一式は、上の「防御・検知の資料」で説明したマージゲートが担当します。
 - **外部リンクの生存を定期的に点検します。** 防御ガイドが指す事故届出窓口や標準参照のような外部リンクは、遠隔サーバーの状態に依存して不安定なのでマージゲートから外し、非遮断のワークフロー（[`external-links`](.github/workflows/external-links.yml)）が毎週月曜と手動実行で、ブラウザ User-Agent・GET・リダイレクト追跡の点検（[`scripts/check-external-links.py`](scripts/check-external-links.py)）を回します。ホストは生きているのに確認方法だけが遮られる場合（ボット遮断・速度制限）と、こちらで直せない上流由来の死んだリンク（allowlist）は失敗にせず、自分たちの文書がキュレーションした外部リンクが新しく壊れたときだけ赤く出します。
 - **貢献とガバナンスの基盤を備えました。** バグ・機能・翻訳の Issue テンプレート（[`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/)）とプルリクエストテンプレート（[`PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md)）、セキュリティ脆弱性の報告方針（[`SECURITY.md`](SECURITY.md)）、行動規範（[`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md)）を置き、外部の貢献者が Issue・PR・セキュリティ報告を一貫した様式で出せるようにしました。

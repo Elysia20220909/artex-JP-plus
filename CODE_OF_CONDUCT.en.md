@@ -1,6 +1,6 @@
 # Code of Conduct
 
-[한국어](CODE_OF_CONDUCT.md) · English · [日本語](CODE_OF_CONDUCT.ja.md)
+English · [日本語](CODE_OF_CONDUCT.ja.md)
 
 ## Our Pledge
 
@@ -29,7 +29,7 @@ ARTEX is an offensive-security tool. Using these community spaces (issues, pull 
 
 - Requesting, sharing, or encouraging attacks against unauthorized real or production systems.
 - Exchanging actionable information meant to attack a specific target.
-- Helping anyone use the tool beyond the [usage scope](README.en.md#️-read-first--authorized-use-and-legal-notice) and domestic law.
+- Helping anyone use the tool beyond the [usage scope](README.en.md#️-read-first--authorized-use-and-legal-notice), or in a way that can violate, where they apply, the Act on Prohibition of Unauthorized Computer Access, Penal Code Article 234-2, or the Act on the Protection of Personal Information, or the law of the place where the target system is located.
 
 ## Responsibilities and enforcement
 

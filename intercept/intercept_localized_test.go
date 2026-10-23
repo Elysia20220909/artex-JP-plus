@@ -83,7 +83,7 @@ func TestToolApprovalSummaryLocalized(t *testing.T) {
 	if !strings.Contains(s, "(#42)") {
 		t.Errorf("summary lost the (#N) marker (transcript.tsx pending_id regex): %q", s)
 	}
-	if want := locale.T("도구 Bash 승인", "ツール Bash の承認"); !strings.Contains(s, want) {
+	if want := locale.T("ツール Bash の承認"); !strings.Contains(s, want) {
 		t.Errorf("summary lost the %q shape (transcript.tsx toolName regex): %q", want, s)
 	}
 }

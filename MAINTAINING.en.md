@@ -1,6 +1,6 @@
 # Upstream Sync and Preventing Translation Drift (Maintainer Guide)
 
-[日本語](MAINTAINING.md) · [한국어](MAINTAINING.ko.md) · English
+[日本語](MAINTAINING.md) · English
 
 This document lays out the procedure a **maintainer** follows to keep up with changes in the
 upstream repository [Autumn-27/ARTEX](https://github.com/Autumn-27/ARTEX) while maintaining the
@@ -28,8 +28,8 @@ The deliverables fall into three groups.
 - **Assets kept in the original language** (section 2). Translating them breaks performance or the
   ability to diff against upstream.
 - **Output-language enforcement fixed in code.** `langDirective()` in `agent/prompt.go` appends to
-  the end of each role's system prompt the instruction "write user-facing output in Korean."
-- **User-facing strings that are translated into Korean.** The UI lives in `web/messages/ko.json`;
+  the end of each role's system prompt the instruction "write user-facing output in Japanese."
+- **User-facing strings that are translated into Japanese.** The UI lives in `web/messages/ja.json`;
   the server's user-facing response strings live in named constants in each Go file.
 
 ---
@@ -49,7 +49,7 @@ an upstream change touches these assets, **apply it as is, without translating**
   boundary records" in `work/DECISIONS-FOR-JIWOO.md`.
 - **The original Chinese documents and strings.** Documents keep the original in `README.zh.md` and
   UI strings keep it in `web/messages/zh.json`, so that diffing against upstream changes stays easy.
-  Korean translations are filled in only in `web/messages/ko.json`.
+  Japanese translations live in `web/messages/ja.json`.
 - **Command, payload, code, URL, identifier, and log originals.** These are the originals needed for
   analysis, so they are not translated. Go code comments are the lowest priority as well and stay in
   the original until the upstream diff is finished.
@@ -103,10 +103,10 @@ The classification criteria are as follows.
   section 2, changed → **apply as is, without translating**.
 - If Go backend logic (`db/`, `llmrec/`, `server/`, and so on) changed → apply the logic as is, but
   check for **newly introduced user-facing strings** (`writeErr`, and the like) and translate those
-  into Korean constants.
+  into Japanese via `locale.T`.
 - If the UI (`web/src/**`) changed and introduced **new screen strings** → do not hard-code them;
-  add them under the same key to `web/messages/zh.json` (original) and `web/messages/ko.json`
-  (translation).
+  add them under the same key to `web/messages/zh.json` (original) and `web/messages/ja.json`
+  (Japanese).
 - If **upstream indicators pinned by the detection rules** changed (the prober User-Agent in
   `enrich/enrich.go`, the self-update User-Agent in `selfupdate/`, the audit marker in
   `guard/guard.go`, the destructive-command deny list in `db/db.go`, the default listen and
@@ -119,7 +119,7 @@ The classification criteria are as follows.
 ### 4.3 Apply
 
 Merge or cherry-pick feature by feature, then translate the new strings you separated out in 4.2 into
-Korean. During the merge it is easy for `ko.json` / `zh.json` keys to fall out of sync or for an
+Japanese. During the merge it is easy for `ja.json` / `zh.json` keys to fall out of sync or for an
 original string to leak into a user-facing slot, so always run the checks in section 5 right after
 applying.
 
@@ -129,7 +129,7 @@ applying.
 > Go logic such as `db/llm_usage.go`, `llmrec/llmrec.go`, `server/intercept.go`, and `server/server.go`,
 > and `web/src/app/(main)/system/intercept/page.tsx`, `web/src/lib/api.ts`, `web/src/lib/mock/handler.ts`,
 > and `web/src/lib/types.ts`. The maintainer therefore applies the Go logic as is and only extracts and
-> translates the new screen strings introduced on the intercept settings page into `ko.json` / `zh.json`
+> translates the new screen strings introduced on the intercept settings page into `ja.json` / `zh.json`
 > keys. (These two commits had not yet been applied at the time this document was written, so the base
 > stays at `d003372`.)
 
@@ -139,36 +139,14 @@ applying.
 
 After applying an upstream change or doing translation work, verify the following three things.
 
-### 5.1 ko ↔ zh message symmetry and user-facing CJK
+### 5.1 ja ↔ zh message symmetry and leftover Hangul
 
-The keys of `ko.json` and `zh.json` must be exactly the same, and no Chinese characters may remain in
-the `ko.json` values. The script below prints three numbers.
+`zh.json` keys must match `ja.json`. `ja.json` values must not contain Hangul. `zh.json` is the
+upstream original, so only the key set is compared.
 
 ```bash
-python3 - <<'PY'
-import json, re
-ko = json.load(open('web/messages/ko.json'))
-zh = json.load(open('web/messages/zh.json'))
-def flatten(d, p=''):
-    out = {}
-    if isinstance(d, dict):
-        for k, v in d.items(): out.update(flatten(v, p + '/' + k))
-    elif isinstance(d, list):
-        for i, v in enumerate(d): out.update(flatten(v, p + '/' + str(i)))
-    else: out[p] = d
-    return out
-fk, fz = flatten(ko), flatten(zh)
-han = re.compile(r'[㐀-鿿]')
-print('ko leaf keys :', len(fk))
-print('zh leaf keys :', len(fz))
-print('key symdiff  :', len(set(fk) ^ set(fz)))        # must be 0
-print('ko vals w/CJK:', sum(1 for v in fk.values() if isinstance(v, str) and han.search(v)))  # must be 0
-PY
+python3 -I scripts/check-i18n-parity.py
 ```
-
-Baseline (2026-10-05): `ko leaf keys = 2950`, `zh leaf keys = 2950`, `key symdiff = 0`,
-`ko vals w/CJK = 0`. The key count can grow as upstream changes are applied, but ko and zh must always
-be equal, and `key symdiff` and `ko vals w/CJK` must always be 0.
 
 ### 5.2 Confirm that brain assets keep their original language
 
@@ -184,12 +162,11 @@ the brain body was translated.
 
 ### 5.3 Make sure no original language leaks into the build output
 
-After exporting the UI statically, Chinese appearing in the prerendered HTML means a missing
-translation.
+After exporting the UI statically, Hangul in the prerendered HTML means leftover Korean.
 
 ```bash
 cd web && npm ci && NEXT_EXPORT=1 npm run build   # generates out/
-# check that the visible text in out/**/*.html contains 0 Chinese characters
+cd .. && python3 -I scripts/check-web-cjk.py
 ```
 
 ### 5.4 Make sure the detection indicators still match the upstream source
@@ -260,11 +237,11 @@ a following one. Doing so lets the next maintainer confirm "how far things have 
 one place.
 
 Commit messages follow the [commit-message rules in CONTRIBUTING.en.md](CONTRIBUTING.en.md#commit-messages).
-For example, an upstream-sync commit is written like this (the description is in Korean, per this
+For example, an upstream-sync commit is written like this (the description is in Japanese, per this
 repository's actual rule).
 
 ```
-chore(upstream): 상류 d003372..b55ceb1 반영 (intercept 토큰 계량) + 신규 UI 문자열 번역
+chore(upstream): 上流 d003372..b55ceb1 を取り込み (intercept のトークン計量) + 新しい UI 文字列を翻訳
 ```
 
 ---
@@ -304,31 +281,30 @@ gh repo set-default --view   # check that jiwoochris/artex-ko shows up
 ### 8.2 Check external links in documents with GET, like a browser
 
 Section 7 of the defense guide ([`docs/defense-en.md`](docs/defense-en.md) ·
-[`defense-ko.md`](docs/defense-ko.md)) carries links to Korean official channels (boho.or.kr,
-fsec.or.kr, pipc.go.kr). When checking whether these links are alive, using only `curl -I` (a HEAD
-request) or the default User-Agent will **mistake a healthy link for a broken one**. Korean public and
-security agency sites refuse a simple check for three reasons.
-
-- **They reject HEAD requests.** For example, fsec.or.kr returns 400 to `curl -I` (HEAD).
-- **They block the default `curl` User-Agent.** fsec.or.kr and pipc.go.kr return 400 even to GET
-  requests sent with the default UA (they return 200 when sent with a browser UA).
-- **They redirect to a different address.** pipc.go.kr redirects twice, from `www.pipc.go.kr` to
-  `pipc.go.kr/np/`, so if you do not follow redirects you miss the final status.
+[`defense.md`](docs/defense.md)) links to Japanese official channels (ipa.go.jp, jpcert.or.jp,
+jvn.jp, ppc.go.jp, and the statute, MIC, NPA, and FSA pages). When checking whether these links
+are alive, using only `curl -I` (a HEAD request) or the default User-Agent can **mistake a healthy
+link for a broken one**. Some public sites reject HEAD, reject the default `curl` User-Agent, or
+redirect. This section does not claim that the current channels do any of those things.
 
 So check links **with a browser User-Agent, with GET, following redirects**.
 
 ```bash
 UA='Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36'
-for u in https://www.boho.or.kr https://www.fsec.or.kr https://www.pipc.go.kr; do
+for u in \
+  https://www.ipa.go.jp/security/ \
+  https://www.jpcert.or.jp/ \
+  https://jvn.jp/ \
+  https://www.ppc.go.jp/
+do
   curl -sS -L -A "$UA" -o /dev/null -w "$u -> %{http_code} %{url_effective}\n" "$u"
 done
 ```
 
-A final status code of 200 means the link is valid. If the status code comes back 400 or 403, first
-suspect that the link is not broken but that **your checking method was blocked by the server's access
-policy**, and re-check by eliminating factors one at a time: HEAD, the default UA, and not following
-redirects. (As of the 2026-10-06 check, all three links return 200 with the method above, with
-pipc.go.kr returning 200 after two redirects.)
+A final status code of 200 means the link is valid at that moment. If the status code comes back
+400 or 403, first suspect that the link is not broken but that **your checking method was blocked
+by the server's access policy**, and re-check by eliminating factors one at a time: HEAD, the
+default UA, and not following redirects. This example does not record a dated result for these hosts.
 
 This manual procedure is automated as-is by `scripts/check-external-links.py`. It gathers the external
 links outside code fences and inline code from every tracked `.md` (excluding reserved and placeholder

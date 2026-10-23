@@ -1,7 +1,7 @@
 /**
  * Script: extract-i18n.ts
  *
- * ARTEX 韓国語化 — UI 文字列の一次抽出器。
+ * ARTEX 日本語版 — UI 文字列の一次抽出器。
  *
  * `src/` 以下のすべての `.ts`/`.tsx` を TypeScript AST で解析し、ユーザーに見える
  * ハードコードされた中国語文字列だけを抜き出す。抽出対象は三種類。
@@ -13,8 +13,8 @@
  *
  * 成果物（web/messages/）:
  *   - zh.json          名前空間でネストした { キー: "原文の中国語" }  （上流照合用に原文を保存）
- *   - ko.json          同じ骨格で、値は "" （B3 で韓国語を埋める）
- *   - zh.sources.json  キーごとの出典（ファイル:行）・種類・プレースホルダ — B2 の配線、B3 の翻訳、ドリフト追跡用
+ *   - ja.json          画面の日本語。このスクリプトは上書きしない（手で訳した正本）
+ *   - zh.sources.json  キーごとの出典（ファイル:行）・種類・プレースホルダ — 配線とドリフト追跡用
  *
  * 再抽出は非破壊である。抽出が作る最上位名前空間（ファイルパス基準:
  * app・components・lib など）だけをコードから更新し、それ以外の「キュレーション名前空間」
@@ -66,7 +66,7 @@ function toNamespace(absFile: string): string {
       seg
         .replace(/^\((.*)\)$/, "$1") // (main) → main  （ルートグループ）
         .replace(/^_/, "") // _components → components
-        .replace(/[^A-Za-z0-9가-힣]+/g, "-")
+        .replace(/[^A-Za-z0-9]+/g, "-")
         .replace(/^-+|-+$/g, ""),
     )
     .filter(Boolean)
@@ -192,12 +192,10 @@ function sortTree(t: Tree): Tree {
 }
 
 const zhTree: Tree = {};
-const koTree: Tree = {};
 const sources: Record<string, { text: string; kind: Kind; placeholders: string[]; occurrences: string[] }> = {};
 
 for (const msg of messages.values()) {
   setNested(zhTree, msg.ns, msg.key, msg.text);
-  setNested(koTree, msg.ns, msg.key, "");
   sources[`${msg.ns}.${msg.key}`] = {
     text: msg.text,
     kind: msg.kind,
@@ -238,7 +236,6 @@ function mergeCurated(fresh: Tree, existing: Tree): Tree {
 }
 
 write("zh.json", sortTree(mergeCurated(zhTree, readTree("zh.json"))));
-write("ko.json", sortTree(mergeCurated(koTree, readTree("ko.json"))));
 write("zh.sources.json", sortedSources);
 
 // --- 要約レポート ------------------------------------------------------------
@@ -270,23 +267,23 @@ for (const absFile of scannedFiles) {
 const topNs = [...byNs.entries()].sort((a, b) => b[1] - a[1]).slice(0, 15);
 
 console.log("─".repeat(64));
-console.log("ARTEX i18n 추출 완료");
+console.log("ARTEX i18n 抽出完了");
 console.log("─".repeat(64));
-console.log(`스캔한 파일            : ${scannedFiles.length} (src/ 아래 .ts/.tsx, scripts 제외)`);
-console.log(`한자 포함 파일         : ${fileWithHan}`);
-console.log(`고유 메시지(키)        : ${messages.size}`);
-console.log(`  ├─ 문자열 리터럴      : ${byKind.string}`);
-console.log(`  ├─ 템플릿 리터럴      : ${byKind.template}`);
-console.log(`  └─ JSX 텍스트         : ${byKind.jsx}`);
-console.log(`총 출현 위치           : ${totalOccurrences} (중복 사용 포함)`);
-console.log(`네임스페이스 수        : ${byNs.size}`);
+console.log(`走査したファイル        : ${scannedFiles.length} (src/ 以下の .ts/.tsx。scripts は除く)`);
+console.log(`漢字を含むファイル      : ${fileWithHan}`);
+console.log(`一意なメッセージ(キー)  : ${messages.size}`);
+console.log(`  ├─ 文字列リテラル      : ${byKind.string}`);
+console.log(`  ├─ テンプレートリテラル : ${byKind.template}`);
+console.log(`  └─ JSX テキスト        : ${byKind.jsx}`);
+console.log(`出現位置の合計          : ${totalOccurrences} (重複使用を含む)`);
+console.log(`名前空間の数            : ${byNs.size}`);
 console.log("");
-console.log(`한자 포함 소스 줄       : ${hanLines}`);
-console.log(`  └─ 추출로 포착된 줄   : ${capturedHanLines} (${((capturedHanLines / hanLines) * 100).toFixed(1)}%)`);
-console.log(`     나머지 ${hanLines - capturedHanLines} 줄은 대부분 코드 주석(번역 비대상)`);
+console.log(`漢字を含むソース行      : ${hanLines}`);
+console.log(`  └─ 抽出で捉えた行      : ${capturedHanLines} (${((capturedHanLines / hanLines) * 100).toFixed(1)}%)`);
+console.log(`     残り ${hanLines - capturedHanLines} 行は、ほとんどがコードコメント（翻訳対象外）`);
 console.log("");
-console.log("메시지 많은 네임스페이스 상위 15:");
+console.log("メッセージが多い名前空間 上位 15:");
 for (const [ns, n] of topNs) console.log(`  ${String(n).padStart(4)}  ${ns}`);
 console.log("");
-console.log(`출력: web/messages/{zh.json, ko.json, zh.sources.json}`);
+console.log("出力: web/messages/{zh.json, zh.sources.json}（ja.json は手翻訳の正本なので上書きしない）");
 console.log("─".repeat(64));

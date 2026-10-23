@@ -1,6 +1,5 @@
 # AWS 演習の準備案
 
-> 韓国語版は [attack-range-aws-plan.ko.md](attack-range-aws-plan.ko.md) です。
 
 ローカルの [Attack Range 管理サービス](attack-range.md) と [実際のウェブログ演習](evidence/purple-lab-ready-2026-10-10.md)（韓国語）は実行中です。AWS 提供者と 1 日 10 ドルの予算を定め、既存のローカル AWS CLI `attack-range` プロファイルの認証を使います。利用者の依頼に従い、**1 週間運用したあと自分で整理する** 新しい Seoul `ap-northeast-2` 計画を検討し適用しました。サーバ 3 台、ディスク 150 GiB、NAT 1 個が作られ、自動終了用の IAM・Lambda・Scheduler はインストールしていません。公式ロールのインストールと、実際の Windows ログ 3 種の Splunk 収集まで確認し、結果と限界は [AWS 構築記録](evidence/attack-range-aws-deployment-2026-10-11.md)（韓国語）にあります。
 

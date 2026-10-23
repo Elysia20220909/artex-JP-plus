@@ -31,26 +31,26 @@ func TestShutdownContextPreservesNamedCause(t *testing.T) {
 // are logs, which the localization brief ranks lowest (backlog Z2).
 func TestPrintBannerLocalized(t *testing.T) {
 	out := captureStdout(t, func() { printBanner(":8787") })
-	t.Logf("배너 샘플:\n%s", out)
+	t.Logf("バナーのサンプル:\n%s", out)
 
 	if ok := strings.TrimSpace(out) != ""; !ok {
-		t.Fatal("배너가 비어 있다")
+		t.Fatal("バナーが空です")
 	}
 	// ASCII アートの行は除き、文言のある行だけを現在のロケール基準で検査する。
 	for _, line := range strings.Split(out, "\n") {
 		if strings.ContainsFunc(line, func(r rune) bool { return r > 0x2FF }) {
-			localetest.Assert(t, "배너", line)
+			localetest.Assert(t, "バナー", line)
 		}
 	}
 
 	for _, want := range []string{
-		locale.T("자율 침투 테스트 시스템", "自律型ペネトレーションテストシステム"),
-		locale.T("버전", "バージョン"),
-		locale.T("수신 대기", "待ち受け"),
+		locale.T("自律型ペネトレーションテストシステム"),
+		locale.T("バージョン"),
+		locale.T("待ち受け"),
 		":8787",
 	} {
 		if !strings.Contains(out, want) {
-			t.Errorf("배너에 %q 가 없다: %q", want, out)
+			t.Errorf("バナーに %q がありません: %q", want, out)
 		}
 	}
 }

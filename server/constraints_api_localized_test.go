@@ -63,7 +63,7 @@ func TestConstraintHandlersResponsesLocalized(t *testing.T) {
 			name:    "add/task-deleting",
 			handler: func(s *Server) http.HandlerFunc { return s.addConstraint },
 			server:  deletingServer,
-			body:    `{"text":"현재 포트만 테스트","kind":"allow"}`,
+			body:    `{"text":"現在のポートだけをテスト","kind":"allow"}`,
 			code:    http.StatusConflict,
 			want:    errConstraintTaskDeletingAdd,
 		},
@@ -79,7 +79,7 @@ func TestConstraintHandlersResponsesLocalized(t *testing.T) {
 			name:    "add/kind-invalid",
 			handler: func(s *Server) http.HandlerFunc { return s.addConstraint },
 			server:  liveServer,
-			body:    `{"text":"다른 포트 스캔 금지","kind":"maybe"}`,
+			body:    `{"text":"他のポートのスキャン禁止","kind":"maybe"}`,
 			code:    http.StatusBadRequest,
 			want:    errConstraintKindInvalid,
 		},
@@ -87,7 +87,7 @@ func TestConstraintHandlersResponsesLocalized(t *testing.T) {
 			name:    "edit/task-deleting",
 			handler: func(s *Server) http.HandlerFunc { return s.editConstraint },
 			server:  deletingServer,
-			body:    `{"text":"수정된 제약","kind":"deny"}`,
+			body:    `{"text":"修正した制約","kind":"deny"}`,
 			cid:     "5",
 			code:    http.StatusConflict,
 			want:    errConstraintTaskDeletingEdit,
@@ -105,7 +105,7 @@ func TestConstraintHandlersResponsesLocalized(t *testing.T) {
 			name:    "edit/kind-invalid",
 			handler: func(s *Server) http.HandlerFunc { return s.editConstraint },
 			server:  liveServer,
-			body:    `{"text":"수정된 제약","kind":"nope"}`,
+			body:    `{"text":"修正した制約","kind":"nope"}`,
 			cid:     "5",
 			code:    http.StatusBadRequest,
 			want:    errConstraintKindInvalid,
@@ -126,11 +126,11 @@ func TestConstraintHandlersResponsesLocalized(t *testing.T) {
 			rec := httptest.NewRecorder()
 			c.handler(s)(rec, newReq(c.body, c.cid))
 			if rec.Code != c.code {
-				t.Fatalf("상태 코드 = %d, 기대 = %d (본문 %q)", rec.Code, c.code, rec.Body.String())
+				t.Fatalf("ステータスコード = %d, 期待 = %d (本文 %q)", rec.Code, c.code, rec.Body.String())
 			}
 			got := decodeErrorField(t, rec.Body.Bytes())
 			if got != c.want {
-				t.Fatalf("응답 문구 = %q, 기대 = %q", got, c.want)
+				t.Fatalf("応答文言 = %q, 期待 = %q", got, c.want)
 			}
 			assertKoreanError(t, c.name, got)
 		})

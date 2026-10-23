@@ -109,12 +109,12 @@ func validateClosedLoopRules(mapping investigation.Mapping, rules ...closedloop.
 			return fmt.Errorf("%w: %v", ErrInvalid, err)
 		}
 		if !utf8.ValidString(rule.Name) || strings.ContainsAny(rule.Name, "\x00\r\n") {
-			return fmt.Errorf(locale.T("%w: 규칙 이름을 확인하세요", "%w: ルール名を確認してください"), ErrInvalid)
+			return fmt.Errorf(locale.T("%w: ルール名を確認してください"), ErrInvalid)
 		}
 		for _, branch := range rule.Any {
 			for _, cond := range branch.All {
 				if !allowed[cond.Field] || !utf8.ValidString(cond.Value) || strings.ContainsAny(cond.Value, "\x00\r\n") {
-					return fmt.Errorf(locale.T("%w: 규칙은 허용된 행동 필드와 UTF-8 리터럴 값만 사용할 수 있습니다", "%w: ルールには、許可された行動フィールドと UTF-8 リテラル値のみ使用できます"), ErrInvalid)
+					return fmt.Errorf(locale.T("%w: ルールには、許可された行動フィールドと UTF-8 リテラル値のみ使用できます"), ErrInvalid)
 				}
 			}
 		}
@@ -125,10 +125,10 @@ func validateClosedLoopRules(mapping investigation.Mapping, rules ...closedloop.
 func validateClosedLoopScope(c Config, q Query, scope investigation.Scope, mapping investigation.Mapping) error {
 	if !correlationName.MatchString(q.CorrelationID) || q.Start.IsZero() || !q.End.After(q.Start) ||
 		q.End.Sub(q.Start) > 24*time.Hour || !q.Start.Equal(scope.Start) || !q.End.Equal(scope.End) {
-		return fmt.Errorf(locale.T("%w: 같은 실행 UUID와 최대 24시간의 동일 조회 구간이 필요합니다", "%w: 同じ実行 UUID と、最大 24 時間の同一検索区間が必要です"), ErrInvalid)
+		return fmt.Errorf(locale.T("%w: 同じ実行 UUID と、最大 24 時間の同一検索区間が必要です"), ErrInvalid)
 	}
 	if mapping.VerificationID != c.CorrelationField || mapping.Target == "" || mapping.Path == "" || scope.PathPrefix == "" {
-		return fmt.Errorf(locale.T("%w: 실행 UUID·대상·경로 범위의 원본 필드 매핑이 필요합니다", "%w: 実行 UUID・対象・パス範囲の元フィールドのマッピングが必要です"), ErrInvalid)
+		return fmt.Errorf(locale.T("%w: 実行 UUID・対象・パス範囲の元フィールドのマッピングが必要です"), ErrInvalid)
 	}
 	if err := investigation.ValidateScope(scope, time.Now().UTC()); err != nil {
 		return err
@@ -175,7 +175,7 @@ func BuildClosedLoopRuleSearch(c Config, q Query, scope investigation.Scope, map
 	// Remove only compiler-owned intermediates; retain every native source field.
 	search += " | fields - _aegis_shadow_b_cond_* _aegis_shadow_b_branch_* _aegis_shadow_c_cond_* _aegis_shadow_c_branch_*" + suffix
 	if len(search) > maxClosedLoopSearchBytes {
-		return "", fmt.Errorf(locale.T("%w: 생성된 검색식은 64 KiB 이하여야 합니다. 규칙을 줄여 주세요", "%w: 生成された検索式は 64 KiB 以下である必要があります。ルールを短くしてください"), ErrInvalid)
+		return "", fmt.Errorf(locale.T("%w: 生成された検索式は 64 KiB 以下である必要があります。ルールを短くしてください"), ErrInvalid)
 	}
 	return search, nil
 }
@@ -268,7 +268,7 @@ func FetchClosedLoopRules(ctx context.Context, c Config, auth Credentials, q Que
 	}
 	if err != nil {
 		out.ErrorCode = "invalid_export"
-		out.warn(locale.T("Splunk 검색 응답을 해석하지 못했습니다. 원본 응답을 확인하세요", "Splunk の検索応答を解釈できませんでした。元の応答を確認してください"))
+		out.warn(locale.T("Splunk の検索応答を解釈できませんでした。元の応答を確認してください"))
 		return out, err
 	}
 	out.Files[0].Rows = rows
@@ -279,46 +279,46 @@ func FetchClosedLoopRules(ctx context.Context, c Config, auth Credentials, q Que
 	// Unlike historical hunting, a live no-match needs a completed terminal
 	// envelope even for zero rows. Empty/diagnostic-only HTTP 200 is inconclusive.
 	if rows == 0 && !closedLoopTerminal(body) {
-		out.warn(locale.T("Splunk 검색의 완료 표시가 없어 빈 결과의 완전성을 확인하지 못했습니다", "Splunk 検索の完了表示がないため、空の結果が完全かどうかを確認できませんでした"))
+		out.warn(locale.T("Splunk 検索の完了表示がないため、空の結果が完全かどうかを確認できませんでした"))
 	}
 	mapping.Timestamp = "_time"
 	collection, err := investigation.ParseFiles([]investigation.InputFile{{Name: "splunk-shadow-events.jsonl", Content: string(results)}}, scope, mapping, complete, false, []string{q.CorrelationID})
 	if err != nil {
 		out.ErrorCode = "invalid_events"
-		out.warn(locale.T("Splunk 원본 이벤트의 범위와 필드 매핑을 확인하지 못했습니다", "Splunk の元イベントの範囲とフィールドマッピングを確認できませんでした"))
+		out.warn(locale.T("Splunk の元イベントの範囲とフィールドマッピングを確認できませんでした"))
 		return out, err
 	}
 	if !collection.Complete {
-		out.warn(locale.T("반환된 이벤트 중 범위·필드·한도를 확인할 수 없는 항목이 있습니다", "返されたイベントの中に、範囲・フィールド・上限を確認できないものがあります"))
+		out.warn(locale.T("返されたイベントの中に、範囲・フィールド・上限を確認できないものがあります"))
 	}
 	out.Truncated += collection.Stats.Truncated
 	if collection.Stats.UnrelatedTarget+collection.Stats.UnrelatedPath+collection.Stats.OutsideWindow > 0 {
-		out.warn(locale.T("설정된 대상·경로·시각 범위 밖의 이벤트가 반환됐습니다", "設定された対象・パス・時刻の範囲外のイベントが返されました"))
+		out.warn(locale.T("設定された対象・パス・時刻の範囲外のイベントが返されました"))
 	}
 	seen := map[string]string{}
 	for _, event := range collection.Events {
 		if event.VerificationID != q.CorrelationID {
-			out.warn(locale.T("설정된 실행 UUID와 다른 이벤트가 반환됐습니다", "設定された実行 UUID と異なるイベントが返されました"))
+			out.warn(locale.T("設定された実行 UUID と異なるイベントが返されました"))
 			continue
 		}
 		fields, fallback, err := closedLoopObjects([]byte(event.Raw))
 		if err != nil || closedLoopScalar(fields["index"]) != c.Index || closedLoopScalar(fields["sourcetype"]) != c.AuditSourcetype {
-			out.warn(locale.T("감사 로그 출처 또는 원본 이벤트 형식을 확인하지 못했습니다", "監査ログの出所または元イベントの形式を確認できませんでした"))
+			out.warn(locale.T("監査ログの出所または元イベントの形式を確認できませんでした"))
 			continue
 		}
 		base, cand := closedLoopScalar(fields[baselineShadowField]), closedLoopScalar(fields[candidateShadowField])
 		if closedLoopPayloadTruncated(fields, fallback) {
-			out.warn(locale.T("원본 요청 필드가 수집기에서 잘렸습니다. 전체 요청에 대한 규칙 결과는 확인할 수 없습니다", "元のリクエストフィールドが収集機能で切り詰められました。リクエスト全体に対するルール結果は確認できません"))
+			out.warn(locale.T("元のリクエストフィールドが収集機能で切り詰められました。リクエスト全体に対するルール結果は確認できません"))
 		}
 		if base != matchClosedLoopRule(fields, fallback, baseline) || cand != matchClosedLoopRule(fields, fallback, candidate) {
-			out.warn(locale.T("Splunk 규칙 결과와 원본 필드의 조건 판정이 일치하지 않습니다", "Splunk のルール結果と、元フィールドの条件判定が一致しません"))
+			out.warn(locale.T("Splunk のルール結果と、元フィールドの条件判定が一致しません"))
 			base, cand = "unknown", "unknown"
 		}
 		id := closedLoopEventID(fields, fallback, mapping, c.Index, []byte(event.Raw))
 		hash := closedloop.Hash([]byte(event.Raw))
 		if previous, exists := seen[id]; exists {
 			if previous != hash {
-				out.warn(locale.T("같은 원본 이벤트 ID에 서로 다른 로그가 반환됐습니다", "同じ元イベント ID に、異なるログが返されました"))
+				out.warn(locale.T("同じ元イベント ID に、異なるログが返されました"))
 			}
 			continue
 		}
@@ -363,7 +363,7 @@ func closedLoopExport(ctx context.Context, c Config, auth Credentials, scope inv
 	r, err := http.NewRequestWithContext(ctx, http.MethodPost, c.BaseURL+"/services/search/v2/jobs/export", strings.NewReader(form.Encode()))
 	if err != nil {
 		out.ErrorCode = "invalid_request"
-		return nil, errors.New(locale.T("보안 로그 조회 요청을 만들지 못했습니다", "セキュリティログの検索リクエストを作成できませんでした"))
+		return nil, errors.New(locale.T("セキュリティログの検索リクエストを作成できませんでした"))
 	}
 	if auth.Token != "" {
 		r.Header.Set("Authorization", "Bearer "+auth.Token)
@@ -377,36 +377,36 @@ func closedLoopExport(ctx context.Context, c Config, auth Credentials, scope inv
 	res, err := h.Do(r)
 	if err != nil {
 		out.ErrorCode = "connection_failed"
-		out.warn(locale.T("Splunk 연결 또는 조회 요청이 완료되지 않았습니다", "Splunk への接続または検索リクエストが完了しませんでした"))
+		out.warn(locale.T("Splunk への接続または検索リクエストが完了しませんでした"))
 		if ctx.Err() != nil {
 			out.ErrorCode = "request_cancelled"
 			return nil, ctx.Err()
 		}
-		return nil, errors.New(locale.T("Splunk 연결에 실패했습니다. 주소·인증서·네트워크를 확인해 주세요", "Splunk への接続に失敗しました。アドレス・証明書・ネットワークを確認してください"))
+		return nil, errors.New(locale.T("Splunk への接続に失敗しました。アドレス・証明書・ネットワークを確認してください"))
 	}
 	defer res.Body.Close()
 	out.HTTPStatus = res.StatusCode
 	if res.StatusCode != http.StatusOK {
 		out.ErrorCode = "http_error"
-		out.warn(locale.T("Splunk가 검색 요청을 거절했습니다", "Splunk が検索リクエストを拒否しました"))
-		return nil, fmt.Errorf(locale.T("Splunk 조회가 HTTP %d로 거절됐습니다. 연결 계정과 검색 권한을 확인해 주세요", "Splunk の検索が HTTP %d で拒否されました。接続アカウントと検索権限を確認してください"), res.StatusCode)
+		out.warn(locale.T("Splunk が検索リクエストを拒否しました"))
+		return nil, fmt.Errorf(locale.T("Splunk の検索が HTTP %d で拒否されました。接続アカウントと検索権限を確認してください"), res.StatusCode)
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, maxResponseBytes+1))
 	if len(body) > maxResponseBytes {
 		out.Truncated++
 		out.ErrorCode = "response_limit"
-		out.warn(locale.T("Splunk 응답이 4 MiB를 초과했습니다. 저장된 응답은 일부입니다", "Splunk の応答が 4 MiB を超えました。保存された応答は一部です"))
-		return body[:maxResponseBytes], errors.New(locale.T("Splunk 응답이 4 MiB를 초과했습니다. 조회 범위를 줄여 주세요", "Splunk の応答が 4 MiB を超えました。検索範囲を絞ってください"))
+		out.warn(locale.T("Splunk の応答が 4 MiB を超えました。保存された応答は一部です"))
+		return body[:maxResponseBytes], errors.New(locale.T("Splunk の応答が 4 MiB を超えました。検索範囲を絞ってください"))
 	}
 	if err != nil {
 		out.ErrorCode = "response_interrupted"
-		out.warn(locale.T("Splunk 응답을 끝까지 읽지 못했습니다. 저장된 응답은 일부입니다", "Splunk の応答を最後まで読み取れませんでした。保存された応答は一部です"))
-		return body, errors.New(locale.T("Splunk 응답을 끝까지 읽지 못했습니다", "Splunk の応答を最後まで読み取れませんでした"))
+		out.warn(locale.T("Splunk の応答を最後まで読み取れませんでした。保存された応答は一部です"))
+		return body, errors.New(locale.T("Splunk の応答を最後まで読み取れませんでした"))
 	}
 	if !utf8.Valid(body) || bytes.ContainsRune(body, 0) {
 		out.ErrorCode = "invalid_encoding"
-		out.warn(locale.T("Splunk 응답이 지원하는 UTF-8 로그 형식이 아닙니다", "Splunk の応答が、対応している UTF-8 ログ形式ではありません"))
-		return nil, errors.New(locale.T("Splunk 응답은 NUL 없는 UTF-8이어야 합니다", "Splunk の応答は、NUL を含まない UTF-8 である必要があります"))
+		out.warn(locale.T("Splunk の応答が、対応している UTF-8 ログ形式ではありません"))
+		return nil, errors.New(locale.T("Splunk の応答は、NUL を含まない UTF-8 である必要があります"))
 	}
 	return body, nil
 }
@@ -567,7 +567,7 @@ func closedLoopEventID(fields, fallback map[string]any, mapping investigation.Ma
 // alert, run an attack, or infer that uploading a matching log means detection.
 func EvaluateClosedLoopFile(c Config, q Query, scope investigation.Scope, mapping investigation.Mapping, baseline, candidate closedloop.Rule, evidence *Evidence) (*ClosedLoopSearchResult, error) {
 	if evidence == nil || evidence.Upload == nil {
-		return nil, fmt.Errorf(locale.T("%w: 원본 업로드 증거가 필요합니다", "%w: 元のアップロード証跡が必要です"), ErrInvalid)
+		return nil, fmt.Errorf(locale.T("%w: 元のアップロード証跡が必要です"), ErrInvalid)
 	}
 	if err := validateClosedLoopScope(c, q, scope, mapping); err != nil {
 		return nil, err
@@ -576,23 +576,23 @@ func EvaluateClosedLoopFile(c Config, q Query, scope investigation.Scope, mappin
 		return nil, err
 	}
 	if len(evidence.Upload.Files) == 0 || len(evidence.Upload.Files) > 2 {
-		return nil, fmt.Errorf(locale.T("%w: 원본 감사·경보 업로드 파일이 필요합니다", "%w: 元の監査・アラートのアップロードファイルが必要です"), ErrInvalid)
+		return nil, fmt.Errorf(locale.T("%w: 元の監査・アラートのアップロードファイルが必要です"), ErrInvalid)
 	}
 	total := 0
 	for _, file := range evidence.Upload.Files {
 		total += len(file.Content)
 		if total > MaxUploadBytes || file.Bytes != len(file.Content) || file.SHA256 != closedloop.Hash([]byte(file.Content)) {
-			return nil, fmt.Errorf(locale.T("%w: 업로드 파일 원문·크기·해시를 확인할 수 없습니다", "%w: アップロードファイルの原文・サイズ・ハッシュを確認できません"), ErrInvalid)
+			return nil, fmt.Errorf(locale.T("%w: アップロードファイルの原文・サイズ・ハッシュを確認できません"), ErrInvalid)
 		}
 	}
 	// Result sanitization/export must never mutate the stored original upload.
 	uploadJSON, err := json.Marshal(evidence.Upload)
 	if err != nil {
-		return nil, fmt.Errorf(locale.T("%w: 업로드 증거를 보존하지 못했습니다", "%w: アップロードされた証跡を保存できませんでした"), ErrInvalid)
+		return nil, fmt.Errorf(locale.T("%w: アップロードされた証跡を保存できませんでした"), ErrInvalid)
 	}
 	var upload UploadProvenance
 	if err = json.Unmarshal(uploadJSON, &upload); err != nil {
-		return nil, fmt.Errorf(locale.T("%w: 업로드 증거를 보존하지 못했습니다", "%w: アップロードされた証跡を保存できませんでした"), ErrInvalid)
+		return nil, fmt.Errorf(locale.T("%w: アップロードされた証跡を保存できませんでした"), ErrInvalid)
 	}
 	out := newClosedLoopResult(q, baseline, candidate, "file_rule_evaluation")
 	out.Engine = "file-shadow-exact-contains-v1"
@@ -602,7 +602,7 @@ func EvaluateClosedLoopFile(c Config, q Query, scope investigation.Scope, mappin
 		out.warn(warning)
 	}
 	if evidence.WindowStart.After(q.Start) || evidence.WindowEnd.Before(q.End) {
-		out.warn(locale.T("업로드 증거가 실행 전체 조회 구간을 포함하지 않습니다", "アップロードされた証跡が、実行全体の検索区間を含んでいません"))
+		out.warn(locale.T("アップロードされた証跡が、実行全体の検索区間を含んでいません"))
 	}
 	out.Truncated = evidence.Upload.Stats.Truncated
 	seen := map[string]string{}
@@ -613,30 +613,30 @@ func EvaluateClosedLoopFile(c Config, q Query, scope investigation.Scope, mappin
 		out.TotalRows++
 		if out.TotalRows > investigation.MaxEvents {
 			out.Truncated++
-			out.warn(locale.T("파일 규칙 평가의 이벤트 보존 한도를 초과했습니다", "ファイルのルール評価で、イベントの保存上限を超えました"))
+			out.warn(locale.T("ファイルのルール評価で、イベントの保存上限を超えました"))
 			continue
 		}
 		fields, fallback, err := closedLoopObjects(event.Raw)
 		if err != nil {
-			out.warn(locale.T("파일 원본 이벤트를 해석하지 못했습니다", "ファイルの元イベントを解釈できませんでした"))
+			out.warn(locale.T("ファイルの元イベントを解釈できませんでした"))
 			continue
 		}
 		if event.CorrelationID != q.CorrelationID || event.OccurredAt.Before(q.Start) || !event.OccurredAt.Before(q.End) ||
 			closedLoopScalar(closedLoopValue(fields, fallback, mapping.VerificationID)) != q.CorrelationID ||
 			!investigation.MatchTarget(closedLoopScalar(closedLoopValue(fields, fallback, mapping.Target)), scope.Target) ||
 			!investigation.MatchPath(closedLoopScalar(closedLoopValue(fields, fallback, mapping.Path)), scope.PathPrefix) {
-			out.warn(locale.T("실행 UUID·대상·경로·시각 범위와 맞지 않는 파일 이벤트가 있습니다", "実行 UUID・対象・パス・時刻の範囲に合わないファイルイベントがあります"))
+			out.warn(locale.T("実行 UUID・対象・パス・時刻の範囲に合わないファイルイベントがあります"))
 			continue
 		}
 		if previous, exists := seen[event.ID]; exists {
 			if previous != closedloop.Hash(event.Raw) {
-				out.warn(locale.T("같은 파일 이벤트 ID에 서로 다른 로그가 있습니다", "同じファイルイベント ID に、異なるログがあります"))
+				out.warn(locale.T("同じファイルイベント ID に、異なるログがあります"))
 			}
 			continue
 		}
 		seen[event.ID] = closedloop.Hash(event.Raw)
 		if closedLoopPayloadTruncated(fields, fallback) {
-			out.warn(locale.T("파일 원본 요청 필드가 잘렸습니다. 전체 요청에 대한 규칙 결과는 확인할 수 없습니다", "ファイルの元リクエストフィールドが切り詰められました。リクエスト全体に対するルール結果は確認できません"))
+			out.warn(locale.T("ファイルの元リクエストフィールドが切り詰められました。リクエスト全体に対するルール結果は確認できません"))
 		}
 		out.Events = append(out.Events, ClosedLoopRuleEvent{EventID: event.ID, OccurredAt: event.OccurredAt,
 			Baseline: matchClosedLoopRule(fields, fallback, baseline), Candidate: matchClosedLoopRule(fields, fallback, candidate), Raw: append(json.RawMessage(nil), event.Raw...)})

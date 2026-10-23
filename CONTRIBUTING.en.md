@@ -1,6 +1,6 @@
 # Contributing
 
-[한국어](CONTRIBUTING.md) · English · [日本語](CONTRIBUTING.ja.md)
+English · [日本語](CONTRIBUTING.ja.md)
 
 Thank you for your interest in the Korean edition of ARTEX (`artex-ko`). This document
 gathers the scope, policies, and procedures you should know before you start contributing.
@@ -24,11 +24,15 @@ testing **autonomously**. Contributors are bound by the same scope limits as use
   intentionally vulnerable target you own, such as OWASP Juice Shop or DVWA launched with Docker).
 - We do not accept code that scans, probes, or exploits real, production, or remote systems
   outside the authorized scope, nor changes that encourage such use.
-- In the Republic of Korea, intruding into another party's information and communications
-  network without authorization, or causing a disruption to it, violates the Act on Promotion
-  of Information and Communications Network Utilization and Information Protection; and any
-  personal data collected or exposed falls under the Personal Information Protection Act. The
-  full notice is in the [README](README.en.md#️-read-first--authorized-use-and-legal-notice).
+- In Japan, using a telecommunications line to make a computer available for use that an
+  access-control function restricts, by entering someone else's identification code or by
+  entering information or a command that evades that function, is prohibited by the Act on
+  Prohibition of Unauthorized Computer Access (Act No. 128 of 1999). That Act does not, by its
+  terms, treat every port scan as a crime. Damaging a computer used in someone's business, or
+  causing it to operate contrary to its intended purpose and thereby obstructing that business,
+  can violate Penal Code Article 234-2. A personal information handling business operator that
+  handles personal information is subject to the Act on the Protection of Personal Information.
+  The full notice is in the [README](README.en.md#️-read-first--authorized-use-and-legal-notice).
 
 Legal responsibility for how the code or documentation you contribute is used rests with the
 user who runs it. This repository is provided "AS IS."
@@ -46,7 +50,7 @@ this policy can degrade performance, so we do not accept them.
   The behavior benchmarked in the original language (Chinese) must be preserved. This body
   lives in `agent/promptcatalog.go` and the DB seed (`agent_prompts`). Translating it causes
   drift in the agent's judgment.
-- **Only user-facing output is forced into Korean.** This covers detection findings
+- **Only user-facing output is forced into Japanese.** This covers detection findings
   (`report_finding`), fact summaries (`record_fact`), the final report, and chat responses.
   The enforcement is a code-fixed tail called `langDirective()` in `agent/prompt.go`, appended
   to the end of each role's system prompt. To change the output language, modify this function.
@@ -54,10 +58,10 @@ this policy can degrade performance, so we do not accept them.
   needed for analysis, so they are left as is.
 - **The original Chinese is preserved.** Documents keep the original in `README.zh.md` and UI
   strings keep it in `web/messages/zh.json`, so that changes in the upstream repository are
-  easy to compare against. Korean translations are filled into `web/messages/ko.json`.
+  easy to compare against. Japanese translations live in `web/messages/ja.json`.
 - When you translate a new UI string, do not hard-code it; add it as a key in the message files.
 - **The output-language enforcement is a prompt nudge, not a hard cap.** `langDirective()`
-  **instructs** the model to output Korean; it does not force-lock the language. Korean fidelity
+  **instructs** the model to output Japanese; it does not force-lock the language. Japanese fidelity
   therefore varies with the model's capability, the role, and the context. Use a capable
   (frontier-class) model when you verify localization changes. Cheap or small models can revert
   reports and summaries to the original language (Chinese), so do not judge whether a translation
@@ -199,7 +203,7 @@ docker compose up -d     # start artex + postgres → http://localhost:8787
 ### Commit messages
 
 Follow the convention of the existing commit history. The format is `type(scope): description`,
-and the description is written in Korean.
+and the description is written in Japanese.
 
 - `type`: `feat` · `fix` · `docs` · `chore` · `refactor` · `test` · `i18n`, and so on
 - `scope`: the changed area (`agent` · `web` · `server`, and so on); optional
@@ -207,9 +211,9 @@ and the description is written in Korean.
 Examples.
 
 ```
-feat(agent): 사용자 노출 출력을 한국어로 강제 (langDirective)
-docs: 한국어 README 작성, 원본은 README.zh.md 로 보존
-i18n(web): 대시보드 네비게이션 라벨 한국어 번역
+feat(agent): ユーザー向け出力を日本語に固定 (langDirective)
+docs: 日本語 README を作成し、原文は README.zh.md として保存
+i18n(web): ダッシュボードのナビゲーションラベルを日本語に翻訳
 ```
 
 ---

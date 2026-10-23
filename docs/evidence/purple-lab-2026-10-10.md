@@ -1,4 +1,3 @@
-> 韓国語版は [purple-lab-2026-10-10.ko.md](purple-lab-2026-10-10.ko.md) です。
 
 # 選択式 WAF・Splunk 演習の検証記録 · 2026-10-10
 

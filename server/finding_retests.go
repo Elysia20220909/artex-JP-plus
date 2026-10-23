@@ -27,10 +27,10 @@ import (
 // （各箇所のコメントを参照、F16 頭脳境界の系）。seedFindingRetester の DB シードのエージェント名・説明・note は
 // 画面にだけ出る値なので、ARTEX_LOCALE=ja のときだけ日本語にし、ko では原文（漏洞复测・内置默认）を維持する。
 var (
-	errFindingRetestNotesTooLong    = locale.T("재검증 보충 설명은 최대 4000자까지 입력할 수 있습니다", "再検証の補足説明は最大4000文字まで入力できます")
-	errFindingRetestAgentMissing    = locale.T("취약점 재검증 에이전트가 없거나 비활성화되어 있습니다. 에이전트 관리에서 retester 를 설정하세요", "脆弱性の再検証エージェントがないか、無効になっています。エージェント管理で retester を設定してください")
-	errFindingRetestToolRequired    = locale.T("재검증 에이전트에 도구를 활성화하고 연결하세요: ", "再検証エージェントにツールを有効にして関連付けてください: ")
-	errFindingRetestServiceStopping = locale.T("서비스가 종료 중입니다", "サービスは終了中です")
+	errFindingRetestNotesTooLong    = locale.T("再検証の補足説明は最大4000文字まで入力できます")
+	errFindingRetestAgentMissing    = locale.T("脆弱性の再検証エージェントがないか、無効になっています。エージェント管理で retester を設定してください")
+	errFindingRetestToolRequired    = locale.T("再検証エージェントにツールを有効にして関連付けてください: ")
+	errFindingRetestServiceStopping = locale.T("サービスは終了中です")
 )
 
 func (s *Server) listActiveFindingRetests(w http.ResponseWriter, r *http.Request) {
@@ -258,15 +258,15 @@ func (s *Server) seedFindingRetester() error {
 	err = tx.QueryRow(`INSERT INTO agents(key,name,description,role,builtin,enabled)
 	VALUES ($1,$2,$3,'assistant',false,true)
 	ON CONFLICT (key) DO NOTHING RETURNING id`, db.FindingRetestAgentKey,
-		locale.T("漏洞复测", "脆弱性の再検証"),
-		locale.T("从漏洞详情手动启动，读取原证据并保存独立复测结论。", "脆弱性の詳細画面から手動で起動し、元の証跡を読み取って、独立した再検証の結論を保存します。")).Scan(&id)
+		locale.T("脆弱性の再検証"),
+		locale.T("脆弱性の詳細画面から手動で起動し、元の証跡を読み取って、独立した再検証の結論を保存します。")).Scan(&id)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}
 	if id > 0 {
 		var pid int64
 		if err = tx.QueryRow(`INSERT INTO agent_prompts(agent_id,version,template_text,note,updated_by)
-		VALUES ($1,1,$2,$3,'system') RETURNING id`, id, agent.RetesterDefaultPrompt, locale.T("内置默认", "組み込みの既定")).Scan(&pid); err != nil {
+		VALUES ($1,1,$2,$3,'system') RETURNING id`, id, agent.RetesterDefaultPrompt, locale.T("組み込みの既定")).Scan(&pid); err != nil {
 			return err
 		}
 		if _, err = tx.Exec(`UPDATE agents SET current_prompt_id=$1 WHERE id=$2`, pid, id); err != nil {

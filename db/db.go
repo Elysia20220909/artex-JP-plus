@@ -175,28 +175,28 @@ func intp(v int) *int { return &v }
 // 注：planner/worker/mainagent/auto 的交互式 shell 默认由下方 interactive_shell_default_v1
 // 块统一置 true（尊重后续 toggle）；这里的 interactiveShell 只给需要「建行即默认开」的新 agent。
 var builtinAgents = []builtinAgent{
-	{"goals", locale.T("目标拆解", "目標分解"), "goals", locale.T("把渗透任务目标拆解成若干独立、可验证的子目标。", "ペネトレーションテストの目標を、独立して検証できる複数のサブ目標に分解します。"), []promptVar{
-		{"EngagementDescription", locale.T("任务描述（测试对象/背景）", "タスクの説明（テスト対象・背景）"), locale.T("测试 example.com 站点", "example.com サイトをテストする"), "exploration"},
+	{"goals", locale.T("目標分解"), "goals", locale.T("ペネトレーションテストの目標を、独立して検証できる複数のサブ目標に分解します。"), []promptVar{
+		{"EngagementDescription", locale.T("タスクの説明（テスト対象・背景）"), locale.T("example.com サイトをテストする"), "exploration"},
 		// Now 是全局 runtime 变量(见 server.globalPromptVars),不再在各 agent 目录里
 		// 重复定义,否则 withGlobalVars 追加时会与全局项撞名。
 	}, false, nil},
-	{"planner", locale.T("规划", "プランニング"), "planner", locale.T("读取态势、判定目标，只在确有未覆盖的新方向时补充探索意图（每任务一个规划循环）。", "状況を読み取って目標を判断し、本当に未カバーの新しい方向があるときだけ探索の意図を補います（1 タスクにつき 1 つのプランニングループ）。"), []promptVar{
-		{"Goal", locale.T("任务总目标", "タスク全体の目標"), locale.T("拿下 example.com 的管理员权限", "example.com の管理者権限を取得する"), "exploration"},
-		{"AssetSummary", locale.T("资产计数/类型分布摘要(可选)", "資産数・種別分布の要約（任意）"), "domain:3 ip:5 site:2", "distilled"},
+	{"planner", locale.T("プランニング"), "planner", locale.T("状況を読み取って目標を判断し、本当に未カバーの新しい方向があるときだけ探索の意図を補います（1 タスクにつき 1 つのプランニングループ）。"), []promptVar{
+		{"Goal", locale.T("タスク全体の目標"), locale.T("example.com の管理者権限を取得する"), "exploration"},
+		{"AssetSummary", locale.T("資産数・種別分布の要約（任意）"), "domain:3 ip:5 site:2", "distilled"},
 	}, false, nil},
-	{"mainagent", locale.T("主", "メイン"), "main", locale.T("人机接口：观察进展，把人的意图落成 hint 或高优先级意图。", "人とのインターフェース：進捗を観察し、人の意図を hint または高優先度の意図に落とし込みます。"), []promptVar{
-		{"Goal", locale.T("当前任务目标", "現在のタスクの目標"), locale.T("拿下 example.com 的管理员权限", "example.com の管理者権限を取得する"), "exploration"},
-		{"AssetSummary", locale.T("开局态势摘要(可选)", "開始時点の状況の要約（任意）"), "domain:3 ip:5", "distilled"},
-		{"FindingsSummary", locale.T("已确认漏洞摘要(可选)", "確認済み脆弱性の要約（任意）"), "high:1 medium:2", "distilled"},
+	{"mainagent", locale.T("メイン"), "main", locale.T("人とのインターフェース：進捗を観察し、人の意図を hint または高優先度の意図に落とし込みます。"), []promptVar{
+		{"Goal", locale.T("現在のタスクの目標"), locale.T("example.com の管理者権限を取得する"), "exploration"},
+		{"AssetSummary", locale.T("開始時点の状況の要約（任意）"), "domain:3 ip:5", "distilled"},
+		{"FindingsSummary", locale.T("確認済み脆弱性の要約（任意）"), "high:1 medium:2", "distilled"},
 	}, false, nil},
-	{"worker", locale.T("执行", "実行"), "worker", locale.T("领取一条意图执行，把发现的事实/漏洞写回知识图谱后停止。", "意図を 1 件受け取って実行し、見つけた事実・脆弱性をナレッジグラフに書き戻して停止します。"), []promptVar{
-		{"ProxyAddr", locale.T("记录代理地址(驱动 if 双文案)", "記録プロキシのアドレス（if の二種類の文面を切り替える）"), "127.0.0.1:8080", "runtime"},
-		{"WorkerName", locale.T("worker 自我标识(可选)", "worker の自己識別名（任意）"), "worker-1", "runtime"},
+	{"worker", locale.T("実行"), "worker", locale.T("意図を 1 件受け取って実行し、見つけた事実・脆弱性をナレッジグラフに書き戻して停止します。"), []promptVar{
+		{"ProxyAddr", locale.T("記録プロキシのアドレス（if の二種類の文面を切り替える）"), "127.0.0.1:8080", "runtime"},
+		{"WorkerName", locale.T("worker の自己識別名（任意）"), "worker-1", "runtime"},
 	}, false, nil},
 	// Auto:内置「平台操作」agent。不参与渗透编排循环,经对话页驱动,用工具操作平台。
-	{"auto", "Auto", "assistant", locale.T("平台操作助手：用工具管理任务(建/看/暂停/给提示)与资产，并可创建/修改 skill、自定义工具、MCP。", "プラットフォーム操作アシスタント：ツールでタスク(作成/確認/一時停止/ヒント付与)と資産を管理し、skill・カスタムツール・MCP の作成/変更もできます。"), nil, false, nil},
+	{"auto", "Auto", "assistant", locale.T("プラットフォーム操作アシスタント：ツールでタスク(作成/確認/一時停止/ヒント付与)と資産を管理し、skill・カスタムツール・MCP の作成/変更もできます。"), nil, false, nil},
 	// 渗透测试:内置「独立渗透」agent。经对话页驱动,一人从侦察到收尾走完整条渗透链,自己规划自己执行自己验证。默认开启交互式 shell。
-	{"pentest", locale.T("渗透测试", "ペネトレーションテスト"), "assistant", locale.T("独立渗透 agent：一人从侦察→找攻击面→深入利用→验证→收尾走完整条链，自己规划、自己执行、自己对抗式验证。", "独立ペネトレーション agent：1 人で偵察→攻撃面の探索→深掘りした悪用→検証→締めくくりまでの一連の流れを通し、自分で計画し、自分で実行し、自分で敵対的に検証します。"), nil, true, intp(0)},
+	{"pentest", locale.T("ペネトレーションテスト"), "assistant", locale.T("独立ペネトレーション agent：1 人で偵察→攻撃面の探索→深掘りした悪用→検証→締めくくりまでの一連の流れを通し、自分で計画し、自分で実行し、自分で敵対的に検証します。"), nil, true, intp(0)},
 }
 
 // seedBuiltins inserts the fixed built-in agents and their variable catalog (idempotent).

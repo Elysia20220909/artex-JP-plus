@@ -13,7 +13,7 @@ import (
 // と、タスク・テンプレートの作成／更新ハンドラー（createTask・pgCreateTaskTemplate・pgUpdateTaskTemplate）だけで、
 // すべて writeErr で HTTP 400 を返すユーザー専用の経路である（エージェントのツールは通らない）。
 // action の列挙値（block・allow）はクライアントがそのままやり取りするワイヤ識別子なので、原文を維持する。
-var errTaskInterceptInvalidAction = locale.T("action 은 block 또는 allow 여야 합니다", "action は block または allow のいずれかにしてください")
+var errTaskInterceptInvalidAction = locale.T("action は block または allow のいずれかにしてください")
 
 // 任务级资产拦截/允许规则的 CRUD。规则按 task_id 归属，仅对该任务生效：
 // action=block 拦截(禁止测试)，action=allow 允许(白名单)。执行判定见 db.EvaluateAssetGate。

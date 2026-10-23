@@ -34,10 +34,10 @@ func TestTaskArchiveStagedAndOriginalCoexistErrorLocalized(t *testing.T) {
 	}
 	_, moved, err := stageTaskArchivePackageDelete(archivePath, 21)
 	if err == nil {
-		t.Fatalf("원본과 삭제 임시 파일이 공존하면 오류가 반환되어야 합니다 (moved=%v)", moved)
+		t.Fatalf("原本と削除用一時ファイルが共存するときはエラーを返すべきです (moved=%v)", moved)
 	}
 	if moved {
-		t.Fatal("공존 모순 상태에서는 moved 가 true 가 되어서는 안 됩니다")
+		t.Fatal("共存という矛盾した状態では moved が true になってはいけません")
 	}
 	assertKoreanError(t, "staged_and_original_coexist", err.Error())
 }

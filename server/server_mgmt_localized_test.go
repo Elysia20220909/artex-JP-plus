@@ -74,7 +74,7 @@ func TestServerMgmtAPIReturnedFormat(t *testing.T) {
 	msg := fmt.Sprintf(errMgmtAPIReturned, 404, "boom-body")
 	assertKoreanError(t, "errMgmtAPIReturned", msg)
 	if !strings.Contains(msg, "404") || !strings.Contains(msg, "boom-body") {
-		t.Fatalf("형식 문자열이 상태 코드와 본문을 보존해야 합니다: %q", msg)
+		t.Fatalf("書式文字列はステータスコードと本文を保つべきです: %q", msg)
 	}
 }
 
@@ -85,9 +85,9 @@ func TestServerMgmtAPIReturnedFormat(t *testing.T) {
 func TestServerMgmtSkillExistsSentinel(t *testing.T) {
 	msg := errMgmtSkillExistsPre + "my-skill" + errMgmtSkillExistsPost
 	assertKoreanError(t, "skillExists", msg)
-	marker := locale.T("이미 존재", "すでに存在")
+	marker := locale.T("すでに存在")
 	if !strings.Contains(msg, marker) {
-		t.Fatalf("프론트 미러 마커 %q 가 없습니다: %q", marker, msg)
+		t.Fatalf("フロントのミラーマーカー %q がありません: %q", marker, msg)
 	}
 	// マーカーがフロントのソース（system/skills/page.tsx）にも実際に書いてあり、上書きフローがオンになる。
 	src, err := os.ReadFile("../web/src/app/(main)/system/skills/page.tsx")
@@ -95,10 +95,10 @@ func TestServerMgmtSkillExistsSentinel(t *testing.T) {
 		t.Skipf("frontend source not available: %v", err)
 	}
 	if !strings.Contains(string(src), `msg.includes("`+marker+`")`) {
-		t.Fatalf("프런트 skills/page.tsx 에 마커 %q 검사가 없습니다 — 일본어판에서 덮어쓰기 확인이 동작하지 않습니다", marker)
+		t.Fatalf("フロントの skills/page.tsx にマーカー %q の検査がありません — 日本語版で上書き確認が動きません", marker)
 	}
 	if !strings.Contains(msg, "my-skill") {
-		t.Fatalf("스킬 이름이 메시지에 포함돼야 합니다: %q", msg)
+		t.Fatalf("スキル名がメッセージに含まれるべきです: %q", msg)
 	}
 }
 
@@ -109,10 +109,10 @@ func TestServerMgmtPGGate503Localized(t *testing.T) {
 	s := &Server{m: &Manager{}} // pg == nil
 	rec := httptest.NewRecorder()
 	if got := s.pg(rec); got != nil {
-		t.Fatal("pg() 는 DB 핸들이 없으면 nil 을 반환해야 합니다")
+		t.Fatal("pg() は DB ハンドルがなければ nil を返すべきです")
 	}
 	if rec.Code != 503 {
-		t.Fatalf("상태 코드 503 을 기대했으나 %d", rec.Code)
+		t.Fatalf("ステータスコード 503 を期待しましたが %d", rec.Code)
 	}
 	assertKoreanError(t, "pg.503", decodeErrorField(t, rec.Body.Bytes()))
 }
@@ -126,12 +126,12 @@ func TestServerMgmtDeleteTaskBadIDLocalized(t *testing.T) {
 	rec := httptest.NewRecorder()
 	s.pgDeleteTask(rec, req)
 	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("상태 코드 400 을 기대했으나 %d (본문 %s)", rec.Code, rec.Body.Bytes())
+		t.Fatalf("ステータスコード 400 を期待しましたが %d (本文 %s)", rec.Code, rec.Body.Bytes())
 	}
 	got := decodeErrorField(t, rec.Body.Bytes())
 	assertKoreanError(t, "deleteTask.badID", got)
 	if got != errMgmtTaskIDInvalid {
-		t.Fatalf("errMgmtTaskIDInvalid 와 일치해야 합니다: %q", got)
+		t.Fatalf("errMgmtTaskIDInvalid と一致すべきです: %q", got)
 	}
 }
 
@@ -143,12 +143,12 @@ func TestServerMgmtListModelsNoKeyLocalized(t *testing.T) {
 	rec := httptest.NewRecorder()
 	s.pgListModels(rec, req)
 	if rec.Code != 200 {
-		t.Fatalf("상태 코드 200 을 기대했으나 %d", rec.Code)
+		t.Fatalf("ステータスコード 200 を期待しましたが %d", rec.Code)
 	}
 	got := decodeErrorField(t, rec.Body.Bytes())
 	assertKoreanError(t, "listModels.noKey", got)
 	if got != errMgmtNoAPIKey {
-		t.Fatalf("errMgmtNoAPIKey 와 일치해야 합니다: %q", got)
+		t.Fatalf("errMgmtNoAPIKey と一致すべきです: %q", got)
 	}
 }
 
@@ -157,17 +157,17 @@ func TestServerMgmtListModelsNoKeyLocalized(t *testing.T) {
 // disallowed-variable branches must return Korean.
 func TestServerMgmtValidateTemplateLocalized(t *testing.T) {
 	if msg := validateTemplate("{{", nil); msg == "" {
-		t.Fatal("깨진 템플릿은 오류 문구를 반환해야 합니다")
+		t.Fatal("壊れたテンプレートはエラー文言を返すべきです")
 	} else {
 		assertKoreanError(t, "validateTemplate.syntax", msg)
 	}
 	msg := validateTemplate("{{.Bogus}}", nil)
 	if msg == "" {
-		t.Fatal("허용 목록에 없는 변수는 오류 문구를 반환해야 합니다")
+		t.Fatal("許可リストにない変数はエラー文言を返すべきです")
 	}
 	assertKoreanError(t, "validateTemplate.var", msg)
 	if !strings.Contains(msg, "Bogus") {
-		t.Fatalf("변수 이름이 메시지에 포함돼야 합니다: %q", msg)
+		t.Fatalf("変数名がメッセージに含まれるべきです: %q", msg)
 	}
 }
 
@@ -175,7 +175,7 @@ func TestServerMgmtValidateTemplateLocalized(t *testing.T) {
 // text (rendered in the prompt editor's variable palette) as Korean.
 func TestServerMgmtGlobalPromptVarsLocalized(t *testing.T) {
 	if len(globalPromptVars) == 0 {
-		t.Fatal("globalPromptVars 가 비어 있습니다")
+		t.Fatal("globalPromptVars が空です")
 	}
 	for _, v := range globalPromptVars {
 		assertKoreanError(t, "globalPromptVar."+v.Name, v.Description)

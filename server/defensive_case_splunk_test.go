@@ -106,7 +106,7 @@ func TestDefensiveCaseSplunkPreviewCallbackAndRevision(t *testing.T) {
 			s.llmOn = true
 			s.llmCfg = agent.Config{Model: "local-scripted-mock", Stream: false}
 			path := fmt.Sprintf("%s/%d/runs", basePath, base.ID)
-			w = request("POST", path, `{"question":"원격 후속 로그로 파일 요청을 확인하세요."}`)
+			w = request("POST", path, `{"question":"遠隔の後続ログでファイル要求を確認してください。"}`)
 			if w.Code != 202 {
 				t.Fatal(w.Code, w.Body.String())
 			}
