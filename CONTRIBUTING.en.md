@@ -2,7 +2,7 @@
 
 English · [日本語](CONTRIBUTING.ja.md)
 
-Thank you for your interest in the Korean edition of ARTEX (`artex-ko`). This document
+Thank you for your interest in the Japanese edition of ARTEX. This document
 gathers the scope, policies, and procedures you should know before you start contributing.
 Before you send a contribution, please read [Authorized use and legal responsibility](#authorized-use-and-legal-responsibility)
 and [Localization policy](#localization-policy) first.
@@ -43,7 +43,7 @@ user who runs it. This repository is provided "AS IS."
 
 The reason this repository exists is to **preserve the original
 [Autumn-27/ARTEX](https://github.com/Autumn-27/ARTEX)'s judgment performance exactly while
-changing only the user-facing output to Korean**. Translation contributions that depart from
+changing only the user-facing output to Japanese**. Translation contributions that depart from
 this policy can degrade performance, so we do not accept them.
 
 - **Do not translate the agent's internal reasoning prompts (the behavior-instruction body).**
