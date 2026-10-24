@@ -2,6 +2,7 @@ package server
 
 import (
 	"crypto/rand"
+	"crypto/subtle"
 	"fmt"
 	"log"
 	"math/big"
@@ -147,6 +148,12 @@ func (s *Server) authStatus(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/auth/init — sets the password for the first time; rejected if already set.
 func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
+	// Native autosetup opts in so another local OS user cannot win the first-init
+	// race. Unset preserves the existing interactive/Docker setup flow.
+	if !bootstrapTokenAllowed(r) {
+		writeErr(w, http.StatusUnauthorized, authErrUnauthorized)
+		return
+	}
 	pg := s.pg(w)
 	if pg == nil {
 		return
@@ -178,6 +185,12 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, 200, map[string]any{"token": tok})
+}
+
+func bootstrapTokenAllowed(r *http.Request) bool {
+	expected := os.Getenv("ARTEX_BOOTSTRAP_TOKEN")
+	return expected == "" || subtle.ConstantTimeCompare(
+		[]byte(r.Header.Get("X-Artex-Bootstrap-Token")), []byte(expected)) == 1
 }
 
 // POST /api/auth/change-password — changes the admin password. Requires a valid
