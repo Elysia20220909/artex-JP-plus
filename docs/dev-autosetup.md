@@ -21,9 +21,12 @@ PGBIN=/usr/lib/postgresql/16/bin bash scripts/dev-autosetup.sh
 - 保存先は `.local-runtime/dev-autosetup/` に固定しています。ディレクトリは700、資格情報は600で新規作成します。
   既存の所有者・権限を再帰的に変更しません。危険な権限、シンボリックリンク、秘密ファイルのハードリンクは拒否します。
 - PostgreSQL はループバックのみで待ち受け、TCPと専用Unixソケットの両方でSCRAM認証を要求します。
-  パスワードなしで接続できないことも起動時に確認します。
+  管理用・アプリ用の両ロールについて、パスワードなし・誤ったパスワードを拒否し、正しいパスワードで
+  接続できることを確認します。成功側の検査にはlibpq 16以降の `PGREQUIREAUTH=scram-sha-256` を使います。
+  検査用パスワードは700の一時ディレクトリ内の600ファイルに置き、引数や環境変数には含めません。
 - DB管理用とアプリ用に別のランダムパスワードを生成します。アプリはDB所有者の `artex` ロールを使い、
   PostgreSQLのスーパーユーザー権限・ロール作成権限・DB作成権限は与えません。
+  再実行時も過剰権限・他ロールへの所属・DB所有者の不一致を拒否します。既存ロールの権限は自動変更しません。
 - 管理者の初回設定には専用の `ARTEX_BOOTSTRAP_TOKEN` と `X-Artex-Bootstrap-Token` ヘッダーを使います。
   同じホストの別OSユーザーによる初期化の横取りを防ぐためです。トークン未設定時は既存の対話型セットアップを維持します。
 - `ARTEX_ADMIN_PASSWORD` が未指定なら初回だけ生成します。`admin-credentials.json` に保存してから初期化するため、
@@ -33,6 +36,8 @@ PGBIN=/usr/lib/postgresql/16/bin bash scripts/dev-autosetup.sh
   保存済みパスワードが無効な場合は失敗として終了し、自動で上書きしません。
 - バックエンドのJWT・データ・ログ・設定もこの専用ディレクトリ内に置き、Docker用の
   `.local-runtime/jwt.key`、`.env.local`、`data/` と分離します。記録プロキシは自動セットアップでは無効です。
+  バックエンドが直接読む `jwt.key`、旧配置の `data/jwt.key`、実行データのディレクトリも起動前に検査します。
+  不正なキー、リンク、不適切な権限は自動修復・キー再生成せず拒否します。
 - 同じOSユーザーの別プロセス、管理者/root、および実行するリポジトリのコードは信頼境界内です。
   同一アカウントを信頼できない利用者と共有する環境には使わないでください。
 
@@ -56,6 +61,8 @@ PGBIN=/usr/lib/postgresql/16/bin bash scripts/dev-autosetup.sh
   バックアップ後に修復または専用保存先を退避して新規作成してください。
 - DB資格情報や設定が欠損・変更している場合は自動でパスワードを回転しません。
   バックアップから復元するか、状態を確認して対処してください。
+- `/proc` の権限不足や解析失敗でプロセスを識別できない場合は、PID記録を保持して中断します。
+  プロセスが消滅した場合・ゾンビの場合のみ、終了済みとして扱います。
 - PostgreSQLはセットアップ成功後も起動したままです。停止するときはアプリ停止後、
   使用した `PGBIN` の `pg_ctl -D "$PWD/.local-runtime/dev-autosetup/postgres" -m fast -w stop` を使います。
   別のデータディレクトリは指定しないでください。
@@ -67,7 +74,7 @@ PGBIN=/usr/lib/postgresql/16/bin bash scripts/dev-autosetup.sh
 ## 回帰テスト
 
 ```sh
-python3 -m unittest discover -s scripts/tests -p test_dev_autosetup.py -v
+python3 -m unittest discover -s scripts/tests -p 'test_dev_autosetup*.py' -v
 go test ./server -run 'Test(BootstrapTokenOptIn|AuthInitRejectsMissingBootstrapTokenBeforeDatabaseAccess)$' -count=1
 bash -n scripts/dev-autosetup.sh
 sh -n scripts/local-start.sh scripts/local-test.sh start.sh
@@ -78,6 +85,24 @@ DB・ビルドコマンド・Docker CLIを模擬します。prepareのファイ�
 ガードのみ模擬し、root拒否は別テストで検証します。Linux `/proc` の識別処理は固定のfixtureで検証します。
 Docker互換テストは元の `local-start.sh` を2回実行し、資格情報の保持とComposeへの引数を確認します。
 実際のPostgreSQL認証・Go実行・Dockerデーモン起動の代用にはなりません。
+
+実PostgreSQL用の追加テストは、既存DBを使わず一時ディレクトリに専用クラスタを作ります。
+通常ユーザー・Linux/WSL・PostgreSQLサーバー/クライアント16以降で、明示的に実行してください。
+
+```sh
+ARTEX_RUN_POSTGRES_TESTS=1 PGBIN=/usr/lib/postgresql/16/bin \
+  python3 -m unittest discover -s scripts/tests -p test_dev_autosetup_postgres.py -v
+```
+
+## 2026-10-26 独立レビューの追加修正
+
+- DB両ロール・両接続経路の認証、既存ロールの過剰権限とDB所有者、バックエンドのJWT/実行データ、
+  識別できないプロセスの扱いを強化しました。DockerのCompose・起動スクリプト・Go認証処理は変更していません。
+- Pythonは36件成功、実PostgreSQLテスト3件は明示的スキップです。元の27件に加え、独立回帰9件を実行しました。
+- 実PostgreSQL・Go・Docker・通常Linux/WSLでのプロセス管理と全体起動は依然未検証です。
+- HBAビューはファイル上の設定であり、ロード済み設定の証明にはなりません。
+  参照: [pg_hba_file_rules](https://www.postgresql.org/docs/16/view-pg-hba-file-rules.html)、
+  [require_auth](https://www.postgresql.org/docs/16/libpq-connect.html#LIBPQ-CONNECT-REQUIRE-AUTH)。
 
 ## 2026-10-24 修正時の検証記録
 

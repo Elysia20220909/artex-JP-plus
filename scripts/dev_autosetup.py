@@ -12,6 +12,7 @@ import socket
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -93,8 +94,13 @@ def process_identity(pid):
             return None
         return {"pid": int(pid), "start": fields[19], "exe": os.readlink(proc / "exe"),
                 "cmdline": (proc / "cmdline").read_bytes().decode().split("\0")[:-1]}
-    except (OSError, ValueError, IndexError):
+    except (FileNotFoundError, ProcessLookupError):
+        # A vanished process is different from a process we cannot inspect.
+        if proc.exists():
+            raise SetupError("プロセスを識別できません。保存済みPIDを保持して中断します。") from None
         return None
+    except (OSError, ValueError, IndexError, UnicodeError):
+        raise SetupError("プロセスを識別できません。保存済みPIDを保持して中断します。") from None
 
 
 class Setup:
@@ -135,6 +141,13 @@ class Setup:
         private_dir(self.repo / ".local-runtime", parent=True)
         private_dir(self.state)
         checked_path(self.pgdata)
+        # The Go backend opens these paths directly. Validate its runtime files
+        # as well as the credentials written by this helper, before starting it.
+        private_dir(self.state / "data")
+        for key in (self.state / "jwt.key", self.state / "data" / "jwt.key"):
+            checked_path(key)
+            if key.exists() and len(private_file(key).strip().encode()) < 32:
+                raise SetupError("保存済みJWTキーが不正です。自動再生成せず中断します。")
         lock = self.state / "setup.lock"
         if not lock.exists():
             private_file(lock, create="")
@@ -239,20 +252,47 @@ class Setup:
         if self.sql("SELECT count(*) FROM pg_hba_file_rules WHERE error IS NOT NULL "
                     "OR auth_method IS DISTINCT FROM 'scram-sha-256';") != "0":
             raise SetupError("SCRAM以外の認証規則またはHBAエラーを検出しました。")
-        # Also test active authentication, since pg_hba_file_rules reads the disk file.
-        for host in ("127.0.0.1", str(self.state)):
-            result = self.pg("psql", "-X", "-w", "-h", host, "-p", str(self.port),
-                "-U", "postgres", "-d", "postgres", "-Atc", "SELECT 1;", check=False,
-                env=self.env | {"PGPASSFILE": "/dev/null"})
-            if result.returncode == 0:
-                raise SetupError("パスワードなしのDB接続が成功したため停止します。")
         if self.sql("SELECT 1 FROM pg_roles WHERE rolname='artex';") != "1":
-            self.sql(f"CREATE ROLE artex LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE PASSWORD '{self.db['artex']}';")
+            self.sql(f"CREATE ROLE artex LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE "
+                     f"NOREPLICATION NOBYPASSRLS PASSWORD '{self.db['artex']}';")
+        # Reruns must check existing roles too; never silently adopt or revoke
+        # unexpected privileges in a cluster containing valuable data.
+        if self.sql("SELECT count(*) FROM pg_roles r WHERE r.rolname='artex' AND "
+                    "(r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolreplication "
+                    "OR r.rolbypassrls OR EXISTS "
+                    "(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid));") != "0":
+            raise SetupError("アプリ用DBロールに想定外の権限・ロール所属があります。自動変更せず中断します。")
         if self.sql("SELECT 1 FROM pg_database WHERE datname='artex';") != "1":
             self.pg("createdb", "-w", "-h", "127.0.0.1", "-p", str(self.port),
                     "-U", "postgres", "-O", "artex", "artex")
         if self.sql("SELECT current_user;", user="artex", database="artex") != "artex":
             raise SetupError("アプリ用DB認証の確認に失敗しました。")
+        if self.sql("SELECT pg_get_userbyid(datdba) FROM pg_database WHERE datname='artex';") != "artex":
+            raise SetupError("アプリ用DBの所有者が一致しません。自動変更せず中断します。")
+        # pg_hba_file_rules describes disk contents, not necessarily loaded
+        # rules. Test both roles, both transports, and all password outcomes.
+        with tempfile.TemporaryDirectory(prefix=".auth-probe-", dir=self.state) as probe_dir:
+            for index, host in enumerate(("127.0.0.1", str(self.state))):
+                for user in ("postgres", "artex"):
+                    for kind, password in enumerate((None, "invalid-" + secrets.token_hex(16), self.db[user])):
+                        env = self.env | {"PGPASSFILE": "/dev/null", "PGCONNECT_TIMEOUT": "5"}
+                        if password is not None:
+                            # Keep passwords out of both argv and the environment.
+                            passfile = Path(probe_dir) / f"{index}-{user}-{kind}"
+                            escaped_host = host.replace("\\", "\\\\").replace(":", "\\:")
+                            private_file(passfile, create=f"{escaped_host}:{self.port}:artex:{user}:{password}\n")
+                            env["PGPASSFILE"] = str(passfile)
+                        if kind == 2:
+                            # Negative probes must still accept any server method,
+                            # otherwise rejecting trust would mask an insecure DB.
+                            env["PGREQUIREAUTH"] = "scram-sha-256"
+                        result = self.pg("psql", "-X", "-w", "-h", host, "-p", str(self.port),
+                            "-U", user, "-d", "artex", "-Atc", "SELECT current_user;", check=False, env=env)
+                        if kind == 2:
+                            if result.returncode != 0 or result.stdout.strip() != user:
+                                raise SetupError("正しいパスワードでのSCRAM接続を確認できません。")
+                        elif result.returncode == 0:
+                            raise SetupError("パスワードなし、または誤ったパスワードでDB接続が成功しました。")
         log("PostgreSQL 準備完了（SCRAM認証・専用DB所有者）")
 
     def existing_server(self):

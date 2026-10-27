@@ -1,0 +1,46 @@
+name: PR11 integration verification
+on:
+  push:
+    branches: ['codex/pr11-integration-*']
+permissions:
+  contents: read
+jobs:
+  native:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-16 postgresql-client-16
+      - name: Python regressions and real disposable PostgreSQL
+        env:
+          ARTEX_RUN_POSTGRES_TESTS: '1'
+          PGBIN: /usr/lib/postgresql/16/bin
+        run: python3 -m unittest discover -s scripts/tests -p 'test_dev_autosetup*.py' -v
+      - name: Actual server package tests
+        run: go test ./server -run 'Test(BootstrapTokenOptIn|AuthInitRejectsMissingBootstrapTokenBeforeDatabaseAccess)$' -count=1
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      ARTEX_PROJECT_NAME: pr11-${{ github.run_id }}-${{ github.run_attempt }}
+      ARTEX_LOCAL_IMAGE: pr11-verification:${{ github.run_id }}-${{ github.run_attempt }}
+      ARTEX_LOCAL_PORT: '18787'
+      ARTEX_LOCAL_PROXY_PORT: '18788'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build, health, initialize, login, restart, login again
+        run: python3 scripts/verify_pr11_docker.py
+      - name: Remove only this disposable CI project
+        if: always()
+        run: |
+          if [ -f .env.local ]; then
+            docker compose --env-file .env.local -f docker-compose.local.yml down --volumes --remove-orphans
+          fi

@@ -220,16 +220,22 @@ class SetupTests(unittest.TestCase):
 
     def test_postgres_uses_scram_checks_both_transports_and_no_shell(self):
         self.setup.pgbin = Path("/fake bin")
-        self.setup.db = {"artex": "a" * 64}
+        self.setup.db = {"postgres": "b" * 64, "artex": "a" * 64}
         self.setup.sql = Mock(side_effect=[
-            f"{self.setup.pgdata}\t{self.setup.state / 'pg_hba.conf'}\t127.0.0.1", "0", "", "", "", "artex"])
+            f"{self.setup.pgdata}\t{self.setup.state / 'pg_hba.conf'}\t127.0.0.1", "0", "", "", "0", "", "artex", "artex"])
         calls = []
         def pg(name, *args, **kwargs):
             calls.append((name, args, kwargs))
             if name == "initdb":
                 self.setup.pgdata.mkdir(mode=0o700)
                 (self.setup.pgdata / "PG_VERSION").write_text("16")
-            return subprocess.CompletedProcess([], 1 if name in ("psql",) or "status" in args else 0, "", "")
+            if name == "psql":
+                user = args[args.index("-U") + 1]
+                contents = Path(kwargs["env"]["PGPASSFILE"]).read_text()
+                password = contents.rstrip().rsplit(":", 1)[-1] if contents else None
+                correct = password == self.setup.db[user]
+                return subprocess.CompletedProcess([], 0 if correct else 2, user if correct else "", "")
+            return subprocess.CompletedProcess([], 1 if "status" in args else 0, "", "")
         self.setup.pg = pg
         with patch.object(m, "port_available"):
             self.setup.postgres()
@@ -240,8 +246,9 @@ class SetupTests(unittest.TestCase):
         options = shlex.split(start[start.index("-o") + 1])
         self.assertIn(str(self.setup.state), options)  # Spaces/metacharacters stay one argument.
         negative = [kw for name, args, kw in calls if name == "psql"]
-        self.assertEqual(len(negative), 2)
-        self.assertTrue(all(kw["env"]["PGPASSFILE"] == "/dev/null" for kw in negative))
+        self.assertEqual(len(negative), 12)
+        self.assertEqual(sum(kw["env"]["PGPASSFILE"] == "/dev/null" for kw in negative), 4)
+        self.assertTrue(all("PGPASSWORD" not in kw["env"] for kw in negative))
 
     def test_subprocess_errors_redact_secrets_and_child_env(self):
         with patch.dict(os.environ, {"ARTEX_ADMIN_PASSWORD": "secret", "OPENAI_API_KEY": "api-key", "PGPASSWORD": "db"}):
@@ -321,7 +328,8 @@ class SetupTests(unittest.TestCase):
         (self.setup.pgdata / "PG_VERSION").write_text("16")
         self.setup.pg = Mock(return_value=subprocess.CompletedProcess([], 0, "", ""))
         self.setup.sql = Mock(side_effect=[
-            f"{self.setup.pgdata}\t{self.setup.state / 'pg_hba.conf'}\t127.0.0.1", "0"])
+            f"{self.setup.pgdata}\t{self.setup.state / 'pg_hba.conf'}\t127.0.0.1", "0", "1", "0", "1", "artex", "artex"])
+        self.setup.db = {"postgres": "b" * 64, "artex": "a" * 64}
         with self.assertRaises(m.SetupError):
             self.setup.postgres()
 
@@ -338,7 +346,8 @@ class SetupTests(unittest.TestCase):
             self.assertEqual(identity["exe"], "/artex")
             self.assertEqual(identity["cmdline"], ["/artex", "-addr", "127.0.0.1:8787"])
             with patch.object(m.os, "readlink", side_effect=PermissionError):
-                self.assertIsNone(m.process_identity(123))
+                with self.assertRaises(m.SetupError):
+                    m.process_identity(123)
 
 
 class HTTPTests(unittest.TestCase):
