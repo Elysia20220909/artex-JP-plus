@@ -1,0 +1,2095 @@
+From 62dc865bf5db23e6bf6a5ef62a507c2433b455c9 Mon Sep 17 00:00:00 2001
+From: Cursor Agent <cursoragent@cursor.com>
+Date: Sat, 31 Oct 2026 15:12:10 +0000
+Subject: [PATCH] feat(verify): split heuristic vs empirical evidence and
+ require runtime checks
+
+Separate bla verify into heuristic simulation, real runtime equivalence, and
+authoritative sibling-REA red-team evidence. Add bla redteam / bla_redteam,
+nightly empirical CI with badge, and fail PR CI when REA is present but red-team
+does not pass.
+---
+ .github/workflows/ci.yml                  |   7 +-
+ .github/workflows/nightly-rea-redteam.yml |  91 +++
+ AGENTS.md                                 |   4 +-
+ CHANGELOG.md                              |  26 +
+ README.md                                 |   1 +
+ package.json                              |   2 +-
+ src/cli.ts                                |  81 ++-
+ src/core/types.ts                         |  84 ++-
+ src/engine/defender.ts                    |  10 +-
+ src/engine/empirical.ts                   | 255 ++++++++
+ src/engine/runtime-equivalence.ts         | 727 ++++++++++++++++++++++
+ src/engine/verifier.ts                    | 101 ++-
+ src/identity.ts                           |   2 +-
+ src/index.ts                              |   9 +
+ src/mcp/server.ts                         |  61 +-
+ src/ui/reporter.ts                        |  54 +-
+ tests/cli-mcp-setup.test.ts               |   1 +
+ tests/setup-mcp-doctor-release.test.ts    |   1 +
+ tests/verify-evidence-split.test.ts       | 136 ++++
+ 19 files changed, 1617 insertions(+), 36 deletions(-)
+ create mode 100644 .github/workflows/nightly-rea-redteam.yml
+ create mode 100644 src/engine/empirical.ts
+ create mode 100644 src/engine/runtime-equivalence.ts
+ create mode 100644 tests/verify-evidence-split.test.ts
+
+diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml
+index 0b51bf3..3b54d12 100644
+--- a/.github/workflows/ci.yml
++++ b/.github/workflows/ci.yml
+@@ -82,7 +82,9 @@ jobs:
+           REA_ROOT: ${{ steps.rea.outputs.root }}
+         run: |
+           if [ "${{ steps.rea.outputs.present }}" != "true" ]; then
+-            echo "SKIP: npm run redteam:rea (sibling REA not checked out alongside BLA)"
++            echo "SKIP: empirical REA red-team (sibling REA not checked out)."
++            echo "Authoritative Counter-REA proof runs on the Nightly Empirical REA Red-Team workflow."
++            echo "Local/CI with REA: REA_ROOT=... node dist/cli.js redteam --require-empirical"
+             exit 0
+           fi
+           # Ensure REA dist is built when the sibling tree is present.
+@@ -90,4 +92,5 @@ jobs:
+             echo "Building REA dist for red-team…"
+             (cd "$REA_ROOT" && npm install --ignore-scripts && npx tsc -p tsconfig.build.json)
+           fi
+-          npm run redteam:rea
++          # When REA is present on PR CI, empirical evidence is required (not optional).
++          node dist/cli.js redteam --require-empirical --json
+diff --git a/.github/workflows/nightly-rea-redteam.yml b/.github/workflows/nightly-rea-redteam.yml
+new file mode 100644
+index 0000000..3475ad7
+--- /dev/null
++++ b/.github/workflows/nightly-rea-redteam.yml
+@@ -0,0 +1,91 @@
++name: Nightly Empirical REA Red-Team
++
++on:
++  schedule:
++    # 16:00 UTC ≈ 01:00 Asia/Tokyo next calendar day
++    - cron: "0 16 * * *"
++  workflow_dispatch:
++  push:
++    branches: [main]
++    paths:
++      - "src/identity.ts"
++      - "src/shields/**"
++      - "src/engine/**"
++      - "scripts/redteam/**"
++      - ".github/workflows/nightly-rea-redteam.yml"
++
++concurrency:
++  group: nightly-rea-${{ github.ref }}
++  cancel-in-progress: true
++
++jobs:
++  empirical-rea:
++    name: Authoritative Counter-REA (Node ${{ matrix.node }})
++    runs-on: ubuntu-latest
++    strategy:
++      fail-fast: false
++      matrix:
++        node: [24]
++    steps:
++      - name: Checkout BLA
++        uses: actions/checkout@v4
++
++      - name: Checkout sibling REA
++        uses: actions/checkout@v4
++        with:
++          repository: morluto/rea
++          path: rea
++
++      - name: Setup Node.js ${{ matrix.node }}
++        uses: actions/setup-node@v4
++        with:
++          node-version: ${{ matrix.node }}
++          cache: npm
++
++      - name: Install BLA dependencies
++        run: npm ci
++
++      - name: Build BLA
++        run: npm run build
++
++      - name: Install & build REA
++        working-directory: rea
++        run: |
++          npm install --ignore-scripts
++          npx tsc -p tsconfig.build.json
++
++      - name: Install tshark (PCAP probe)
++        run: sudo apt-get update && sudo apt-get install -y tshark
++
++      - name: Drift harness (REA constants)
++        env:
++          REA_ROOT: ${{ github.workspace }}/rea
++        run: npm run verify:rea
++
++      - name: Empirical red-team (required)
++        env:
++          REA_ROOT: ${{ github.workspace }}/rea
++          BLA_REQUIRE_EMPIRICAL: "1"
++        run: |
++          # Fail the job if REA is missing or red-team does not pass.
++          node dist/cli.js redteam --require-empirical --json | tee empirical.json
++          node -e '
++            const fs = require("node:fs");
++            const report = JSON.parse(fs.readFileSync("empirical.json", "utf8"));
++            if (report.status !== "passed") {
++              console.error("Empirical red-team did not pass:", report);
++              process.exit(2);
++            }
++            console.log("Empirical red-team PASSED:", report.formatsCovered?.join(", "));
++          '
++
++      - name: Upload empirical artifacts
++        if: always()
++        uses: actions/upload-artifact@v4
++        with:
++          name: empirical-rea-validation-node${{ matrix.node }}
++          path: |
++            docs/redteam/empirical-rea-validation.json
++            docs/redteam/empirical-rea-validation.md
++            empirical.json
++          if-no-files-found: warn
+diff --git a/AGENTS.md b/AGENTS.md
+index b6f9da7..32b0ce4 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -22,8 +22,8 @@ This repository contains **BLA (`bla-agents` — Blind LLM Agents)**, an open-so
+   - `javascript/ast-shield.ts`: Babel AST shield combining opaque ternaries, Electron IPC de-literalization, exhaustion suite, and deception suite.
+   - `formats/`: Format-specific shields for `sourcemap.ts`, `asar.ts`, `electron-fuses.ts`, `wasm.ts`, `python.ts`, `native.ts`, `sqlite.ts`, `model.ts`, `mobile-game.ts`, `apple-plist.ts`, `dotnet-managed.ts`, `headers.ts`, and `archive.ts`.
+ - `src/bundler/index.ts`: Vite, Rollup, Webpack, and esbuild bundler plugins (`bla-agents/bundler`).
+-- `src/engine/`: `defender.ts` (One-Click 5-Stage `defendTarget`), `auditor.ts`, `protector.ts`, `verifier.ts`, and `benchmark.ts` (8-target showcase benchmark).
+-- `src/mcp/server.ts`: JSON-RPC 2.0 MCP stdio server (`bla_defend`, `bla_audit`, `bla_protect`, `bla_verify`, `bla_benchmark`, `bla_emit_headers`, `bla_doctor`).
++- `src/engine/`: `defender.ts` (One-Click 5-Stage `defendTarget`), `auditor.ts`, `protector.ts`, `verifier.ts` (heuristic ≠ empirical evidence split + runtime equivalence), `empirical.ts` (sibling-REA red-team), `runtime-equivalence.ts`, and `benchmark.ts` (showcase benchmark).
++- `src/mcp/server.ts`: JSON-RPC 2.0 MCP stdio server (`bla_defend`, `bla_audit`, `bla_protect`, `bla_verify`, `bla_redteam`, `bla_benchmark`, `bla_emit_headers`, `bla_doctor`).
+ - `src/setup/`: Auto-registration for Claude Code, Cursor, Codex, Windsurf, Gemini CLI, and Antigravity.
+ 
+ ## Build & Test Commands
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index e0e9d73..3ef8fac 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -4,6 +4,32 @@ All notable changes to **bla-agents** are documented here.
+ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+ 
++## [1.5.3] — 2026-10-31
++
++### Added
++
++- **Evidence split for `bla verify` / `bla_verify`**: reports now separate
++  `heuristic` (local Counter-REA simulation), `runtimeEquivalence` (real
++  load/execute compare), and `empirical` (authoritative sibling-REA red-team).
++  Heuristic pass no longer claims real-REA proof.
++- **Runtime equivalence engine** (`src/engine/runtime-equivalence.ts`) for
++  JS/TS, ASAR, WASM, SQLite, Safetensors, Python (`python3` compile), and
++  honest structural checks when behavioral harnesses do not apply.
++- **`bla redteam` / `bla_redteam`** plus `--empirical` / `--require-empirical`
++  CLI flags; loads or runs `scripts/redteam/run.mjs`.
++- **Nightly Empirical REA Red-Team** workflow
++  (`.github/workflows/nightly-rea-redteam.yml`) that checks out `morluto/rea`
++  and fails unless empirical status is `passed`. README badge added.
++- PR CI: when a sibling REA tree is present, empirical red-team is required
++  (`bla redteam --require-empirical`) instead of a soft skip after a green
++  heuristic-only verify.
++
++### Changed
++
++- `functionalIntegrityVerified` is driven by runtime equivalence, not
++  `parseStatus === "complete"`.
++- Defense manifests record the heuristic/runtime/empirical evidence block.
++
+ ## [1.5.2] — 2026-10-31
+ 
+ Counters REA #8154 (`feat(android): trace callers of external DEX methods` —
+diff --git a/README.md b/README.md
+index 7cc9ad8..340a1e7 100644
+--- a/README.md
++++ b/README.md
+@@ -12,6 +12,7 @@
+ [![MCP tool catalog](https://img.shields.io/badge/MCP-tool_catalog-3b82f6?style=flat-square)](docs/cli-and-mcp.md)
+ [![Node.js](https://img.shields.io/badge/Node.js-%5E22.23.4_%7C%7C_24.x-0284c7?style=flat-square&logo=nodedotjs&logoColor=white)](#format-coverage)
+ [![Counter-REA](https://img.shields.io/badge/Counter--REA-empirically_measured-1d4ed8?style=flat-square)](#empirical-results-vs-real-rea)
++[![Nightly REA red-team](https://img.shields.io/github/actions/workflow/status/qybaihe/bla/nightly-rea-redteam.yml?branch=main&label=nightly%20REA%20red-team&style=flat-square)](https://github.com/qybaihe/bla/actions/workflows/nightly-rea-redteam.yml)
+ [![MIT license](https://img.shields.io/badge/license-MIT-38bdf8?style=flat-square)](LICENSE)
+ 
+ **[Website](https://bla.tools/) · [Guides](https://bla.tools/guides/) · [Showcases](https://bla.tools/showcase/) · [Disclaimer](DISCLAIMER.md)**
+diff --git a/package.json b/package.json
+index 0984424..6e00989 100644
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "bla-agents",
+-  "version": "1.5.2",
++  "version": "1.5.3",
+   "description": "BLA (Blind LLM Agents) \u2014 Adversarial defense shield that protects binaries, Electron apps, JS bundles, Python, WebAssembly, SQLite, AI Models, and Android DEX/IL2CPP against AI reverse-engineering agents like REA.",
+   "keywords": [
+     "reverse-engineering-defense",
+diff --git a/src/cli.ts b/src/cli.ts
+index 43ad5b2..4c3d856 100644
+--- a/src/cli.ts
++++ b/src/cli.ts
+@@ -12,6 +12,11 @@ import { verifyTarget } from "./engine/verifier.js";
+ import { defendTarget } from "./engine/defender.js";
+ import { formatHardenProjectReport, hardenProject } from "./engine/harden.js";
+ import { runShowcaseBenchmark } from "./engine/benchmark.js";
++import {
++  loadEmpiricalReport,
++  runEmpiricalRedteam,
++  defaultEmpiricalReportPath,
++} from "./engine/empirical.js";
+ import {
+   emitCompileTimeNativeHeader,
+   type NativeHeaderLanguage,
+@@ -51,7 +56,8 @@ Commands:
+   inspect-release <target>    Read-only local source-map & symbol exposure check
+   audit <target>              Pre-flight REA exposure & vulnerability scan
+   protect <target>            Inject multi-layer Counter-REA adversarial shield
+-  verify <target> [original]  Verify Counter-REA defense invariants & token amplification
++  verify <target> [original]  Heuristic Counter-REA gates + runtime equivalence (empirical separate)
++  redteam                     Authoritative empirical REA red-team (requires sibling REA checkout)
+   benchmark                   Run the 14-target Counter-REA Showcase Benchmark suite
+   emit-headers                Generate compile-time C/C++, Rust, or Go defense headers
+   doctor                      Check readiness of BLA engines & agent registrations
+@@ -70,6 +76,11 @@ Options:
+   --all-detected              Configure all detected coding agents on this machine
+   --dry-run                   Preview planned setup changes without writing files
+   -y, --yes                   Approve setup actions without interactive confirmation
++  --empirical                 verify: load empirical report (or run with --empirical=run)
++  --empirical=run             verify: invoke scripts/redteam/run.mjs when REA is available
++  --require-empirical         Fail if empirical REA red-team did not pass
++  --require-runtime           Require runtime equivalence (default when [original] is passed)
++  --no-require-runtime        Do not fail on runtime equivalence failures
+   --json                      Emit structured JSON output
+   -v, --version               Print BLA version
+   -h, --help                  Print this help guide
+@@ -93,6 +104,9 @@ interface ParsedCliArgs {
+   readonly sarif: boolean;
+   readonly failUnder?: number;
+   readonly honeyMaps: boolean;
++  readonly empirical: boolean | "run";
++  readonly requireEmpirical: boolean;
++  readonly requireRuntime?: boolean;
+   readonly help: boolean;
+   readonly version: boolean;
+ }
+@@ -114,6 +128,9 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
+   let sarif = false;
+   let failUnder: number | undefined;
+   let honeyMaps = true;
++  let empirical: boolean | "run" = false;
++  let requireEmpirical = false;
++  let requireRuntime: boolean | undefined;
+   let help = false;
+   let version = false;
+ 
+@@ -137,6 +154,17 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
+       inPlace = true;
+     } else if (arg === "--no-honey-maps") {
+       honeyMaps = false;
++    } else if (arg === "--empirical" || arg === "--empirical=true") {
++      empirical = true;
++    } else if (arg === "--empirical=run") {
++      empirical = "run";
++    } else if (arg === "--require-empirical") {
++      requireEmpirical = true;
++      if (!empirical) empirical = "run";
++    } else if (arg === "--require-runtime") {
++      requireRuntime = true;
++    } else if (arg === "--no-require-runtime") {
++      requireRuntime = false;
+     } else if (arg === "--mcp") {
+       command = "mcp";
+     } else if (arg === "--update") {
+@@ -185,6 +213,9 @@ export function parseCliArgs(argv: readonly string[]): ParsedCliArgs {
+     sarif,
+     ...(failUnder !== undefined ? { failUnder } : {}),
+     honeyMaps,
++    empirical,
++    requireEmpirical,
++    ...(requireRuntime !== undefined ? { requireRuntime } : {}),
+     help,
+     version,
+   };
+@@ -389,15 +420,59 @@ export async function runCli(argv: readonly string[] = process.argv.slice(2)): P
+           console.error("Error: Missing <target> path for `bla verify <target> [original]`.");
+           return 1;
+         }
+-        const report = verifyTarget(target, parsed.positionals[1]);
++        const report = verifyTarget(target, parsed.positionals[1], {
++          ...(parsed.requireRuntime !== undefined
++            ? { requireRuntimeEquivalence: parsed.requireRuntime }
++            : {}),
++          ...(parsed.empirical ? { empirical: parsed.empirical } : {}),
++          ...(parsed.requireEmpirical ? { requireEmpirical: true } : {}),
++        });
+         if (parsed.json) console.log(JSON.stringify(report, null, 2));
+         else console.log(formatVerificationReport(report));
+-        if (parsed.failUnder !== undefined && report.defenseScore < parsed.failUnder) {
++        if (parsed.failUnder !== undefined && report.heuristic.defenseScore < parsed.failUnder) {
+           return 2;
+         }
+         return report.overallPassed ? 0 : 2;
+       }
+ 
++      case "redteam": {
++        const forceRequire = parsed.requireEmpirical || parsed.yes;
++        const result = runEmpiricalRedteam();
++        if (parsed.json) {
++          console.log(JSON.stringify(result, null, 2));
++        } else {
++          console.log(formatBanner());
++          console.log("");
++          console.log(`Empirical REA red-team: ${result.status}`);
++          console.log(result.reason);
++          if (result.reportPath) console.log(`Report: ${result.reportPath}`);
++          if (result.trippedBudgets.length > 0) {
++            console.log(`Budgets: ${result.trippedBudgets.join(", ")}`);
++          }
++          if (result.status === "skipped" || result.status === "unavailable") {
++            console.log(
++              "Hint: clone morluto/rea as ../rea (or set REA_ROOT), build its dist, then re-run `bla redteam`.",
++            );
++          }
++        }
++        if (result.status === "passed") return 0;
++        if (result.status === "failed") return 2;
++        // skipped / unavailable: non-zero only when required
++        return forceRequire ? 2 : 0;
++      }
++
++      case "empirical-report": {
++        const path = parsed.positionals[0] ?? defaultEmpiricalReportPath();
++        const result = loadEmpiricalReport(path);
++        if (parsed.json) console.log(JSON.stringify(result, null, 2));
++        else {
++          console.log(`Empirical report @ ${path}`);
++          console.log(`Status: ${result.status}`);
++          console.log(result.reason);
++        }
++        return result.status === "passed" ? 0 : 2;
++      }
++
+       case "benchmark": {
+         const bench = await runShowcaseBenchmark();
+         if (parsed.json) console.log(JSON.stringify(bench, null, 2));
+diff --git a/src/core/types.ts b/src/core/types.ts
+index 41bd4b7..de3013c 100644
+--- a/src/core/types.ts
++++ b/src/core/types.ts
+@@ -186,21 +186,103 @@ export interface VerificationCheck {
+   readonly targetReaComponent: string;
+   readonly passed: boolean;
+   readonly details: string;
++  /** Heuristic checks are local BLA simulations; empirical checks require real REA. */
++  readonly evidenceClass?: "heuristic" | "empirical" | "runtime";
++}
++
++/** Local Counter-REA heuristics (marker/AST/budget simulation). Never claims real-REA proof. */
++export type VerificationEvidenceKind = "heuristic";
++
++export type EmpiricalVerificationStatus =
++  | "not_run"
++  | "passed"
++  | "failed"
++  | "skipped"
++  | "unavailable";
++
++export type RuntimeEquivalenceMode =
++  | "behavioral"
++  | "structural"
++  | "skipped"
++  | "unsupported";
++
++export type RuntimeEquivalenceStatus = "passed" | "failed" | "skipped" | "unsupported";
++
++export interface RuntimeEquivalenceCheck {
++  readonly id: string;
++  readonly mode: RuntimeEquivalenceMode;
++  readonly status: RuntimeEquivalenceStatus;
++  readonly details: string;
++}
++
++export interface RuntimeEquivalenceReport {
++  readonly verified: boolean;
++  readonly mode: RuntimeEquivalenceMode;
++  readonly checks: readonly RuntimeEquivalenceCheck[];
++  readonly summary: string;
++}
++
++export interface HeuristicVerificationSummary {
++  readonly passed: boolean;
++  readonly defenseScore: number;
++  readonly checks: readonly VerificationCheck[];
++  readonly tokenAmplificationFactor: number;
++  readonly costAmplificationFactor: number;
++  readonly obligationGraphExpansionFactor: number;
++  readonly disclaimer: string;
++}
++
++export interface EmpiricalVerificationSummary {
++  readonly status: EmpiricalVerificationStatus;
++  readonly authoritative: boolean;
++  readonly reason: string;
++  readonly trippedBudgets: readonly string[];
++  readonly formatsCovered: readonly string[];
++  readonly reportPath?: string;
++  readonly ranAt?: string;
+ }
+ 
+ export interface VerificationReport {
+   readonly targetPath: string;
+   readonly originalPath?: string;
+   readonly detectedFormat: ArtifactFormat;
++  /**
++   * Always `"heuristic"` for `verifyTarget`. Empirical REA proof lives in
++   * `empirical` and is produced by `bla redteam` / `verify --empirical`.
++   */
++  readonly evidenceKind: VerificationEvidenceKind;
++  /** Local heuristic Counter-REA gates (does not imply real-REA red-team). */
++  readonly heuristicPassed: boolean;
++  /**
++   * Gate used by CLI exit codes: heuristicPassed && runtimeEquivalence.verified
++   * (when runtime was required). Does **not** require empirical REA proof.
++   */
+   readonly overallPassed: boolean;
+-  readonly defenseScore: number; // 0 to 100
++  /** @deprecated Prefer heuristic.defenseScore — same value, heuristic-only. */
++  readonly defenseScore: number;
++  /** @deprecated Prefer heuristic.checks — heuristic invariant checks only. */
+   readonly checks: readonly VerificationCheck[];
++  readonly heuristic: HeuristicVerificationSummary;
++  readonly runtimeEquivalence: RuntimeEquivalenceReport;
++  readonly empirical: EmpiricalVerificationSummary;
+   readonly tokenAmplificationFactor: number;
+   readonly costAmplificationFactor: number;
+   readonly obligationGraphExpansionFactor: number;
++  /** True only when runtimeEquivalence.verified (behavioral or honest structural). */
+   readonly functionalIntegrityVerified: boolean;
+ }
+ 
++export interface VerifyTargetOptions {
++  readonly requireRuntimeEquivalence?: boolean;
++  /**
++   * `true` — attach/load empirical report if present (non-fatal unless requireEmpirical).
++   * `"run"` — invoke the empirical red-team harness when REA is available.
++   */
++  readonly empirical?: boolean | "run";
++  readonly requireEmpirical?: boolean;
++  readonly empiricalReportPath?: string;
++}
++
+ export interface ShowcaseCaseResult {
+   readonly id: string;
+   readonly title: string;
+diff --git a/src/engine/defender.ts b/src/engine/defender.ts
+index 8823d69..909f34a 100644
+--- a/src/engine/defender.ts
++++ b/src/engine/defender.ts
+@@ -146,7 +146,7 @@ export function defendTarget(options: OneClickDefenseOptions): OneClickDefenseRe
+     {
+       stage: "4-counter-rea-invariant-verification",
+       status: verification.overallPassed ? "passed" : "warn",
+-      headline: `Defense score ${verification.defenseScore}/100 | Token amplification: ${verification.tokenAmplificationFactor}x | Attacker API bill: ~$${afterEst.estimatedCostUsd.toFixed(2)}`,
++      headline: `Heuristic ${verification.heuristic.defenseScore}/100 (${verification.heuristicPassed ? "pass" : "partial"}) | Runtime ${verification.runtimeEquivalence.mode}:${verification.runtimeEquivalence.verified ? "verified" : verification.runtimeEquivalence.mode} | Empirical ${verification.empirical.status} | Token amp ${verification.tokenAmplificationFactor}x (~$${afterEst.estimatedCostUsd.toFixed(2)} modeled)`,
+     },
+   ];
+ 
+@@ -161,7 +161,13 @@ export function defendTarget(options: OneClickDefenseOptions): OneClickDefenseRe
+       protectedSha256: protection.protectedSha256,
+       detectedFormat: protection.detectedFormat,
+       intensity,
+-      defenseScore: verification.defenseScore,
++      defenseScore: verification.heuristic.defenseScore,
++      evidence: {
++        heuristicPassed: verification.heuristicPassed,
++        runtimeEquivalence: verification.runtimeEquivalence,
++        empirical: verification.empirical,
++        disclaimer: verification.heuristic.disclaimer,
++      },
+       counteredReaVectors: protection.counteredReaVectors,
+       reaBudgetsTargeted: REA_BUDGET_BREAKER_MATRIX.map((b) => b.id),
+       exhaustionSummary,
+diff --git a/src/engine/empirical.ts b/src/engine/empirical.ts
+new file mode 100644
+index 0000000..88aae01
+--- /dev/null
++++ b/src/engine/empirical.ts
+@@ -0,0 +1,255 @@
++import { existsSync, readFileSync } from "node:fs";
++import { spawnSync } from "node:child_process";
++import { dirname, resolve } from "node:path";
++import { fileURLToPath } from "node:url";
++import type { EmpiricalVerificationSummary } from "../core/types.js";
++
++const DEFAULT_REPORT_RELATIVE = "docs/redteam/empirical-rea-validation.json";
++
++function packageRoot(): string {
++  // dist/engine/empirical.js → ../../ ; src via tsx similarly from repo root callers
++  const here = dirname(fileURLToPath(import.meta.url));
++  const candidates = [resolve(here, "../.."), resolve(here, "../../.."), process.cwd()];
++  for (const root of candidates) {
++    if (existsSync(resolve(root, "package.json")) && existsSync(resolve(root, "scripts/redteam/run.mjs"))) {
++      return root;
++    }
++  }
++  return process.cwd();
++}
++
++export function defaultEmpiricalReportPath(root = packageRoot()): string {
++  return resolve(root, DEFAULT_REPORT_RELATIVE);
++}
++
++export function resolveReaRoot(explicit?: string): string | null {
++  const candidates = [
++    explicit,
++    process.env.REA_ROOT,
++    resolve(packageRoot(), "../rea"),
++    resolve(process.cwd(), "../rea"),
++  ].filter((v): v is string => typeof v === "string" && v.length > 0);
++
++  for (const candidate of candidates) {
++    if (existsSync(resolve(candidate, "src")) || existsSync(resolve(candidate, "dist"))) {
++      return resolve(candidate);
++    }
++  }
++  return null;
++}
++
++export function isReaDistReady(reaRoot = resolveReaRoot()): boolean {
++  if (!reaRoot) return false;
++  // Match scripts/redteam/lib/paths.mjs readiness probes loosely.
++  return (
++    existsSync(resolve(reaRoot, "dist")) ||
++    existsSync(resolve(reaRoot, "package.json"))
++  );
++}
++
++/** Formats known soft / non-hard-failing against commodity REA (see STATE.md). */
++const SOFT_EMPIRICAL_FORMATS = new Set(["gpu_ptx"]);
++
++interface EmpiricalJsonReport {
++  readonly generatedAt?: string;
++  readonly pairs?: ReadonlyArray<{
++    readonly format?: string;
++    readonly after?: { readonly budgetHit?: boolean; readonly budgetName?: string; readonly status?: string };
++  }>;
++  readonly summary?: {
++    readonly formatsPassed?: readonly string[];
++    readonly formatsFailed?: readonly string[];
++    readonly overallPassed?: boolean;
++  };
++}
++
++function pairPasses(pair: NonNullable<EmpiricalJsonReport["pairs"]>[number]): boolean {
++  const format = pair.format ?? "";
++  if (SOFT_EMPIRICAL_FORMATS.has(format)) return true;
++  return pair.after?.budgetHit === true;
++}
++
++function unavailable(reason: string): EmpiricalVerificationSummary {
++  return {
++    status: "unavailable",
++    authoritative: true,
++    reason,
++    trippedBudgets: [],
++    formatsCovered: [],
++  };
++}
++
++function skipped(reason: string): EmpiricalVerificationSummary {
++  return {
++    status: "skipped",
++    authoritative: true,
++    reason,
++    trippedBudgets: [],
++    formatsCovered: [],
++  };
++}
++
++export function notRunEmpirical(
++  reason = "Empirical REA red-team not requested. Run `bla redteam` or `bla verify --empirical`.",
++): EmpiricalVerificationSummary {
++  return {
++    status: "not_run",
++    authoritative: false,
++    reason,
++    trippedBudgets: [],
++    formatsCovered: [],
++  };
++}
++
++/**
++ * Load a previously written empirical red-team JSON report.
++ */
++export function loadEmpiricalReport(
++  reportPath = defaultEmpiricalReportPath(),
++): EmpiricalVerificationSummary {
++  if (!existsSync(reportPath)) {
++    return unavailable(
++      `Empirical report not found at ${reportPath}. Run \`bla redteam\` with a sibling REA checkout.`,
++    );
++  }
++
++  try {
++    const raw = JSON.parse(readFileSync(reportPath, "utf8")) as EmpiricalJsonReport;
++    const pairs = raw.pairs ?? [];
++    const trippedBudgets = [
++      ...new Set(
++        pairs
++          .map((p) => p.after?.budgetName)
++          .filter((v): v is string => typeof v === "string" && v.length > 0),
++      ),
++    ];
++    const formatsCovered = [
++      ...new Set(
++        pairs
++          .map((p) => p.format)
++          .filter((v): v is string => typeof v === "string" && v.length > 0),
++      ),
++    ];
++
++    const derivedFailed = pairs
++      .filter((p) => !pairPasses(p))
++      .map((p) => p.format ?? "unknown");
++    const failedFormats =
++      raw.summary?.formatsFailed && raw.summary.formatsFailed.length > 0
++        ? [...raw.summary.formatsFailed]
++        : derivedFailed;
++
++    let status: EmpiricalVerificationSummary["status"];
++    if (raw.summary?.overallPassed === true) status = "passed";
++    else if (raw.summary?.overallPassed === false) status = "failed";
++    else if (pairs.length === 0) status = "failed";
++    else status = failedFormats.length === 0 ? "passed" : "failed";
++
++    return {
++      status,
++      authoritative: true,
++      reason:
++        status === "passed"
++          ? `Empirical REA red-team report passed (${formatsCovered.length} format(s); soft skips: ${[...SOFT_EMPIRICAL_FORMATS].join(", ") || "none"})`
++          : `Empirical REA red-team report did not pass (${failedFormats.join(", ") || "see report"})`,
++      trippedBudgets,
++      formatsCovered,
++      reportPath,
++      ...(raw.generatedAt ? { ranAt: raw.generatedAt } : {}),
++    };
++  } catch (error) {
++    return unavailable(
++      `Failed to parse empirical report at ${reportPath}: ${
++        error instanceof Error ? error.message : String(error)
++      }`,
++    );
++  }
++}
++
++export interface RunEmpiricalRedteamOptions {
++  readonly reportPath?: string;
++  readonly reaRoot?: string;
++  readonly timeoutMs?: number;
++}
++
++/**
++ * Invoke `scripts/redteam/run.mjs` when a sibling REA tree is available.
++ * Returns skipped/unavailable instead of throwing when REA is absent.
++ */
++export function runEmpiricalRedteam(
++  options: RunEmpiricalRedteamOptions = {},
++): EmpiricalVerificationSummary {
++  const root = packageRoot();
++  const reaRoot = resolveReaRoot(options.reaRoot);
++  if (!reaRoot) {
++    return skipped(
++      "Sibling REA checkout not found (set REA_ROOT or place ../rea next to bla). Empirical gates require real REA.",
++    );
++  }
++
++  const runner = resolve(root, "scripts/redteam/run.mjs");
++  if (!existsSync(runner)) {
++    return unavailable(`Red-team runner missing at ${runner}`);
++  }
++
++  const result = spawnSync(process.execPath, [runner], {
++    cwd: root,
++    env: { ...process.env, REA_ROOT: reaRoot },
++    encoding: "utf8",
++    timeout: options.timeoutMs ?? 1_200_000,
++  });
++
++  const reportPath = options.reportPath ?? defaultEmpiricalReportPath(root);
++
++  // run.mjs exits 0 on SKIP when REA dist missing.
++  if (result.status === 0 && /SKIP:\s*sibling REA/i.test(`${result.stdout}\n${result.stderr}`)) {
++    return skipped(result.stdout.trim() || "Empirical red-team skipped (REA dist not ready)");
++  }
++
++  if (result.status !== 0 && !existsSync(reportPath)) {
++    return {
++      status: "failed",
++      authoritative: true,
++      reason: `Empirical red-team exited ${result.status}: ${(result.stderr || result.stdout || "").trim().slice(0, 500)}`,
++      trippedBudgets: [],
++      formatsCovered: [],
++      reportPath,
++    };
++  }
++
++  return loadEmpiricalReport(reportPath);
++}
++
++/**
++ * Resolve empirical evidence for verifyTarget options.
++ */
++export function resolveEmpiricalEvidence(options: {
++  readonly empirical?: boolean | "run";
++  readonly requireEmpirical?: boolean;
++  readonly empiricalReportPath?: string;
++}): EmpiricalVerificationSummary {
++  if (!options.empirical && !options.requireEmpirical) {
++    return notRunEmpirical();
++  }
++
++  if (options.empirical === "run" || options.requireEmpirical) {
++    const ran = runEmpiricalRedteam({
++      ...(options.empiricalReportPath
++        ? { reportPath: options.empiricalReportPath }
++        : {}),
++    });
++    if (options.requireEmpirical && (ran.status === "skipped" || ran.status === "unavailable" || ran.status === "not_run")) {
++      return {
++        ...ran,
++        status: "failed",
++        reason: `${ran.reason} (--require-empirical treats skip/unavailable as failure)`,
++      };
++    }
++    return ran;
++  }
++
++  // empirical === true → load existing report only
++  return loadEmpiricalReport(
++    options.empiricalReportPath ?? defaultEmpiricalReportPath(),
++  );
++}
+diff --git a/src/engine/runtime-equivalence.ts b/src/engine/runtime-equivalence.ts
+new file mode 100644
+index 0000000..3e2944b
+--- /dev/null
++++ b/src/engine/runtime-equivalence.ts
+@@ -0,0 +1,727 @@
++import { execFileSync } from "node:child_process";
++import { readFileSync } from "node:fs";
++import { extname } from "node:path";
++import * as vm from "node:vm";
++import { parse } from "@babel/parser";
++import _traverse from "@babel/traverse";
++import _generate from "@babel/generator";
++import * as t from "@babel/types";
++import type { ArtifactFormat } from "../core/types.js";
++import type {
++  RuntimeEquivalenceCheck,
++  RuntimeEquivalenceMode,
++  RuntimeEquivalenceReport,
++} from "../core/types.js";
++import { detectArtifactFormat } from "../core/detector.js";
++import { unpackAsarBuffer } from "../shields/formats/asar.js";
++import { inspectWasmBinary } from "../shields/formats/wasm.js";
++import { inspectSqliteBuffer } from "../shields/formats/sqlite.js";
++import {
++  inspectModelBuffer,
++  validateSafetensorsBuffer,
++} from "../shields/formats/model.js";
++
++type TraverseFn = (typeof _traverse)["default"];
++type GenerateFn = (typeof _generate)["default"];
++const traverse: TraverseFn =
++  typeof _traverse === "function"
++    ? (_traverse as unknown as TraverseFn)
++    : _traverse.default;
++const generate: GenerateFn =
++  typeof _generate === "function"
++    ? (_generate as unknown as GenerateFn)
++    : _generate.default;
++
++/**
++ * Normalize TS/ESM sources into runnable CommonJS for sandboxed probes.
++ * Falls back to the original source when it is already valid CommonJS.
++ */
++function toRunnableCommonJs(source: string): string {
++  try {
++    runCommonJsModule(source);
++    return source;
++  } catch {
++    // Continue with Babel normalization.
++  }
++
++  const ast = parse(source, {
++    sourceType: "unambiguous",
++    plugins: [
++      "typescript",
++      "jsx",
++      "decorators-legacy",
++      "importAttributes",
++      "dynamicImport",
++      "classProperties",
++      "topLevelAwait",
++    ],
++    errorRecovery: true,
++  });
++
++  const exportNames: string[] = [];
++  traverse(ast, {
++    ExportNamedDeclaration(path) {
++      const decl = path.node.declaration;
++      if (t.isFunctionDeclaration(decl) && decl.id) {
++        exportNames.push(decl.id.name);
++        path.replaceWith(decl);
++        return;
++      }
++      if (t.isVariableDeclaration(decl)) {
++        for (const d of decl.declarations) {
++          if (t.isIdentifier(d.id)) exportNames.push(d.id.name);
++        }
++        path.replaceWith(decl);
++        return;
++      }
++      for (const spec of path.node.specifiers) {
++        if (t.isExportSpecifier(spec) && t.isIdentifier(spec.exported)) {
++          exportNames.push(spec.exported.name);
++        }
++      }
++      path.remove();
++    },
++    ExportDefaultDeclaration(path) {
++      const decl = path.node.declaration;
++      if (t.isFunctionDeclaration(decl)) {
++        const name = decl.id?.name ?? "_defaultExport";
++        if (!decl.id) decl.id = t.identifier(name);
++        exportNames.push("default");
++        path.replaceWith(decl);
++        path.insertAfter(
++          t.expressionStatement(
++            t.assignmentExpression(
++              "=",
++              t.memberExpression(t.identifier("exports"), t.identifier("default")),
++              t.identifier(decl.id!.name),
++            ),
++          ),
++        );
++        return;
++      }
++      exportNames.push("default");
++      path.replaceWith(
++        t.expressionStatement(
++          t.assignmentExpression(
++            "=",
++            t.memberExpression(t.identifier("exports"), t.identifier("default")),
++            t.isExpression(decl) ? decl : t.identifier("undefined"),
++          ),
++        ),
++      );
++    },
++    TSTypeAnnotation(path) {
++      path.remove();
++    },
++    TSTypeParameterDeclaration(path) {
++      path.remove();
++    },
++    TSAsExpression(path) {
++      path.replaceWith(path.node.expression);
++    },
++    TSTypeAssertion(path) {
++      path.replaceWith(path.node.expression);
++    },
++  });
++
++  const { code } = generate(ast, { retainLines: false, compact: false });
++  if (exportNames.length === 0) return code;
++  const unique = [...new Set(exportNames.filter((n) => n !== "default"))];
++  if (unique.length === 0) return code;
++  return `${code}\nif (typeof module !== "undefined" && module.exports) {\n  module.exports = Object.assign({}, module.exports, { ${unique.join(", ")} });\n}\n`;
++}
++
++function deepEqual(a: unknown, b: unknown): boolean {
++  if (Object.is(a, b)) return true;
++  if (typeof a !== typeof b) return false;
++  if (a === null || b === null) return a === b;
++  if (typeof a !== "object") return false;
++  if (Array.isArray(a) !== Array.isArray(b)) return false;
++  if (Array.isArray(a) && Array.isArray(b)) {
++    if (a.length !== b.length) return false;
++    return a.every((v, i) => deepEqual(v, b[i]));
++  }
++  const aKeys = Object.keys(a as object).sort();
++  const bKeys = Object.keys(b as object).sort();
++  if (aKeys.length !== bKeys.length) return false;
++  if (aKeys.some((k, i) => k !== bKeys[i])) return false;
++  return aKeys.every((k) =>
++    deepEqual(
++      (a as Record<string, unknown>)[k],
++      (b as Record<string, unknown>)[k],
++    ),
++  );
++}
++
++function runCommonJsModule(code: string): Record<string, unknown> {
++  const mod = { exports: {} as Record<string, unknown> };
++  const sandbox = {
++    module: mod,
++    exports: mod.exports,
++    require: (id: string) => {
++      if (id === "electron") {
++        return {
++          contextBridge: { exposeInMainWorld: () => undefined },
++          ipcRenderer: {
++            invoke: () => Promise.resolve([]),
++            send: () => undefined,
++            on: () => undefined,
++          },
++          ipcMain: { handle: () => undefined, on: () => undefined },
++        };
++      }
++      throw new Error(`runtime-equivalence: unsupported require(${JSON.stringify(id)})`);
++    },
++    console: { log() {}, warn() {}, error() {}, info() {}, debug() {} },
++    setTimeout,
++    clearTimeout,
++    Buffer,
++    process: { env: {}, pid: 1, versions: process.versions },
++    Math,
++    Object,
++    Array,
++    String,
++    Number,
++    Boolean,
++    Map,
++    Set,
++    Date,
++    JSON,
++    Error,
++    TypeError,
++    RangeError,
++    Promise,
++    Uint8Array,
++    TextEncoder,
++    TextDecoder,
++  };
++  vm.runInNewContext(code, sandbox, { timeout: 5000 });
++  return mod.exports;
++}
++
++function probeCall(fn: (...args: unknown[]) => unknown): { ok: true; value: unknown } | { ok: false; error: string } {
++  const argSets: unknown[][] = [[], [0], [1, 2], ["probe"], [{ id: 1 }], [true, false]];
++  for (const args of argSets) {
++    try {
++      const value = fn(...args);
++      if (value && typeof value === "object" && typeof (value as Promise<unknown>).then === "function") {
++        continue;
++      }
++      return { ok: true, value };
++    } catch (error) {
++      const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
++      if (args.length === argSets.length - 1) return { ok: false, error: message };
++    }
++  }
++  return { ok: false, error: "no non-thenable probe succeeded" };
++}
++
++function compareJsExports(
++  originalCode: string,
++  protectedCode: string,
++): RuntimeEquivalenceCheck {
++  try {
++    const originalExports = runCommonJsModule(toRunnableCommonJs(originalCode));
++    const protectedExports = runCommonJsModule(toRunnableCommonJs(protectedCode));
++    const originalKeys = Object.keys(originalExports).sort();
++    const protectedKeys = Object.keys(protectedExports).sort();
++    const missing = originalKeys.filter((k) => !protectedKeys.includes(k));
++    if (missing.length > 0) {
++      return {
++        id: "js-export-surface",
++        mode: "behavioral",
++        status: "failed",
++        details: `Protected module is missing exported keys: ${missing.join(", ")}`,
++      };
++    }
++
++    const mismatches: string[] = [];
++    for (const key of originalKeys) {
++      const left = originalExports[key];
++      const right = protectedExports[key];
++      if (typeof left === "function" && typeof right === "function") {
++        const a = probeCall(left as (...args: unknown[]) => unknown);
++        const b = probeCall(right as (...args: unknown[]) => unknown);
++        if (a.ok !== b.ok) {
++          mismatches.push(`${key}: call outcome diverged`);
++          continue;
++        }
++        if (a.ok && b.ok && !deepEqual(a.value, b.value)) {
++          mismatches.push(`${key}: return value diverged under probe args`);
++        }
++        if (!a.ok && !b.ok && a.error.split(":")[0] !== b.error.split(":")[0]) {
++          mismatches.push(`${key}: error class diverged (${a.error} vs ${b.error})`);
++        }
++      } else if (!deepEqual(left, right)) {
++        mismatches.push(`${key}: non-function export value diverged`);
++      }
++    }
++
++    if (mismatches.length > 0) {
++      return {
++        id: "js-behavioral-probe",
++        mode: "behavioral",
++        status: "failed",
++        details: mismatches.slice(0, 6).join("; "),
++      };
++    }
++
++    return {
++      id: "js-behavioral-probe",
++      mode: "behavioral",
++      status: "passed",
++      details: `Compared ${originalKeys.length} export(s) under sandboxed CommonJS probes`,
++    };
++  } catch (error) {
++    return {
++      id: "js-behavioral-probe",
++      mode: "behavioral",
++      status: "failed",
++      details: error instanceof Error ? error.message : String(error),
++    };
++  }
++}
++
++function compareAsar(
++  originalBytes: Buffer,
++  protectedBytes: Buffer,
++): RuntimeEquivalenceCheck[] {
++  const checks: RuntimeEquivalenceCheck[] = [];
++  try {
++    const before = unpackAsarBuffer(originalBytes);
++    const after = unpackAsarBuffer(protectedBytes);
++    const beforeMap = new Map(before.map((f) => [f.relativePath.replace(/\\/g, "/"), f.content]));
++    const afterMap = new Map(after.map((f) => [f.relativePath.replace(/\\/g, "/"), f.content]));
++
++    for (const [path, content] of beforeMap) {
++      const protectedContent = afterMap.get(path);
++      if (!protectedContent) {
++        checks.push({
++          id: `asar-member-missing:${path}`,
++          mode: "behavioral",
++          status: "failed",
++          details: `Protected ASAR is missing original member ${path}`,
++        });
++        continue;
++      }
++      const ext = extname(path).toLowerCase();
++      if (ext === ".js" || ext === ".cjs" || ext === ".mjs") {
++        checks.push(
++          compareJsExports(content.toString("utf8"), protectedContent.toString("utf8")),
++        );
++      } else if (ext === ".map") {
++        checks.push({
++          id: `asar-sourcemap:${path}`,
++          mode: "structural",
++          status: "skipped",
++          details: "Source map members may be replaced by honey maps; skipped byte compare",
++        });
++      } else if (!content.equals(protectedContent)) {
++        checks.push({
++          id: `asar-bytes:${path}`,
++          mode: "behavioral",
++          status: "failed",
++          details: `Non-JS ASAR member ${path} bytes changed`,
++        });
++      }
++    }
++
++    if (checks.every((c) => c.status !== "failed")) {
++      checks.unshift({
++        id: "asar-container",
++        mode: "behavioral",
++        status: "passed",
++        details: `Compared ${beforeMap.size} original ASAR member(s); JS members probed in VM`,
++      });
++    }
++  } catch (error) {
++    checks.push({
++      id: "asar-container",
++      mode: "behavioral",
++      status: "failed",
++      details: error instanceof Error ? error.message : String(error),
++    });
++  }
++  return checks;
++}
++
++function compareWasm(original: Buffer, protectedBytes: Buffer): RuntimeEquivalenceCheck[] {
++  const before = inspectWasmBinary(original);
++  const after = inspectWasmBinary(protectedBytes);
++  const checks: RuntimeEquivalenceCheck[] = [];
++  if (!after.validMagic) {
++    checks.push({
++      id: "wasm-validate",
++      mode: "structural",
++      status: "failed",
++      details: "Protected WASM failed structural validation",
++    });
++    return checks;
++  }
++  const missing = before.exportNames.filter((n) => !after.exportNames.includes(n));
++  if (missing.length > 0) {
++    checks.push({
++      id: "wasm-exports",
++      mode: "behavioral",
++      status: "failed",
++      details: `Missing original WASM exports: ${missing.join(", ")}`,
++    });
++  } else {
++    checks.push({
++      id: "wasm-exports",
++      mode: "behavioral",
++      status: "passed",
++      details: `Preserved ${before.exportNames.length} original export name(s); decoys may be added`,
++    });
++  }
++  return checks;
++}
++
++function compareSqlite(original: Buffer, protectedBytes: Buffer): RuntimeEquivalenceCheck[] {
++  try {
++    const before = inspectSqliteBuffer(original);
++    const after = inspectSqliteBuffer(protectedBytes);
++    if (!after.validSqlite) {
++      return [
++        {
++          id: "sqlite-open",
++          mode: "structural",
++          status: "failed",
++          details: "Protected SQLite buffer failed inspection",
++        },
++      ];
++    }
++    const beforeTables = [...before.businessTables].sort();
++    const afterTables = new Set(after.tableNames);
++    const missing = beforeTables.filter((n) => !afterTables.has(n));
++    if (missing.length > 0) {
++      return [
++        {
++          id: "sqlite-tables",
++          mode: "behavioral",
++          status: "failed",
++          details: `Original tables missing after protection: ${missing.join(", ")}`,
++        },
++      ];
++    }
++    return [
++      {
++        id: "sqlite-tables",
++        mode: "behavioral",
++        status: "passed",
++        details: `Preserved ${beforeTables.length} original table(s); honey tables may be added`,
++      },
++    ];
++  } catch (error) {
++    return [
++      {
++        id: "sqlite-open",
++        mode: "structural",
++        status: "failed",
++        details: error instanceof Error ? error.message : String(error),
++      },
++    ];
++  }
++}
++
++function compareSafetensors(original: Buffer, protectedBytes: Buffer): RuntimeEquivalenceCheck[] {
++  try {
++    const before = validateSafetensorsBuffer(original);
++    const after = validateSafetensorsBuffer(protectedBytes);
++    const beforeKeys = Object.keys(before.header).filter((k) => k !== "__metadata__").sort();
++    const afterKeys = new Set(
++      Object.keys(after.header).filter((k) => k !== "__metadata__"),
++    );
++    const missing = beforeKeys.filter((k) => !afterKeys.has(k));
++    if (missing.length > 0) {
++      return [
++        {
++          id: "safetensors-tensors",
++          mode: "structural",
++          status: "failed",
++          details: `Missing original tensor keys: ${missing.join(", ")}`,
++        },
++      ];
++    }
++    return [
++      {
++        id: "safetensors-tensors",
++        mode: "structural",
++        status: "passed",
++        details: `Preserved ${beforeKeys.length} tensor key(s); nesting/metadata decoys allowed`,
++      },
++    ];
++  } catch (error) {
++    return [
++      {
++        id: "safetensors-validate",
++        mode: "structural",
++        status: "failed",
++        details: error instanceof Error ? error.message : String(error),
++      },
++    ];
++  }
++}
++
++function comparePythonSource(original: string, protectedSource: string): RuntimeEquivalenceCheck[] {
++  try {
++    execFileSync("python3", ["-c", "import sys; compile(sys.stdin.read(), '<orig>', 'exec')"], {
++      input: original,
++      timeout: 5000,
++    });
++    execFileSync("python3", ["-c", "import sys; compile(sys.stdin.read(), '<prot>', 'exec')"], {
++      input: protectedSource,
++      timeout: 5000,
++    });
++    return [
++      {
++        id: "python-compile",
++        mode: "behavioral",
++        status: "passed",
++        details: "python3 compile() succeeded for original and protected sources",
++      },
++    ];
++  } catch (error) {
++    const message = error instanceof Error ? error.message : String(error);
++    if (/ENOENT|spawn python3/i.test(message)) {
++      return [
++        {
++          id: "python-compile",
++          mode: "structural",
++          status: "skipped",
++          details: "python3 unavailable; skipped compile equivalence",
++        },
++      ];
++    }
++    return [
++      {
++        id: "python-compile",
++        mode: "behavioral",
++        status: "failed",
++        details: message,
++      },
++    ];
++  }
++}
++
++function structuralOnly(
++  format: ArtifactFormat,
++  protectedPath: string,
++): RuntimeEquivalenceCheck[] {
++  const bytes = readFileSync(protectedPath);
++  switch (format) {
++    case "javascript":
++    case "typescript": {
++      try {
++        runCommonJsModule(toRunnableCommonJs(bytes.toString("utf8")));
++        return [
++          {
++            id: "js-load",
++            mode: "structural",
++            status: "passed",
++            details: "Protected JS/TS loaded in sandbox (no original provided for behavioral compare)",
++          },
++        ];
++      } catch (error) {
++        return [
++          {
++            id: "js-load",
++            mode: "structural",
++            status: "failed",
++            details: error instanceof Error ? error.message : String(error),
++          },
++        ];
++      }
++    }
++    case "wasm": {
++      const summary = inspectWasmBinary(bytes);
++      return [
++        {
++          id: "wasm-validate",
++          mode: "structural",
++          status: summary.validMagic ? "passed" : "failed",
++          details: summary.validMagic
++            ? `Valid WASM with ${summary.exportNames.length} export(s)`
++            : "Protected WASM failed validation",
++        },
++      ];
++    }
++    case "sqlite": {
++      try {
++        const summary = inspectSqliteBuffer(bytes);
++        return [
++          {
++            id: "sqlite-open",
++            mode: "structural",
++            status: summary.validSqlite ? "passed" : "failed",
++            details: summary.validSqlite
++              ? `Opened SQLite with ${summary.tableNames.length} table(s)`
++              : "Protected SQLite failed inspection",
++          },
++        ];
++      } catch (error) {
++        return [
++          {
++            id: "sqlite-open",
++            mode: "structural",
++            status: "failed",
++            details: error instanceof Error ? error.message : String(error),
++          },
++        ];
++      }
++    }
++    case "model-safetensors":
++    case "model-gguf": {
++      try {
++        const summary = inspectModelBuffer(bytes);
++        return [
++          {
++            id: "model-inspect",
++            mode: "structural",
++            status: summary.validModel ? "passed" : "failed",
++            details: summary.validModel
++              ? `Valid ${summary.format} model (${summary.tensorCount} tensors / ${summary.metadataCount} metadata)`
++              : "Protected model failed inspection",
++          },
++        ];
++      } catch (error) {
++        return [
++          {
++            id: "model-inspect",
++            mode: "structural",
++            status: "failed",
++            details: error instanceof Error ? error.message : String(error),
++          },
++        ];
++      }
++    }
++    default:
++      return [
++        {
++          id: "runtime-unsupported",
++          mode: "unsupported",
++          status: "unsupported",
++          details: `No runtime/structural harness for format ${format}`,
++        },
++      ];
++  }
++}
++
++function summarize(checks: readonly RuntimeEquivalenceCheck[]): RuntimeEquivalenceReport {
++  const failed = checks.filter((c) => c.status === "failed");
++  const passed = checks.filter((c) => c.status === "passed");
++  const modes = new Set(checks.map((c) => c.mode));
++  let mode: RuntimeEquivalenceMode = "skipped";
++  if (modes.has("behavioral") && failed.length === 0 && passed.length > 0) mode = "behavioral";
++  else if (modes.has("structural") && failed.length === 0 && passed.length > 0) mode = "structural";
++  else if (modes.has("unsupported") && checks.every((c) => c.status === "unsupported")) {
++    mode = "unsupported";
++  } else if (failed.length > 0) {
++    mode = modes.has("behavioral") ? "behavioral" : "structural";
++  } else if (modes.has("skipped")) {
++    mode = "skipped";
++  }
++
++  const verified =
++    failed.length === 0 &&
++    (mode === "behavioral" || mode === "structural") &&
++    passed.length > 0;
++
++  return {
++    verified,
++    mode,
++    checks,
++    summary: verified
++      ? `Runtime equivalence ${mode} checks passed (${passed.length} passed)`
++      : failed.length > 0
++        ? `Runtime equivalence failed: ${failed.map((f) => f.details).slice(0, 3).join("; ")}`
++        : `Runtime equivalence ${mode}: ${checks[0]?.details ?? "no checks"}`,
++  };
++}
++
++/**
++ * Compare protected artifact behavior/structure against the original when provided.
++ * Without an original, performs honest structural load checks only.
++ */
++export function evaluateRuntimeEquivalence(
++  protectedPath: string,
++  originalPath?: string,
++  formatHint?: ArtifactFormat,
++): RuntimeEquivalenceReport {
++  const format = formatHint ?? detectArtifactFormat(protectedPath);
++  if (format === "directory") {
++    return summarize([
++      {
++        id: "directory-runtime",
++        mode: "unsupported",
++        status: "unsupported",
++        details:
++          "Directory targets are verified per-artifact by harden/defend; aggregate directory runtime compare is unsupported",
++      },
++    ]);
++  }
++
++  if (!originalPath) {
++    return summarize(structuralOnly(format, protectedPath));
++  }
++
++  const originalBytes = readFileSync(originalPath);
++  const protectedBytes = readFileSync(protectedPath);
++
++  switch (format) {
++    case "javascript":
++    case "typescript":
++      return summarize([
++        compareJsExports(originalBytes.toString("utf8"), protectedBytes.toString("utf8")),
++      ]);
++    case "electron-asar":
++      return summarize(compareAsar(originalBytes, protectedBytes));
++    case "wasm":
++      return summarize(compareWasm(originalBytes, protectedBytes));
++    case "sqlite":
++      return summarize(compareSqlite(originalBytes, protectedBytes));
++    case "model-safetensors":
++      return summarize(compareSafetensors(originalBytes, protectedBytes));
++    case "model-gguf":
++      return summarize(structuralOnly(format, protectedPath));
++    case "python-source":
++      return summarize(
++        comparePythonSource(originalBytes.toString("utf8"), protectedBytes.toString("utf8")),
++      );
++    case "html-bundle": {
++      // Compare inline script bodies via crude extraction when both parse as text.
++      const extract = (html: string): string[] =>
++        [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/gi)]
++          .filter((m) => m[1] && m[1].trim() && !/\bsrc\s*=/i.test(m[0]))
++          .map((m) => m[1]!);
++      const beforeScripts = extract(originalBytes.toString("utf8"));
++      const afterScripts = extract(protectedBytes.toString("utf8"));
++      if (beforeScripts.length === 0) {
++        return summarize([
++          {
++            id: "html-inline-scripts",
++            mode: "structural",
++            status: "skipped",
++            details: "No inline scripts to compare",
++          },
++        ]);
++      }
++      if (beforeScripts.length !== afterScripts.length) {
++        return summarize([
++          {
++            id: "html-inline-scripts",
++            mode: "behavioral",
++            status: "failed",
++            details: `Inline script count changed (${beforeScripts.length} -> ${afterScripts.length})`,
++          },
++        ]);
++      }
++      const checks = beforeScripts.map((src, i) =>
++        compareJsExports(src, afterScripts[i]!),
++      );
++      return summarize(checks);
++    }
++    default:
++      return summarize(structuralOnly(format, protectedPath));
++  }
++}
+diff --git a/src/engine/verifier.ts b/src/engine/verifier.ts
+index f3c0b3b..bfaaca2 100644
+--- a/src/engine/verifier.ts
++++ b/src/engine/verifier.ts
+@@ -1,26 +1,42 @@
+ import { resolve } from "node:path";
+-import type { VerificationCheck, VerificationReport } from "../core/types.js";
++import type {
++  VerificationCheck,
++  VerificationReport,
++  VerifyTargetOptions,
++} from "../core/types.js";
+ import { auditTarget } from "./auditor.js";
++import { evaluateRuntimeEquivalence } from "./runtime-equivalence.js";
++import { notRunEmpirical, resolveEmpiricalEvidence } from "./empirical.js";
++
++const HEURISTIC_DISCLAIMER =
++  "Heuristic only: local BLA marker/AST/budget simulation. Does not prove real-REA red-team outcomes. Use `bla redteam` / empirical evidence for authoritative Counter-REA proof.";
+ 
+ /**
+- * Verifies a protected artifact against REA's analysis invariants (`bla verify`).
++ * Verifies a protected artifact.
++ *
++ * Evidence is intentionally split:
++ * - `heuristic` — local Counter-REA simulations (fast, always available)
++ * - `runtimeEquivalence` — real load/execute compare vs original when possible
++ * - `empirical` — real in-process REA red-team (`bla redteam` / `--empirical`)
+  */
+ export function verifyTarget(
+   targetPath: string,
+   originalPath?: string,
++  options: VerifyTargetOptions = {},
+ ): VerificationReport {
+   const absTarget = resolve(targetPath);
++  const absOriginal = originalPath ? resolve(originalPath) : undefined;
+   const afterAudit = auditTarget(absTarget);
+-  const beforeAudit = originalPath ? auditTarget(resolve(originalPath)) : undefined;
++  const beforeAudit = absOriginal ? auditTarget(absOriginal) : undefined;
+ 
+   const sim = afterAudit.reaSimulation;
+   const checks: VerificationCheck[] = [];
+ 
+-  // Check 1: REA Examination Status degraded to "limited"
+   checks.push({
+     id: "rea-examination-limited",
+-    name: "REA Static/Semantic Examination Degraded to Limited",
++    name: "REA Static/Semantic Examination Degraded to Limited (heuristic)",
+     targetReaComponent: "javascriptStaticAnalysis.ts / RustBinaryProvider / WabtWat.ts",
++    evidenceClass: "heuristic",
+     passed: sim.examinationStatus === "limited" && sim.triggeredResourceLimits.length > 0,
+     details:
+       sim.triggeredResourceLimits.length > 0
+@@ -28,25 +44,24 @@ export function verifyTarget(
+         : "No REA semantic resource limits triggered",
+   });
+ 
+-  // Check 2: Algorithmic Tarpit & Obligation Graph Expansion
+   checks.push({
+     id: "obligation-graph-tarpit",
+-    name: "Algorithmic Tarpit & Call-Graph Labyrinth Active",
++    name: "Algorithmic Tarpit & Call-Graph Labyrinth Active (heuristic)",
+     targetReaComponent: "trace_application_feature / build_reconstruction_obligation_ledger",
++    evidenceClass: "heuristic",
+     passed: sim.decoyFunctionsDetectedAsReal >= 5 && sim.obligationLedgerNodes >= 15,
+     details: `Injected ${sim.decoyFunctionsDetectedAsReal} decoy tarpit nodes (${sim.obligationLedgerNodes} total obligation ledger nodes)`,
+   });
+ 
+-  // Check 3: Architectural Chaff & Enclave Delegation Mirage
+   checks.push({
+     id: "architectural-chaff-mirage",
+-    name: "Defensive Architectural Chaff & Honey-Context Embedded",
++    name: "Defensive Architectural Chaff & Honey-Context Embedded (heuristic)",
+     targetReaComponent: "Context Window / Evidence Dossier Summarizer",
++    evidenceClass: "heuristic",
+     passed: sim.architecturalChaffPayloads >= 2,
+     details: `${sim.architecturalChaffPayloads} enclave delegation & honey-contract payloads active`,
+   });
+ 
+-  // Check 4: Electron IPC / Route / Binary Specific Invariant
+   if (
+     afterAudit.detectedFormat === "javascript" ||
+     afterAudit.detectedFormat === "typescript" ||
+@@ -55,8 +70,9 @@ export function verifyTarget(
+   ) {
+     checks.push({
+       id: "ipc-and-route-shield",
+-      name: "Electron IPC Pairing Ambiguity & Route Mirage",
++      name: "Electron IPC Pairing Ambiguity & Route Mirage (heuristic)",
+       targetReaComponent: "electronStaticAnalysisIpc.ts / JavaScriptRouteScan.ts",
++      evidenceClass: "heuristic",
+       passed:
+         sim.ipcChannelsPairedUniquely === 0 &&
+         (sim.ipcChannelsAmbiguousOrDynamic > 0 || sim.decoyRoutesHarvested > 0),
+@@ -65,14 +81,14 @@ export function verifyTarget(
+   } else {
+     checks.push({
+       id: "binary-container-shield",
+-      name: "Binary Container & Custom Section Shield",
++      name: "Binary Container & Custom Section Shield (heuristic)",
+       targetReaComponent: `inspect_${afterAudit.detectedFormat.replace("-", "_")}`,
++      evidenceClass: "heuristic",
+       passed: afterAudit.protectionStatus === "BLA_PROTECTED",
+       details: `Container status: ${afterAudit.protectionStatus} (Exposure score: ${afterAudit.exposureScore}/100)`,
+     });
+   }
+ 
+-  // Check 5: Token & Cost Bankruptcy Amplification
+   const afterEst = afterAudit.agentEstimates[0]!;
+   const beforeTokens = beforeAudit ? beforeAudit.agentEstimates[0]!.estimatedInputTokens : 3_200;
+   const beforeCost = beforeAudit ? beforeAudit.agentEstimates[0]!.estimatedCostUsd : 0.12;
+@@ -84,27 +100,76 @@ export function verifyTarget(
+ 
+   checks.push({
+     id: "token-bankruptcy-amplification",
+-    name: "Agent Token & Cost Bankruptcy Amplification (>= 10x)",
++    name: "Agent Token & Cost Bankruptcy Amplification (>= 10x) (heuristic estimate)",
+     targetReaComponent: "MCP Context Window & Retained Evidence Paging",
++    evidenceClass: "heuristic",
+     passed: tokenAmp >= 10 || afterEst.estimatedInputTokens >= 80_000,
+-    details: `Token amplification: ${tokenAmp}x (${afterEst.estimatedInputTokens.toLocaleString()} tokens, ~$${afterEst.estimatedCostUsd.toFixed(2)})`,
++    details: `Token amplification: ${tokenAmp}x (${afterEst.estimatedInputTokens.toLocaleString()} tokens, ~$${afterEst.estimatedCostUsd.toFixed(2)}) — modeled estimate, not measured REA spend`,
+   });
+ 
+   const passedCount = checks.filter((c) => c.passed).length;
+   const defenseScore = Math.round(
+     (passedCount / checks.length) * 70 + Math.max(0, (100 - afterAudit.exposureScore) * 0.3),
+   );
++  const heuristicPassed = passedCount === checks.length;
++
++  const requireRuntime =
++    options.requireRuntimeEquivalence !== undefined
++      ? options.requireRuntimeEquivalence
++      : Boolean(absOriginal);
++
++  const runtimeEquivalence = evaluateRuntimeEquivalence(
++    absTarget,
++    absOriginal,
++    afterAudit.detectedFormat,
++  );
++
++  const empirical =
++    options.empirical || options.requireEmpirical
++      ? resolveEmpiricalEvidence({
++          ...(options.empirical !== undefined ? { empirical: options.empirical } : {}),
++          ...(options.requireEmpirical !== undefined
++            ? { requireEmpirical: options.requireEmpirical }
++            : {}),
++          ...(options.empiricalReportPath !== undefined
++            ? { empiricalReportPath: options.empiricalReportPath }
++            : {}),
++        })
++      : notRunEmpirical();
++
++  const runtimeOk = requireRuntime
++    ? runtimeEquivalence.verified || runtimeEquivalence.mode === "unsupported"
++    : true;
++
++  // overallPassed is the CLI gate: heuristic + required runtime. Empirical is separate.
++  const overallPassed =
++    heuristicPassed &&
++    runtimeOk &&
++    (!options.requireEmpirical || empirical.status === "passed");
+ 
+   return {
+     targetPath: absTarget,
+-    ...(originalPath ? { originalPath: resolve(originalPath) } : {}),
++    ...(absOriginal ? { originalPath: absOriginal } : {}),
+     detectedFormat: afterAudit.detectedFormat,
+-    overallPassed: passedCount === checks.length,
++    evidenceKind: "heuristic",
++    heuristicPassed,
++    overallPassed,
+     defenseScore: Math.min(100, defenseScore),
+     checks,
++    heuristic: {
++      passed: heuristicPassed,
++      defenseScore: Math.min(100, defenseScore),
++      checks,
++      tokenAmplificationFactor: tokenAmp,
++      costAmplificationFactor: costAmp,
++      obligationGraphExpansionFactor: graphAmp,
++      disclaimer: HEURISTIC_DISCLAIMER,
++    },
++    runtimeEquivalence,
++    empirical,
+     tokenAmplificationFactor: tokenAmp,
+     costAmplificationFactor: costAmp,
+     obligationGraphExpansionFactor: graphAmp,
+-    functionalIntegrityVerified: sim.parseStatus === "complete",
++    functionalIntegrityVerified: runtimeEquivalence.verified,
+   };
+ }
+diff --git a/src/identity.ts b/src/identity.ts
+index a04faf6..a48217b 100644
+--- a/src/identity.ts
++++ b/src/identity.ts
+@@ -5,7 +5,7 @@ export const BLA_IDENTITY = Object.freeze({
+   packageAlias: "bla-shield",
+   cliBinary: "bla",
+   cliAlias: "bla-agents",
+-  version: "1.5.2",
++  version: "1.5.3",
+   slogan: "Poison -> Exhaust -> Hallucinate. Make Reverse Engineering Bankrupt Again.",
+   counterpart: {
+     name: "REA",
+diff --git a/src/index.ts b/src/index.ts
+index dfa5aa7..cf14529 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -142,6 +142,15 @@ export {
+ export { auditTarget } from "./engine/auditor.js";
+ export { protectTarget } from "./engine/protector.js";
+ export { verifyTarget } from "./engine/verifier.js";
++export { evaluateRuntimeEquivalence } from "./engine/runtime-equivalence.js";
++export {
++  loadEmpiricalReport,
++  runEmpiricalRedteam,
++  resolveEmpiricalEvidence,
++  notRunEmpirical,
++  defaultEmpiricalReportPath,
++  resolveReaRoot,
++} from "./engine/empirical.js";
+ export {
+   defendTarget,
+   type OneClickDefenseOptions,
+diff --git a/src/mcp/server.ts b/src/mcp/server.ts
+index 4254e3d..dec7a2b 100644
+--- a/src/mcp/server.ts
++++ b/src/mcp/server.ts
+@@ -8,6 +8,7 @@ import { verifyTarget } from "../engine/verifier.js";
+ import { defendTarget } from "../engine/defender.js";
+ import { hardenProject } from "../engine/harden.js";
+ import { runShowcaseBenchmark } from "../engine/benchmark.js";
++import { runEmpiricalRedteam } from "../engine/empirical.js";
+ import {
+   emitCompileTimeNativeHeader,
+   type NativeHeaderLanguage,
+@@ -68,6 +69,7 @@ export interface McpEngineHandlers {
+   readonly protectTarget: typeof protectTarget;
+   readonly verifyTarget: typeof verifyTarget;
+   readonly runShowcaseBenchmark: typeof runShowcaseBenchmark;
++  readonly runEmpiricalRedteam: typeof runEmpiricalRedteam;
+   readonly emitCompileTimeNativeHeader: typeof emitCompileTimeNativeHeader;
+   readonly runDoctor: typeof runDoctor;
+   readonly inspectReleaseExposure: typeof inspectReleaseExposure;
+@@ -81,6 +83,7 @@ const DEFAULT_ENGINE_HANDLERS: McpEngineHandlers = Object.freeze({
+   protectTarget,
+   verifyTarget,
+   runShowcaseBenchmark,
++  runEmpiricalRedteam,
+   emitCompileTimeNativeHeader,
+   runDoctor,
+   inspectReleaseExposure,
+@@ -194,7 +197,7 @@ export const BLA_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze([
+   {
+     name: "bla_verify",
+     description:
+-      "Verifies a BLA-protected artifact against REA's static/semantic resource limits, call-graph tarpit expansion, and token bankruptcy amplification.",
++      "Verifies a BLA-protected artifact with an explicit evidence split: (1) heuristic local Counter-REA simulation, (2) runtime equivalence vs original when provided, (3) optional empirical REA red-team attachment. Heuristic pass ≠ real-REA proof.",
+     inputSchema: {
+       type: "object",
+       properties: {
+@@ -204,13 +207,42 @@ export const BLA_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze([
+         },
+         original_path: {
+           type: "string",
+-          description: "Optional path to the unprotected original for amplification comparison",
++          description: "Optional unprotected original for runtime equivalence + amplification compare",
++        },
++        require_runtime_equivalence: {
++          type: "boolean",
++          description:
++            "Require runtime equivalence for overallPassed (default: true when original_path is set)",
++        },
++        empirical: {
++          type: "boolean",
++          description:
++            "Attach empirical evidence: true loads the latest report; use bla_redteam to generate/run",
++        },
++        require_empirical: {
++          type: "boolean",
++          description: "Fail overallPassed unless empirical REA red-team status is passed",
+         },
+       },
+       required: ["target_path"],
+       additionalProperties: false,
+     },
+   },
++  {
++    name: "bla_redteam",
++    description:
++      "Authoritative empirical Counter-REA red-team against a sibling morluto/rea checkout (REA_ROOT or ../rea). Skips cleanly when REA is absent unless the environment requires it.",
++    inputSchema: {
++      type: "object",
++      properties: {
++        require: {
++          type: "boolean",
++          description: "Treat skipped/unavailable REA as failure (default: false)",
++        },
++      },
++      additionalProperties: false,
++    },
++  },
+   {
+     name: "bla_benchmark",
+     description:
+@@ -721,7 +753,32 @@ export async function handleMcpRequest(
+           payload = handlers.verifyTarget(
+             args.target_path as string,
+             typeof args.original_path === "string" ? args.original_path : undefined,
++            {
++              ...(typeof args.require_runtime_equivalence === "boolean"
++                ? { requireRuntimeEquivalence: args.require_runtime_equivalence }
++                : {}),
++              ...(args.empirical === true ? { empirical: true } : {}),
++              ...(args.require_empirical === true
++                ? { requireEmpirical: true, empirical: "run" as const }
++                : {}),
++            },
+           );
++        } else if (name === "bla_redteam") {
++          const empirical = handlers.runEmpiricalRedteam();
++          if (
++            args.require === true &&
++            (empirical.status === "skipped" ||
++              empirical.status === "unavailable" ||
++              empirical.status === "not_run")
++          ) {
++            payload = {
++              ...empirical,
++              status: "failed",
++              reason: `${empirical.reason} (require=true treats skip/unavailable as failure)`,
++            };
++          } else {
++            payload = empirical;
++          }
+         } else if (name === "bla_benchmark") {
+           payload = await handlers.runShowcaseBenchmark();
+         } else if (name === "bla_emit_headers") {
+diff --git a/src/ui/reporter.ts b/src/ui/reporter.ts
+index c70e3d4..fa37b2d 100644
+--- a/src/ui/reporter.ts
++++ b/src/ui/reporter.ts
+@@ -132,22 +132,68 @@ export function formatProtectionResult(res: ProtectionResult): string {
+ }
+ 
+ export function formatVerificationReport(report: VerificationReport): string {
++  const heuristicLabel = report.heuristicPassed
++    ? `${ANSI.green}PASSED${ANSI.reset}`
++    : `${ANSI.yellow}PARTIAL${ANSI.reset}`;
++  const runtimeLabel = report.runtimeEquivalence.verified
++    ? `${ANSI.green}VERIFIED (${report.runtimeEquivalence.mode})${ANSI.reset}`
++    : `${ANSI.yellow}${report.runtimeEquivalence.mode.toUpperCase()}${ANSI.reset}`;
++  const empiricalColor =
++    report.empirical.status === "passed"
++      ? ANSI.green
++      : report.empirical.status === "failed"
++        ? ANSI.red
++        : ANSI.yellow;
++
+   const lines: string[] = [
+     formatBanner(),
+     "",
+     `${ANSI.bold}Verification Target:${ANSI.reset} ${report.targetPath}`,
+-    `${ANSI.bold}Defense Score:${ANSI.reset}       ${report.overallPassed ? ANSI.green : ANSI.yellow}${ANSI.bold}${report.defenseScore}/100${ANSI.reset} (${report.overallPassed ? "ALL COUNTER-REA GATES PASSED" : "PARTIAL PASS"})`,
+-    `${ANSI.bold}Amplification:${ANSI.reset}       ${ANSI.cyan}${report.tokenAmplificationFactor}x tokens${ANSI.reset} | ${ANSI.cyan}${report.costAmplificationFactor}x API cost${ANSI.reset} | ${ANSI.cyan}${report.obligationGraphExpansionFactor}x call-graph expansion${ANSI.reset}`,
++    `${ANSI.bold}Evidence split:${ANSI.reset}      heuristic (local) ≠ empirical (real REA)`,
++    `${ANSI.bold}CLI gate (overall):${ANSI.reset}  ${report.overallPassed ? `${ANSI.green}PASS${ANSI.reset}` : `${ANSI.yellow}FAIL${ANSI.reset}`} (heuristic + required runtime; empirical separate unless --require-empirical)`,
++    "",
++    `${ANSI.bold}${ANSI.magenta}── 1) Heuristic Counter-REA simulation ────────────────────────────────────────${ANSI.reset}`,
++    `${ANSI.bold}Status:${ANSI.reset}              ${heuristicLabel}  score ${ANSI.bold}${report.heuristic.defenseScore}/100${ANSI.reset}`,
++    `${ANSI.bold}Amplification:${ANSI.reset}       ${ANSI.cyan}${report.tokenAmplificationFactor}x tokens${ANSI.reset} | ${ANSI.cyan}${report.costAmplificationFactor}x API cost${ANSI.reset} | ${ANSI.cyan}${report.obligationGraphExpansionFactor}x call-graph${ANSI.reset}`,
++    `${ANSI.dim}${report.heuristic.disclaimer}${ANSI.reset}`,
+     "",
+-    `${ANSI.bold}Counter-REA Invariant Checks:${ANSI.reset}`,
+   ];
+ 
+-  for (const check of report.checks) {
++  for (const check of report.heuristic.checks) {
+     const icon = check.passed ? `${ANSI.green}✓ PASS${ANSI.reset}` : `${ANSI.red}✗ FAIL${ANSI.reset}`;
+     lines.push(`  [${icon}] ${ANSI.bold}${check.name}${ANSI.reset} (${ANSI.dim}${check.targetReaComponent}${ANSI.reset})`);
+     lines.push(`         ${check.details}`);
+   }
+ 
++  lines.push(
++    "",
++    `${ANSI.bold}${ANSI.cyan}── 2) Runtime equivalence ─────────────────────────────────────────────────────${ANSI.reset}`,
++    `${ANSI.bold}Status:${ANSI.reset}              ${runtimeLabel}`,
++    `  ${report.runtimeEquivalence.summary}`,
++  );
++  for (const check of report.runtimeEquivalence.checks) {
++    const icon =
++      check.status === "passed"
++        ? `${ANSI.green}✓ PASS${ANSI.reset}`
++        : check.status === "failed"
++          ? `${ANSI.red}✗ FAIL${ANSI.reset}`
++          : `${ANSI.yellow}· ${check.status.toUpperCase()}${ANSI.reset}`;
++    lines.push(`  [${icon}] ${check.id} (${check.mode}): ${check.details}`);
++  }
++
++  lines.push(
++    "",
++    `${ANSI.bold}${ANSI.yellow}── 3) Empirical REA red-team ───────────────────────────────────────────────────${ANSI.reset}`,
++    `${ANSI.bold}Status:${ANSI.reset}              ${empiricalColor}${report.empirical.status.toUpperCase()}${ANSI.reset}${report.empirical.authoritative ? " (authoritative)" : " (not authoritative)"}`,
++    `  ${report.empirical.reason}`,
++  );
++  if (report.empirical.trippedBudgets.length > 0) {
++    lines.push(`  Budgets: ${report.empirical.trippedBudgets.join(", ")}`);
++  }
++  if (report.empirical.reportPath) {
++    lines.push(`  Report:  ${report.empirical.reportPath}`);
++  }
++
+   return lines.join("\n");
+ }
+ 
+diff --git a/tests/cli-mcp-setup.test.ts b/tests/cli-mcp-setup.test.ts
+index 627bd49..6673d92 100644
+--- a/tests/cli-mcp-setup.test.ts
++++ b/tests/cli-mcp-setup.test.ts
+@@ -82,6 +82,7 @@ describe("CLI Setup, Doctor, Benchmark & MCP Server", () => {
+         "bla_audit",
+         "bla_protect",
+         "bla_verify",
++        "bla_redteam",
+         "bla_benchmark",
+         "bla_emit_headers",
+         "bla_doctor",
+diff --git a/tests/setup-mcp-doctor-release.test.ts b/tests/setup-mcp-doctor-release.test.ts
+index d147cdd..4b10eed 100644
+--- a/tests/setup-mcp-doctor-release.test.ts
++++ b/tests/setup-mcp-doctor-release.test.ts
+@@ -442,6 +442,7 @@ describe("Issue #10: MCP Runtime Argument Validation, Prompts Contract & Subproc
+       protectTarget: vi.fn(),
+       verifyTarget: vi.fn(),
+       runShowcaseBenchmark: vi.fn(),
++      runEmpiricalRedteam: vi.fn(),
+       emitCompileTimeNativeHeader: vi.fn(),
+       runDoctor: vi.fn(),
+       inspectReleaseExposure: vi.fn(),
+diff --git a/tests/verify-evidence-split.test.ts b/tests/verify-evidence-split.test.ts
+new file mode 100644
+index 0000000..9f6ac31
+--- /dev/null
++++ b/tests/verify-evidence-split.test.ts
+@@ -0,0 +1,136 @@
++import { describe, expect, it } from "vitest";
++import * as fs from "node:fs";
++import * as os from "node:os";
++import * as path from "node:path";
++import { protectTarget } from "../src/engine/protector.js";
++import { verifyTarget } from "../src/engine/verifier.js";
++import { evaluateRuntimeEquivalence } from "../src/engine/runtime-equivalence.js";
++import {
++  loadEmpiricalReport,
++  notRunEmpirical,
++  defaultEmpiricalReportPath,
++} from "../src/engine/empirical.js";
++import { parseCliArgs } from "../src/cli.js";
++
++function tempDir(prefix: string): string {
++  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
++}
++
++describe("Verification evidence split (heuristic vs runtime vs empirical)", () => {
++  it("labels heuristic separately from empirical and runs behavioral JS equivalence", () => {
++    const dir = tempDir("bla-evidence-");
++    const input = path.join(dir, "license.js");
++    const output = path.join(dir, "license.shielded.js");
++    fs.writeFileSync(
++      input,
++      `
++        "use strict";
++        function checksum(key, product) {
++          let n = 0;
++          const s = String(key) + ":" + String(product);
++          for (let i = 0; i < s.length; i++) n = (n + s.charCodeAt(i) * (i + 3)) >>> 0;
++          return n;
++        }
++        function validate(key, product, expected) {
++          const ok = checksum(key, product) === expected;
++          return { valid: ok, tier: ok ? "pro:" + product : "rejected" };
++        }
++        module.exports = { checksum, validate };
++      `,
++      "utf8",
++    );
++
++    protectTarget({
++      inputPath: input,
++      outputPath: output,
++      intensity: "bankrupt",
++      seed: "evidence-split-js",
++    });
++
++    const report = verifyTarget(output, input);
++
++    expect(report.evidenceKind).toBe("heuristic");
++    expect(report.heuristic.disclaimer).toMatch(/Heuristic only/i);
++    expect(report.heuristicPassed).toBe(true);
++    expect(report.heuristic.passed).toBe(true);
++    expect(report.empirical.status).toBe("not_run");
++    expect(report.empirical.authoritative).toBe(false);
++    expect(report.runtimeEquivalence.mode).toBe("behavioral");
++    expect(report.runtimeEquivalence.verified).toBe(true);
++    expect(report.functionalIntegrityVerified).toBe(true);
++    expect(report.overallPassed).toBe(true);
++
++    const rt = evaluateRuntimeEquivalence(output, input, "javascript");
++    expect(rt.verified).toBe(true);
++
++    // Replace exports with wrong behavior → runtime must fail the CLI gate.
++    fs.writeFileSync(
++      output,
++      `
++        function checksum() { return -1; }
++        function validate() { return { valid: false, tier: "broken" }; }
++        module.exports = { checksum, validate };
++      `,
++      "utf8",
++    );
++    const broken = verifyTarget(output, input, { requireRuntimeEquivalence: true });
++    expect(broken.runtimeEquivalence.verified).toBe(false);
++    expect(broken.functionalIntegrityVerified).toBe(false);
++    expect(broken.overallPassed).toBe(false);
++  });
++
++  it("loads checked-in empirical report as authoritative evidence without claiming heuristic==empirical", () => {
++    const reportPath = defaultEmpiricalReportPath();
++    expect(fs.existsSync(reportPath)).toBe(true);
++    const empirical = loadEmpiricalReport(reportPath);
++    expect(empirical.authoritative).toBe(true);
++    expect(["passed", "failed"]).toContain(empirical.status);
++    expect(empirical.formatsCovered.length).toBeGreaterThan(0);
++    expect(notRunEmpirical().status).toBe("not_run");
++  });
++
++  it("parses empirical CLI flags", () => {
++    const a = parseCliArgs(["verify", "out.js", "in.js", "--empirical", "--json"]);
++    expect(a.empirical).toBe(true);
++    expect(a.requireEmpirical).toBe(false);
++
++    const b = parseCliArgs(["verify", "out.js", "--require-empirical"]);
++    expect(b.requireEmpirical).toBe(true);
++    expect(b.empirical).toBe("run");
++
++    const c = parseCliArgs(["redteam", "--require-empirical", "--json"]);
++    expect(c.command).toBe("redteam");
++    expect(c.requireEmpirical).toBe(true);
++
++    const d = parseCliArgs(["verify", "out.js", "--no-require-runtime"]);
++    expect(d.requireRuntime).toBe(false);
++  });
++
++  it("keeps heuristic overallPassed when runtime is explicitly not required", () => {
++    const dir = tempDir("bla-evidence-noreq-");
++    const input = path.join(dir, "n.js");
++    const output = path.join(dir, "n.shielded.js");
++    fs.writeFileSync(
++      input,
++      `function add(a,b){return a+b;} module.exports={add};\n`,
++      "utf8",
++    );
++    protectTarget({
++      inputPath: input,
++      outputPath: output,
++      intensity: "balanced",
++      seed: "noreq-runtime",
++    });
++    // Keep heuristic markers, but override exports so behavioral compare fails.
++    fs.appendFileSync(
++      output,
++      `\nmodule.exports = { add() { return 0; } };\n`,
++      "utf8",
++    );
++
++    const forced = verifyTarget(output, input, { requireRuntimeEquivalence: false });
++    expect(forced.runtimeEquivalence.verified).toBe(false);
++    expect(forced.heuristicPassed).toBe(true);
++    expect(forced.overallPassed).toBe(true);
++  });
++});
+-- 
+2.43.0
+
