@@ -212,6 +212,43 @@ const mockIntents = structuredClone(D.intents);
 const mockCompanies = structuredClone(D.companies);
 const mockAssets = structuredClone(D.assets);
 const mockActivity = structuredClone(D.activity);
+// Demo defensive cases for /dashboard (AegisLoop) and /defensive routes.
+const mockDefensiveCases = [
+  {
+    id: "dc-acme-auth",
+    title: "管理画面ログイン失敗の急増",
+    question: "admin.acme.com へのログイン失敗が短時間に集中している原因は何か？",
+    source_kind: "file" as const,
+    scope: {
+      target: "admin.acme.com",
+      path_prefix: "/login",
+      start: "2026-07-26T00:00:00Z",
+      end: "2026-07-26T04:00:00Z",
+    },
+    summary: "同一送信元からの辞書攻撃らしき連続失敗を確認。ROE 内の検知のみ。",
+    observed_count: 128,
+    known_artex_count: 3,
+    complete: false,
+    created_at: "2026-07-26T02:15:00Z",
+  },
+  {
+    id: "dc-acme-exfil",
+    title: "注文 API からの大量読取",
+    question: "api.acme.com の注文エンドポイントで異常な読取量が出ていないか？",
+    source_kind: "splunk" as const,
+    scope: {
+      target: "api.acme.com",
+      path_prefix: "/orders",
+      start: "2026-07-25T12:00:00Z",
+      end: "2026-07-25T20:00:00Z",
+    },
+    summary: "IDOR 疑いのアクセスと一致する読取スパイクを記録。調査は完了。",
+    observed_count: 54,
+    known_artex_count: 1,
+    complete: true,
+    created_at: "2026-07-25T18:40:00Z",
+  },
+];
 type MockTaskArchiveSnapshot = {
   task: Task;
   numericTaskID: number;
@@ -1077,6 +1114,32 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/auth/status") return { initialized: true };
   if (path === "/auth/login" || path === "/auth/init") return { token: "mock-demo" };
   if (path === "/auth/change-password") return { ok: true };
+
+  // ── AegisLoop 統合ダッシュボード / 防御ケース（demo） ──
+  // /aegis/overview が未実装だと mock の読み取りフォールバックが {} を返し、
+  // dashboard/page.tsx が data.offensive.tasks で落ちる。
+  if (path === "/aegis/overview" && m === "GET") {
+    const activeTasks = mockTasks.filter((task) => task.active || task.status === "running").length;
+    return {
+      offensive: {
+        tasks: mockTasks.length,
+        active_tasks: activeTasks,
+        findings: mockFindings.length,
+        assets: mockAssets.length,
+      },
+      defensive: {
+        cases: mockDefensiveCases.length,
+        active_runs: mockDefensiveCases.filter((c) => !c.complete).length,
+        sources: new Set(mockDefensiveCases.map((c) => c.source_kind)).size,
+        observed_events: mockDefensiveCases.reduce((sum, c) => sum + c.observed_count, 0),
+      },
+      closed_loop: { cycles: 2 },
+      generated_at: "2026-07-26T04:00:00Z",
+    };
+  }
+  if (path === "/defensive/cases" && m === "GET") {
+    return { cases: mockDefensiveCases, total: mockDefensiveCases.length };
+  }
 
   // ── task cold archives ──
   if (path === "/task-archives" && m === "GET") {

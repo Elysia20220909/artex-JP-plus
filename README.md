@@ -218,22 +218,22 @@ ARTEX は、**ご自身が所有している、または書面で明示的な許
 
 ## 画面のプレビュー
 
-製品の利用者向け言語は**日本語**です。下の 3 画面は、ローカルの隔離サンドボックスで取ったデモデータ（架空の `acme.com` とプライベート帯域）の履歴キャプチャです。日本語 UI の取り直しが入るまでは、以前の韓国語 UI の履歴画像（[`screenshots/historical-ko/`](screenshots/historical-ko/)）を借りて構成を示します。画面ラベルは当時の韓国語のままです。
+製品の利用者向け言語は**日本語**です。下の 3 画面は、ローカルの隔離サンドボックスで取ったデモデータ（架空の `acme.com` とプライベート帯域）の**日本語 UI**キャプチャです（[`screenshots/ja/`](screenshots/ja/)）。以前の韓国語 UI の履歴画像は [`screenshots/historical-ko/`](screenshots/historical-ko/) に残しています。
 
 <p align="center">
-  <img src="screenshots/historical-ko/dashboard.png" width="900" alt="ダッシュボード：全体の概要画面"><br>
-  <sub><b>ダッシュボード</b>：アクティブなタスク・確認された脆弱性・資産ノード・LLM トークンの消費と、アクティビティの流れを、ひとつの画面で見ます。</sub><br>
-  <sub>履歴キャプチャのため、カードのデータ源の名前がコード識別子 <code>llm_usage</code> のまま見えます。現在のビルドは、同じ場所を新方式の「計量台帳」・旧方式の「アクティビティ統計」と表示します。</sub>
+  <img src="screenshots/ja/dashboard.png" width="900" alt="ダッシュボード：全体の概要画面"><br>
+  <sub><b>ダッシュボード</b>（診断の状況）：アクティブなタスク・確認済みの脆弱性・資産ノード・LLM トークンの消費と、アクティビティの流れを、ひとつの画面で見ます。</sub><br>
+  <sub>Token カードのデータ源は、新方式の「計量台帳」・旧方式の「アクティビティ統計」と表示されます。</sub>
 </p>
 
 <p align="center">
-  <img src="screenshots/historical-ko/findings.png" width="900" alt="脆弱性の一覧画面"><br>
+  <img src="screenshots/ja/findings.png" width="900" alt="脆弱性の一覧画面"><br>
   <sub><b>脆弱性</b>：深刻度・状態・資産・所属タスクで検知結果を集計し、CSV でエクスポートします。</sub><br>
-  <sub>脆弱性の<b>タイトル</b>はモデルが生成した値なので、対象のアプリや技術用語に引きずられて英語が混ざることがあります（[モデルの選択と出力言語](#モデルの選択と出力言語)を参照）。現在のビルドでは、説明と画面文言は日本語です。</sub>
+  <sub>脆弱性の<b>タイトル</b>はモデルが生成した値なので、対象のアプリや技術用語に引きずられて英語が混ざることがあります（[モデルの選択と出力言語](#モデルの選択と出力言語)を参照）。説明と画面文言は日本語です。</sub>
 </p>
 
 <p align="center">
-  <img src="screenshots/historical-ko/chat.png" width="900" alt="人が介入する対話の画面"><br>
+  <img src="screenshots/ja/chat.png" width="900" alt="人が介入する対話の画面"><br>
   <sub><b>対話</b>：自律実行の最中に、人が割り込んでヒントを与え、エージェントが攻撃チェーンを日本語で要約します。</sub>
 </p>
 

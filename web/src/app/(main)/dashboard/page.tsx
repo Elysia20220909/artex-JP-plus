@@ -52,9 +52,9 @@ export default function DashboardPage() {
       href: "/offensive/",
       icon: TargetIcon,
       color: "text-orange-600 dark:text-orange-400",
-      count: data?.offensive.tasks,
+      count: data?.offensive?.tasks,
       metric: "tasks",
-      secondary: data
+      secondary: data?.offensive
         ? t("overview.offensiveCounts", {
             active: data.offensive.active_tasks,
             findings: data.offensive.findings,
@@ -67,9 +67,9 @@ export default function DashboardPage() {
       href: "/defensive/",
       icon: ShieldCheckIcon,
       color: "text-sky-600 dark:text-sky-400",
-      count: data?.defensive.cases,
+      count: data?.defensive?.cases,
       metric: "cases",
-      secondary: data
+      secondary: data?.defensive
         ? t("overview.defensiveCounts", { active: data.defensive.active_runs, sources: data.defensive.sources })
         : "",
     },
@@ -78,7 +78,7 @@ export default function DashboardPage() {
       href: "/closed-loop/",
       icon: WorkflowIcon,
       color: "text-violet-600 dark:text-violet-400",
-      count: data?.closed_loop.cycles,
+      count: data?.closed_loop?.cycles,
       metric: "cycles",
       secondary: t("overview.loopCounts"),
     },
