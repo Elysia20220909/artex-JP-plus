@@ -357,12 +357,12 @@ func TestNotifyChannelAPICreateValidation(t *testing.T) {
 		payload map[string]any
 		wantSub string
 	}{
-		// wantSub は server/notify_api.go が出す韓国語の検証エラーと一致させる
+		// wantSub は server/notify_api.go が出す日本語の検証エラーと一致させる
 		// （notifyErrKindInvalidFmt・notifyErrNameMissing・notifyErrModeInvalid の安定した文言）。
 		// webhook の 2 件は notify/dingtalk.go の Validate が出すエラーで、その webhook アドレス
-		// 検証文言はすでに韓国語へローカライズされているので（notify/dingtalk_feishu_wecom_localized_test.go
+		// 検証文言はすでに日本語へローカライズされているので（notify/dingtalk_feishu_wecom_localized_test.go
 		// が「Webhook のアドレスがありません」・「Webhook のアドレスが正しくありません」で検証する）、期待
-		// 文字列も韓国語の安定した文言に合わせる。
+		// 文字列も日本語の安定した文言に合わせる。
 		{"类型非法", map[string]any{"name": "x", "kind": "nope", "config": map[string]any{}}, locale.T("チャンネルの種類が正しくありません")},
 		{"缺名称", map[string]any{"kind": notify.KindDingTalk, "config": map[string]any{"webhook": "https://e.com/h"}}, locale.T("チャンネル名を入力してください")},
 		{"缺 webhook", map[string]any{"name": "x", "kind": notify.KindDingTalk, "config": map[string]any{}}, locale.T("Webhook のアドレスがありません")},
@@ -739,7 +739,7 @@ func TestNotifyNoDeepLinkWithoutBaseURL(t *testing.T) {
 	}
 	// 詳細リンクの見出しは markdown.go が "[詳細を見る](URL)" として描画する — 外部アドレスが
 	// なければこのリンクはまったく出てはならない（古い中国語 "查看详情" を検査すると、ラベルが
-	// 韓国語に変わった今は常に通過してしまい、回帰を捕まえられない）。
+	// 日本語に変わった今は常に通過してしまい、回帰を捕まえられない）。
 	if text := markdownText(t, body); strings.Contains(text, locale.T("詳細を見る")) {
 		t.Fatalf("未配外部地址时不该出现详情链接:\n%s", text)
 	}

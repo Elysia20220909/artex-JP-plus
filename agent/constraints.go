@@ -35,15 +35,15 @@ func constraintBlock(ts *db.ExplorationStore) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n\n【操作约束（最高优先级，凌驾于下方一切探索/拓面启发式；每生成一条意图、每执行一个动作前都必须先自检是否违反，违反即不得进行）】：")
+	b.WriteString("\n\n【操作制約（最優先。下のすべての探索/拓面ヒューリスティックに優先する。意図を 1 本生成するたび、動作を 1 つ実行する前に必ず違反がないか自己点検し、違反なら実行しない）】：")
 	if len(allow) > 0 {
-		b.WriteString("\n允许的操作：\n")
+		b.WriteString("\n許可する操作：\n")
 		b.WriteString(strings.Join(allow, "\n"))
 	}
 	if len(deny) > 0 {
-		b.WriteString("\n禁止的操作：\n")
+		b.WriteString("\n禁止する操作：\n")
 		b.WriteString(strings.Join(deny, "\n"))
 	}
-	b.WriteString("\n（发现约束之外的新目标/新端口/新主机，不等于获得授权：除非它落在上述允许范围内，否则记为 out-of-scope 事实并跳过，不得为其派生意图或执行动作。）")
+	b.WriteString("\n（制約の外の新しい目標/ポート/ホストを見つけても認可を得たことにはならない。上記の許可範囲に入らない限り out-of-scope 事実として記して飛ばし、意図を派生したり動作を実行したりしない。）")
 	return b.String()
 }

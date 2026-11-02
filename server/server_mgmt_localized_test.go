@@ -12,9 +12,9 @@ import (
 )
 
 // TestServerMgmtConstantsLocalized pins that every user-facing error/response
-// literal extracted from server_mgmt.go is Korean (Hangul present, no Chinese
-// Han). Reverting any one to Chinese makes assertKoreanError fail on the Han
-// ideograph. assertKoreanError / decodeErrorField are reused from the F3 suite
+// literal extracted from server_mgmt.go is Japanese (Hangul present, no Chinese
+// Han). Reverting any one to Chinese makes assertJapaneseError fail on the Han
+// ideograph. assertJapaneseError / decodeErrorField are reused from the F3 suite
 // (same package server).
 func TestServerMgmtConstantsLocalized(t *testing.T) {
 	cases := map[string]string{
@@ -59,11 +59,11 @@ func TestServerMgmtConstantsLocalized(t *testing.T) {
 		"errMgmtTmplSyntax":         errMgmtTmplSyntax,
 		"errMgmtTmplVarPre":         errMgmtTmplVarPre,
 		"errMgmtTmplVarPost":        errMgmtTmplVarPost,
-		// 書式文字列は実際の整形結果で検査する（韓国語 + verb の保持）。
+		// 書式文字列は実際の整形結果で検査する（日本語 + verb の保持）。
 		"errMgmtAPIReturned": fmt.Sprintf(errMgmtAPIReturned, 404, "detail"),
 	}
 	for label, msg := range cases {
-		assertKoreanError(t, label, msg)
+		assertJapaneseError(t, label, msg)
 	}
 }
 
@@ -72,7 +72,7 @@ func TestServerMgmtConstantsLocalized(t *testing.T) {
 // them).
 func TestServerMgmtAPIReturnedFormat(t *testing.T) {
 	msg := fmt.Sprintf(errMgmtAPIReturned, 404, "boom-body")
-	assertKoreanError(t, "errMgmtAPIReturned", msg)
+	assertJapaneseError(t, "errMgmtAPIReturned", msg)
 	if !strings.Contains(msg, "404") || !strings.Contains(msg, "boom-body") {
 		t.Fatalf("書式文字列はステータスコードと本文を保つべきです: %q", msg)
 	}
@@ -84,7 +84,7 @@ func TestServerMgmtAPIReturnedFormat(t *testing.T) {
 // switch into the overwrite-confirm flow. Drift here silently disables overwrite.
 func TestServerMgmtSkillExistsSentinel(t *testing.T) {
 	msg := errMgmtSkillExistsPre + "my-skill" + errMgmtSkillExistsPost
-	assertKoreanError(t, "skillExists", msg)
+	assertJapaneseError(t, "skillExists", msg)
 	marker := locale.T("すでに存在")
 	if !strings.Contains(msg, marker) {
 		t.Fatalf("フロントのミラーマーカー %q がありません: %q", marker, msg)
@@ -104,7 +104,7 @@ func TestServerMgmtSkillExistsSentinel(t *testing.T) {
 
 // TestServerMgmtPGGate503Localized exercises the real shared DB gate every
 // management handler passes through: with no PostgreSQL handle, pg() writes 503
-// and returns nil. The 503 body must be Korean.
+// and returns nil. The 503 body must be Japanese.
 func TestServerMgmtPGGate503Localized(t *testing.T) {
 	s := &Server{m: &Manager{}} // pg == nil
 	rec := httptest.NewRecorder()
@@ -114,7 +114,7 @@ func TestServerMgmtPGGate503Localized(t *testing.T) {
 	if rec.Code != 503 {
 		t.Fatalf("ステータスコード 503 を期待しましたが %d", rec.Code)
 	}
-	assertKoreanError(t, "pg.503", decodeErrorField(t, rec.Body.Bytes()))
+	assertJapaneseError(t, "pg.503", decodeErrorField(t, rec.Body.Bytes()))
 }
 
 // TestServerMgmtDeleteTaskBadIDLocalized drives pgDeleteTask through its first
@@ -129,7 +129,7 @@ func TestServerMgmtDeleteTaskBadIDLocalized(t *testing.T) {
 		t.Fatalf("ステータスコード 400 を期待しましたが %d (本文 %s)", rec.Code, rec.Body.Bytes())
 	}
 	got := decodeErrorField(t, rec.Body.Bytes())
-	assertKoreanError(t, "deleteTask.badID", got)
+	assertJapaneseError(t, "deleteTask.badID", got)
 	if got != errMgmtTaskIDInvalid {
 		t.Fatalf("errMgmtTaskIDInvalid と一致すべきです: %q", got)
 	}
@@ -146,7 +146,7 @@ func TestServerMgmtListModelsNoKeyLocalized(t *testing.T) {
 		t.Fatalf("ステータスコード 200 を期待しましたが %d", rec.Code)
 	}
 	got := decodeErrorField(t, rec.Body.Bytes())
-	assertKoreanError(t, "listModels.noKey", got)
+	assertJapaneseError(t, "listModels.noKey", got)
 	if got != errMgmtNoAPIKey {
 		t.Fatalf("errMgmtNoAPIKey と一致すべきです: %q", got)
 	}
@@ -159,25 +159,25 @@ func TestServerMgmtValidateTemplateLocalized(t *testing.T) {
 	if msg := validateTemplate("{{", nil); msg == "" {
 		t.Fatal("壊れたテンプレートはエラー文言を返すべきです")
 	} else {
-		assertKoreanError(t, "validateTemplate.syntax", msg)
+		assertJapaneseError(t, "validateTemplate.syntax", msg)
 	}
 	msg := validateTemplate("{{.Bogus}}", nil)
 	if msg == "" {
 		t.Fatal("許可リストにない変数はエラー文言を返すべきです")
 	}
-	assertKoreanError(t, "validateTemplate.var", msg)
+	assertJapaneseError(t, "validateTemplate.var", msg)
 	if !strings.Contains(msg, "Bogus") {
 		t.Fatalf("変数名がメッセージに含まれるべきです: %q", msg)
 	}
 }
 
 // TestServerMgmtGlobalPromptVarsLocalized pins the template-variable catalog help
-// text (rendered in the prompt editor's variable palette) as Korean.
+// text (rendered in the prompt editor's variable palette) as Japanese.
 func TestServerMgmtGlobalPromptVarsLocalized(t *testing.T) {
 	if len(globalPromptVars) == 0 {
 		t.Fatal("globalPromptVars が空です")
 	}
 	for _, v := range globalPromptVars {
-		assertKoreanError(t, "globalPromptVar."+v.Name, v.Description)
+		assertJapaneseError(t, "globalPromptVar."+v.Name, v.Description)
 	}
 }

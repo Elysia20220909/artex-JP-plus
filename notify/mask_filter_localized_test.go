@@ -7,9 +7,9 @@ import (
 )
 
 // F4 ⑥: notify/mask.go・filter.go のユーザー向け文言（通知チャネル設定を保存・更新するとき
-// server/notify_api.go が writeErr(400) でそのまま返す検証エラー）が韓国語で
+// server/notify_api.go が writeErr(400) でそのまま返す検証エラー）が日本語で
 // 漢字がないことをピン留めする。channel.go はユーザー向け文言がなく（すべてコメント）対象では
-// ない。hasHan / hasHangul / assertKorean は notify_localized_test.go に定義されている。
+// ない。hasHan / hasHangul / assertJapanese は notify_localized_test.go に定義されている。
 
 // TestFilterValidateLocalized は min_severity を誤って入れたときの検証エラーを検査する。
 // このエラーは保存・更新経路（server/notify_api.go:264・369）で 400 として見える。
@@ -18,7 +18,7 @@ func TestFilterValidateLocalized(t *testing.T) {
 	if err == nil {
 		t.Fatal("不正な最小深刻度なのにエラーがありません")
 	}
-	assertKorean(t, "Filter.Validate", err.Error())
+	assertJapanese(t, "Filter.Validate", err.Error())
 	// low/medium/high/critical は設定 enum なので原文のまま残らなければならない。
 	for _, tok := range []string{"low", "medium", "high", "critical"} {
 		if !strings.Contains(err.Error(), tok) {
@@ -41,7 +41,7 @@ func TestPrepareConfigUpdateUnknownKindLocalized(t *testing.T) {
 	if err == nil {
 		t.Fatal("未登録のチャネル種別なのにエラーがありません")
 	}
-	assertKorean(t, "PrepareConfigUpdate unknown kind", err.Error())
+	assertJapanese(t, "PrepareConfigUpdate unknown kind", err.Error())
 }
 
 // TestDestinationChangedErrorLocalized は実際の経路で ErrDestinationChangedWithoutCredentials
@@ -62,7 +62,7 @@ func TestDestinationChangedErrorLocalized(t *testing.T) {
 	if !errors.As(err, &de) {
 		t.Fatalf("期待したエラー型ではありません: %T", err)
 	}
-	assertKorean(t, "ErrDestinationChangedWithoutCredentials", err.Error())
+	assertJapanese(t, "ErrDestinationChangedWithoutCredentials", err.Error())
 	// 変わった宛先キーと欠けた資格情報キーの名前は設定フィールド名なので、メッセージにそのまま入らなければならない。
 	if !strings.Contains(err.Error(), "url") || !strings.Contains(err.Error(), "headers") {
 		t.Errorf("フィールドのキー名が欠けています: %q", err.Error())
@@ -79,7 +79,7 @@ func TestRejectMaskedInContainersLocalized(t *testing.T) {
 	if err == nil {
 		t.Fatal("構造体の内部にマスキングセンチネルを入れたのにエラーがありません")
 	}
-	assertKorean(t, "rejectMaskedInContainers", err.Error())
+	assertJapanese(t, "rejectMaskedInContainers", err.Error())
 	// センチネルリテラル（__masked__）は、どの値が問題か運用者が分かるようメッセージに表示される。
 	if !strings.Contains(err.Error(), MaskedPrefix) {
 		t.Errorf("マスキングセンチネルがメッセージにありません: %q", err.Error())

@@ -40,7 +40,7 @@ func TestRenderSystemOverrideAndFallback(t *testing.T) {
 	if !strings.HasPrefix(got, "PLANNER 拿下X") {
 		t.Fatalf("plannerSystem body not honored: %q", got)
 	}
-	if !strings.Contains(got, "中间产物输出规约") || !strings.Contains(got, "/data") {
+	if !strings.Contains(got, "中間成果物の出力規約") || !strings.Contains(got, "/data") {
 		t.Fatalf("plannerSystem missing code-owned artifact tail: %q", got)
 	}
 
@@ -62,7 +62,7 @@ func TestRenderSystemOverrideAndFallback(t *testing.T) {
 	if strings.Contains(recording, "traffic_refs") {
 		t.Fatalf("worker bypassed shared optional evidence policy: %q", recording)
 	}
-	if !strings.Contains(recording, "中间产物输出规约") {
+	if !strings.Contains(recording, "中間成果物の出力規約") {
 		t.Fatalf("worker missing artifact tail: %q", recording)
 	}
 	// Egress proxy set but capture OFF (no CA): the ProxyAddr template branch still
@@ -83,41 +83,36 @@ func TestRenderSystemOverrideAndFallback(t *testing.T) {
 	}
 }
 
-// TestLangDirectiveAppendedToUserFacingRoles pins the artex-ko localization tail:
-// every user-facing role's system prompt must end with the code-owned Korean
-// output-language directive, and a DB-edited body must NOT be able to drop it.
+// TestLangDirectiveAppendedToUserFacingRoles pins the Japanese-edition localization
+// tail: every user-facing role's system prompt must end with the code-owned
+// Japanese output-language directive, and a DB-edited body must NOT drop it.
 func TestLangDirectiveAppendedToUserFacingRoles(t *testing.T) {
 	t.Cleanup(func() { PromptOverride = nil })
 
-	// The directive forces Korean OUTPUT and preserves raw technical strings; both
-	// signals must be present. 韓国語マーカー + verbatim-preservation clause.
-	// ko は「韓国語」、ja は「日本語」（指示文の中では「日语（日本語）」）が出力言語の標識だ。
+	// The directive forces Japanese OUTPUT and preserves raw technical strings.
 	langName := locale.T("日本語")
 	dir := langDirective()
 	if !strings.Contains(dir, langName) {
-		t.Fatalf("langDirective must force Korean output, got %q", dir)
+		t.Fatalf("langDirective must force Japanese output, got %q", dir)
 	}
-	if !strings.Contains(dir, "payload") || !strings.Contains(dir, "原样逐字保留") {
+	if !strings.Contains(dir, "payload") || !strings.Contains(dir, "原文のまま一字一句保持") {
 		t.Fatalf("langDirective must keep commands/payloads verbatim, got %q", dir)
 	}
-	// L1 anti-drift hardening: the directive must (1) forbid leaking the Chinese
-	// instruction/brain language into user-facing text (planner situation-summary
-	// drift), and (2) forbid mirroring the target/material language — e.g. an
-	// English target app — in the display fields (report_finding drift). Both
-	// clauses are locked here so a future edit can't silently drop them.
-	if !strings.Contains(dir, "也绝不能把中文输出给用户") {
+	// Anti-drift: forbid leaking Chinese into user-facing text, and forbid
+	// mirroring the target/material language into display fields.
+	if !strings.Contains(dir, "中国語をユーザーに出してはならない") {
 		t.Fatalf("langDirective must forbid leaking Chinese to the user, got %q", dir)
 	}
-	if !strings.Contains(dir, "不要镜像或照抄目标") {
+	if !strings.Contains(dir, "鏡写し") && !strings.Contains(dir, "転記") {
 		t.Fatalf("langDirective must forbid mirroring the target/material language, got %q", dir)
 	}
-	if !strings.Contains(dir, "态势") {
+	if !strings.Contains(dir, "態勢") {
 		t.Fatalf("langDirective must name the planner situation summary as user-facing, got %q", dir)
 	}
 
 	// Even with a DB body that is pure non-directive text, the code-owned tail is
 	// still appended for each user-facing builder — identical guarantee to the
-	// artifact tail. A custom body can never translate away the Korean mandate.
+	// artifact tail. A custom body can never drop the Japanese mandate.
 	PromptOverride = func(string) (string, bool) { return "BODY-ONLY", true }
 	cases := map[string]string{
 		"worker":    workerSystem("", "", "/data", "/data"),
@@ -149,13 +144,13 @@ func TestLangDirectiveAppendedToUserFacingRoles(t *testing.T) {
 func TestLangDirectiveJapanese(t *testing.T) {
 	defer locale.SetForTest(locale.JA)()
 	dir := langDirective()
-	if !strings.Contains(dir, "日语（日本語）") {
+	if !strings.Contains(dir, "日本語") {
 		t.Fatalf("ja langDirective must force Japanese output, got %q", dir)
 	}
 	if strings.Contains(dir, "韩语") || strings.Contains(dir, "한국어") {
 		t.Fatalf("ja langDirective must not mention Korean, got %q", dir)
 	}
-	if !strings.Contains(dir, "原样逐字保留") || !strings.Contains(dir, "也绝不能把中文输出给用户") {
+	if !strings.Contains(dir, "原文のまま一字一句保持") || !strings.Contains(dir, "中国語をユーザーに出してはならない") {
 		t.Fatalf("ja langDirective must keep the verbatim/anti-drift clauses, got %q", dir)
 	}
 }

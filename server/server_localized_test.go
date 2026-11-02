@@ -8,18 +8,18 @@ import (
 	"testing"
 )
 
-// server.go のユーザー向け応答を韓国語のまま維持する回帰防御テストである（F3b-server.go +
-// F34）。韓国語判定は F3a の assertKoreanError（ハングルを含み、中国語の漢字は 0）を、応答本文の
+// server.go のユーザー向け応答を日本語のまま維持する回帰防御テストである（F3b-server.go +
+// F34）。日本語判定は F3a の assertJapaneseError（日本語で、簡体字の中国語は 0）を、応答本文の
 // 抽出は task_categories テストの decodeErrorField を再利用する（同じ package server）。
 // 範囲は ① F3b: writeErr 24 箇所 + validateTaskProfileIDs が writeErr で出す
 // fmt.Errorf 2 箇所、② F34: writeErr を通らないユーザー露出 5 箇所（chatUnavailableReason
 // の return 3 種 + testLLM・ウェブ検索プローブの writeJSON error 2 種）、③ F34(d): ルールモード
-// チャット fallbackChat の応答 3 種（確認 2 種 + 現状要約）と韓国語トリガー別名（意図/ヒント）の認識
+// チャット fallbackChat の応答 3 種（確認 2 種 + 現状要約）と日本語トリガー別名（意図/ヒント）の認識
 // である。エージェントに渡すプロンプト・ツール説明・seed 意図の要約・既定タイトル（未命名任务）・ログは
 // 原文保持なので、このテストの対象ではない。
 
-// TestServerErrorConstantsLocalized は、応答定数がすべて韓国語であることを断言する。書式文字列の
-// 定数（%d を含む）は実際に整形した結果でも一緒に検査し、置換値が入っても韓国語が壊れない
+// TestServerErrorConstantsLocalized は、応答定数がすべて日本語であることを断言する。書式文字列の
+// 定数（%d を含む）は実際に整形した結果でも一緒に検査し、置換値が入っても日本語が壊れない
 // ことを確認する。
 func TestServerErrorConstantsLocalized(t *testing.T) {
 	plain := map[string]string{
@@ -50,7 +50,7 @@ func TestServerErrorConstantsLocalized(t *testing.T) {
 		"fallback_hint":   fallbackHintRecorded,
 	}
 	for label, msg := range plain {
-		assertKoreanError(t, label, msg)
+		assertJapaneseError(t, label, msg)
 	}
 
 	formatted := map[string]string{
@@ -62,7 +62,7 @@ func TestServerErrorConstantsLocalized(t *testing.T) {
 		"fallback_status": fmt.Sprintf(fallbackChatStatus, 3, 2, 1),
 	}
 	for label, msg := range formatted {
-		assertKoreanError(t, label, msg)
+		assertJapaneseError(t, label, msg)
 	}
 }
 
@@ -248,13 +248,13 @@ func TestServerHandlersResponsesLocalized(t *testing.T) {
 			if got != c.want {
 				t.Fatalf("応答文言 = %q, 期待 = %q", got, c.want)
 			}
-			assertKoreanError(t, c.name, got)
+			assertJapaneseError(t, c.name, got)
 		})
 	}
 }
 
 // TestChatUnavailableReasonLocalized は、F34(a) の chatUnavailableReason() がユーザーに
-// 実際に返す理由が韓国語の定数につながっていることを確認する。pg が nil なら（テストに
+// 実際に返す理由が日本語の定数につながっていることを確認する。pg が nil なら（テストに
 // DB がない）「準備ができていない」経路へすぐ落ちるので、その return が errChatLLMNotReady であることを
 // 断言する（定数を中国語に戻すと壊れる = 敵対的な非空虚性）。残りの 2 つの理由（設定なし・有効な
 // 設定なし）は pg（DB）が必要な分岐なので、上の定数断言でピン留めする。
@@ -264,7 +264,7 @@ func TestChatUnavailableReasonLocalized(t *testing.T) {
 	if got != errChatLLMNotReady {
 		t.Fatalf("chatUnavailableReason() = %q, 期待 = %q", got, errChatLLMNotReady)
 	}
-	assertKoreanError(t, "chat_not_ready", got)
+	assertJapaneseError(t, "chat_not_ready", got)
 }
 
 // TestFallbackCommandParsing は、ルールモードチャットのトリガーキーワード解析（fallbackCommand）が日本語の

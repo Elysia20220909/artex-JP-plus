@@ -103,7 +103,7 @@ func TestTaskContextHeaderTruncatesLongGoal(t *testing.T) {
 // トランスクリプトにも出る二重用途なので、BRIEF 境界 #1（頭脳は翻訳しない — ベンチマーク動作の保持）に
 // 従い翻訳してはならない。上のマージ／ヘッダー動作テストは `【任务 #`・`── 触发 `・`共 N 个任务` を
 // すでにピンしているが、タスクコンテキストヘッダーの目標フレーミングと by-task マージ案内はまだ未ピンなので、
-// ここで補う（偶発的な韓国語化の逆回帰ガード · conversations.go の保持コメントと対）。
+// ここで補う（偶発的な日本語化の逆回帰ガード · conversations.go の保持コメントと対）。
 func TestTriggerSynthesisChineseFramingPreserved(t *testing.T) {
 	// タスクコンテキストヘッダーの目標フレーミング（（目标：…））を保持する — 入力に CJK を入れず、フレーミングだけを検証する。
 	if h := taskContextHeader(7, "d", "g"); !strings.Contains(h, "（目标：") {

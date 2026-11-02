@@ -138,16 +138,16 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 						"description": "资产类型",
 					},
 					// root_domain / subdomain
-					"domain":      str("根域名或子域名（root_domain/subdomain 必填）"),
-					"icp":         str("ICP 备案号（可选）"),
-					"record_type": str("DNS 解析类型：A/AAAA/CNAME/MX 等（subdomain 可选）"),
+					"domain":      str("ルートドメインまたはサブドメイン（root_domain/subdomain 必須）"),
+					"icp":         str("ICP 届出番号（任意）"),
+					"record_type": str("DNS 解決タイプ: A/AAAA/CNAME/MX など（subdomain 任意）"),
 					"record_value": map[string]any{
 						"type":        "array",
 						"items":       map[string]any{"type": "string"},
 						"description": "DNS 解析值列表（subdomain 可选，如 [\"1.2.3.4\",\"2.3.4.5\"]）",
 					},
 					// ip
-					"ip": str("IP 地址，必须是 IPv4/IPv6 地址，不能填主机名（主机名请用 type=subdomain 的 domain 字段）；ip 类型必填；service/endpoint 类型可填，用于关联 IP"),
+					"ip": str("IP アドレス。IPv4/IPv6 必須でホスト名は不可（ホスト名は type=subdomain の domain フィールド）。ip タイプは必須。service/endpoint タイプは任意で、IP 関連付けに使う"),
 					"bound_domains": map[string]any{
 						"type":        "array",
 						"items":       map[string]any{"type": "string"},
@@ -158,25 +158,25 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 						"description": "开放端口列表（ip 类型可选）",
 						"items": obj(map[string]any{
 							"port":    intp("端口号"),
-							"service": str("服务名称，如 http/ssh/mysql 等（可选）"),
+							"service": str("サービス名。例 http/ssh/mysql（任意）"),
 						}, "port"),
 					},
 					// app
-					"app_name":    str("应用名称（app 类型必填）"),
-					"bundle_id":   str("Bundle ID（app 类型可选）"),
-					"category":    str("应用分类（可选）"),
-					"description": str("应用描述（可选）"),
-					"app_icp":     str("应用 ICP 备案（可选）"),
+					"app_name":    str("アプリ名（app タイプ必須）"),
+					"bundle_id":   str("Bundle ID（app タイプ任意）"),
+					"category":    str("アプリ分類（任意）"),
+					"description": str("アプリ説明（任意）"),
+					"app_icp":     str("アプリ ICP 届出（任意）"),
 					"company_id":  intp("归属企业 id（app 类型可选；app 无法靠 scope 自动归因，需显式指定。id 由 add_company_scope 返回）"),
 					// service (http)
-					"url":         str("完整 URL，含协议和端口（HTTP 服务必填；service_type 自动设为 http）"),
+					"url":         str("完全な URL（プロトコルとポートを含む。HTTP サービス必須。service_type は自動で http）"),
 					"status_code": intp("HTTP 响应状态码，如 200/301/403/404（可选）"),
 					"content_length": map[string]any{
 						"type":        "integer",
 						"description": "HTTP 响应体字节数（可选）",
 					},
-					"page_title":   str("页面 <title> 内容（可选）"),
-					"favicon_mmh3": str("favicon MMH3 哈希（可选）"),
+					"page_title":   str("ページ <title> の内容（任意）"),
+					"favicon_mmh3": str("favicon MMH3 ハッシュ（任意）"),
 					"technologies": map[string]any{
 						"type":        "array",
 						"items":       map[string]any{"type": "string"},
@@ -188,10 +188,10 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 						"items":       map[string]any{"type": "object"},
 					},
 					// service (other，非 HTTP)
-					"service_name": str("服务名称，如 ssh/mysql/redis（service 非 HTTP 时必填）"),
+					"service_name": str("サービス名。例 ssh/mysql/redis（service が非 HTTP のとき必須）"),
 					"port":         intp("端口号（service 非 HTTP 时必填）"),
 					// endpoint
-					"method": str("HTTP 方法：GET/POST/PUT/PATCH/DELETE 等（endpoint 必填）"),
+					"method": str("HTTP メソッド: GET/POST/PUT/PATCH/DELETE など（endpoint 必須）"),
 					"params": map[string]any{
 						"type":        "array",
 						"description": "请求参数列表，每条含 location(query/body/header/path)/name/value/type（可选，追加不覆盖）",
@@ -202,7 +202,7 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 		}, "assets"),
 		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
 			if t.as == nil {
-				return actool.Errorf("insert_assets 未启用: AssetStore 未初始化"), nil
+				return actool.Errorf("insert_assets は有効ではありません: AssetStore が未初期化です"), nil
 			}
 			var a struct {
 				Assets []assetInputItem `json:"assets"`
@@ -244,7 +244,7 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 				if d := db.EvaluateAssetGate(blockRules, allowRules, domains, ips, urls); !d.Allowed {
 					errs = append(errs, errEntry{
 						Index: i,
-						Error: fmt.Sprintf("资产 %s %s，已禁止插入", assetInputLabel(item), d.Reason),
+						Error: fmt.Sprintf("資産 %s %s。挿入は禁止されています", assetInputLabel(item), d.Reason),
 					})
 					continue
 				}
@@ -348,7 +348,7 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 					}
 					summary := "Agent 通过 insert_assets 登记"
 					if t.ownerNode > 0 {
-						summary = fmt.Sprintf("Worker 意图 #%d 通过 insert_assets 登记", t.ownerNode)
+						summary = fmt.Sprintf("Worker 意図 #%d が insert_assets で登録", t.ownerNode)
 					}
 					_ = t.as.SetTaskAssetSource(taskID, id, "agent", summary, sourceNodeID)
 				}
@@ -383,14 +383,14 @@ func (t *ToolSet) addCompanyScope() actool.CoreTool {
 			"务必给 reason 说明归属依据(whois/证书/ASN 等)。\n"+
 			"护栏：拒绝裸 TLD 与过宽网段(IPv4前缀需为/16-/32、IPv6前缀需为/32-/128)，非法行会被跳过并在 errors 返回。",
 		obj(map[string]any{
-			"company": str("公司名(不存在则新建、存在则复用；名称唯一)"),
-			"scope":   str("资产范围，一行一条：域名 / URL / IP / CIDR / ICP备案 / 企业关键词"),
-			"reason":  str("归属依据(证据/来源)，务必填写"),
-			"logo":    str("公司图标 URL(可选；仅新建公司时生效)"),
+			"company": str("会社名（なければ新規、あれば再利用。名前は一意）"),
+			"scope":   str("資産範囲。1 行 1 条: ドメイン / URL / IP / CIDR / ICP届出 / 企業キーワード"),
+			"reason":  str("帰属根拠（証跡/出所）。必ず記入"),
+			"logo":    str("会社アイコン URL（任意。新規会社のときだけ有効）"),
 		}, "company", "scope"),
 		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
 			if t.cs == nil {
-				return actool.Errorf("add_company_scope 未启用: CompanyStore 未初始化"), nil
+				return actool.Errorf("add_company_scope は有効ではありません: CompanyStore が未初期化です"), nil
 			}
 			var a struct {
 				Company string `json:"company"`
@@ -402,11 +402,11 @@ func (t *ToolSet) addCompanyScope() actool.CoreTool {
 				return actool.Errorf(err.Error()), nil
 			}
 			if strings.TrimSpace(a.Company) == "" {
-				return actool.Errorf("company 不能为空"), nil
+				return actool.Errorf("company は空にできません"), nil
 			}
 			companyID, _, err := t.cs.UpsertCompany(a.Company, a.Logo)
 			if err != nil {
-				return actool.Errorf("创建/获取公司失败: " + err.Error()), nil
+				return actool.Errorf("会社の作成/取得に失敗: " + err.Error()), nil
 			}
 			lines := splitLines(a.Scope)
 			added, skipped, invalid, errMsgs := t.cs.AddScope(companyID, lines, a.Reason)
@@ -439,15 +439,15 @@ func (t *ToolSet) addTaskScope() actool.CoreTool {
 		obj(map[string]any{
 			"entries": map[string]any{"type": "array", "description": "批量：[{kind, value}]。kind∈company/root_domain/subdomain/ip/cidr/icp/keyword。", "items": map[string]any{"type": "object"}},
 			"kind":    str("[单条] company / root_domain / subdomain / ip / cidr / icp / keyword"),
-			"value":   str("[单条] 公司名或id / 域名 / IP / CIDR / ICP / 关键词"),
-			"reason":  str("加入依据(用于审计)，务必填写"),
+			"value":   str("[単条] 会社名または id / ドメイン / IP / CIDR / ICP / キーワード"),
+			"reason":  str("追加根拠（監査用）。必ず記入"),
 		}),
 		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
 			if t.as == nil {
-				return actool.Errorf("add_task_scope 未启用: AssetStore 未初始化"), nil
+				return actool.Errorf("add_task_scope は有効ではありません: AssetStore が未初期化です"), nil
 			}
 			if t.taskID <= 0 {
-				return actool.Errorf("add_task_scope 需要任务上下文(当前无 task)"), nil
+				return actool.Errorf("add_task_scope にはタスクコンテキストが必要です（現在 task がありません）"), nil
 			}
 			type scopeEntry struct {
 				Kind  string `json:"kind"`
@@ -491,16 +491,16 @@ func (t *ToolSet) listUntestedAssets() actool.CoreTool {
 			"可选按资产类型过滤：root_domain/subdomain/service/app/endpoint/ip。\n"+
 			"分页：page 从 1 起、page_size 默认 10。返回 {assets:[{id,type,label}], total, page, page_size}。仅任务上下文可用。",
 		obj(map[string]any{
-			"type":      str("资产类型过滤（可选）：root_domain/subdomain/service/app/endpoint/ip"),
+			"type":      str("資産タイプのフィルタ（任意）: root_domain/subdomain/service/app/endpoint/ip"),
 			"page":      intp("页码，从 1 起（默认 1）"),
 			"page_size": intp("每页数量（默认 10）"),
 		}),
 		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
 			if t.as == nil {
-				return actool.Errorf("list_untested_assets 未启用: AssetStore 未初始化"), nil
+				return actool.Errorf("list_untested_assets は有効ではありません: AssetStore が未初期化です"), nil
 			}
 			if t.taskID <= 0 || t.ts == nil {
-				return actool.Errorf("list_untested_assets 需要任务上下文"), nil
+				return actool.Errorf("list_untested_assets にはタスクコンテキストが必要です"), nil
 			}
 			var a struct {
 				Type     string `json:"type"`
@@ -537,7 +537,7 @@ func (t *ToolSet) listAssets() actool.CoreTool {
 			"示例：status_code>=400 AND technology=shiro ；(port==80 OR port==443) AND technology=nginx",
 		obj(map[string]any{
 			"dsl":    str(`DSL 查询表达式（语法/字段见工具描述）。未传 id/ids 时必须非空。`),
-			"type":   str("资产类型过滤：root_domain|ip|subdomain|app|service|endpoint（独立字段，可与 dsl 叠加；单独 type 不足以查询，仍需 dsl）"),
+			"type":   str("資産タイプのフィルタ: root_domain|ip|subdomain|app|service|endpoint（独立フィールド。dsl と重ね可。type だけでは不足で dsl も必要）"),
 			"id":     intp("直接按单个资产 id 取（可选，与 dsl/type 互斥）"),
 			"ids":    map[string]any{"type": "array", "items": map[string]any{"type": "integer"}, "description": "直接按多个资产 id 取（可选，与 dsl/type 互斥）"},
 			"limit":  intp("返回上限，默认 10（可选）"),
@@ -545,7 +545,7 @@ func (t *ToolSet) listAssets() actool.CoreTool {
 		}),
 		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
 			if t.as == nil {
-				return actool.Errorf("list_assets 未启用: AssetStore 未初始化"), nil
+				return actool.Errorf("list_assets は有効ではありません: AssetStore が未初期化です"), nil
 			}
 			var a struct {
 				DSL    string  `json:"dsl"`
@@ -570,7 +570,7 @@ func (t *ToolSet) listAssets() actool.CoreTool {
 			case a.DSL != "":
 				assets, err = t.as.QueryDSLInScope(a.DSL, a.Type, t.taskID, a.Limit, a.Offset)
 			default:
-				return actool.Errorf("未传 id/ids 时 dsl 不能为空：不允许无条件查询全部资产，请提供查询条件"), nil
+				return actool.Errorf("id/ids を渡さないとき dsl は空にできません。無条件での全資産照会は不可です。照会条件を指定してください"), nil
 			}
 			if err != nil {
 				return actool.Errorf("DSL 错误: " + err.Error()), nil
@@ -591,11 +591,11 @@ func (t *ToolSet) listCompanies() actool.CoreTool {
 			"拿到 company_id（insert_assets 关联 app、list_assets 按 company_id 过滤时用）。"+
 			"可选 search 按公司名模糊过滤(不区分大小写)，留空返回全部。",
 		obj(map[string]any{
-			"search": str("按公司名模糊过滤(可选，不区分大小写)；留空返回全部"),
+			"search": str("会社名のあいまいフィルタ（任意。大文字小文字を区別しない）。空なら全部を返す"),
 		}),
 		func(_ context.Context, in json.RawMessage) (actool.Result, error) {
 			if t.cs == nil {
-				return actool.Errorf("list_companies 未启用: CompanyStore 未初始化"), nil
+				return actool.Errorf("list_companies は有効ではありません: CompanyStore が未初期化です"), nil
 			}
 			var a struct {
 				Search string `json:"search"`
@@ -603,7 +603,7 @@ func (t *ToolSet) listCompanies() actool.CoreTool {
 			_ = json.Unmarshal(in, &a)
 			cos, err := t.cs.ListCompanies()
 			if err != nil {
-				return actool.Errorf("查询公司失败: " + err.Error()), nil
+				return actool.Errorf("会社の照会に失敗: " + err.Error()), nil
 			}
 			q := strings.ToLower(strings.TrimSpace(a.Search))
 			type companyOut struct {

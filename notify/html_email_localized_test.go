@@ -7,23 +7,23 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// このファイルは F4 ③（メール本文・HTML テンプレート）の韓国語化を回帰から守る。
+// このファイルは F4 ③（メール本文・HTML テンプレート）の日本語化を回帰から守る。
 // html.go のラベルと email.go の検証エラーが中国語に戻れば捉える。
-// ヘルパー hasHan・hasHangul・assertKorean は notify_localized_test.go にある（同じパッケージ）。
+// ヘルパー hasHan・hasHangul・assertJapanese は notify_localized_test.go にある（同じパッケージ）。
 //
 // データ（件名・種類・資産・概要）はすべて ASCII にする。そうすれば「出力全体が漢字 0」
 // という断定が、コンテンツではなく骨格ラベルの回帰だけを正確に捉えられる。深刻度・状態の
-// ラベルは F4 ①ですでに韓国語なので、出力にハングルとして現れ（漢字ではない）、断定を通過する。
+// ラベルは F4 ①ですでに日本語なので、出力に日本語として現れ（簡体字ではない）、断定を通過する。
 
 // TestHTMLItemLabelsLocalized は単件メール本文のすべてのラベル分岐をオンにしたあと、
-// 骨格が韓国語で中国語の漢字がないことを確認する。
+// 骨格が日本語で中国語の漢字がないことを確認する。
 func TestHTMLItemLabelsLocalized(t *testing.T) {
 	m := Message{
 		HomeURL: "https://example.com/panel",
 		Items: []Item{{
 			Name:       "sqli-login", // Title() = Name
 			VulnClass:  "injection",  // Title() と異なるときだけ種類の行が描画される
-			Severity:   "high",       // SeverityLabel の結果はハングル（漢字ではない）
+			Severity:   "high",       // SeverityLabel の結果は日本語（簡体字ではない）
 			Summary:    "login form is injectable",
 			Assets:     []string{"host-a.example.com"},
 			DetailURL:  "https://example.com/f/1",
@@ -45,12 +45,12 @@ func TestHTMLItemLabelsLocalized(t *testing.T) {
 }
 
 // TestHTMLBatchIntroLocalized は複数件（digest）前文の二つの分岐（時間窓の有無）が
-// 韓国語で描画されることを確認する。
+// 日本語で描画されることを確認する。
 func TestHTMLBatchIntroLocalized(t *testing.T) {
 	items := []Item{{Name: "a", Severity: "high"}, {Name: "b", Severity: "low"}}
 
 	withWindow := htmlBatchIntro(Message{Batch: true, WindowMinutes: 30, Items: items})
-	assertKorean(t, "htmlBatchIntro(時間窓)", withWindow)
+	assertJapanese(t, "htmlBatchIntro(時間窓)", withWindow)
 	for _, want := range []string{locale.T("直近30分間"), locale.T("新規脆弱性"), locale.T("2件")} {
 		if !strings.Contains(withWindow, want) {
 			t.Errorf("時間窓の前文に %q がありません: %q", want, withWindow)
@@ -58,7 +58,7 @@ func TestHTMLBatchIntroLocalized(t *testing.T) {
 	}
 
 	noWindow := htmlBatchIntro(Message{Batch: true, WindowMinutes: 0, Items: items})
-	assertKorean(t, "htmlBatchIntro(時間窓なし)", noWindow)
+	assertJapanese(t, "htmlBatchIntro(時間窓なし)", noWindow)
 	if !strings.Contains(noWindow, locale.T("新規脆弱性 2件")) {
 		t.Errorf("時間窓のない前文は %q を含むべきです: %q", locale.T("新規脆弱性 2件"), noWindow)
 	}
@@ -67,7 +67,7 @@ func TestHTMLBatchIntroLocalized(t *testing.T) {
 	}
 }
 
-// TestEmailValidateLocalized は SMTP 設定の検証エラー四種が韓国語で、
+// TestEmailValidateLocalized は SMTP 設定の検証エラー四種が日本語で、
 // 各エラーがどのフィールドの問題かを伝えることを確認する。このメッセージは通知チャネルを
 // 設定するユーザーにそのまま表示される。
 func TestEmailValidateLocalized(t *testing.T) {
@@ -87,7 +87,7 @@ func TestEmailValidateLocalized(t *testing.T) {
 			if err == nil {
 				t.Fatalf("検証は失敗すべきです: %v", tc.cfg)
 			}
-			assertKorean(t, "Validate("+tc.name+")", err.Error())
+			assertJapanese(t, "Validate("+tc.name+")", err.Error())
 			if !strings.Contains(err.Error(), tc.substr) {
 				t.Errorf("エラーメッセージに %q があるべきです。受け取った値 %q", tc.substr, err.Error())
 			}

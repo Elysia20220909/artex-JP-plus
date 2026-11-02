@@ -9,8 +9,8 @@ import (
 	"github.com/Autumn-27/artex/db"
 )
 
-// engine.go のタスク制御・意図介入のエラーのうち「利用者に見える」文言を韓国語のまま保つ回帰
-// 防御テストである。韓国語の判定は F3a が作った assertKoreanError（ハングルを含む・中国語の漢字 0）を
+// engine.go のタスク制御・意図介入のエラーのうち「利用者に見える」文言を日本語のまま保つ回帰
+// 防御テストである。日本語の判定は F3a が作った assertJapaneseError（日本語・簡体字の中国語 0）を
 // 再利用する。
 //
 // 呼び出しグラフの判定（engine.go の定数ブロックのコメントを参照）:
@@ -24,7 +24,7 @@ import (
 //     テストの対象ではない。
 
 // TestControlWorkNoRunningWorkErrorLocalized は、実行中の work がないとき ControlWork が
-// 実際に韓国語のエラーを返すかを、DB・エンジンなしで直接動かす。run==nil の分岐は e.work マップだけを
+// 実際に日本語のエラーを返すかを、DB・エンジンなしで直接動かす。run==nil の分岐は e.work マップだけを
 // 見るので NewEngine(nil) で最後まで到達する。%w で errWorkControlConflict センチネルを包むので、
 // errors.Is の関係も一緒に保たれるかを確認する。誰かがこのリテラルを中国語に戻すと失敗する。
 func TestControlWorkNoRunningWorkErrorLocalized(t *testing.T) {
@@ -36,7 +36,7 @@ func TestControlWorkNoRunningWorkErrorLocalized(t *testing.T) {
 	if !errors.Is(err, errWorkControlConflict) {
 		t.Fatalf("errors.Is(err, errWorkControlConflict) = false, err=%v", err)
 	}
-	assertKoreanError(t, "control_work_no_running", err.Error())
+	assertJapaneseError(t, "control_work_no_running", err.Error())
 }
 
 // TestEngineUserFacingErrorsLocalized は、エンジン/DB ゲートやゴルーチンのタイミングの後ろにあって最後まで
@@ -51,6 +51,6 @@ func TestEngineUserFacingErrorsLocalized(t *testing.T) {
 		{"detached_worker_not_ready", errDetachedWorkerNotReady},
 		{"detached_state_conflict", fmt.Errorf(errIntentCtrlStateConflictFmt, db.ErrIntentStateConflict).Error()},
 	} {
-		assertKoreanError(t, c.label, c.msg)
+		assertJapaneseError(t, c.label, c.msg)
 	}
 }

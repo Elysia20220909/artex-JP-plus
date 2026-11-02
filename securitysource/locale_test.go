@@ -16,6 +16,6 @@ func TestFileConfigValidationJapanese(t *testing.T) {
 		t.Fatalf("want ErrInvalid, got %v", err)
 	}
 	if strings.ContainsAny(err.Error()[len(ErrInvalid.Error()):], "가나다라마바사아자차카타파하") {
-		t.Fatalf("ja validation detail must not contain Korean: %v", err)
+		t.Fatalf("ja validation detail must not contain Japanese: %v", err)
 	}
 }

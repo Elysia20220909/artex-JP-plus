@@ -9,32 +9,32 @@ import (
 	"testing"
 )
 
-// F3b(update.go): セルフアップデートエンドポイントのユーザー向け文言が韓国語であることを守る回帰テスト。
+// F3b(update.go): セルフアップデートエンドポイントのユーザー向け文言が日本語であることを守る回帰テスト。
 // フロントエンド（system/settings の update-card）が progress.message・reason・writeErr の本文をそのまま
 // 描画するので、この文言が中国語に戻るとアップデート画面に中国語のトーストと進行メッセージが再び出る。
-// assertKoreanError・decodeErrorField ヘルパーは、先行する F3b テストファイル（同じ package server）から再利用する。
+// assertJapaneseError・decodeErrorField ヘルパーは、先行する F3b テストファイル（同じ package server）から再利用する。
 
 func TestUpdateMessageConstantsLocalized(t *testing.T) {
-	assertKoreanError(t, "updateMsgPreparing", updateMsgPreparing)
-	assertKoreanError(t, "updateMsgFailed", updateMsgFailed)
-	assertKoreanError(t, "updateMsgStaged", updateMsgStaged)
-	assertKoreanError(t, "updateErrInProgress", updateErrInProgress)
-	assertKoreanError(t, "updateErrRollbackInProgress", updateErrRollbackInProgress)
+	assertJapaneseError(t, "updateMsgPreparing", updateMsgPreparing)
+	assertJapaneseError(t, "updateMsgFailed", updateMsgFailed)
+	assertJapaneseError(t, "updateMsgStaged", updateMsgStaged)
+	assertJapaneseError(t, "updateErrInProgress", updateErrInProgress)
+	assertJapaneseError(t, "updateErrRollbackInProgress", updateErrRollbackInProgress)
 
 	// 書式文字列の定数は、プレースホルダーを埋めてから検査する（%q/%s が置換され、漢字は 0）。
 	notRelease := fmt.Sprintf(updateErrNotReleaseFmt, "v0.0.0-dev")
-	assertKoreanError(t, "updateErrNotReleaseFmt", notRelease)
+	assertJapaneseError(t, "updateErrNotReleaseFmt", notRelease)
 	if !strings.Contains(notRelease, "v0.0.0-dev") {
 		t.Fatalf("updateErrNotReleaseFmt: バージョンのプレースホルダが置換されていません: %q", notRelease)
 	}
 	latest := fmt.Sprintf(updateErrAlreadyLatestFmt, "v1.2.3")
-	assertKoreanError(t, "updateErrAlreadyLatestFmt", latest)
+	assertJapaneseError(t, "updateErrAlreadyLatestFmt", latest)
 	if !strings.Contains(latest, "v1.2.3") {
 		t.Fatalf("updateErrAlreadyLatestFmt: バージョンのプレースホルダが置換されていません: %q", latest)
 	}
 }
 
-// begin/finish が SSE で出す進行メッセージが韓国語の定数に設定されるかを、実際のコード経路で確認する。
+// begin/finish が SSE で出す進行メッセージが日本語の定数に設定されるかを、実際のコード経路で確認する。
 // グローバルな updHub の汚染を避けるため、ローカルインスタンスを使う（DB・ネットワークは不要）。
 func TestUpdateProgressMessagesLocalized(t *testing.T) {
 	h := &updateHub{subs: map[chan updateProgress]struct{}{}}
@@ -69,7 +69,7 @@ func TestUpdateProgressMessagesLocalized(t *testing.T) {
 	}
 }
 
-// updateRollback の「進行中のためロールバック不可」409 応答が韓国語かを、DB なしの実際の HTTP で確認する。
+// updateRollback の「進行中のためロールバック不可」409 応答が日本語かを、DB なしの実際の HTTP で確認する。
 func TestUpdateRollbackInProgressLocalized(t *testing.T) {
 	updHub.mu.Lock()
 	prev := updHub.running
@@ -90,7 +90,7 @@ func TestUpdateRollbackInProgressLocalized(t *testing.T) {
 		t.Fatalf("ステータスコード 409 を期待、実際 %d (本文 %s)", rec.Code, rec.Body.Bytes())
 	}
 	msg := decodeErrorField(t, rec.Body.Bytes())
-	assertKoreanError(t, "updateRollback 進行中 409", msg)
+	assertJapaneseError(t, "updateRollback 進行中 409", msg)
 	if msg != updateErrRollbackInProgress {
 		t.Fatalf("ロールバック拒否の文言が一致しません: %q", msg)
 	}

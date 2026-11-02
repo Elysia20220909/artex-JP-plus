@@ -21,9 +21,9 @@ func hasHangul(s string) bool {
 // hasHan reports whether s contains any CJK Han ideograph.
 func hasHan(s string) bool { return localetest.ChineseLeak(s) }
 
-// assertKorean fails if s lacks Hangul or still carries Han ideographs. Reverting
+// assertJapanese fails if s lacks Hangul or still carries Han ideographs. Reverting
 // any localized message back to Chinese trips hasHan, so the test is not vacuous.
-func assertKorean(t *testing.T, label, s string) {
+func assertJapanese(t *testing.T, label, s string) {
 	t.Helper()
 	localetest.Assert(t, label, s)
 }
@@ -43,28 +43,28 @@ func TestInterceptMessagesLocalized(t *testing.T) {
 		{"reasonManualAllow", reasonManualAllow},
 		{"ErrAlreadyDecided", ErrAlreadyDecided.Error()},
 	} {
-		assertKorean(t, c.name, c.s)
+		assertJapanese(t, c.name, c.s)
 	}
 }
 
-// TestJudgeActionLabelLocalized checks the three judge verdict labels are Korean
+// TestJudgeActionLabelLocalized checks the three judge verdict labels are Japanese
 // (許可 / ブロック / 確認を求める, per the glossary) and that an unknown action still
 // passes through untranslated.
 func TestJudgeActionLabelLocalized(t *testing.T) {
 	for _, action := range []string{"allow", "deny", "ask"} {
-		assertKorean(t, "judgeActionLabel("+action+")", judgeActionLabel(action))
+		assertJapanese(t, "judgeActionLabel("+action+")", judgeActionLabel(action))
 	}
 	if got := judgeActionLabel("weird"); got != "weird" {
 		t.Errorf("judgeActionLabel(weird) = %q, want passthrough", got)
 	}
 }
 
-// TestDefaultMessageLocalized checks the rule-derived deny/ask messages are Korean
+// TestDefaultMessageLocalized checks the rule-derived deny/ask messages are Japanese
 // and still embed the rule name, while allow stays empty.
 func TestDefaultMessageLocalized(t *testing.T) {
 	for _, action := range []string{"deny", "ask"} {
 		msg := defaultMessage(action, "R1")
-		assertKorean(t, "defaultMessage("+action+")", msg)
+		assertJapanese(t, "defaultMessage("+action+")", msg)
 		if !strings.Contains(msg, "R1") {
 			t.Errorf("defaultMessage(%s) dropped rule name: %q", action, msg)
 		}
@@ -74,12 +74,12 @@ func TestDefaultMessageLocalized(t *testing.T) {
 	}
 }
 
-// TestToolApprovalSummaryLocalized checks the activity summary is Korean and stays
+// TestToolApprovalSummaryLocalized checks the activity summary is Japanese and stays
 // parseable by transcript.tsx, which extracts the pending id via /\(#(\d+)\)/ and
 // the tool name via /ツール\s+(\S+)\s+の承認/.
 func TestToolApprovalSummaryLocalized(t *testing.T) {
 	s := fmt.Sprintf(msgToolApprovalRequestFmt, "Bash", 42)
-	assertKorean(t, "msgToolApprovalRequestFmt", s)
+	assertJapanese(t, "msgToolApprovalRequestFmt", s)
 	if !strings.Contains(s, "(#42)") {
 		t.Errorf("summary lost the (#N) marker (transcript.tsx pending_id regex): %q", s)
 	}

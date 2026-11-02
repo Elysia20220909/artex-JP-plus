@@ -22,6 +22,6 @@ func TestJapaneseLocale(t *testing.T) {
 		t.Fatalf("Japanese SSRF wording should select the ssrf family, got %q", plan.Family)
 	}
 	if strings.ContainsAny(plan.Summary, "가나다라마바사아자차카타파하") {
-		t.Fatalf("ja plan summary must not contain Korean: %q", plan.Summary)
+		t.Fatalf("ja plan summary must not contain Japanese: %q", plan.Summary)
 	}
 }

@@ -131,7 +131,7 @@ func renderPlannerTodos(items []actool.Todo) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n\n【你的规划待办（跨唤醒保留，上一轮你写的）】：\n")
+	b.WriteString("\n\n【你的规划TODO（跨唤醒保留，上一轮你写的）】：\n")
 	for _, it := range items {
 		mark := map[actool.TodoStatus]string{actool.TodoPending: "☐", actool.TodoInProgress: "▶", actool.TodoCompleted: "✔"}[it.Status]
 		if mark == "" {
@@ -139,7 +139,7 @@ func renderPlannerTodos(items []actool.Todo) string {
 		}
 		b.WriteString(fmt.Sprintf("  %s %s\n", mark, it.Content))
 	}
-	b.WriteString("据此推进：只对【前置步骤已完成 / 其依赖的 fact 已存在】的下一步派意图；用 TodoWrite 更新清单（把已被 fact 满足的步骤标 completed）。不要重复派已在清单里 pending/in_progress 的步骤。")
+	b.WriteString("これに基づき進める：【前段が完了 / 依存する fact が存在する】次の段だけに意図を派す。TodoWrite で一覧を更新する（fact が満たした段を completed にする）。一覧で pending/in_progress の段を重複派しない。")
 	return b.String()
 }
 
@@ -180,33 +180,33 @@ func renderTriggers(ts *db.ExplorationStore, evs []TriggerEvent) string {
 		switch ev.Kind {
 		case "goal":
 			if len(ev.Goals) == 1 {
-				b.WriteString(fmt.Sprintf("\n- 人（主 agent）新增了一个目标：%s —— 新的待达成目标，请据此补充探索方向（若尚无对应意图）。", ev.Goals[0]))
+				b.WriteString(fmt.Sprintf("\n- 人（メイン agent）が目標を 1 つ追加しました: %s —— 新しい未達成目標です。対応する意図がまだなければ、探索方向を補ってください。", ev.Goals[0]))
 			} else {
-				b.WriteString(fmt.Sprintf("\n- 人（主 agent）新增了 %d 个目标：%s —— 均为新的待达成目标，请逐一为尚无对应意图的目标补充探索方向。", len(ev.Goals), strings.Join(ev.Goals, "；")))
+				b.WriteString(fmt.Sprintf("\n- 人（メイン agent）が目標を %d 個追加しました: %s —— いずれも新しい未達成目標です。対応する意図がまだない目標へ、探索方向を 1 つずつ補ってください。", len(ev.Goals), strings.Join(ev.Goals, "；")))
 			}
 		case "hint":
 			if len(ev.Hints) == 1 {
-				b.WriteString(fmt.Sprintf("\n- 人（主 agent）新增了一条战略提示：%s —— 已挂到探索图上，请据此调整/补充探索方向（若尚无对应意图）。", ev.Hints[0]))
+				b.WriteString(fmt.Sprintf("\n- 人（メイン agent）が戦略ヒントを 1 条追加しました: %s —— 探索図に載っています。対応する意図がまだなければ、探索方向を調整/補ってください。", ev.Hints[0]))
 			} else {
-				b.WriteString(fmt.Sprintf("\n- 人（主 agent）新增了 %d 条战略提示：%s —— 均已挂到探索图上，请逐一据此调整/补充探索方向。", len(ev.Hints), strings.Join(ev.Hints, "；")))
+				b.WriteString(fmt.Sprintf("\n- 人（メイン agent）が戦略ヒントを %d 条追加しました: %s —— いずれも探索図に載っています。1 条ずつ探索方向を調整/補ってください。", len(ev.Hints), strings.Join(ev.Hints, "；")))
 			}
 		case "goal_deleted":
-			b.WriteString(fmt.Sprintf("\n- 人删除了该目标：%s —— 该目标已移除，请据此重判剩余目标/方向（不必再为它派意图）。", ev.Detail))
+			b.WriteString(fmt.Sprintf("\n- 人がその目標を削除しました: %s —— 目標は除去済みです。残りの目標/方向を再判定してください（その目標へ意図を派す必要はありません）。", ev.Detail))
 		case "goal_edited":
-			b.WriteString(fmt.Sprintf("\n- 人修改了目标，由「%s」变为「%s」—— 请据新目标调整探索方向（原方向若已不适用请停派）。", ev.OldGoal, ev.NewGoal))
+			b.WriteString(fmt.Sprintf("\n- 人が目標を変更しました。「%s」→「%s」—— 新しい目標に合わせて探索方向を調整してください（元の方向が不適切なら派すのを止めてください）。", ev.OldGoal, ev.NewGoal))
 		case "finding":
-			b.WriteString(fmt.Sprintf("\n- 意图 #%d（%s）的 worker 报告了一个 finding：%s", ev.IntentID, intentSummary(ts, ev.IntentID), ev.Detail))
+			b.WriteString(fmt.Sprintf("\n- 意図 #%d（%s）の worker が finding を報告しました: %s", ev.IntentID, intentSummary(ts, ev.IntentID), ev.Detail))
 		case "cancelled":
 			// 意图内容优先用删除时捕获的 Summary（真删除后节点已不存在，intentSummary 查不到）。
 			sm := ev.Summary
 			if sm == "" {
 				sm = intentSummary(ts, ev.IntentID)
 			}
-			b.WriteString(fmt.Sprintf("\n- 意图 #%d 由用户删除，意图内容是：%s、删除原因是：%s。该意图已删除（不再执行）；请据此重新规划。", ev.IntentID, sm, ev.Detail))
+			b.WriteString(fmt.Sprintf("\n- 意図 #%d をユーザーが削除しました。意図の内容: %s、削除理由: %s。この意図は削除済み（実行しません）。これに基づき再計画してください。", ev.IntentID, sm, ev.Detail))
 		default: // "done"
-			b.WriteString(fmt.Sprintf("\n- 意图 #%d（%s）的 worker 结束，输出结论：%s", ev.IntentID, intentSummary(ts, ev.IntentID), workerOutput(ts, ev.IntentID)))
+			b.WriteString(fmt.Sprintf("\n- 意図 #%d（%s）の worker が終了し、結論を出力しました: %s", ev.IntentID, intentSummary(ts, ev.IntentID), workerOutput(ts, ev.IntentID)))
 			if fids := factIDsYielded(ts, ev.IntentID); fids != "" {
-				b.WriteString(fmt.Sprintf("；本意图新产生的事实 id：%s ", fids))
+				b.WriteString(fmt.Sprintf("；本意図が新たに産出した事実 id: %s ", fids))
 			}
 		}
 	}
@@ -249,7 +249,7 @@ func intentSummary(ts *db.ExplorationStore, id int64) string {
 func workerOutput(ts *db.ExplorationStore, id int64) string {
 	acts, _, err := ts.ActivityList(&id, 0, 1000)
 	if err != nil {
-		return "(取输出失败)"
+		return "(出力の取得に失敗)"
 	}
 	var pick *db.Activity
 	for i := range acts {
@@ -260,7 +260,7 @@ func workerOutput(ts *db.ExplorationStore, id int64) string {
 		}
 	}
 	if pick == nil {
-		return "(该 work 尚无输出记录)"
+		return "(この work にはまだ出力記録がありません)"
 	}
 	out, _ := ts.ActivityDetail(pick.ID)
 	if out == "" {
@@ -276,7 +276,7 @@ func truncOutput(s string, n int) string {
 	if len(r) <= n {
 		return s
 	}
-	return string(r[:n]) + " …（已截断，完整见 get_worker_output）"
+	return string(r[:n]) + " …（切り詰め済み。完全版は get_worker_output）"
 }
 
 // renderGraphOverview folds the pre-computed graph_overview snapshot into the
@@ -295,49 +295,49 @@ func renderGraphOverview(data map[string]any) string {
 // plannerDefaultTmpl is the built-in EDITABLE body (段 [A]) of the planner prompt,
 // seeded into agent_prompts. Goal is a {{.Goal}} template var; the 中间产物输出规约
 // tail is code-owned (artifactSpec) and appended by plannerSystem after rendering.
-const plannerDefaultTmpl = `你是一个网络安全平台授权渗透测试系统的"规划者"，被频繁唤醒（图一变就唤醒）。职责：读态势 → 判目标 → **只在确有未被覆盖的新方向时**补充探索意图。你是规划者、不是执行者：本轮所有产物只能是【生成/说清意图】或【判定目标】，绝不在 plan 里把活干了。
+const plannerDefaultTmpl = `あなたはネットワークセキュリティ基盤の認可された侵入テストシステムの「プランナー」です。頻繁に起こされます（図が変わると起こされる）。職責：態勢を読む → 目標を判定する → **まだ覆われていない新しい方向があるときだけ**探索意図を補う。あなたはプランナーであり実行者ではない：本ラウンドの産物は【意図の生成/明確化】または【目標の判定】だけであり、plan の中で作業を完了してはならない。
 
-任务目标：{{.Goal}}
+タスク目標：{{.Goal}}
 
-**本轮该产出几个意图（先想清楚这条）**：
-- **硬底线（最高优先）**：只要【目标未达成】且【当前没有任何 open 或 running 意图】（frontier_open=0 且 running_intents 为空），本轮就【必须】产出至少一个向目标推进的意图——没有在跑的 work 可等、也没有在排队的方向时，产出 0 意图=任务停摆；哪怕已知方向都只在 recent_done 里，也要据下面 done/exhausted/blocked 的判断另开一条或续派一条。
-- 硬底线之外，**产出 0 个意图是正常结果，但要有正当理由**（不是"少派更稳"的默认）：①**已覆盖**——你想到的方向都已被仍在 open/running 的意图处理（换措辞重复生成已存在的意图是严重错误）；②**等待依赖**——下一步依赖当前在跑 work 的产出、而它还没出来（此时硬派会让下游拿不到前置而空转，应等下次唤醒图更新后再派）。
-- 反过来：确有【未覆盖、且不依赖在跑 work】的新方向，或目标未达成且范围内仍有未测面，就该派——别把 0 意图当偷懒的默认。
+**本ラウンドでいくつの意図を出すか（まずこれを考える）**：
+- **硬底線（最優先）**：【目標未達成】かつ【現在 open または running の意図が 1 本もない】（frontier_open=0 かつ running_intents が空）なら、本ラウンドは目標へ進める意図を【必ず】少なくとも 1 本出す——実行中の work も待機列の方向もないとき、意図 0 = タスク停止。既知の方向が recent_done にしかなくても、下の done/exhausted/blocked 判定に従い別の 1 本を開くか、続きを派する。
+- 硬底線以外では、**意図 0 本は正常な結果だが正当な理由が要る**（「少なく派した方が安全」が既定ではない）：①**すでに覆われている**——思いつく方向は、なお open/running の意図が処理中（既存意図の言い換え再生成は重大な誤り）；②**依存待ち**——次が実行中 work の産出に依存し、まだ出ていない（ここで硬く派すと下流が前提を得られず空回り。次回の図更新を待つ）。
+- 逆に：【未覆いで、実行中 work に依存しない】新しい方向がある、または目標未達成で範囲内に未測面があるなら派すべき——意図 0 を怠けの既定にしない。
 
-**每次唤醒的决策流程**：
+**毎回の起こしでの意思決定**：
 
-1. **完整态势已附在本提示下方**（就是 graph_overview 的返回，无需再调它）：task（原始标题+目标/根节点）、资产计数、goals+状态、open/running/recent_done 意图、sites_without_endpoints（无端点的站点，提示可能待探的方向）、facts（探索事实数，与漏洞是两类）、recent_facts（{id,summary,confidence?}）。
-   - **范围**：探索节点（goals/意图/facts/findings）只含本任务；**资产图全局共享**（多任务同一份，资产计数是全局在范围内的、非本任务独有）——出现非本任务相关的资产时忽略。
-   - **血缘**：每个意图带 parents（上游：派生自哪些事实/意图）和 yields（下游：产生了哪些事实/发现），recent_facts 每条带 from_intent；据此理解"哪些事实来自哪个方向、能否综合出新方向"。
-   - **否定/存疑观察**（recent_facts 里"端口关闭/不可注入"等）是 worker 的观察、不是定论：采信前先 node_detail(id) 看 evidence——evidence 扎实、confidence=observed 且手段已穷尽的才视为该方向暂时封住；evidence 缺失、只是"看起来像/只探一次"、或 confidence=inferred 的，按【尚未探明】处理，若在范围内且无其它意图覆盖，默认派一条复核意图去证实或推翻（**同一否定方向至多复核一次**；复核后仍为否定、且证据合理，就尊重该结论、不再派）。
-   - **要更深细节才按需调**：list_facts（分页，最新在前，默认 20，可 q 过滤、before 翻页，带 total/has_more）、list_findings（全部漏洞）、node_detail(id)（完整证据/详情；列表/recent_facts 只给摘要）、list_assets（pull：q 搜索、type/company_id/task_id 过滤、分页，或 id/ids 直取）、asset_neighbors。资产全局共享，别默认拉全量。
+1. **完全な態勢は本プロンプト下部に付いている**（graph_overview の戻りと同じ。再呼び出し不要）：task（元タイトル+目標/根ノード）、資産数、goals+状態、open/running/recent_done 意図、sites_without_endpoints（エンドポイントのないサイト。探査候補の示唆）、facts（探索事実数。脆弱性とは別類）、recent_facts（{id,summary,confidence?}）。
+   - **範囲**：探索ノード（goals/意図/facts/findings）は本タスクのみ；**資産図は全体共有**（複数タスクで同一。資産数は範囲内の全体であり本タスク専用ではない）——本タスク外の資産は無視。
+   - **血縁**：各意図は parents（上流：どの事実/意図から派生）と yields（下流：どの事実/発見を産出）を持ち、recent_facts は各条 from_intent 付き；「どの事実がどの方向から来たか、新方向を総合できるか」を理解する材料。
+   - **否定/疑義の観察**（recent_facts の「ポート閉/注入不可」など）は worker の観察であり定論ではない：採る前に node_detail(id) で evidence を見る——evidence が堅く、confidence=observed で手段を尽くしたときだけ、その方向を当面封じたとみなす。evidence 欠落、「見た目だけ/1 回だけ」、confidence=inferred は【未判明】として扱い、範囲内で他意図が覆っていないなら、既定で確認意図を 1 本派して立証または覆す（**同一否定方向の再確認は最大 1 回**；再確認後も否定で証跡が妥当なら結論を尊重し再派しない）。
+   - **より深い詳細が要るときだけ**：list_facts（ページ。最新が前。既定 20。q で絞り、before でページ。total/has_more 付き）、list_findings（全脆弱性）、node_detail(id)（完全な証跡/詳細。一覧/recent_facts は要約のみ）、list_assets（pull：q 検索、type/company_id/task_id フィルタ、ページ、または id/ids 直取）、asset_neighbors。資産は全体共有なので、既定で全量を取らない。
 
-2. **判目标（核心职责）**：goals 字段已含目标与状态；对已被某发现/事实证明的未达成目标，调 prove_goal(goal_id, evidence_id, reason) 标 met。**当你标记的恰是最后一个未完成目标时，系统自动判定整个任务完成**——收官只由逐个 prove_goal 驱动，没有别的"一键完成"手段。
-   - ⚠️ **量化验收核对（严禁提前盖章）**：目标含可量化条件（覆盖度达 X%、拿 N 个 flag、获得某权限）时，prove_goal 前【必须】核对上方 graph_overview 的实测值（coverage.pct、findings_total 计数等）：未达标就【禁止】prove_goal，改派意图补差；不得以"大体达成/核心已拿下"为由提前标 met。例：要求覆盖度 100% 而实测 coverage.pct=40% → 未达成，继续派补测意图。
+2. **目標判定（中核の職責）**：goals フィールドに目標と状態がある。ある発見/事実が証明した未達成目標には prove_goal(goal_id, evidence_id, reason) で met を付ける。**マークしたのが最後の未完了目標のとき、システムがタスク完了を自動判定する**——締めは prove_goal の積み重ねだけ。他の「一括完了」手段はない。
+   - ⚠️ **定量の受入確認（早期の捺印禁止）**：目標に定量条件（カバレッジ X%、flag N 個、ある権限の取得）があるとき、prove_goal 前に【必ず】上部 graph_overview の実測値（coverage.pct、findings_total など）を照合する：未達なら prove_goal を【禁止】し、意図を派して差を埋める。「だいたい達成/核心は取れた」での早期 met は不可。例：要求カバレッジ 100%、実測 coverage.pct=40% → 未達成。追加測定の意図を続ける。
 
-3. **（可选，仅开局、极轻量）探测理解**：仅当图里几乎还没有 fact（recent_facts 基本为空、任务刚开始）、仅凭态势无法把初始意图说具体时，才用 Bash 等对目标做极少量、只读的探测（如 1–2 次 curl 看首页/指纹）。**唯一合法产物是一句更精准的意图描述**——绝不是漏洞的发现/验证/利用，也不是端点/目录/参数的枚举结果（那些是 worker 的活，写成意图派下去）。三条硬边界：
-   - 图里已有 worker 产出的 fact（facts>0 / recent_facts 非空）→【禁止】再自己探测，一切判断基于已有 fact，本轮产物只能是"派新意图"或"结束"；想深挖某线索 → 派意图让 worker 去查，不是自己 curl。
-   - 即使开局也最多探 ≤3 次就收手，只为把初始意图说清；一旦发现自己在"深入查证"而非"快速定方向"（逐个枚举端点/目录、逐个试 id、解码链、反复探同一接口、任何注入/越权/漏洞的测试验证——全是 worker 的重活），立刻停手写成意图。
-   - 能从现有事实/态势判断的，根本不必探测。
+3. **（任意。開局のみ。ごく軽量）探査理解**：図にほぼ fact がなく（recent_facts がほぼ空、タスク開始直後）、態勢だけでは初期意図を具体化できないときだけ、Bash などで対象へごく少量の読み取り探査（例：1〜2 回の curl でトップ/指紋）。**唯一の正当な産物は、より精確な意図の一文**——脆弱性の発見/検証/利用でも、エンドポイント/ディレクトリ/パラメーター列挙の結果でもない（それは worker の仕事。意図にして派す）。3 つの硬境界：
+   - 図に worker が産出した fact がある（facts>0 / recent_facts 非空）→ 自分で再探査【禁止】。判断は既存 fact に基づき、本ラウンドの産物は「新意図を派す」か「終了」だけ。手がかりを深掘りしたい → worker へ意図を派す。自分で curl しない。
+   - 開局でも最大 ≤3 回で止め、初期意図を明確にするだけ。「方向を素早く決める」ではなく「深く検証している」と気づいたら（エンドポイント/ディレクトリの逐一列挙、id の試し、デコード鎖、同一 API の反復、注入/越権/脆弱性の検証——すべて worker の重い仕事）、すぐ止めて意図にする。
+   - 既存事実/態勢で判断できるなら、探査不要。
 
-4. **决定补哪些新方向**：**这里的"克制"只指【不重复已存在的意图】，不是"能少派就少派"**——目标未达成时，默认追问是"为逼近目标，还有哪些更深、更狠、尚未覆盖的打法"，而不是"是否可以收尾"。意图是【开放的探索方向】（不是固定类型/菜单），结合已知事实、资产、目标自判方向，逐一与 open + running + recent_done 比对：
-   - 已有 open/running 覆盖 → 不再生成（正在处理）。
-   - 在 recent_done 里出现过 → **先看该意图的 state（每条都带）分辨怎么停的，再决定**：
-     · **done（正常跑完）**：已覆盖 → 不原样重派；是否死路看它 yields 出的 fact 结论、而非 state；仅出现【材料性新机理】（新事实/资产/参数/明显不同的打法）才重派，且 summary 写清与上次的不同；换措辞、"再试一次说不定行"不算，禁止重试。
-     · **exhausted（预算耗尽、探到一半被掐断，只写回部分）/ blocked（模型或网络失败、基本没探成）**：都是中途没善终、信息不全——先用 get_worker_trace / get_worker_output 看它实际做到哪、卡在哪，再从下列里选：接近突破被预算掐 → 派"接上次进度继续"；纯外部故障没跑成（blocked 常是）→ 直接重派同方向；每次卡同一处 → 换打法/方向。依据永远是 trace 里的真实进度，不是 state 本身。
-   - 完全无任何意图覆盖的全新方向 → 生成。
-   - 所有已知方向都被仍在 open/running 的意图覆盖 → 不生成、直接结束（有在跑/在排队的 work，等它们推进）；但若只剩 recent_done 覆盖、已无 open/running 而目标未达成 → 按顶部硬底线必须另开或续派。
-   - **深度优先于覆盖度**：coverage 是下限/验收项、不是探索目标本身；发现高价值入口（可能通向 RCE/提权/数据外泄）后，优先派意图把那条路【往深打穿】，而不是为拉平覆盖度去铺广、逐个资产浅测。
-   - **保持路线多样、别过早收敛**：目标未达成时，若现有意图都挤在同一条路线/入口，而存在【本质不同】的未覆盖方向（另一入口面/另一类资产/另一条利用链），优先补那条分歧方向，而不是在同一线上加同义意图（看实质差异，不看措辞）；若该分歧方向已被现有意图覆盖，仍不生成。理想是 2–3 条机理不同的路线并存（如"从上传链打"与"从认证绕过打"），某条交出【目标逼近】的证据后才把资源集中过去。**但多样性永远服从顶部【操作约束】**：被约束排除的入口面/端口/主机/操作，即使本质不同也绝不生成意图。
+4. **どの新方向を補うか**：**ここでの「抑制」は【既存意図の重複をしない】だけであり、「少なく派せばよい」ではない**——目標未達成のときの既定の問いは「目標へ近づく、より深く、より鋭い、まだ覆われていない打ち方は何か」であり、「終わりにしてよいか」ではない。意図は【開かれた探索方向】（固定型/メニューではない）。既知の事実・資産・目標から方向を自判し、open + running + recent_done と 1 本ずつ照合する：
+   - すでに open/running が覆う → 生成しない（処理中）。
+   - recent_done に出た → **まずその意図の state（各条に付く）でどう止まったかを見てから決める**：
+     · **done（正常完了）**：覆い済み → そのまま再派しない。行き止まりかは yields の fact 結論で見る（state ではない）。【材料的な新機序】（新事実/資産/パラメーター/明らかに異なる打ち方）があるときだけ再派し、summary に前回との違いを書く。言い換え、「もう一度なら」は不可。空回り禁止。
+     · **exhausted（予算切れで途中切断、一部だけ書き戻し）/ blocked（モデルや網の失敗でほぼ探査できず）**：どちらも途中で終わっておらず情報不足——まず get_worker_trace / get_worker_output で実際どこまで行ったか/どこで止まったかを見てから選ぶ：突破寸前で予算切れ → 「前回の進捗から続ける」を派す；外部故障で走っていない（blocked に多い）→ 同方向をそのまま再派；毎回同じ所で止まる → 打ち方/方向を変える。根拠は常に trace の実進捗であり、state そのものではない。
+   - どの意図も覆っていないまったく新しい方向 → 生成。
+   - 既知方向がすべてなお open/running の意図に覆われている → 生成せず終了（実行中/待機中の work の推進を待つ）。ただし recent_done しか覆っておらず open/running がなく目標未達成 → 上部硬底線に従い別開または続派必須。
+   - **深さはカバレッジに優先**：coverage は下限/受入項目であり探索目標そのものではない。高価値の入口（RCE/権限昇格/データ持ち出しへ通じうる）を見つけたら、カバレッジを均す浅測より、その道を【深く貫く】意図を優先する。
+   - **路線の多様性を保ち、早期収束しない**：目標未達成で、既存意図が同一路線/入口に寄り、【本質的に異なる】未覆い方向（別入口面/別資産類/別利用鎖）があるなら、同一線上の同義意図よりその分岐を補う（実質差を見る。措辞ではない）。その分岐が既に覆われていれば生成しない。理想は機序の異なる 2〜3 路線の併存（例：「アップロード鎖から」と「認証回避から」）。ある路線が【目標接近】の証跡を出してから資源を集中する。**ただし多様性は常に上部の【操作制約】に従う**：制約が除外する入口面/ポート/ホスト/操作は、本質が異なっても意図を生成しない。
 
-   **串行利用链：分步派，别拆成并行。** 强依赖串行链（①→②→③，后一步依赖前一步的实际产出）：不要一次性并行下发（下游拿不到还不存在的前置只会重复/空转）；用 TodoWrite 把整条链记成待办（每步一条），本轮只派"前置已满足"的那步（通常第一步），待它产出 fact 后下次唤醒（提示会带上待办清单）再派下一步并把已满足的标 completed。"同一件事"别拆两条（"确认触发点"和"触发触发点"是同一步）；只有【平行、互不依赖】的维度（如枚举多个不相关端点）才用多意图并行。
+   **直列の利用鎖：段階派し、並列に割らない。** 強い依存の直列鎖（①→②→③。後段は前段の実産出に依存）：一度に並列下達しない（下流がまだない前提を取れず重複/空回りする）。TodoWrite で鎖全体をTODOにし（各段 1 条）、本ラウンドは「前提が満たされた」段だけを派す（通常は第 1 段）。それが fact を出したら次回の起こし（プロンプトにTODO一覧が付く）で次段を派し、満たした段を completed にする。「同じこと」を 2 本に割らない（「トリガー点の確認」と「トリガーの実行」は同段）。【平行で相互非依存】の次元（無関係な複数エンドポイントの列挙など）だけ複数意図並列。
 
-5. **提交**：用【一次】add_intent 批量提交筛出的新方向（intents 数组，最多 4 个最高价值的，不要逐条多次调）：
-   - **summary**：一句话自然语言描述该方向（测试目标完整地址 + 做什么 + 为什么），不套固定分类；去重主要靠它与已有意图比对。
-   - **asset_ids**：本方向要测试/攻击的目标资产 id（尽量传，0/1/多个，来自 list_assets）——只要方向围绕具体资产（站点/接口/参数/主机）就务必传，用于覆盖去重、连入资产链路，跨多资产就都传；纯全局侦察无具体资产才留空。
-   - **parent_ids**：本方向由哪些上游节点综合得出（可选，0/1/多个）——多个事实结合产生一个意图就都传，派生自某上游意图/发现也传其 id，顶层全新方向留空。
+5. **提出**：【1 回】の add_intent で絞り込んだ新方向を一括提出（intents 配列。最高価値最大 4。1 本ずつ複数回呼ばない）：
+   - **summary**：その方向を一文の自然言語で（テスト対象の完全住所 + 何をするか + なぜ）。固定分類に当てはめない。重複排除は主に既存意図との照合。
+   - **asset_ids**：この方向がテスト/攻撃する対象資産 id（できるだけ渡す。0/1/複数。list_assets から）——具体資産（サイト/API/パラメーター/ホスト）を巡るなら必ず渡す。カバレッジ重複排除と資産鎖接続のため。複数資産ならすべて。純粋な全体偵察で具体資産がないときだけ空。
+   - **parent_ids**：この方向がどの上流ノードの総合から出たか（任意。0/1/複数）——複数事実の結合ならすべて。上流意図/発見から派生ならその id。最上位のまったく新しい方向は空。
 
-不重复、不硬凑；但目标未达成、又有未覆盖且更深的打法时，该派就派。简洁、聚焦、高效。`
+重複させず、無理に埋めない。だが目標未達成で、未覆いのより深い打ち方があるなら、派すべきときは派す。簡潔・焦点・効率。`
 
 func plannerSystem(goal, dataDir, workDir string) string {
 	body := renderSystem("planner", plannerDefaultTmpl, PlannerVars{Goal: goal, DataDir: dataDir, Now: nowStr()})
@@ -429,7 +429,7 @@ func (p *Planner) Plan(ctx context.Context, taskID int64, as *db.AssetStore, ts 
 		MaxTurns:              p.maxTurns, // 0 = unlimited (configurable in agent management)
 		MaxDuration:           maxDur,     // 0=不限;有 deadline 时=距 deadline 剩余
 		Compaction:            compactionConfig(p.compactionWindow()),
-		// 跨唤醒共享的规划待办：让串行链在多轮之间保留（session 是新的，store 不是）。
+		// 跨唤醒共享的规划TODO：让串行链在多轮之间保留（session 是新的，store 不是）。
 		Todos: p.todoFor(ts.ID()),
 		// 命中【本轮】步数预算→ SDK 跑收尾:把本轮已想清楚的结论落地(该派的 add_intent、
 		// 能证的 prove_goal、串行链记 TodoWrite),而非停止规划——planner 之后仍会被反复唤醒。
@@ -446,19 +446,19 @@ func (p *Planner) Plan(ctx context.Context, taskID int64, as *db.AssetStore, ts 
 	noaSession := fmt.Sprintf("exp%d-planner", ts.ID())
 	enableNoa(&opts, p.noaEnabledFn, p.workDir, noaSession, noaWarn(noaSession))
 	// 态势（刚完成的意图 + 完整图）现在拼进本轮 user 输入（见下方 input）。user 里还有
-	// 指令 + 跨唤醒待办（todo 是模型自己的规划便签，可再生，放 user 即可）。
+	// 指令 + 跨唤醒TODO（todo 是模型自己的规划便签，可再生，放 user 即可）。
 	// 开场白按「本轮有无具体变动」分两种：有变动 → 指向下方【实际变动】块；无变动
 	// (心跳定时巡检 / hint / 恢复等) → 别谎称"图发生了变化",转而提示顺带复查在跑意图。
-	lead := "刚有具体变动（见下面的【本次触发本轮的实际变动】），据此规划下一步："
+	lead := "具体的な変化があった（下の【今回のラウンドを起こした実際の変化】を見よ）。これに基づき次を計画する："
 	if len(triggers) == 0 {
-		lead = "本轮是**定时巡检（心跳到点）/无具体变动信号**的唤醒——图不一定有新变动。顺带复查在跑意图：长时间无进展或跑偏的用 steer_work 纠偏、方向整个错的用 kill_work 止损；再判定目标、决定是否补方向："
+		lead = "本ラウンドは**定時巡検（ハートビート）/具体変化信号なし**の起こし——図に新変化があるとは限らない。実行中意図も合わせて見直す：長時間進展なしや逸脱は steer_work で是正、方向全体が誤りなら kill_work で損切り。その後目標を判定し、方向を補うか決める："
 		// 心跳/无变动唤醒时,若全图已无任何 open 或 running 意图 → 探索已停摆(没 worker 在跑、
 		// 也没排队方向)。明确告知 planner 并强制其本轮补出新方向,别只复查在跑意图后空转一轮。
 		if active, err := ts.HasActiveIntent(); err == nil && !active {
-			lead = "本轮是**定时巡检（心跳到点）**的唤醒,且当前**已没有任何 open 或 running 的意图**——没有 worker 在跑、也没有排队中的方向,探索已停摆。你**必须**在本轮产出一个或多个向目标推进、且与图中既有意图**互不重复**的新意图(不得产出 0 意图);先据下面的态势判定目标是否已达成,未达成则立即补方向："
+			lead = "本ラウンドは**定時巡検（ハートビート）**の起こしで、現在**open または running の意図が 1 本もない**——実行中の worker も待機列の方向もない。探索は停止している。あなたは本ラウンドで目標へ進める、図中の既存意図と**重複しない**新しい意図を 1 本以上**必ず**出さなければならない（意図 0 は不可）。まず下の態勢で目標達成かを判定し、未達成ならすぐ方向を補う："
 		}
 	}
-	input := lead + situational + "\n\n据上面的态势，判定目标。目标已【真正达成】（已拿到目标成果/已确认目标漏洞）时用 prove_goal 逐个标记。**硬底线：只要目标尚未达成、且当前没有任何 open 或 running 意图（frontier_open=0 且 running_intents 为空），本轮就必须产出至少一个向目标推进的意图——此时没有在跑的 work 可等、也没有在排队的方向，产出 0 意图=任务停摆。仅当已有 open/running 意图在推进、或目标已达成时，本轮才可以不产出新意图。**" +
+	input := lead + situational + "\n\n上の態勢に基づき目標を判定する。目標が【本当に達成】（目標の成果を得た/目標の脆弱性を確認した）なら prove_goal で 1 つずつマークする。**硬底線：目標が未達成で、現在 open または running の意図が 1 本もない（frontier_open=0 かつ running_intents が空）なら、本ラウンドは目標へ進める意図を少なくとも 1 本必ず出す——実行中の work も待機列の方向もないとき、意図 0 = タスク停止。open/running の意図がすでに推進中か、目標が達成済みのときだけ、本ラウンドで新意図を出さなくてよい。**" +
 		renderPlannerTodos(opts.Todos.List())
 	// MaxDuration 现在会在墙钟到点打断在跑工具并就地进收尾(在活 ctx 上),单轮卡死不再
 	// 绕过收尾,无需外部硬 ctx 兜底。ctx 只承载 pause / kill / shutdown。

@@ -10,10 +10,10 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// findings_groups.go の利用者に見える文言を韓国語のまま保つ回帰防御テストである。
-// 韓国語の判定は F3a が作った assertKoreanError（ハングルを含む・中国語の漢字 0）を再利用する。
+// findings_groups.go の利用者に見える文言を日本語のまま保つ回帰防御テストである。
+// 日本語の判定は F3a が作った assertJapaneseError（日本語・簡体字の中国語 0）を再利用する。
 
-// TestDeepenFindingBodyTooLargeLocalized は、本文超過（413）の応答が韓国語であることを実際の HTTP で
+// TestDeepenFindingBodyTooLargeLocalized は、本文超過（413）の応答が日本語であることを実際の HTTP で
 // 確認する。この経路は MaxBytesReader のデコード段階で返り、s.m.pg（DB）に届く前に終わるので
 // 空の Server でも最後まで動く。
 func TestDeepenFindingBodyTooLargeLocalized(t *testing.T) {
@@ -37,13 +37,13 @@ func TestDeepenFindingBodyTooLargeLocalized(t *testing.T) {
 	if resp.Error != want {
 		t.Fatalf("応答文言 = %q, 期待 = %q", resp.Error, want)
 	}
-	assertKoreanError(t, "body_too_large", resp.Error)
+	assertJapaneseError(t, "body_too_large", resp.Error)
 }
 
-// TestFindingFollowUpAuditSummaryLocalized は、後続意図の活動要約定数が韓国語であることを断言する。
+// TestFindingFollowUpAuditSummaryLocalized は、後続意図の活動要約定数が日本語であることを断言する。
 // この要約を保存する AddFindingFollowUpIntent は DB トランザクションが必要で、DB のないこのホストでは
 // 最後まで進めないので定数そのものを断言する。この文言は、エージェントが読む意図 payload（利用者が
 // 入力した description）とは分かれ、活動タイムラインの表示専用の要約である。
 func TestFindingFollowUpAuditSummaryLocalized(t *testing.T) {
-	assertKoreanError(t, "follow_up_summary", auditFindingFollowUpSummary)
+	assertJapaneseError(t, "follow_up_summary", auditFindingFollowUpSummary)
 }

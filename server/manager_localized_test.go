@@ -2,8 +2,8 @@ package server
 
 import "testing"
 
-// manager.go のワークエージェント数設定の検証エラー文言を韓国語のまま保つ回帰防御
-// テストである。韓国語の判定は F3a が作った assertKoreanError（ハングルを含む・中国語の漢字 0）を
+// manager.go のワークエージェント数設定の検証エラー文言を日本語のまま保つ回帰防御
+// テストである。日本語の判定は F3a が作った assertJapaneseError（日本語・簡体字の中国語 0）を
 // 再利用する。SetWorkers（n<=0）の分岐は m.pg.SetSetting に届く前に返るので、DB のない
 // このホストでは空の Manager で実際に動かせる。誰かがこのリテラルを中国語に
 // 戻すと、このテストは失敗する。
@@ -17,5 +17,5 @@ func TestSetWorkersErrorLocalized(t *testing.T) {
 	if err == nil {
 		t.Fatal("ワークエージェント数 0 は拒否されるべきです")
 	}
-	assertKoreanError(t, "set_workers_nonpositive", err.Error())
+	assertJapaneseError(t, "set_workers_nonpositive", err.Error())
 }

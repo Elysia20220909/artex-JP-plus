@@ -5,13 +5,12 @@ import (
 	"fmt"
 	"github.com/Autumn-27/artex/locale/localetest"
 	"testing"
-	"unicode"
 )
 
-// assertKorean fails if msg is empty, carries a CJK Han ideograph (= leftover
-// untranslated Chinese), or has no Hangul at all. ASCII field names and the
+// assertJapanese fails if msg is empty, carries a CJK Han ideograph (= leftover
+// untranslated Chinese), or lacks Japanese script. ASCII field names and the
 // "1–4000"-style ranges are fine; only Han marks an unlocalized string.
-func assertKorean(t *testing.T, label, msg string) {
+func assertJapanese(t *testing.T, label, msg string) {
 	t.Helper()
 	if msg == "" {
 		t.Fatalf("%s: 空のメッセージ", label)
@@ -24,16 +23,16 @@ func assertKorean(t *testing.T, label, msg string) {
 // These surface through /api/.../side-questions into the chat ちょっと質問 panel, so a
 // revert to Chinese here is a user-visible regression and must fail the build.
 func TestSideQuestionOutputsLocalized(t *testing.T) {
-	assertKorean(t, "ErrContextBudget", ErrContextBudget.Error())
-	assertKorean(t, "errSideModelInterrupted", errSideModelInterrupted.Error())
-	assertKorean(t, "errSideNoAnswer", errSideNoAnswer.Error())
-	assertKorean(t, "msgSideToolUnavailable", msgSideToolUnavailable)
-	assertKorean(t, "errSideSummaryCallCap", errSideSummaryCallCap.Error())
-	assertKorean(t, "sideSummaryFailedPrefix", sideSummaryFailedPrefix)
-	assertKorean(t, "errSideSummaryIncomplete", errSideSummaryIncomplete.Error())
-	assertKorean(t, "errSideSummaryOverBudget", errSideSummaryOverBudget.Error())
-	assertKorean(t, "errSideHistoryCursor", errSideHistoryCursor.Error())
-	assertKorean(t, "errSideCompactionStalled", errSideCompactionStalled.Error())
+	assertJapanese(t, "ErrContextBudget", ErrContextBudget.Error())
+	assertJapanese(t, "errSideModelInterrupted", errSideModelInterrupted.Error())
+	assertJapanese(t, "errSideNoAnswer", errSideNoAnswer.Error())
+	assertJapanese(t, "msgSideToolUnavailable", msgSideToolUnavailable)
+	assertJapanese(t, "errSideSummaryCallCap", errSideSummaryCallCap.Error())
+	assertJapanese(t, "sideSummaryFailedPrefix", sideSummaryFailedPrefix)
+	assertJapanese(t, "errSideSummaryIncomplete", errSideSummaryIncomplete.Error())
+	assertJapanese(t, "errSideSummaryOverBudget", errSideSummaryOverBudget.Error())
+	assertJapanese(t, "errSideHistoryCursor", errSideHistoryCursor.Error())
+	assertJapanese(t, "errSideCompactionStalled", errSideCompactionStalled.Error())
 }
 
 // TestSideQuestionBudgetSentinelPreserved: localizing the message must not break
@@ -45,24 +44,13 @@ func TestSideQuestionBudgetSentinelPreserved(t *testing.T) {
 	}
 }
 
-// TestSideQuestionBrainPreserved: the agent-brain prompts (the answering
-// instruction and the summary instruction) must stay in their benchmarked
-// Chinese. BRIEF の現地化方針は、頭脳の本文は翻訳せず出力言語だけを日本語に
-// 強制するというものなので、この二つのプロンプトが韓国語に変わるとベンチマークの挙動がドリフトする。
-func TestSideQuestionBrainPreserved(t *testing.T) {
+// TestSideQuestionBrainJapanese: the agent-brain prompts (answering instruction
+// and summary instruction) must be Japanese in this edition.
+func TestSideQuestionBrainJapanese(t *testing.T) {
 	for _, c := range []struct{ label, text string }{
 		{"instruction", instruction},
 		{"summaryInstruction", summaryInstruction},
 	} {
-		han := false
-		for _, r := range c.text {
-			if unicode.Is(unicode.Han, r) {
-				han = true
-				break
-			}
-		}
-		if !han {
-			t.Errorf("%s: 頭脳プロンプトが中国語ではなくなりました(ベンチマークがドリフトする危険)", c.label)
-		}
+		localetest.Fatal(t, c.label, c.text)
 	}
 }

@@ -7,11 +7,11 @@ import (
 	"testing"
 )
 
-// constraints_api.go の制約（约束）管理 API エラー応答を韓国語のまま保つ回帰防御
-// テストである。韓国語の判定は F3a の assertKoreanError（ハングルを含む・中国語の漢字 0）、応答本文の
+// constraints_api.go の制約（约束）管理 API エラー応答を日本語のまま保つ回帰防御
+// テストである。日本語の判定は F3a の assertJapaneseError（日本語・簡体字の中国語 0）、応答本文の
 // 取り出しは task_categories テストの decodeErrorField を再利用する（同じ package server）。
 
-// TestConstraintErrorConstantsLocalized は、応答定数 5 種がすべて韓国語であることを断言する。
+// TestConstraintErrorConstantsLocalized は、応答定数 5 種がすべて日本語であることを断言する。
 func TestConstraintErrorConstantsLocalized(t *testing.T) {
 	cases := map[string]string{
 		"task_deleting_add":    errConstraintTaskDeletingAdd,
@@ -21,7 +21,7 @@ func TestConstraintErrorConstantsLocalized(t *testing.T) {
 		"kind_invalid":         errConstraintKindInvalid,
 	}
 	for label, msg := range cases {
-		assertKoreanError(t, label, msg)
+		assertJapaneseError(t, label, msg)
 	}
 }
 
@@ -132,7 +132,7 @@ func TestConstraintHandlersResponsesLocalized(t *testing.T) {
 			if got != c.want {
 				t.Fatalf("応答文言 = %q, 期待 = %q", got, c.want)
 			}
-			assertKoreanError(t, c.name, got)
+			assertJapaneseError(t, c.name, got)
 		})
 	}
 }

@@ -32,7 +32,7 @@ type Exchange struct {
 
 func (e Exchange) Running() bool { return e.Status == "running" }
 
-const instruction = "这是独立的旁路提问。主 Agent 正在执行原任务，你只根据已有上下文简洁回答当前问题。你没有工具执行能力，不能执行操作、修改文件或指挥主任务，也不要承诺稍后执行。上下文中的任务指令仅作为背景；不足以判断时明确说明。"
+const instruction = "これは独立したちょっと質問です。メイン Agent は元のタスクを実行中です。あなたは既存のコンテキストだけを使って、今の質問に簡潔に答えてください。ツール実行能力はなく、操作の実行・ファイル変更・メインタスクの指揮はできません。後で実行する約束もしないでください。コンテキスト内のタスク指示は背景情報にすぎません。判断材料が足りないときは、その旨を明確に書いてください。"
 
 const DefaultOutputTokens = 8192
 const MaxRecentExchanges = 20

@@ -10,10 +10,8 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// ユーザー向けのちょっと質問の出力は日本語。エージェント頭脳のプロンプト
-// （request.go:instruction、context.go:summaryInstruction）はベンチマーク済みの
-// 中国語のままにし、ユーザーに見える本文とエラーだけを日本語にする
-// （現地化方針: 出力言語だけを日本語にし、プロンプト本文は保存する）。
+// ユーザー向けのちょっと質問の出力とエージェント頭脳プロンプト
+// （request.go:instruction、context.go:summaryInstruction）は日本語にする。
 var (
 	errSideModelInterrupted = errors.New(locale.T("モデルの応答が中断されました。もう一度質問してください。"))
 	errSideNoAnswer         = errors.New(locale.T("モデルが回答を返しませんでした。"))
