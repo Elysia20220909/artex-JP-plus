@@ -2,7 +2,7 @@
 
 [日本語](README.md) · English
 
-> Japanese canonical: [README.md](README.md). Korean: [README.md](README.md).
+> Japanese canonical: [README.md](README.md).
 
 A read-only triage helper you run **on a single suspected host** to answer "did ARTEX run here?" from
 local state. The rest of this directory serves defenders who run a SIEM ([Sigma](../sigma/)), a network

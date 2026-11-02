@@ -20,7 +20,7 @@ func assertKorean(t *testing.T, label, msg string) {
 }
 
 // TestSideQuestionOutputsLocalized guards F21: every user-facing side-question
-// (ちょっと質問) error and answer-text literal produced by this package must be Korean.
+// (ちょっと質問) error and answer-text literal produced by this package must be Japanese.
 // These surface through /api/.../side-questions into the chat ちょっと質問 panel, so a
 // revert to Chinese here is a user-visible regression and must fail the build.
 func TestSideQuestionOutputsLocalized(t *testing.T) {
@@ -47,7 +47,7 @@ func TestSideQuestionBudgetSentinelPreserved(t *testing.T) {
 
 // TestSideQuestionBrainPreserved: the agent-brain prompts (the answering
 // instruction and the summary instruction) must stay in their benchmarked
-// Chinese. BRIEF の現地化方針は、頭脳の本文は翻訳せず出力言語だけを韓国語に
+// Chinese. BRIEF の現地化方針は、頭脳の本文は翻訳せず出力言語だけを日本語に
 // 強制するというものなので、この二つのプロンプトが韓国語に変わるとベンチマークの挙動がドリフトする。
 func TestSideQuestionBrainPreserved(t *testing.T) {
 	for _, c := range []struct{ label, text string }{

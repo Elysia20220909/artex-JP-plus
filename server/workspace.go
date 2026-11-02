@@ -25,7 +25,7 @@ const (
 	maxWorkspaceUpload = 512 << 20 // 512 MiB per upload request
 )
 
-// ユーザーに見えるエラー文言。パス・ペイロード・err.Error() の原文はそのままにする。
+// ユーザーに見えるエラー文言（日本語）。パス・ペイロード・err.Error() の原文はそのままにする。
 // workspace → 「ワークスペース」（用語集の正本）。
 var (
 	errWsIllegalPath      = locale.T("パスが正しくありません")

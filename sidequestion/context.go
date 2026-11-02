@@ -15,9 +15,9 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// User-facing side-question context errors are Korean (BRIEF の現地化方針). The
-// summaryInstruction prompt and the "[此前摘要]"/"[新材料片段]" framing below are
-// agent-brain text sent to the model, so they stay in their benchmarked Chinese.
+// ユーザー向けのちょっと質問コンテキストエラーは日本語（現地化方針）。
+// summaryInstruction プロンプトと "[此前摘要]"/"[新材料片段]" の枠組みは、
+// モデルへ送るエージェント頭脳の本文なので、ベンチマーク済みの中国語のままにする。
 var (
 	errSideSummaryCallCap    = errors.New(locale.T("ちょっと質問のコンテキスト整理が、今回の処理の上限に達しました。質問の範囲を絞ってから、もう一度お試しください。"))
 	errSideSummaryIncomplete = errors.New(locale.T("ちょっと質問の要約が完全には生成されませんでした。もう一度お試しください。"))

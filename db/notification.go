@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/notify"
 )
 
@@ -25,7 +26,7 @@ import (
 //     不可漏推。
 
 // ErrNotificationChannelNotFound 渠道不存在。
-var ErrNotificationChannelNotFound = errors.New("通知渠道不存在")
+var ErrNotificationChannelNotFound = errors.New(locale.T("通知チャネルが見つかりません"))
 
 // 投递状态。
 const (
@@ -138,7 +139,7 @@ func (d *DB) SaveNotificationChannel(ctx context.Context, c *NotificationChannel
 	// 「未指定」与「显式 0」的区别只有调用方知道（请求体里字段缺省 vs 明确传 0），
 	// 所以默认值由 server 层在字段缺省时填，见 notifyCreateChannel。
 	if c.RatePerMin < 0 {
-		return 0, errors.New("限流值不能为负")
+		return 0, errors.New("レート制限の値を負にはできません")
 	}
 	if c.Config == nil {
 		c.Config = json.RawMessage(`{}`)
@@ -251,7 +252,7 @@ func RecordNotificationEventTx(ctx context.Context, tx *sql.Tx, kind string, fin
 func (d *DB) AddNotificationEvent(ctx context.Context, kind string, findingID int64, snap notify.Snapshot) (int64, error) {
 	raw, err := json.Marshal(snap)
 	if err != nil {
-		return 0, fmt.Errorf("序列化通知事件快照失败: %w", err)
+		return 0, fmt.Errorf("通知イベントのスナップショットの直列化に失敗しました: %w", err)
 	}
 	var id int64
 	err = d.QueryRowContext(ctx, `INSERT INTO notification_events(kind,finding_id,snapshot) VALUES($1,$2,$3) RETURNING id`,
@@ -458,7 +459,7 @@ func assetDisplayName(typ, domain, ip, url, appName, bundleID string) string {
 // 三条刻意的行为：
 //   - 状态未实际变化时不登记事件。前端抽屉重复提交同一个值、或自动化脚本
 //     幂等重放，都不该产出推送噪音。
-//   - 漏洞不存在时返回 found=false 且不做任何写入，由调用方翻译成 404。
+//   - 脆弱性が見つかりません时返回 found=false 且不做任何写入，由调用方翻译成 404。
 //   - 事件登记失败不影响状态更新（见 RecordNotificationEventTx 的保存点说明），
 //     所以 notified=false 时状态已经改成功了，调用方不应因此报错。
 func (d *DB) SetFindingStatusWithNotify(ctx context.Context, id int64, status string) (from string, found bool, notified bool, err error) {

@@ -502,7 +502,7 @@ func transitionIntentState(store *db.ExplorationStore, intentID int64, expected,
 		// この CAS 衝突エラーは runIntent（下の 989〜1156）の中だけで使われ、その関数は bool を
 		// 返す。エラーは log.Printf に残すか流れの制御にだけ使い、HTTP 応答やエージェント
 		// ツール（actool）には出ないので、ログの性格（Z2）として原文を保つ。
-		return fmt.Errorf("%w: 意图 %d 不再是 %s 状态", db.ErrIntentStateConflict, intentID, expected)
+		return fmt.Errorf("%w: 意図 %d は、もう %s 状態ではありません", db.ErrIntentStateConflict, intentID, expected)
 	}
 	return nil
 }
@@ -515,13 +515,13 @@ func (e *Engine) SteerWork(intentID int64, msg string) error {
 	// エラーが actool.Errorf(err.Error()) としてエージェントへ戻る頭脳入力である。訳すと
 	// ベンチマークされたエージェントの入力が変わり、性能ドリフトの恐れがあるので原文を保つ。
 	if strings.TrimSpace(msg) == "" {
-		return fmt.Errorf("纠偏消息不能为空")
+		return fmt.Errorf("是正メッセージは空にできません")
 	}
 	e.workMu.Lock()
 	running := e.work[intentID] != nil
 	e.workMu.Unlock()
 	if !running {
-		return fmt.Errorf("意图 %d 当前没有运行中的 work（可能已结束或未被领取）", intentID)
+		return fmt.Errorf("意図 %d には、現在実行中の work がありません（終了済みか、まだ受け取られていない可能性があります）", intentID)
 	}
 	e.steerMu.Lock()
 	e.steerBox[intentID] = append(e.steerBox[intentID], msg)
@@ -652,7 +652,7 @@ func (e *Engine) KillWork(intentID int64) error {
 		// KillWork は planner の kill_work ツール（agent/tools.go）に配線され、このエラーが
 		// actool.Errorf(err.Error()) としてエージェントへ戻る頭脳入力である。SteerWork と
 		// 同じ理由で原文を保つ。
-		return fmt.Errorf("意图 %d 当前没有运行中的 work（可能已结束或未被领取）", intentID)
+		return fmt.Errorf("意図 %d には、現在実行中の work がありません（終了済みか、まだ受け取られていない可能性があります）", intentID)
 	}
 	run.cancel(agent.AbortKilledByPlanner)
 	return nil

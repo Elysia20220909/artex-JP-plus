@@ -16,7 +16,7 @@ export const CHAT_SEND_MODE_KEY = "artex_chat_send_mode";
 export const DEFAULT_CHAT_SEND_MODE: ChatSendMode = "enter";
 
 // 設定画面の送信方式ドロップダウンに使う選択肢。ラベルはロケールで変わるので、モジュール
-// 定数ではなくフックで返す（純粋モジュールに韓国語をハードコードすると zh ロケールが韓国語のまま
+// 定数ではなくフックで返す（純粋モジュールに日本語をハードコードすると zh ロケールが日本語のまま
 // 壊れる）。value は安定した識別子なので、localStorage のキーと動作判定にそのまま使う。
 export function useChatSendModeOptions(): { value: ChatSendMode; label: string }[] {
   const t = useTranslations("chatSendMode.option");

@@ -2,10 +2,10 @@
 
 [日本語](README.md) · English
 
-> Japanese canonical: [README.md](README.md). Korean: [README.md](README.md).
+> Japanese canonical: [README.md](README.md).
 
 Deployable [Sigma](https://sigmahq.io) rules that formalize the pseudo-rules in the defense guide
-([Korean](../docs/defense.md) · [English](../docs/defense-en.md), section 4) into a vendor-neutral
+([Japanese](../docs/defense.md) · [English](../docs/defense-en.md), section 4) into a vendor-neutral
 format you can convert to your own SIEM or EDR query language. Every indicator here is grounded in a
 string or behaviour verified in this repository's source, not inferred.
 
@@ -170,7 +170,7 @@ directories name the same suites in the same order); the [host-triage tool](tria
 triage check fires on it while a clean host produces zero findings; and a defense-template consistency
 check ([`tests/check-defense-template.sh`](tests/check-defense-template.sh)) that re-runs the facts the
 defense guide states about its inline Sigma correlation template — `sigma check` passes, it converts on
-splunk/eql/loki, lucene and kusto reject the correlation, and the Korean and English copies carry a
+splunk/eql/loki, lucene and kusto reject the correlation, and the Japanese and English copies carry a
 byte-identical rule body — since that template lives as prose outside this rule tree and no suite would
 otherwise catch it going stale against an upstream sigma-cli.
 

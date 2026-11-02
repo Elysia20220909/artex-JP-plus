@@ -393,7 +393,7 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 					// fmt.Errorf("recover traffic delete staging: %w", err) で包み、起動失敗として
 					// 伝えるだけで、writeErr・actool のどの経路にも届かない運用者向けの起動ログなので、
 					// F3b（利用者に見える writeErr）の範囲ではなく原文を保つ（Z2 系）。
-					return false, errors.New("归档流量暂存日志缺少任务 ID")
+					return false, errors.New("アーカイブ用トラフィック一時ログにタスク ID がありません")
 				}
 				task, taskErr := pg.GetTask(taskID)
 				if taskErr != nil {
