@@ -312,9 +312,9 @@ allowlist にない DOWN が新しく生じると赤く出します。上流の�
 ## 9. リリース発行パイプライン
 
 バージョンタグ（`v*`）を push すると [`.github/workflows/release.yml`](.github/workflows/release.yml) が、
-五つのプラットフォーム用バイナリと、条件を満たしたときのマルチアーキテクチャ Docker イメージを作ります。
-このフォークはまだリリースタグを切ったことがなく、このワークフローは一度も実行されていないため、この節は
-パイプラインが何を前提とし何を産出するか、そしてその前提が今のリポジトリ構造と合うかを整理します。
+画面のワンクリックアップデートが受け取る zip と `SHA256SUMS` を、このリポジトリ
+[Elysia20220909/artex-JP-plus](https://github.com/Elysia20220909/artex-JP-plus) の GitHub Release として公開します。
+自己更新（`selfupdate.Repo`）が見るのはこのリポジトリであり、上流の Autumn-27/artex ではありません。
 タグを push すると公開リポジトリに GitHub Release ができるため、リリースを切る作業は発行の決定が
 済んだあとに行います。
 
@@ -329,59 +329,58 @@ git push origin v0.3.15
 
 ### 9.2 パイプラインがすること
 
-ワークフローは五つのジョブに分かれます。
+ワークフローは一つのジョブで [`build.sh --release`](build.sh) を実行します。スクリプトがフロントエンドを
+静的に書き出して埋め込み、次の対象をクロスコンパイルして zip にします。
 
-- **frontend.** フロントエンドを静的に一度書き出し（`web/out`）、その成果物を `web-dist`
-  アーティファクトとして上げます。下の binaries ジョブが対象ごとにこの成果物を再び受け取って再利用します。
-- **binaries.** 五つの対象（linux amd64・arm64、darwin amd64・arm64、windows amd64）をクロス
-  コンパイルし、対象ごとに zip にまとめます。linux amd64 バイナリには `artex -h` のスモークテストを
-  回し、バイナリが実際に実行されるかを確認します。
-- **release.** すべての zip を集めて `SHA256SUMS` チェックサムを作り、GitHub Release を作成して zip と
-  チェックサムを添付します。
-- **docker-gate.** `DOCKERHUB_USERNAME` と `DOCKERHUB_TOKEN` シークレットが設定されているかを確認し、
-  その結果を次のジョブの実行条件へ渡します。
-- **docker.** 上のシークレットがあるときだけ動き、binaries がクロスコンパイルした linux バイナリを受け取って
-  マルチアーキテクチャイメージをビルドし Docker Hub へ上げます。シークレットがなければこのジョブを飛ばし、
-  リリース CI は赤い失敗なしにバイナリリリースだけで終わります。
+- linux/amd64
+- linux/arm64
+- darwin/amd64
+- darwin/arm64
+- windows/amd64
+
+ファイル名は `artex-<バージョン>-<os>-<arch>.zip` です。バージョンから先頭の `v` を除きます
+（タグ `v1.2.3` なら `artex-1.2.3-linux-amd64.zip`）。`selfupdate.AssetName` が同じ規則で探します。
+続けて `dist/SHA256SUMS` を作り、各 zip を `sha256sum` 形式（64 桁の16進数、空白、ファイル名）で列挙します。
+linux/amd64 バイナリには `artex -h` のスモークテストを回します。
+
+最後に、ドラフトでもプリリリースでもない GitHub Release をこのリポジトリに作り、すべての zip と
+`SHA256SUMS` を添付します。画面のワンクリックアップデートは
+`GET /repos/Elysia20220909/artex-JP-plus/releases/latest` を見るため、プリリリースやドラフトだけだと
+「まだ正式なリリースがありません」になります。チェックサムに載っていない zip は、改ざん防止のため
+インストールを拒否します。
+
+Docker イメージはこのワークフローでは発行しません。自己更新が使うのは上記の Release 資産です。
 
 ### 9.3 ビルド前提がリポジトリ構造と合うか
 
-パイプラインは次の三つの前提の上で動き、この前提が今のリポジトリ構造とすべて合うかを、ローカルで
-binaries ジョブを直接再現して確認しました。
+パイプラインは [`build.sh`](build.sh) の次の前提の上で動きます。
 
-- **フロントエンドの埋め込み。** frontend ジョブが上げた `web-dist`（= `web/out` の内容）を binaries
-  ジョブが `server/webui/dist` として受け取り、`server/webui_embed.go` の `//go:embed all:webui/dist` が
-  その場所をバイナリに埋め込みます。そのため binaries ジョブはフロントエンドを再ビルドせず、
-  `ARTEX_SKIP_FRONTEND=1` で [`build.sh`](build.sh) を呼びます。
+- **フロントエンドの埋め込み。** `build.sh --release` はフロントエンドを静的書き出しし、
+  `server/webui/dist` へ同期します。`server/webui_embed.go` の `//go:embed all:webui/dist` が
+  その場所をバイナリに埋め込みます。すでに書き出し済みの成果物を再利用するときは
+  `ARTEX_SKIP_FRONTEND=1` で同じスクリプトを呼べます。
 - **バイナリとパッケージのパス。** `build.sh --target <os>/<arch>` は `dist/artex-<os>-<arch>/artex`
   バイナリと `dist/` 下の zip パッケージを作ります。zip にはバイナリと一緒に起動スクリプト（Linux・
   macOS は `start.sh`、Windows は `start.bat`）、`skills/`、`config.example.json`、`README.md` が
-  入ります。
-- **Docker イメージへのバイナリコピー。** binaries ジョブは linux バイナリを `bin-linux-<arch>`
-  アーティファクトとして別に上げ、docker ジョブがこれを `dist/<arch>/artex` として受け取ります。
-  [`Dockerfile`](Dockerfile) の `COPY dist/${TARGETARCH}/artex` が、マルチアーキテクチャビルドで buildx
-  が各プラットフォームに合わせて埋める `TARGETARCH` でそのパスを拾います。
-  [`.dockerignore`](.dockerignore) は `dist/` を除外しないため、バイナリはビルドコンテキストに
-  含まれます。
+  入ります。zip の名前は `artex-<バージョン>-<os>-<arch>.zip` で、`SHA256SUMS` の行もこのファイル名です。
 
-### 9.4 まだ決めていないこと: Docker イメージの名前空間
+### 9.4 Docker イメージは自己更新の対象外
 
-docker ジョブは現在のイメージ名を上流の `autumn27/artex` のままにしており、このフォークをどの
-名前空間で発行するかは別の決定事項です（`work/DECISIONS-FOR-JIWOO.md` の 8 番）。決定が済むまでは
-Docker Hub シークレットを置かず、その間のリリースはバイナリ zip とチェックサムだけを発行します
-（docker ジョブは飛ばします）。
+`docker-compose.yml` のイメージ名は上流の `autumn27/artex` のままです。このフォークをどの名前空間で
+イメージ発行するかは未決定であり、リリースワークフローはイメージを push しません。画面のワンクリック
+アップデートは Docker Hub ではなく、上の GitHub Release 資産だけを使います。
 
 ### 9.5 タグなしでローカルに先に検証する
 
-公開リリースを切らずにパイプラインの前提だけを確認するには、binaries ジョブをローカルで再現します。
+公開リリースを切らずにパイプラインの前提だけを確認するには、リリースビルドをローカルで再現します。
 ローカルに Go がなければ Docker で同じように回せます。既定の静的エクスポートは日本語です。
 
 ```bash
-# 1) フロントエンドの静的エクスポート（release.yml の frontend ジョブに相当）
+# 1) フロントエンドの静的エクスポート（release.yml が build.sh の中で行うのと同じ段階）
 cd web && npm ci && npm run build:static && cd ..
-# 2) binaries ジョブがアーティファクトを受け取る場所へ配置
+# 2) 埋め込み先へ配置する（release.yml は build.sh が同じ同期を行う）
 rm -rf server/webui/dist && mkdir -p server/webui/dist && cp -a web/out/. server/webui/dist/
-# 3) 一つの対象だけ binaries ジョブと同じ環境でビルド
+# 3) 一つの対象だけ、リリースと同じくパッケージ化してビルドする
 docker run --rm -v "$PWD":/app -w /app \
   -e ARTEX_SKIP_FRONTEND=1 -e ARTEX_SKIP_NPM_CI=1 \
   -e ARTEX_COMPRESS=0 -e ARTEX_PACKAGE=1 -e ARTEX_PACKAGE_DIR=dist \
@@ -391,5 +390,5 @@ docker run --rm -v "$PWD":/app -w /app \
 ```
 
 `dist/artex-linux-amd64/artex` は静的リンクされた ELF であり、`-h` を渡すと使い方を出力したあと
-終了コード 0 で終わります。これが binaries ジョブのスモークテストが確認する動作です。ビルド成果物
+終了コード 0 で終わります。これがリリースワークフローのスモークテストが確認する動作です。ビルド成果物
 （`dist/`、`server/webui/dist/`）はリポジトリにコミットしません（`.gitignore` で除外されます）。

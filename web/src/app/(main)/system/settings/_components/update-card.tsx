@@ -40,6 +40,15 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function UpdateCard() {
   const t = useTranslations("settingsPage");
+  // 404（正式リリースなし）はネットワーク障害ではない。プロキシ案内は network のときだけ出す。
+  const formatUpdateError = React.useCallback(
+    (info: UpdateCheck) => {
+      if (info.error_kind === "no_release") return t("update.noRelease", { repo: info.repo });
+      if (info.error_kind === "network") return t("update.connectError", { error: info.error ?? "" });
+      return info.error ?? "";
+    },
+    [t],
+  );
   const richTags = {
     code: (chunks: React.ReactNode) => <span className="font-mono">{chunks}</span>,
   };
@@ -60,7 +69,8 @@ export function UpdateCard() {
         .then((r) => {
           setInfo(r);
           if (!quiet) {
-            if (r.error) toast.error(t("update.toast.checkFailed", { error: r.error }));
+            if (r.error_kind === "no_release") toast.message(formatUpdateError(r));
+            else if (r.error) toast.error(t("update.toast.checkFailed", { error: r.error }));
             else if (r.has_update) toast.success(t("update.toast.found", { latest: r.latest ?? "" }));
             else if (r.comparable) toast.success(t("update.toast.upToDate"));
           }
@@ -70,7 +80,7 @@ export function UpdateCard() {
         })
         .finally(() => setChecking(false));
     },
-    [t],
+    [formatUpdateError, t],
   );
 
   React.useEffect(() => {
@@ -242,7 +252,7 @@ export function UpdateCard() {
         {info?.error && (
           <p className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
             <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
-            {t("update.connectError", { error: info.error })}
+            {formatUpdateError(info)}
           </p>
         )}
 
