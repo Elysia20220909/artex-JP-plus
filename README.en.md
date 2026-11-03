@@ -154,6 +154,8 @@ Upstream provides several methods: an install script (`./install.sh`), precompil
 
 > Launch with `start.sh` (`start.bat` on Windows) rather than running `./artex` directly. That script is a supervisor that restarts the program based on its exit code, and it also handles the UI's "one-click update."
 
+The in-app updater checks this repository's GitHub Releases ([Elysia20220909/artex-JP-plus](https://github.com/Elysia20220909/artex-JP-plus/releases)), not upstream Autumn-27/ARTEX. A release it can install needs `artex-<version>-<os>-<arch>.zip` (the tag's leading `v` removed) plus a `SHA256SUMS` file. Drafts and prereleases are ignored by `/releases/latest`.
+
 ---
 
 ## Configuration

@@ -81,6 +81,15 @@ func TestFetchLatestErrorsLocalized(t *testing.T) {
 
 	_, errNF := FetchLatest(ctx, stubClient(http.StatusNotFound, ""))
 	assertKoreanError(t, "not-found", errNF)
+	if Classify(errNF) != KindNoRelease {
+		t.Errorf("404 は正式リリースなしであり、種別が %q です", Classify(errNF))
+	}
+	if strings.Contains(errNF.Error(), "プロキシ") {
+		t.Errorf("正式リリースなしの文面にプロキシ案内があります: %q", errNF.Error())
+	}
+	if !strings.Contains(errNF.Error(), Repo) || !strings.Contains(errNF.Error(), "正式なリリース") {
+		t.Errorf("正式リリースなしの文面が期待と違います: %q", errNF.Error())
+	}
 
 	_, errStatus := FetchLatest(ctx, stubClient(http.StatusInternalServerError, ""))
 	assertKoreanError(t, "bad-status", errStatus)

@@ -328,10 +328,10 @@ ones we cannot fix, so they go on the allowlist with a reason and are excluded f
 ## 9. The release pipeline
 
 Pushing a version tag (`v*`) makes [`.github/workflows/release.yml`](.github/workflows/release.yml)
-build binaries for five platforms and, when a condition is met, a multi-architecture Docker image.
-This fork has never cut a release tag, so this workflow has never run. This section therefore records
-what the pipeline assumes and produces, and whether those assumptions match the current repository
-structure. Because pushing a tag creates a GitHub Release on the public repository, cut a release only
+publish the zips and `SHA256SUMS` that the in-app updater accepts, as a GitHub Release on this
+repository [Elysia20220909/artex-JP-plus](https://github.com/Elysia20220909/artex-JP-plus).
+Self-update (`selfupdate.Repo`) reads this repository, not upstream Autumn-27/artex.
+Because pushing a tag creates a GitHub Release on the public repository, cut a release only
 after the publishing decision is made.
 
 ### 9.1 How to cut a release
@@ -345,58 +345,57 @@ git push origin v0.3.15
 
 ### 9.2 What the pipeline does
 
-The workflow is split into five jobs.
+The workflow is one job that runs [`build.sh --release`](build.sh). The script statically exports and
+embeds the frontend, then cross-compiles these targets into zips:
 
-- **frontend.** Statically exports the frontend once (`web/out`) and uploads that output as the
-  `web-dist` artifact. The binaries job below downloads and reuses this output per target.
-- **binaries.** Cross-compiles five targets (linux amd64/arm64, darwin amd64/arm64, windows amd64) and
-  packages a zip per target. On the linux amd64 binary it runs an `artex -h` smoke test to confirm the
-  binary actually runs.
-- **release.** Gathers all zips, generates a `SHA256SUMS` checksum file, and creates a GitHub Release
-  with the zips and the checksum attached.
-- **docker-gate.** Checks whether the `DOCKERHUB_USERNAME`/`DOCKERHUB_TOKEN` secrets are set and passes
-  that result on as the run condition for the next job.
-- **docker.** Runs only when those secrets exist; it takes the linux binaries cross-compiled by
-  binaries, builds a multi-architecture image, and pushes it to Docker Hub. When the secrets are
-  absent it is skipped, so the release CI finishes with just the binary release and no red failure.
+- linux/amd64
+- linux/arm64
+- darwin/amd64
+- darwin/arm64
+- windows/amd64
+
+Archive names are `artex-<version>-<os>-<arch>.zip`, with the leading `v` removed from the version
+(tag `v1.2.3` produces `artex-1.2.3-linux-amd64.zip`). `selfupdate.AssetName` looks up that same name.
+It then writes `dist/SHA256SUMS` in `sha256sum` form (64 hex digits, whitespace, filename) covering
+every zip. The linux/amd64 binary gets an `artex -h` smoke test.
+
+Finally it creates a GitHub Release on this repository that is neither a draft nor a prerelease, and
+attaches every zip plus `SHA256SUMS`. The in-app updater calls
+`GET /repos/Elysia20220909/artex-JP-plus/releases/latest`, so a prerelease or draft alone is reported
+as "no official release yet". A zip missing from the checksum file is refused.
+
+This workflow does not publish a Docker image. Self-update uses the Release assets above.
 
 ### 9.3 Do the build assumptions match the repository structure
 
-The pipeline runs on the following three assumptions, and all three were confirmed to match the
-current repository structure by reproducing the binaries job locally.
+The pipeline runs on the following assumptions in [`build.sh`](build.sh).
 
-- **Frontend embed.** The binaries job receives the `web-dist` (the contents of `web/out`) uploaded by
-  the frontend job into `server/webui/dist`, and `//go:embed all:webui/dist` in `server/webui_embed.go`
-  embeds that location into the binary. The binaries job therefore does not rebuild the frontend; it
-  calls [`build.sh`](build.sh) with `ARTEX_SKIP_FRONTEND=1`.
+- **Frontend embed.** `build.sh --release` statically exports the frontend and syncs it to
+  `server/webui/dist`. `//go:embed all:webui/dist` in `server/webui_embed.go` embeds that location.
+  To reuse an export that already exists, call the same script with `ARTEX_SKIP_FRONTEND=1`.
 - **Binary and package paths.** `build.sh --target <os>/<arch>` produces the `dist/artex-<os>-<arch>/artex`
   binary and a zip package under `dist/`. The zip contains the binary together with a start script
   (`start.sh` on Linux/macOS, `start.bat` on Windows), `skills/`, `config.example.json`, and
-  `README.md`.
-- **Copying the binary into the Docker image.** The binaries job uploads the linux binary separately as
-  the `bin-linux-<arch>` artifact, and the docker job receives it as `dist/<arch>/artex`. The
-  `COPY dist/${TARGETARCH}/artex` in [`Dockerfile`](Dockerfile) picks up that path via the `TARGETARCH`
-  that buildx fills in per platform during a multi-architecture build. [`.dockerignore`](.dockerignore)
-  does not exclude `dist/`, so the binary is included in the build context.
+  `README.md`. The zip name is `artex-<version>-<os>-<arch>.zip`, and that filename is the key in
+  `SHA256SUMS`.
 
-### 9.4 Still a pending decision: the Docker image namespace
+### 9.4 Docker images are outside self-update
 
-The docker job currently leaves the image name as upstream's `autumn27/artex`, and which namespace this
-fork should publish under is a separate decision (`work/DECISIONS-FOR-JIWOO.md`, item 8). Until that is
-decided, the Docker Hub secrets are not set, and in the meantime a release publishes only the binary
-zips and the checksum (the docker job is skipped).
+The image name in `docker-compose.yml` is still upstream's `autumn27/artex`. Which namespace this fork
+should publish images under is undecided, and the release workflow does not push an image. The in-app
+updater does not use Docker Hub; it uses the GitHub Release assets above.
 
 ### 9.5 Verifying locally without a tag
 
-To check only the pipeline assumptions without cutting a public release, reproduce the binaries job
+To check only the pipeline assumptions without cutting a public release, reproduce the release build
 locally. If you do not have Go locally, you can run the same thing under Docker.
 
 ```bash
-# 1) Static frontend export (corresponds to the frontend job in release.yml)
+# 1) Static frontend export (the same stage release.yml runs inside build.sh)
 cd web && npm ci && npm run build:static && cd ..
-# 2) Place it where the binaries job receives the artifact
+# 2) Place it where the binary embeds it (release.yml lets build.sh do this sync)
 rm -rf server/webui/dist && mkdir -p server/webui/dist && cp -a web/out/. server/webui/dist/
-# 3) Build one target with the same environment as the binaries job
+# 3) Package one target the same way the release does
 docker run --rm -v "$PWD":/app -w /app \
   -e ARTEX_SKIP_FRONTEND=1 -e ARTEX_SKIP_NPM_CI=1 \
   -e ARTEX_COMPRESS=0 -e ARTEX_PACKAGE=1 -e ARTEX_PACKAGE_DIR=dist \
@@ -406,6 +405,6 @@ docker run --rm -v "$PWD":/app -w /app \
 ```
 
 `dist/artex-linux-amd64/artex` is a statically linked ELF, and given `-h` it prints usage and exits
-with code 0. This is the behavior the binaries job's smoke test confirms. Build outputs
+with code 0. This is the behavior the release workflow's smoke test confirms. Build outputs
 (`dist/`, `server/webui/dist/`) are not committed to the repository (they are excluded by
 `.gitignore`).

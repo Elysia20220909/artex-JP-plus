@@ -245,6 +245,9 @@ func (s *Server) updateCheck(w http.ResponseWriter, r *http.Request) {
 	rel, err := relCache.get(r.Context(), client, force)
 	if err != nil {
 		out["error"] = err.Error()
+		// error_kind 让前端把「还没有正式 Release」(404) 和真正的网络故障分开。
+		// 只有 network 才提示配置全局代理。
+		out["error_kind"] = selfupdate.Classify(err)
 		writeJSON(w, 200, out)
 		return
 	}

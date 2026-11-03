@@ -2,8 +2,12 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +20,74 @@ import (
 
 func newTestCache(fetch func(context.Context, *http.Client) (*selfupdate.Release, error)) *releaseCache {
 	return &releaseCache{fetch: fetch}
+}
+
+type updateRT func(*http.Request) (*http.Response, error)
+
+func (f updateRT) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestUpdateCheckSeparatesNoReleaseFromNetwork(t *testing.T) {
+	prev := relCache
+	t.Cleanup(func() { relCache = prev })
+
+	noReleaseClient := &http.Client{Transport: updateRT(func(*http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusNotFound,
+			Body:       io.NopCloser(strings.NewReader(`{"message":"Not Found"}`)),
+			Header:     make(http.Header),
+		}, nil
+	})}
+	relCache = newTestCache(func(ctx context.Context, _ *http.Client) (*selfupdate.Release, error) {
+		return selfupdate.FetchLatest(ctx, noReleaseClient)
+	})
+
+	s := &Server{m: &Manager{}}
+	req := httptest.NewRequest(http.MethodGet, "/api/update/check?force=1", nil)
+	rec := httptest.NewRecorder()
+	s.updateCheck(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["repo"] != selfupdate.Repo {
+		t.Fatalf("repo = %v, want %s", body["repo"], selfupdate.Repo)
+	}
+	if body["repo"] != "Elysia20220909/artex-JP-plus" {
+		t.Fatalf("repo = %v", body["repo"])
+	}
+	if body["error_kind"] != selfupdate.KindNoRelease {
+		t.Fatalf("error_kind = %v, body = %s", body["error_kind"], rec.Body.String())
+	}
+	msg, _ := body["error"].(string)
+	if strings.Contains(msg, "プロキシ") || strings.Contains(msg, "接続できません") {
+		t.Fatalf("正式リリースなしを接続エラーとして返しています: %q", msg)
+	}
+	if !strings.Contains(msg, "正式なリリースがありません") {
+		t.Fatalf("正式リリースなしの文面がありません: %q", msg)
+	}
+
+	netClient := &http.Client{Transport: updateRT(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("dial tcp: connection refused")
+	})}
+	relCache = newTestCache(func(ctx context.Context, _ *http.Client) (*selfupdate.Release, error) {
+		return selfupdate.FetchLatest(ctx, netClient)
+	})
+	rec = httptest.NewRecorder()
+	s.updateCheck(rec, req)
+	body = map[string]any{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["error_kind"] != selfupdate.KindNetwork {
+		t.Fatalf("error_kind = %v, body = %s", body["error_kind"], rec.Body.String())
+	}
+	msg, _ = body["error"].(string)
+	if !strings.Contains(msg, "グローバルプロキシ") {
+		t.Fatalf("ネットワーク障害ではプロキシ案内を残します: %q", msg)
+	}
 }
 
 func TestReleaseCacheServesFromCache(t *testing.T) {
