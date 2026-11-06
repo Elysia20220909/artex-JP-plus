@@ -5,6 +5,7 @@
 
 import { byLocale } from "@/i18n/config";
 import type { ChatMention } from "@/lib/chat-mentions";
+import { connectEventStream } from "@/lib/event-stream";
 import { MOCK } from "@/lib/mock/enabled";
 import { mockHandle } from "@/lib/mock/handler";
 import type {
@@ -158,22 +159,6 @@ export async function http<T>(path: string, init?: RequestInit, responseType: "j
   return r.json();
 }
 
-// sseUrl builds a URL for Server-Sent Events streams.
-//
-// Production (static export / Docker): the Go backend serves the web UI *and* the
-// SSE streams on the same port, so we default to a same-origin (relative) URL.
-// This is what makes reverse-proxy deploys work: a page loaded from
-// https://<domain>/ connects to https://<domain>/api/..., which the proxy forwards
-// to the backend — no need to expose :8787 publicly. Hardcoding :8787 here used to
-// break exactly that (https://<domain>:8787/... is unreachable when only 443 is open).
-//
-// Dev (next dev): SSE must NOT go through the Next.js `/api` rewrite — that proxy
-// buffers the streamed response, so event frames never reach the browser (the
-// EventSource opens but receives 0 messages). So in dev only we connect straight
-// to the Go backend on :8787, whose CORS is open.
-//
-// Override either default with NEXT_PUBLIC_SSE_BASE (set it to "" to force same-origin).
-// Token is appended as ?token= because SSE can't carry cookies cross-origin.
 // mockReport returns a canned Markdown report for the demo.
 function mockReport(_task?: string): string {
   return `# ARTEX ペネトレーションテスト報告書: Acme Corp
@@ -197,15 +182,14 @@ function mockReport(_task?: string): string {
 > (demo) この報告書は mock データで生成した画面デモ用です。`;
 }
 
-export function sseUrl(path: string): string {
+// Production uses the same origin. In development connect directly to Go
+// because the Next.js API rewrite buffers event streams.
+export function openSse(path: string) {
+  const { origin, protocol, hostname } = window.location;
   const base =
     process.env.NEXT_PUBLIC_SSE_BASE ??
-    (process.env.NODE_ENV !== "production" && typeof window !== "undefined"
-      ? `${window.location.protocol}//${window.location.hostname}:8787`
-      : "");
-  const token = getToken();
-  const sep = path.includes("?") ? "&" : "?";
-  return token ? `${base}${path}${sep}token=${encodeURIComponent(token)}` : `${base}${path}`;
+    (process.env.NODE_ENV !== "production" ? `${protocol}//${hostname}:8787` : "");
+  return connectEventStream(path, base, origin, getToken);
 }
 
 const get = <T>(p: string) => http<T>(p);
