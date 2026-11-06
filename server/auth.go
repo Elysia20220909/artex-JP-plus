@@ -41,6 +41,7 @@ var (
 	authErrPasswordNotInit      = locale.T("パスワードが初期化されていません。先にパスワードを設定してください")
 	authErrCurrentPasswordWrong = locale.T("現在のパスワードが正しくありません")
 	authErrBadCredential        = locale.T("ユーザー名またはパスワードが正しくありません")
+	authErrPasswordStore        = locale.T("パスワードの設定状態を処理できませんでした")
 )
 
 // loadOrCreateJWTKey reads the 32-byte signing key from keyDir/jwt.key. keyDir is
@@ -101,8 +102,7 @@ func verifyJWT(tokenStr string, key []byte) bool {
 	return err == nil && t.Valid
 }
 
-// extractToken reads the JWT from Authorization: Bearer header,
-// artex_token cookie, or ?token= query param (for SSE connections).
+// extractToken reads the JWT from the Authorization header or artex_token cookie.
 func extractToken(r *http.Request) string {
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
 		return strings.TrimPrefix(h, "Bearer ")
@@ -110,7 +110,7 @@ func extractToken(r *http.Request) string {
 	if c, err := r.Cookie("artex_token"); err == nil && c.Value != "" {
 		return c.Value
 	}
-	return r.URL.Query().Get("token")
+	return ""
 }
 
 // requireAuth wraps h with JWT validation.
@@ -141,7 +141,11 @@ func (s *Server) authStatus(w http.ResponseWriter, r *http.Request) {
 	if pg == nil {
 		return
 	}
-	hash, _, _ := pg.GetSetting(authPassKey)
+	hash, _, err := pg.GetSetting(authPassKey)
+	if err != nil {
+		writeErr(w, 500, authErrPasswordStore)
+		return
+	}
 	writeJSON(w, 200, map[string]any{"initialized": hash != ""})
 }
 
@@ -151,7 +155,13 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 	if pg == nil {
 		return
 	}
-	existing, _, _ := pg.GetSetting(authPassKey)
+	// Reject requests against initialized installations before doing bcrypt
+	// work. InitializeSetting makes the final decision for concurrent callers.
+	existing, _, err := pg.GetSetting(authPassKey)
+	if err != nil {
+		writeErr(w, 500, authErrPasswordStore)
+		return
+	}
 	if existing != "" {
 		writeErr(w, 403, authErrPasswordAlreadySet)
 		return
@@ -168,13 +178,18 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, authErrPasswordHash)
 		return
 	}
-	if err := pg.SetSetting(authPassKey, string(hash)); err != nil {
-		writeErr(w, 500, authErrSaveFailedPrefix+err.Error())
-		return
-	}
 	tok, err := signJWT(s.jwtKey)
 	if err != nil {
 		writeErr(w, 500, authErrTokenGen)
+		return
+	}
+	initialized, err := pg.InitializeSetting(authPassKey, string(hash))
+	if err != nil {
+		writeErr(w, 500, authErrPasswordStore)
+		return
+	}
+	if !initialized {
+		writeErr(w, 403, authErrPasswordAlreadySet)
 		return
 	}
 	writeJSON(w, 200, map[string]any{"token": tok})

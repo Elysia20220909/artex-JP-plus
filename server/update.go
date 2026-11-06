@@ -23,7 +23,7 @@ import (
 
 // ユーザーに見えるアップデートメッセージ（SSE の進行メッセージ・検査理由・エラー応答）。
 // フロントエンド（system/settings の update-card）が progress.message・reason・writeErr の
-// 本文をそのまま描画するので、韓国語のままにする。ログと中国語コメントは Z2（ログ最下位）なので範囲外。
+// 本文をそのまま描画する。
 var (
 	updateMsgPreparing          = locale.T("準備中…")
 	updateMsgFailed             = locale.T("アップデートに失敗しました")
@@ -32,6 +32,8 @@ var (
 	updateErrAlreadyLatestFmt   = locale.T("すでに最新バージョンです (%s)")
 	updateErrInProgress         = locale.T("すでにアップデートが進行中です")
 	updateErrRollbackInProgress = locale.T("アップデートが進行中のため、ロールバックできません")
+	updateErrTargetRequired     = locale.T("確認したアップデートのバージョンを指定してください")
+	updateErrTargetChanged      = locale.T("最新バージョンが変わりました。アップデートをもう一度確認してください")
 )
 
 // restartCh 在升级就绪或回滚完成后关闭，main 收到后以 ExitRestart 退出。
@@ -135,8 +137,8 @@ type updateProgress struct {
 
 // updateHub 持有一次升级的进度并广播给 SSE 订阅者。
 //
-// running 同时充当互斥：升级期间再次 POST /api/update/apply 直接 409，
-// 避免两个 goroutine 同时往同一个 artex.new 写。
+// running reserves the installation for one update or rollback until failure
+// or process exit, including the delay after notifying SSE subscribers.
 type updateHub struct {
 	mu      sync.Mutex
 	running bool
@@ -149,7 +151,8 @@ var updHub = &updateHub{
 	subs: map[chan updateProgress]struct{}{},
 }
 
-// begin 抢占升级权限，已在进行中则返回 false。
+// begin reserves the installation. A blank version reserves it for rollback
+// without publishing download progress.
 func (h *updateHub) begin(version string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -157,17 +160,25 @@ func (h *updateHub) begin(version string) bool {
 		return false
 	}
 	h.running = true
-	h.cur = updateProgress{Phase: selfupdate.PhaseDownload, Percent: 0, Message: updateMsgPreparing, Version: version}
-	h.fanout(h.cur)
+	if version != "" {
+		h.cur = updateProgress{Phase: selfupdate.PhaseDownload, Percent: 0, Message: updateMsgPreparing, Version: version}
+		h.fanout(h.cur)
+	}
 	return true
+}
+
+func (h *updateHub) release() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.running = false
 }
 
 // finish 结束一次升级。err 为 nil 表示暂存成功，等待重启。
 func (h *updateHub) finish(err error) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.running = false
 	if err != nil {
+		h.running = false
 		h.cur = updateProgress{Phase: selfupdate.PhaseFailed, Percent: -1, Message: updateMsgFailed, Error: err.Error(), Version: h.cur.Version}
 	} else {
 		h.cur = updateProgress{Phase: selfupdate.PhaseStaged, Percent: 100, Message: updateMsgStaged, Version: h.cur.Version}
@@ -285,13 +296,33 @@ func (s *Server) updateCheck(w http.ResponseWriter, r *http.Request) {
 // 立刻返回 202，实际工作在后台 goroutine 上跑：整包下载可能要几分钟，
 // 挂在请求上会被反代超时掐断。进度走 /api/update/stream。
 func (s *Server) updateApply(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Target string `json:"target"`
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 4096)
+	if err := decode(r, &req); err != nil {
+		writeErr(w, 400, updateErrTargetRequired)
+		return
+	}
+	if _, ok := selfupdate.CompareVersions(req.Target, req.Target); !ok {
+		writeErr(w, 400, updateErrTargetRequired)
+		return
+	}
+	if _, running := updHub.snapshot(); running {
+		writeErr(w, 409, updateErrInProgress)
+		return
+	}
 	current := BuildVersion
 
-	// 走缓存：确保装上的就是用户在界面上看到并确认的那个版本。
+	// Reuse the cache, but only stage the exact tag confirmed by the user.
 	client := selfupdate.NewClient(s.m.GlobalProxy())
 	rel, err := relCache.get(r.Context(), client, false)
 	if err != nil {
 		writeErr(w, 502, err.Error())
+		return
+	}
+	if rel.TagName != req.Target {
+		writeErr(w, 409, updateErrTargetChanged)
 		return
 	}
 	cmp, comparable := selfupdate.CompareVersions(current, rel.TagName)
@@ -330,11 +361,12 @@ func (s *Server) updateApply(w http.ResponseWriter, r *http.Request) {
 
 // updateRollback 主动退回上一版本（换装前备份的 artex.old）。
 func (s *Server) updateRollback(w http.ResponseWriter, r *http.Request) {
-	if _, running := updHub.snapshot(); running {
+	if !updHub.begin("") {
 		writeErr(w, 409, updateErrRollbackInProgress)
 		return
 	}
 	if err := selfupdate.Rollback(); err != nil {
+		updHub.release()
 		writeErr(w, 400, err.Error())
 		return
 	}

@@ -4000,13 +4000,29 @@ func cors(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Methods", "GET,POST,PUT,DELETE,OPTIONS")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
+		headers := "Content-Type"
+		if isEventStreamPath(r.URL.Path) {
+			headers += ", Authorization, Last-Event-ID"
+		}
+		w.Header().Set("Access-Control-Allow-Headers", headers)
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(204)
 			return
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+func isEventStreamPath(path string) bool {
+	switch path {
+	case "/api/logs/stream", "/api/update/stream", "/api/exploration/activity/stream":
+		return true
+	}
+	if tail, ok := strings.CutPrefix(path, "/api/side-questions/"); ok {
+		id, events := strings.CutSuffix(tail, "/events")
+		return events && id != "" && !strings.Contains(id, "/")
+	}
+	return false
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
