@@ -5,6 +5,7 @@ package config
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -102,11 +103,14 @@ func Path() string {
 // Config (so callers fall back to defaults) rather than an error.
 func Load() Config {
 	var c Config
-	b, err := os.ReadFile(Path())
+	p := Path()
+	b, err := os.ReadFile(p)
 	if err != nil {
 		return c
 	}
-	_ = json.Unmarshal(b, &c)
+	if err := json.Unmarshal(b, &c); err != nil {
+		log.Printf(locale.T("[config] 設定ファイル %s の JSON 解釈に失敗しました: %v"), p, err)
+	}
 	return c
 }
 

@@ -257,31 +257,35 @@ func extractBinary(zipPath, dst string) error {
 		if entry.FileInfo().IsDir() || !strings.EqualFold(path.Base(entry.Name), want) {
 			continue
 		}
-		rc, err := entry.Open()
-		if err != nil {
-			return fmt.Errorf(locale.T("%s の読み取りに失敗しました: %w"), entry.Name, err)
-		}
-		defer rc.Close()
-
-		f, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
-		if err != nil {
-			return fmt.Errorf(locale.T("新しいバイナリーの書き込みに失敗しました: %w"), err)
-		}
-		defer f.Close()
-
-		n, err := io.Copy(f, io.LimitReader(rc, maxBinarySize+1))
-		if err != nil {
-			return fmt.Errorf(locale.T("%s の展開に失敗しました: %w"), entry.Name, err)
-		}
-		if n > maxBinarySize {
-			return fmt.Errorf(locale.T("リリースパッケージ内の実行ファイルが %s より大きいため、展開を拒否します"), humanSize(maxBinarySize))
-		}
-		if n == 0 {
-			return fmt.Errorf(locale.T("リリースパッケージ内の %s ファイルが空です"), want)
-		}
-		return f.Sync()
+		return extractZipEntry(entry, dst, want)
 	}
 	return fmt.Errorf(locale.T("リリースパッケージの中に %s ファイルが見つかりませんでした"), want)
+}
+
+func extractZipEntry(entry *zip.File, dst, want string) error {
+	rc, err := entry.Open()
+	if err != nil {
+		return fmt.Errorf(locale.T("%s の読み取りに失敗しました: %w"), entry.Name, err)
+	}
+	defer rc.Close()
+
+	f, err := os.OpenFile(dst, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
+	if err != nil {
+		return fmt.Errorf(locale.T("新しいバイナリーの書き込みに失敗しました: %w"), err)
+	}
+	defer f.Close()
+
+	n, err := io.Copy(f, io.LimitReader(rc, maxBinarySize+1))
+	if err != nil {
+		return fmt.Errorf(locale.T("%s の展開に失敗しました: %w"), entry.Name, err)
+	}
+	if n > maxBinarySize {
+		return fmt.Errorf(locale.T("リリースパッケージ内の実行ファイルが %s より大きいため、展開を拒否します"), humanSize(maxBinarySize))
+	}
+	if n == 0 {
+		return fmt.Errorf(locale.T("リリースパッケージ内の %s ファイルが空です"), want)
+	}
+	return f.Sync()
 }
 
 // checkWritable 提前确认目录可写。没有这一步，非 root 运行、或二进制被放在系统
