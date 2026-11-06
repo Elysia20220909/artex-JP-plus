@@ -216,20 +216,41 @@ func TestAuthFlowHardening(t *testing.T) {
 		_ = json.Unmarshal(w.Body.Bytes(), &payload)
 		return reply{w.Code, payload.Token, w.Header().Get("Retry-After")}
 	}
-	login := func(password string) reply {
-		t.Helper()
-		return do("/api/auth/login", "", `{"username":"ARTEX","password":"`+password+`"}`)
-	}
+	// Generated per run, so the test carries no credential-shaped literals.
+	var (
+		first  = rand.Text()
+		second = rand.Text()
+		wrong  = rand.Text()
+	)
 	const (
 		protected = authProbePath
-		first     = "first-password"
-		second    = "second-password"
+		tooShort  = "short"
 	)
+	jsonBody := func(fields map[string]string) string {
+		t.Helper()
+		encoded, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(encoded)
+	}
+	login := func(password string) reply {
+		t.Helper()
+		return do("/api/auth/login", "", jsonBody(map[string]string{"username": "ARTEX", "password": password}))
+	}
+	initialize := func(password string) reply {
+		t.Helper()
+		return do("/api/auth/init", "", jsonBody(map[string]string{"password": password}))
+	}
+	changePassword := func(token, current, next string) reply {
+		t.Helper()
+		return do("/api/auth/change-password", token, jsonBody(map[string]string{"old_password": current, "new_password": next}))
+	}
 
-	if got := do("/api/auth/init", "", `{"password":"short"}`); got.code != http.StatusBadRequest {
+	if got := initialize(tooShort); got.code != http.StatusBadRequest {
 		t.Fatalf("short init password: %d", got.code)
 	}
-	initial := do("/api/auth/init", "", `{"password":"`+first+`"}`)
+	initial := initialize(first)
 	if initial.code != http.StatusOK {
 		t.Fatalf("init: %d", initial.code)
 	}
@@ -249,17 +270,17 @@ func TestAuthFlowHardening(t *testing.T) {
 	if session.code != http.StatusOK {
 		t.Fatalf("login: %d", session.code)
 	}
-	if got := do("/api/auth/change-password", session.token, `{"old_password":"wrong-password","new_password":"`+second+`"}`); got.code != http.StatusForbidden {
+	if got := changePassword(session.token, wrong, second); got.code != http.StatusForbidden {
 		t.Fatalf("wrong current password: %d", got.code)
 	}
-	if got := do("/api/auth/change-password", session.token, `{"old_password":"`+first+`","new_password":"short"}`); got.code != http.StatusBadRequest {
+	if got := changePassword(session.token, first, tooShort); got.code != http.StatusBadRequest {
 		t.Fatalf("short new password: %d", got.code)
 	}
 	if got := do(protected, session.token, ""); got.code != http.StatusOK {
 		t.Fatalf("session after failed changes: %d", got.code)
 	}
 
-	changed := do("/api/auth/change-password", session.token, `{"old_password":"`+first+`","new_password":"`+second+`"}`)
+	changed := changePassword(session.token, first, second)
 	if changed.code != http.StatusOK || changed.token == "" {
 		t.Fatalf("change password: %d token=%q", changed.code, changed.token)
 	}
@@ -282,13 +303,13 @@ func TestAuthFlowHardening(t *testing.T) {
 	if err := (&db.DB{DB: store}).SetSetting(authPassKey, ""); err != nil {
 		t.Fatal(err)
 	}
-	restored := do("/api/auth/init", "", `{"password":"`+first+`"}`)
+	restored := initialize(first)
 	if restored.code != http.StatusOK {
 		t.Fatalf("re-init: %d", restored.code)
 	}
 
 	for i := range loginFreeAttempts {
-		if got := login("wrong-password"); got.code != http.StatusUnauthorized {
+		if got := login(wrong); got.code != http.StatusUnauthorized {
 			t.Fatalf("failed login %d: %d", i+1, got.code)
 		}
 	}
@@ -309,7 +330,7 @@ func TestAuthFlowHardening(t *testing.T) {
 	for name, got := range map[string]reply{
 		"protected route": do(protected, token, ""),
 		"login":           login(first),
-		"change password": do("/api/auth/change-password", token, `{"old_password":"`+first+`","new_password":"`+second+`"}`),
+		"change password": changePassword(token, first, second),
 	} {
 		if got.code != http.StatusInternalServerError || got.token != "" {
 			t.Errorf("%s with database down: %+v", name, got)
