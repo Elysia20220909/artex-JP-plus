@@ -1,0 +1,122 @@
+package server
+
+import (
+	"net"
+	"net/http"
+	"net/netip"
+	"sync"
+	"time"
+)
+
+const (
+	// loginFreeAttempts is how many consecutive failures a client gets before
+	// each further failure starts a lockout.
+	loginFreeAttempts = 5
+	loginBaseLockout  = 30 * time.Second
+	loginMaxLockout   = 15 * time.Minute
+	// loginForgetAfter must exceed loginMaxLockout: otherwise an entry would be
+	// forgotten the moment its longest lockout ends, restarting the free attempts.
+	loginForgetAfter = time.Hour
+	// loginMaxTracked bounds memory when an attacker rotates source addresses.
+	loginMaxTracked  = 10000
+	loginOverflowKey = "overflow"
+)
+
+type loginAttempts struct {
+	count       int
+	last        time.Time
+	lockedUntil time.Time
+}
+
+// loginLimiter throttles password checks per client. It is in-memory: a restart
+// clears it. The zero value is ready to use.
+type loginLimiter struct {
+	mu      sync.Mutex
+	entries map[string]*loginAttempts
+}
+
+// acquire counts one attempt before the password is checked, so parallel requests
+// cannot slip past the limit while bcrypt runs. A success calls reset to clear it.
+// When ok is false, retryAfter is the remaining lockout.
+func (l *loginLimiter) acquire(key string, now time.Time) (retryAfter time.Duration, ok bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.entries == nil {
+		l.entries = make(map[string]*loginAttempts)
+	}
+	e := l.entries[key]
+	if e != nil && now.Sub(e.last) >= loginForgetAfter {
+		delete(l.entries, key)
+		e = nil
+	}
+	if e == nil {
+		if len(l.entries) >= loginMaxTracked {
+			l.prune(now)
+		}
+		if len(l.entries) >= loginMaxTracked {
+			key = loginOverflowKey
+			e = l.entries[key]
+		}
+		if e == nil {
+			e = &loginAttempts{}
+			l.entries[key] = e
+		}
+	}
+	if now.Before(e.lockedUntil) {
+		return e.lockedUntil.Sub(now), false
+	}
+	e.count++
+	e.last = now
+	if e.count >= loginFreeAttempts {
+		e.lockedUntil = now.Add(loginLockout(e.count - loginFreeAttempts))
+	}
+	return 0, true
+}
+
+func (l *loginLimiter) reset(key string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.entries, key)
+}
+
+func (l *loginLimiter) prune(now time.Time) {
+	for key, e := range l.entries {
+		if now.Sub(e.last) >= loginForgetAfter {
+			delete(l.entries, key)
+		}
+	}
+}
+
+// loginLockout doubles from loginBaseLockout up to loginMaxLockout.
+func loginLockout(excess int) time.Duration {
+	lockout := loginBaseLockout
+	for range excess {
+		lockout *= 2
+		if lockout >= loginMaxLockout {
+			return loginMaxLockout
+		}
+	}
+	return lockout
+}
+
+// loginClientKey identifies the client by its connection address. Forwarding
+// headers are ignored because a client can set them to any value, so everyone
+// behind one reverse proxy shares a limit. IPv6 clients are grouped by /64,
+// the block a single site typically controls.
+func loginClientKey(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	addr = addr.WithZone("").Unmap()
+	if addr.Is6() {
+		if prefix, err := addr.Prefix(64); err == nil {
+			return prefix.String()
+		}
+	}
+	return addr.String()
+}
