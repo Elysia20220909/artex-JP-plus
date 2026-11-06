@@ -22,6 +22,91 @@ func newTestCache(fetch func(context.Context, *http.Client) (*selfupdate.Release
 	return &releaseCache{fetch: fetch}
 }
 
+func TestUpdateApplyRequiresConfirmedRelease(t *testing.T) {
+	cache, hub, version := relCache, updHub, BuildVersion
+	t.Cleanup(func() { relCache, updHub, BuildVersion = cache, hub, version })
+	BuildVersion = "1.0.0"
+	latest := &selfupdate.Release{TagName: "v1.2.0"}
+	calls := 0
+	relCache = newTestCache(func(context.Context, *http.Client) (*selfupdate.Release, error) {
+		calls++
+		return latest, nil
+	})
+	updHub = &updateHub{cur: updateProgress{Phase: selfupdate.PhaseIdle}}
+	s := &Server{m: &Manager{}}
+	for _, tc := range []struct {
+		body   string
+		status int
+	}{
+		{"", 400},
+		{`{}`, 400},
+		{`{"target":"invalid"}`, 400},
+		{`{"target":"v1.1.0"}`, 409},
+	} {
+		w := httptest.NewRecorder()
+		s.updateApply(w, httptest.NewRequest("POST", "/api/update/apply", strings.NewReader(tc.body)))
+		if w.Code != tc.status {
+			t.Fatalf("apply %q: got status %d, want %d", tc.body, w.Code, tc.status)
+		}
+		if progress, running := updHub.snapshot(); running || progress.Phase != selfupdate.PhaseIdle {
+			t.Fatal("an unconfirmed update started")
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("release lookup count = %d, want 1", calls)
+	}
+}
+
+func TestUpdateOperationsShareReservation(t *testing.T) {
+	hub := updHub
+	t.Cleanup(func() { updHub = hub })
+	s := &Server{}
+	assertConflict := func(t *testing.T) {
+		t.Helper()
+		for _, handler := range []func(http.ResponseWriter, *http.Request){s.updateApply, s.updateRollback} {
+			w := httptest.NewRecorder()
+			handler(w, httptest.NewRequest("POST", "/api/update/apply", strings.NewReader(`{"target":"v1.2.0"}`)))
+			if w.Code != http.StatusConflict {
+				t.Fatalf("conflicting request got %d", w.Code)
+			}
+		}
+	}
+	for _, operation := range []struct {
+		name    string
+		version string
+	}{{"apply", "v1.2.0"}, {"rollback", ""}} {
+		t.Run(operation.name, func(t *testing.T) {
+			updHub = &updateHub{}
+			start := make(chan struct{})
+			claims := make(chan bool, 2)
+			for range 2 {
+				go func() {
+					<-start
+					claims <- updHub.begin(operation.version)
+				}()
+			}
+			close(start)
+			if first, second := <-claims, <-claims; first == second {
+				t.Fatal("exactly one operation must acquire the reservation")
+			}
+			assertConflict(t)
+			if operation.version == "" {
+				updHub.release()
+			} else {
+				updHub.finish(errors.New("test staging failure"))
+			}
+			if !updHub.begin("v1.2.0") {
+				t.Fatal("failed operation prevented a retry")
+			}
+			updHub.finish(nil)
+			if progress, running := updHub.snapshot(); !running || progress.Phase != selfupdate.PhaseStaged {
+				t.Fatal("staged update must retain its reservation until exit")
+			}
+			assertConflict(t)
+		})
+	}
+}
+
 type updateRT func(*http.Request) (*http.Response, error)
 
 func (f updateRT) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

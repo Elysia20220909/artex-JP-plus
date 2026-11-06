@@ -275,6 +275,8 @@ ARTEX は、**ご自身が所有している、または書面で明示的な許
 
 受け取る資産は `./build.sh --release` が作るものと一致します。タグ `v1.2.3` なら `artex-1.2.3-<os>-<arch>.zip`（先頭の `v` は付けない）と、各 zip を列挙した `SHA256SUMS` です。ドラフトとプリリリースは `releases/latest` の対象外です。発行手順は [MAINTAINING.md のリリース節](MAINTAINING.md#9-リリース発行パイプライン) にあります。
 
+更新 API を直接使う場合、`POST /api/update/apply` の JSON に、確認画面や `/api/update/check` で取得したタグを `{"target":"v1.2.3"}` の形式で指定します。確認後にタグが変わった場合は、最新の内容を確認してから再実行してください。
+
 ---
 
 ## 設定
