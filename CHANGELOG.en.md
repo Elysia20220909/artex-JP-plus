@@ -8,6 +8,13 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### Authentication hardening
+
+- Password checks are now rate-limited per client. After 5 consecutive failures, each further failure locks the client for 30 seconds, doubling up to 15 minutes, and the server returns `429` with `Retry-After`. Behind a reverse proxy, all users share the same limit.
+- Changing the password (including with `reset-password.sh`) immediately invalidates existing tokens. **Updating to this version logs out existing sessions once.**
+- New passwords are also validated on the server (at least 8 characters, at most 72 bytes). `reset-password.sh` applies the same rule before writing to the database.
+- A wrong current password now returns `403` instead of logging the user out, and a failed login no longer reloads the page.
+
 ### AegisLoop workflows
 
 - Added a unified overview and Offensive, Defensive, and Closed-loop navigation while retaining the existing ARTEX diagnostic screens.
