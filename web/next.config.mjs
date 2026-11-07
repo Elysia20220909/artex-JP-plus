@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 const isExport = process.env.NEXT_EXPORT === "1";
 // Vercel demo：整站走 mock，无后端，无需 /api 反代。
 const isMock = process.env.NEXT_PUBLIC_MOCK === "1";
+// プライベート帯 172.16.0.0/12 は第 2 オクテットが 16〜31 にまたがるため、1 つずつ並べる。
+const private172DevOrigins = Array.from({ length: 16 }, (_, i) => `172.${16 + i}.*.*`);
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
@@ -19,7 +21,7 @@ const nextConfig = {
     ? process.env.ARTEX_ALLOWED_DEV_ORIGINS.split(",")
         .map((s) => s.trim())
         .filter(Boolean)
-    : ["localhost", "127.0.0.1", "192.168.*.*", "10.*.*.*", "172.16.*.*"],
+    : ["localhost", "127.0.0.1", "192.168.*.*", "10.*.*.*", ...private172DevOrigins],
   compiler: {
     removeConsole: process.env.NODE_ENV === "production",
   },
