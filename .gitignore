@@ -13,3 +13,7 @@
 
 # 日本語 UI を埋め込むビルド時に web/out から複製される生成物
 /server/webui/dist/
+
+# OS が作るメタデータ
+.DS_Store
+Thumbs.db
