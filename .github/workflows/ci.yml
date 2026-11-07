@@ -1,0 +1,116 @@
+# PR と main への push ごとに、Go と web の検査・テスト・ビルドを行う。
+# Go の統合テストはパッケージ同士が DB を共有すると干渉するため、
+# docs/local-development.md の手順どおりパッケージごとに新しい DB を作る。
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: artex
+          # ジョブの間だけ使う DB なので、パスワードの代わりに trust 認証にする。
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U artex"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: localhost
+      PGUSER: artex
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l $(git ls-files '*.go'))
+          if [ -n "$unformatted" ]; then
+            echo "gofmt が必要なファイルがあります:" >&2
+            echo "$unformatted" >&2
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Build
+        run: go build ./...
+
+      - name: Test each package on its own database
+        run: |
+          failed=()
+          for pkg in $(go list ./...); do
+            db="ci_$(printf '%s' "$pkg" | sha256sum | cut -c1-16)"
+            createdb "$db"
+            dsn="postgres://artex@localhost:5432/${db}?sslmode=disable"
+            if ! ARTEX_PG_DSN="$dsn" ARTEX_AUTH_TEST_PG_DSN="$dsn" go test -count=1 -timeout 10m "$pkg"; then
+              failed+=("$pkg")
+            fi
+            dropdb "$db"
+          done
+          if [ ${#failed[@]} -gt 0 ]; then
+            printf 'テストが失敗したパッケージ: %s\n' "${failed[@]}" >&2
+            exit 1
+          fi
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        # husky などのインストールスクリプトは CI では不要なので動かさない。
+        run: npm ci --ignore-scripts
+
+      - name: Type check
+        run: npx --no-install tsc --noEmit --incremental false
+
+      - name: Lint
+        run: npx --no-install biome lint .
+
+      - name: Build static export
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build:static
