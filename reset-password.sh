@@ -131,6 +131,13 @@ if [[ -z "$NEWPASS" ]]; then
 fi
 [[ -n "$NEWPASS" ]] || die "パスワードは空にできません"
 
+# サーバーと同じ条件（8 文字以上、72 バイト以下）で検証します。72 バイトは bcrypt の上限です。
+# 文字数は UTF-8 の継続バイト（0x80〜0xBF）を除いて数えるため、ロケールに依存しません。
+PASS_CHARS=$(printf '%s' "$NEWPASS" | LC_ALL=C tr -d '\200-\277' | wc -c | tr -d ' ')
+PASS_BYTES=$(printf '%s' "$NEWPASS" | wc -c | tr -d ' ')
+(( PASS_CHARS >= 8 )) || die "パスワードは8文字以上にしてください"
+(( PASS_BYTES <= 72 )) || die "パスワードは72バイト以下にしてください"
+
 # 環境変数でパスワードを psql に渡します（\getenv で読み、argv/ps には入りません）
 export ARTEX_RESET_NEWPASS="$NEWPASS"
 
