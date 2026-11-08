@@ -20,11 +20,11 @@ Open [http://localhost:8787/setup/](http://localhost:8787/setup/) to create your
 
 ## Current workflows
 
-- **Offensive:** existing ARTEX diagnostics, findings, assets, and request evidence.
 - **Defensive:** create an independent case from uploaded files or a read-only Splunk connection, preserve evidence, and explicitly start or stop the bounded AI investigation.
 - **Closed-loop → Real execution loop:** select an original finding and saved defense plan, start a real ARTEX baseline retest, collect actual file/Splunk evidence, save a candidate rule based on baseline audit logs, run a new retest with a new verification UUID, and collect the new evidence. Export the original records as JSON.
 - **Optional AWS Windows loop:** connect an already owned Windows/Splunk practice range through the isolated bridge, execute the fixed Atomic scenarios, correlate real Sysmon ProcessGuid evidence, apply practice-only baseline/candidate saved searches, and collect the new execution's native alerts. See the [connection guide](docs/aws-windows-loop.md). Implementing the connection does not itself establish a verified attack or detection improvement.
 - **Closed-loop → Log rule evaluation:** the existing offline workflow remains available for separate labeled tuning/evaluation data, structured rules, calculated metrics, and saved evaluation history.
+- **Attack simulation (Offensive):** existing ARTEX diagnostics, findings, assets, and request evidence, used to verify defenses.
 
 Actual emitted alerts and candidate **shadow matches** are separate results. Native alert results are compared across the two executions; baseline/candidate rules are also tested against the same audit events from the new execution. Shadow matching does not prove an emitted alert or deployed policy. The real loop does not derive precision, recall, false-positive rate, MTTD, or MTTR from two attacks. Collection errors, incomplete scope, missing fields, and stale source/evidence snapshots remain explicit limitations.
 
@@ -62,7 +62,7 @@ The general finding-retest candidate-save and rerun APIs do not automatically ap
 
 ---
 
-> **This repository is a localized edition of the Chinese open-source project [Autumn-27/ARTEX](https://github.com/Autumn-27/ARTEX) (AGPL-3.0), adapted so that Korean users and teams can adopt it as-is.** To preserve the agents' decision-making performance, the internal reasoning prompts are kept in the original language, and only the user-facing output (findings, summaries, reports, chat replies) is forced into Korean. See ["Why a Korean edition"](#why-a-korean-edition) below for the rationale.
+> **This repository is a localized edition of the Chinese open-source project [Autumn-27/ARTEX](https://github.com/Autumn-27/ARTEX) (AGPL-3.0), adapted so that Korean users and teams can adopt it as-is.** To preserve the agents' decision-making performance, the internal reasoning prompts are kept in the original language, and only the user-facing output (findings, summaries, reports, chat replies) is forced into Korean. See ["Why a Japanese edition"](#why-a-japanese-edition) below for the rationale.
 
 ARTEX is a system in which several LLM-driven agents autonomously run a penetration test: they **break goals down on their own, execute real tools, and accumulate discovered assets and vulnerabilities into a graph** as they go. A single Go binary ships with the Next.js frontend embedded, and all data is stored in PostgreSQL.
 
