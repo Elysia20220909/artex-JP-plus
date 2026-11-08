@@ -4286,7 +4286,7 @@
     "offset": "{n}件目以降を検索"
   },
   "Aegis": {
-    "attribution": "ARTEX ベースの攻撃・防御プラットフォーム",
+    "attribution": "ARTEX ベースの防御・検知改善",
     "refresh": "再読み込み",
     "open": "開く",
     "all": "すべて見る",
@@ -4296,7 +4296,7 @@
       "workspace": "セキュリティ運用",
       "operations": "共通ツール",
       "dashboard": "統合状況",
-      "offensive": "Offensive",
+      "offensive": "攻撃シミュレーション",
       "offensive-overview": "診断の状況",
       "defensive": "Defensive",
       "defensive-cases": "アラート・侵害調査",
@@ -4306,15 +4306,15 @@
       "purple": "攻撃・防御の検証"
     },
     "overview": {
-      "title": "攻撃と防御をつなぐセキュリティ運用",
-      "description": "資産の診断とログに基づく調査をそれぞれ始め、根拠を関連付けて、改善前後の検知性能を確認してください。",
+      "title": "防御を中心にしたセキュリティ運用",
+      "description": "ログに基づく調査と検知ルールの改善を中心に進め、攻撃シミュレーションで防御を確かめてください。",
       "area": {
-        "offensive": "Offensive",
+        "offensive": "攻撃シミュレーション",
         "defensive": "Defensive",
         "closedLoop": "Closed-loop"
       },
       "help": {
-        "offensive": "資産を診断し、脆弱性と再現の根拠を確認します。",
+        "offensive": "防御を確かめるために資産を診断し、脆弱性と再現の根拠を確保します。",
         "defensive": "ログとアラートを出発点に仮説を調査し、判断の根拠を残します。",
         "closedLoop": "攻撃と防御の結果を関連付け、検知ルールの改善前後を評価します。"
       },
@@ -4326,10 +4326,10 @@
       "offensiveCounts": "進行中 {active} · 脆弱性 {findings} · 資産 {assets}",
       "defensiveCounts": "進行中の独立調査 {active} · ログ接続 {sources}",
       "loopCounts": "記録された評価データをもとに、改善の効果を確認します。",
-      "flowTitle": "攻撃の結果と防御の結果を、同じ根拠でつなぐ",
+      "flowTitle": "防御の根拠を、攻撃シミュレーションで確かめる",
       "flowHelp": "各業務を独立して始め、関連付けた証拠で次の改善を決めます。",
       "flow": {
-        "attack": "診断 · 再現の根拠を確保",
+        "attack": "攻撃シミュレーション · 防御を検証",
         "defend": "ログ調査 · 検知を確認",
         "improve": "ルールの改善 · 比較評価"
       },
@@ -4340,12 +4340,12 @@
       "startTitle": "どこから始めますか",
       "startHelp": "現在得られている根拠に合った業務に入ってください。",
       "start": {
-        "attack": "診断タスクを開始",
+        "attack": "攻撃シミュレーションを開始",
         "defend": "ログから調査を開始",
         "improve": "検知ルールを比較"
       },
       "startHint": {
-        "attack": "資産と診断の範囲を指定します。",
+        "attack": "防御の検証に使う資産と範囲を指定します。",
         "defend": "ファイルまたは Splunk のログを準備します。",
         "improve": "同じ評価データで、改善前後を比較します。"
       },
