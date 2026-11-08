@@ -15,6 +15,11 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - New passwords are also validated on the server (at least 8 characters, at most 72 bytes). `reset-password.sh` applies the same rule before writing to the database.
 - A wrong current password now returns `403` instead of logging the user out, and a failed login no longer reloads the page.
 
+### Defense-first navigation (RFC 0001)
+
+- The sidebar now reads Overview → Defensive → Closed-loop → Attack simulation. Offensive is shown as "攻撃シミュレーション" (attack simulation) and placed last, as a way to verify defenses. URLs are unchanged.
+- The overview is reordered around defense: the area cards, the flow diagram, and the start links follow investigation → improvement → attack simulation, and recent cases appear above the flow diagram.
+
 ### AegisLoop workflows
 
 - Added a unified overview and Offensive, Defensive, and Closed-loop navigation while retaining the existing ARTEX diagnostic screens.

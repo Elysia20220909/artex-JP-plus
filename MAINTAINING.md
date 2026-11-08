@@ -301,9 +301,8 @@ done
 - ネットワークなしで点検対象だけを先に見る: `python3 -I scripts/check-external-links.py --list`
 - リリース・定期点検（新しく壊れたリンクがあれば異常終了）: `python3 -I scripts/check-external-links.py --strict`
 
-外部リンクの生存は flaky なので **マージゲートには入れません**。代わりに非遮断ワークフロー
-[`external-links`](.github/workflows/external-links.yml) が毎週月曜と手動実行で `--strict` を回し、
-allowlist にない DOWN が新しく生じると赤く出します。上流の原文保存ファイルが受け継いだ死んだリンク
+外部リンクの生存は flaky なので **マージゲートには入れません**。このフォークにはまだ定期実行のワークフローがないため、リリースの前と定期点検で
+手動で `--strict` を回し、allowlist にない DOWN が新しく生じていないかを確かめます。上流の原文保存ファイルが受け継いだ死んだリンク
 （例: `CHANGELOG.zh.md` がクレジットした、消えた貢献者アカウント）は直せないので、allowlist に理由と
 一緒に書き、strict 点検から外します。
 

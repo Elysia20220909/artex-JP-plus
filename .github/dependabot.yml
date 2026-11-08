@@ -1,0 +1,69 @@
+# 依存関係のバージョン更新。脆弱性の修正（security updates）はリポジトリ設定で別に有効になっている。
+# 更新の PR が増えすぎないよう、週 1 回、マイナー・パッチをまとめて出す。
+# web/package.json の overrides で完全一致に固定している推移的依存は、Dependabot では更新されないため、
+# 必要に応じて手で修正版に置き換える。
+# 公開から 14 日たっていない版は提案しない（cooldown）。これはバージョン更新だけに効き、脆弱性の修正や、
+# 更新に伴って入る推移的依存の版は対象外なので、それらの公開日は PR ごとに手で確かめる。
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      web-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: npm
+    directory: /skills/api-recon/scripts
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 2
+    labels:
+      - dependencies
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      api-recon-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      go-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    labels:
+      - dependencies
+    commit-message:
+      prefix: "chore(deps)"

@@ -116,11 +116,11 @@ docker run --rm -v "$PWD":/src -w /src \
 `agent`・`config`・`db`・`evidence`・`llmrec`・`server` の6つのパッケージには、実際のデータベースがないと
 動かないテストが入っています。環境変数 `ARTEX_PG_DSN` もなく、設定ファイルにも `database` の項目がなければ、
 それらのテストは `--- SKIP` で飛ばされ、パッケージは `ok` で終わります。そのため、この6つのパッケージを
-直したあとで DSN なしで検証すると、**ローカルでは通る(ok)のに、PR の `go-db` ジョブは失敗する**ことが
+直したあとで DSN なしで検証すると、**ローカルでは通る(ok)のに、PR の CI(`go` ジョブ)は失敗する**ことが
 あります。
 
 これらのテストをローカルで動かすには、PostgreSQL を立ち上げ、`ARTEX_PG_DSN` を渡します。以下は、
-CI と同じ `postgres:16-alpine` を隔離ネットワークに立ち上げて動かす例で、上と同じ named volume を
+CI と同じ `postgres:18` を隔離ネットワークに立ち上げて動かす例で、上と同じ named volume を
 再利用します。
 
 ```bash
@@ -128,7 +128,7 @@ CI と同じ `postgres:16-alpine` を隔離ネットワークに立ち上げて�
 docker network create artexko-db 2>/dev/null || true
 docker run -d --name artexko-pg --network artexko-db \
   -e POSTGRES_USER=artex -e POSTGRES_PASSWORD=artex -e POSTGRES_DB=artex \
-  postgres:16-alpine
+  postgres:18
 until docker exec artexko-pg pg_isready -U artex -d artex >/dev/null 2>&1; do sleep 1; done
 
 # 2) DSN を渡して、DB 統合パッケージを動かします (DSN の host はコンテナー名です)。
@@ -142,8 +142,8 @@ docker run --rm --network artexko-db -v "$PWD":/src -w /src \
 docker rm -f artexko-pg && docker network rm artexko-db
 ```
 
-CI の `go-db` ジョブは、この6つのパッケージを**それぞれ専用の postgres で隔離して**、マージの前に強制的に
-動かします(`.github/workflows/ci.yml`)。DB 統合パッケージを直した場合は、PR を出す前に、上の方法で
+CI(`.github/workflows/ci.yml` の `go` ジョブ)は、すべてのパッケージを**それぞれ新しいデータベースで隔離して**、
+マージの前に動かします。DB 統合パッケージを直した場合は、PR を出す前に、上の方法で
 該当するパッケージを直接確認することをおすすめします。
 
 ### フロントエンド (web)
@@ -154,7 +154,7 @@ npm ci
 npm run dev          # 開発サーバー
 npm run build        # 本番ビルド
 npm run build:static # 静的エクスポートのビルド (マージゲート · TypeScript の型検査を含む)
-npm run check        # Biome の lint・フォーマット検査 (参考情報 · 既存の負債のため、まだマージゲートではない)
+npm run check        # Biome の lint・フォーマット検査 (CI のマージゲートは biome lint のエラーだけ · 警告とフォーマットは対象外)
 npm run check:fix    # 自動修正
 ```
 
@@ -182,14 +182,14 @@ docker compose up -d     # artex + postgres を起動 → http://localhost:8787
    `docs/...`、`i18n/...` のように、変更の性質を先頭に置きます。
 3. 変更を書き、**該当する範囲の検証を自分で実行します。**Go の変更なら、上の `build`・`vet`・`test` を
    通します。web の変更なら、`npm run build:static`(マージゲート · TypeScript の型検査もあわせて行います)を
-   通します。`npm run check`(Biome)は、上流から引き継いだ既存の lint の負債が残っていて、まだマージゲートではなく、
-   `web.yml` では参考情報の段階としてのみ動かすため、全体を通す必要はありません。代わりに、
+   通します。`npm run check`(Biome)は、上流から引き継いだ既存の負債(警告・フォーマット)が残っています。CI の `web` ジョブは
+   `biome lint` のエラーだけをマージゲートにしているため、全体を通す必要はありません。代わりに、
    **自分の変更が新しいエラーを増やしていないか**だけを確認すれば十分です(コミット時に `lint-staged` が、
    ステージしたファイルにだけ `biome check --write` を自動で適用します)。
    文書(`.md`)を変えたなら、`python3 -I scripts/check-doc-links.py` で、リポジトリー内のリンク・画像の参照と
    文書のアンカー(`#見出し`)のリンクが壊れていないかを確認します。アンカーは、GitHub と同じ規則で見出しから
    slug を作って照合するため、見出しの文字を変えながら、その見出しを指していたアンカーのリンクを一緒に直さないと、
-   ここで引っかかります(CI の `docs` ワークフローが、同じ検査をマージゲートとして強制します)。この検査は、
+   ここで引っかかります(この検査は、既存の壊れたリンクを直すまで、CI にはまだ入れていません)。この検査は、
    リポジトリーのルートの [`.pre-commit-config.yaml`](.pre-commit-config.yaml) にも `docs` フックとして入っており、
    `pre-commit install` をしておくと、コミット時に自動で動きます(Python の標準ライブラリーだけを使い、
    ネットワークに接続しないため、Docker なしで終わります)。
@@ -200,7 +200,7 @@ docker compose up -d     # artex + postgres を起動 → http://localhost:8787
 
 ### コミットメッセージ
 
-既存のコミット履歴の慣例に従います。形式は `type(scope): 説明` で、説明は韓国語で書きます。
+既存のコミット履歴の慣例に従います。形式は `type(scope): 説明` で、説明は日本語で書きます。
 
 - `type`: `feat` · `fix` · `docs` · `chore` · `refactor` · `test` · `i18n` など
 - `scope`: 変わった領域(`agent` · `web` · `server` など)、省略可
