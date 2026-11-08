@@ -1,8 +1,8 @@
 <div align="center">
 
-# AegisLoop: ARTEX ベースの攻撃・防御の検証
+# AegisLoop: ARTEX ベースの防御の検証
 
-**脆弱性診断・独立したインシデント調査・検知ルールの改善評価をつなぐプロジェクト**
+**インシデント調査と検知ルールの改善評価を中心に、脆弱性診断の結果を防御につなぐプロジェクト**
 
 [![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)](LICENSE)
 

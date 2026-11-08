@@ -1,4 +1,6 @@
-# AegisLoop: ARTEX-based attack and defense validation
+# AegisLoop: ARTEX-based defense validation
+
+**Centered on incident investigation and detection-rule improvement, connecting vulnerability assessment results to defense**
 
 English · [日本語](README.ja.md)
 
