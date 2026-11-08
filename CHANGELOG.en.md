@@ -8,6 +8,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### Cross-origin writes rejected
+
+- State-changing API requests sent from a page on another origin (including another port on the same machine) are now refused with `403`. Previously, opening a page on another `localhost` port while signed in could call the API with the login cookie and run commands through the custom tool test. Reads (GET) and non-browser clients such as curl are unchanged.
+
 ### Defense-first navigation (RFC 0001)
 
 - The sidebar now reads Overview → Defensive → Closed-loop → Attack simulation. Offensive is shown as "攻撃シミュレーション" (attack simulation) and placed last, as a way to verify defenses. URLs are unchanged.
