@@ -1021,7 +1021,9 @@ func (s *Server) Handler() http.Handler {
 	// /api/* goes through CORS + JWT; everything else is served by the embedded
 	// frontend (public — auth is enforced client-side and on the API). With the
 	// no-embed build the webui handler just 404s (run `next dev` separately).
-	api := cors(s.requireAuth(mux))
+	// The artex_token cookie also reaches us from pages on other localhost ports, so writes from
+	// another origin are refused before auth (Sec-Fetch-Site / Origin vs Host; reads pass).
+	api := cors(http.NewCrossOriginProtection().Handler(s.requireAuth(mux)))
 	root := http.NewServeMux()
 	root.Handle("/api/", api)
 	root.Handle("/", s.webuiHandler())
