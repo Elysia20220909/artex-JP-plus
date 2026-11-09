@@ -9,7 +9,9 @@ import (
 )
 
 // TaskScope is one row of a task's test scope — the coverage denominator and the
-// per-task authorization edge. Rows come either from insertAssets (source='auto',
+// rows the agent treats as its scope. It is NOT what the asset gate judges with: that is the
+// task's allow rules (task_intercept_rules, see AssetGateRules).
+// Rows come either from insertAssets (source='auto',
 // conservative, one per explicitly-inserted asset) or from the add_task_scope tool
 // (source='agent', for company / domain / network / ICP / keyword scope).
 type TaskScope struct {

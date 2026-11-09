@@ -52,6 +52,7 @@ var (
 	errCreateTaskSourceNotFound  = locale.T("ソースタスク #%d が見つかりません")
 	errCreateTaskCompanyLimit    = locale.T("関連付ける企業が正しくありません: 有効な企業は最大%d件まで選べます")
 	errCreateTaskInterceptRules  = locale.T("タスク単位のインターセプトルールが正しくありません: ")
+	errCreateTaskAllowRuleNeeded = locale.T("有効な許可ルールを1件以上設定してください。攻撃シミュレーションは、許可した対象にだけ実行できます")
 	errCreateTaskCategoryInvalid = locale.T("タスクの分類が見つからないか、正しくありません")
 	errCreateTaskCompanyInvalid  = locale.T("関連付ける企業が見つからないか、正しくありません")
 
@@ -1593,6 +1594,10 @@ func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	interceptRules, err := buildTaskInterceptRules(req.InterceptRules)
 	if err != nil {
 		writeErr(w, 400, errCreateTaskInterceptRules+err.Error())
+		return
+	}
+	if !hasEnabledAllowRule(interceptRules) {
+		writeErr(w, 400, errCreateTaskAllowRuleNeeded)
 		return
 	}
 	t, err := s.m.CreateTaskWithOptions(req.Description, req.Goal, db.TaskCreateOptions{

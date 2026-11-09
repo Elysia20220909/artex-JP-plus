@@ -28,6 +28,7 @@ func TestServerErrorConstantsLocalized(t *testing.T) {
 		"intent_not_rerunnable": errIntentNotRerunnable,
 		"source_invalid":        errCreateTaskSourceInvalid,
 		"intercept_rules":       errCreateTaskInterceptRules,
+		"allow_rule_required":   errCreateTaskAllowRuleNeeded,
 		"category_invalid":      errCreateTaskCategoryInvalid,
 		"company_invalid":       errCreateTaskCompanyInvalid,
 		"llm_profile_invalid":   errLLMProfileInvalid,
@@ -182,6 +183,18 @@ func TestServerHandlersResponsesLocalized(t *testing.T) {
 			server:  liveServer,
 			code:    http.StatusBadRequest,
 			want:    fmt.Sprintf(errCreateTaskCompanyLimit, 32),
+		},
+		{
+			name: "createTask/allow-rule-required",
+			req: func() *http.Request {
+				// 有効な許可ルールがない → タスクを作る前に断る。無効な許可ルールとブロックだけでは足りない。
+				return httptest.NewRequest(http.MethodPost, "/api/tasks", strings.NewReader(
+					`{"goal":"目標","intercept_rules":[{"action":"allow","kind":"exact_domain","pattern":"a.example","enabled":false},{"action":"block","kind":"exact_domain","pattern":"b.example","enabled":true}]}`))
+			},
+			handler: func(s *Server) http.HandlerFunc { return s.createTask },
+			server:  liveServer,
+			code:    http.StatusBadRequest,
+			want:    errCreateTaskAllowRuleNeeded,
 		},
 		{
 			name: "createTask/llm-profile-invalid",

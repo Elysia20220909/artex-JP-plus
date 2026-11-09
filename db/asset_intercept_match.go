@@ -1,6 +1,7 @@
 package db
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -211,9 +212,15 @@ func (s *AssetStore) ListAssetInterceptRules() ([]AssetInterceptRule, error) {
 	return s.db.ListAssetInterceptRules()
 }
 
+// ErrNoTaskAllowRules is what the gate answers for a task nobody gave an enabled allow rule.
+// The text goes to the agent as a tool result, so it says what to do next.
+var ErrNoTaskAllowRules = errors.New("本任务没有启用的允许(白名单)规则，平台不允许测试任何资产。请停止测试并告知用户：需要先在任务的资产允许规则中添加已授权的目标")
+
 // AssetGateRules loads what the asset gate judges with: block = global ∪ task-level block,
 // allow = task-level allow. A read error is returned, never swallowed: a gate that cannot
 // read its rules cannot judge, so callers must refuse rather than let assets through.
+// A task must carry an enabled allow rule (people write those; agents cannot), so a task
+// without one gets ErrNoTaskAllowRules instead of an allow-everything gate.
 func (s *AssetStore) AssetGateRules(taskID int64) (block, allow []AssetInterceptRule, err error) {
 	block, err = s.db.ListAssetInterceptRules()
 	if err != nil {
@@ -223,6 +230,9 @@ func (s *AssetStore) AssetGateRules(taskID int64) (block, allow []AssetIntercept
 		tb, ta, err := s.TaskInterceptRulesSplit(taskID)
 		if err != nil {
 			return nil, nil, err
+		}
+		if !hasEnabledRule(ta) {
+			return nil, nil, ErrNoTaskAllowRules
 		}
 		block = append(block, tb...)
 		allow = ta
