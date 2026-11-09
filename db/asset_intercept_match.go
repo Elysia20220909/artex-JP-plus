@@ -211,6 +211,25 @@ func (s *AssetStore) ListAssetInterceptRules() ([]AssetInterceptRule, error) {
 	return s.db.ListAssetInterceptRules()
 }
 
+// AssetGateRules loads what the asset gate judges with: block = global ∪ task-level block,
+// allow = task-level allow. A read error is returned, never swallowed: a gate that cannot
+// read its rules cannot judge, so callers must refuse rather than let assets through.
+func (s *AssetStore) AssetGateRules(taskID int64) (block, allow []AssetInterceptRule, err error) {
+	block, err = s.db.ListAssetInterceptRules()
+	if err != nil {
+		return nil, nil, err
+	}
+	if taskID > 0 {
+		tb, ta, err := s.TaskInterceptRulesSplit(taskID)
+		if err != nil {
+			return nil, nil, err
+		}
+		block = append(block, tb...)
+		allow = ta
+	}
+	return block, allow, nil
+}
+
 // CheckAssetsIntercept 按 id 载入资产，逐个执行「先拦截后允许」闸门判定，返回所有
 // 被拒的资产。拦截规则 = 全局 ∪ 任务级 block；允许规则 = 任务级 allow（仅本任务）。
 // 无 id 时快速返回。用全局 GetByIDs（不受任务范围过滤）以保证拦截不被 scope 削弱。
@@ -218,18 +237,9 @@ func (s *AssetStore) CheckAssetsIntercept(taskID int64, ids []int64) ([]AssetInt
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	blockRules, err := s.db.ListAssetInterceptRules()
+	blockRules, allowRules, err := s.AssetGateRules(taskID)
 	if err != nil {
 		return nil, err
-	}
-	var allowRules []AssetInterceptRule
-	if taskID > 0 {
-		tb, ta, err := s.TaskInterceptRulesSplit(taskID)
-		if err != nil {
-			return nil, err
-		}
-		blockRules = append(blockRules, tb...)
-		allowRules = ta
 	}
 	// 既无拦截规则、也无启用的允许规则 → 无需判定，全部放行。
 	if len(blockRules) == 0 && !hasEnabledRule(allowRules) {

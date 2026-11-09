@@ -227,15 +227,10 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 			var results []result
 			var errs []errEntry
 
-			// 资产闸门规则一次性载入；读取失败则跳过判定（不阻断插入）。
-			// 拦截规则 = 全局 ∪ 任务级 block；允许规则 = 任务级 allow。
-			blockRules, _ := t.as.ListAssetInterceptRules()
-			var allowRules []db.AssetInterceptRule
-			if t.taskID > 0 {
-				if tb, ta, err := t.as.TaskInterceptRulesSplit(t.taskID); err == nil {
-					blockRules = append(blockRules, tb...)
-					allowRules = ta
-				}
+			// 资产闸门规则一次性载入。读取失败时闸门无法判定，整次插入中止（fail closed）。
+			blockRules, allowRules, err := t.as.AssetGateRules(t.taskID)
+			if err != nil {
+				return actool.Errorf("资产拦截校验失败：无法读取拦截/允许规则，本次未插入任何资产：" + err.Error()), nil
 			}
 
 			for i, item := range a.Assets {
