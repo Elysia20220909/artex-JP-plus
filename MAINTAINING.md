@@ -27,8 +27,8 @@
 - **コードに固定した出力言語の指示。** `agent/prompt.go` の `langDirective()` が、各役割の system
   プロンプトの末尾に利用者向け出力の言語指示を足します。指示は常に日本語です。`ARTEX_LOCALE=ko` を
   指定しても日本語にフォールバックします。内部の中国語推論プロンプトは原文のままです。
-- **利用者に見える文字列。** UI は `web/messages/ja.json`（既定）と
-  `web/messages/zh.json`（上流の中国語原文）です。サーバの利用者向け文言は `locale.T` の日本語です。
+- **利用者に見える文字列。** UI は `web/messages/ja.json` だけです
+  （上流の中国語原文のカタログ `zh.json` は削除しました）。サーバの利用者向け文言は `locale.T` の日本語です。
 
 ---
 
@@ -44,8 +44,8 @@
   入力コンテキストへ戻る一部の文言（作業中断理由、横取り遮断メッセージ、トラフィック証拠ヘルパー
   など）は、一つのレコードが二つの用途を兼ねるため原文を保存します。判定根拠は
   `work/DECISIONS-FOR-JIWOO.md` の「頭脳境界の記録」に案件ごとに書いてあります。
-- **原本の中国語文書・文字列。** 文書は `README.zh.md`、UI 文字列は `web/messages/zh.json` に
-  原文を残し、上流の変更と対照しやすくします。日本語は `web/messages/ja.json` に置きます。
+- **原本の中国語文書。** `README.zh.md` に原文を残し、上流の変更と対照しやすくします。
+  UI 文字列は日本語だけで、`web/messages/ja.json` に置きます。
 - **コマンド、ペイロード、コード、URL、識別子、ログ原文。** 分析に必要な原本なので翻訳しません。
   Go のコードコメントは優先度が最も低く、上流との対照が終わるまで原文（中国語または既存の韓国語
   コメント）のままにすることがあります。識別子と API 名は変えません。
@@ -98,7 +98,7 @@ git log --name-status --oneline d003372..upstream/main
 - Go バックエンドのロジック（`db/`、`llmrec/`、`server/` など）が変わったなら → ロジックはそのまま
   反映し、**新しく生じた利用者向け応答文言**（`writeErr` など）があれば `locale.T` に日本語を置きます。
 - UI（`web/src/**`）が変わり **新しい画面文字列** が生じたなら → ハードコードせず、
-  `web/messages/zh.json`（原文）と `web/messages/ja.json`（日本語）に同じキーで追加します。
+  `web/messages/ja.json` にキーとして追加します。
 - **検知ルールが固定した上流指標**（`enrich/enrich.go` のプローバー User-Agent、`selfupdate/` の
   自己更新 User-Agent、`guard/guard.go` の監査マーカー、`db/db.go` の破壊コマンド deny 一覧、
   `cmd/artex/main.go` の既定リッスン・記録プロキシポート）が変わったなら → `detections/` の
@@ -109,7 +109,7 @@ git log --name-status --oneline d003372..upstream/main
 ### 4.3 反映する
 
 機能単位でマージするか選んで反映したあと、4.2 で分けた新しい文字列を日本語へ訳します。
-マージの過程で `ja.json` と `zh.json` のキーがずれたり、利用者に見える場所へ原文が漏れたり
+マージの過程で、利用者に見える場所へ原文が漏れたり
 しやすいので、反映直後に必ず 5 節の検査を回します。
 
 > **例（2026-10-05 時点の未反映コミット）。** `git fetch upstream` の結果、上流 `main` が
@@ -118,7 +118,7 @@ git log --name-status --oneline d003372..upstream/main
 > `llmrec/llmrec.go`、`server/intercept.go`、`server/server.go` などの Go ロジックと、
 > `web/src/app/(main)/system/intercept/page.tsx`、`web/src/lib/api.ts`、`web/src/lib/mock/handler.ts`、
 > `web/src/lib/types.ts` に触れます。したがってメンテナーは Go ロジックをそのまま反映し、intercept
-> 設定ページに新しく生じた画面文字列だけを `ja.json` と `zh.json` のキーとして抜き出して
+> 設定ページに新しく生じた画面文字列だけを `ja.json` のキーとして抜き出して
 > 翻訳します。（この 2 コミットは、この文書を書いた時点ではまだ反映していないため、ベースは
 > `d003372` のままにします。）
 
@@ -128,17 +128,16 @@ git log --name-status --oneline d003372..upstream/main
 
 上流の反映や翻訳作業のあと、下を確認します。
 
-### 5.1 ja・zh メッセージの対称
+### 5.1 ja メッセージの検査
 
-`zh.json` のキーが `ja.json` と一致し、`ja.json` の値にハングルが残っていないことを、
-次のスクリプトが検査します。`zh` は上流原文の保存用なので、キー集合だけを見ます。
+`ja.json` の値にハングルが残っていないことを、次のスクリプトが検査します。
+画面の言語は日本語だけなので、比べる相手のカタログはありません。
 
 ```bash
 python3 -I scripts/check-i18n-parity.py
 ```
 
-キー数は上流反映で増えてよいですが、`ja.json` と `zh.json` のキーは一致し、`ja.json` にハングルが残っては
-いけません。
+キー数は上流反映で増えてよいですが、`ja.json` にハングルが残ってはいけません。
 
 ### 5.2 頭脳資産の原文保存を確認する
 
