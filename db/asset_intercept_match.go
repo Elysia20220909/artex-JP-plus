@@ -184,6 +184,17 @@ type AssetGateDecision struct {
 // allowRules 为空/无启用项时，允许闸门不生效（即不启用白名单，全部放行），
 // 避免「未配置允许规则」把所有资产挡掉。
 func EvaluateAssetGate(blockRules, allowRules []AssetInterceptRule, domains, ips, urls []string) AssetGateDecision {
+	// Tor hidden services first, in code rather than as a rule, so no allow rule can open them.
+	for _, d := range domains {
+		if IsOnionHost(d) {
+			return AssetGateDecision{Allowed: false, Reason: onionRefusal}
+		}
+	}
+	for _, raw := range urls {
+		if u, err := url.Parse(strings.TrimSpace(raw)); err == nil && IsOnionHost(u.Hostname()) {
+			return AssetGateDecision{Allowed: false, Reason: onionRefusal}
+		}
+	}
 	if rule, _, ok := MatchAssetInterceptRules(blockRules, domains, ips, urls); ok {
 		return AssetGateDecision{Allowed: false, Reason: rule.Reason()}
 	}
@@ -193,6 +204,16 @@ func EvaluateAssetGate(blockRules, allowRules []AssetInterceptRule, domains, ips
 		}
 	}
 	return AssetGateDecision{Allowed: true}
+}
+
+// onionRefusal goes to the agent as the reason, like the other gate reasons.
+const onionRefusal = "Tor 隐藏服务(.onion)不允许测试"
+
+// IsOnionHost reports whether host is a Tor hidden-service name (the .onion special-use
+// domain, RFC 7686). The platform never tests or relays to these, whatever the rules say.
+func IsOnionHost(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(host), "."))
+	return host == "onion" || strings.HasSuffix(host, ".onion")
 }
 
 // EvaluateConnectGate judges a task's connection to host (a domain or an IP) for the recording

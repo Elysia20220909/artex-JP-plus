@@ -128,3 +128,36 @@ func TestProxyRefusesTaskTrafficWithoutGate(t *testing.T) {
 		t.Fatalf("authorize = %v with status %d, want a 403 refusal", ok, rec.Code)
 	}
 }
+
+// Tor hidden services are refused for everyone who uses the proxy: tasks whose gate would allow
+// them, and requests without a task credential (chat, manual use) alike.
+func TestProxyRefusesOnionHosts(t *testing.T) {
+	tr := &Traffic{addr: "127.0.0.1:8788", proxyKey: []byte("test-key")}
+	tr.SetConnectGate(func(int64, string) error { return nil }) // a gate that allows everything
+	tagged, _ := url.Parse(tr.TaskProxyAddr(3))
+	pw, _ := tagged.User.Password()
+	for _, c := range []struct {
+		name, method, target string
+		withTask             bool
+		want                 bool
+	}{
+		{"untagged HTTP to an onion host", "GET", "http://abcdefexample.onion/", false, false},
+		{"untagged CONNECT to an onion host", "CONNECT", "abcdefexample.onion:443", false, false},
+		{"task traffic to an onion host", "GET", "http://abcdefexample.onion/", true, false},
+		{"untagged HTTP to an ordinary host", "GET", "http://onion.example.test/", false, true},
+	} {
+		req := httptest.NewRequest(c.method, c.target, nil)
+		if c.withTask {
+			req.SetBasicAuth(tagged.User.Username(), pw)
+			req.Header.Set("Proxy-Authorization", req.Header.Get("Authorization"))
+			req.Header.Del("Authorization")
+		}
+		rec := httptest.NewRecorder()
+		if ok, _ := tr.authorize(rec, req); ok != c.want || (!ok && rec.Code != http.StatusForbidden) {
+			t.Errorf("%s: authorize = %v (status %d), want %v", c.name, ok, rec.Code, c.want)
+		}
+	}
+	if _, err := ValidateProxyURL("socks5://abcdefexample.onion:1080"); err == nil {
+		t.Error("an onion host was accepted as the egress proxy")
+	}
+}

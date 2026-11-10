@@ -157,3 +157,36 @@ func TestEvaluateConnectGate(t *testing.T) {
 		}
 	}
 }
+
+// Tor hidden services are refused in code, not by a rule: no allow rule can open them.
+func TestOnionHostsAlwaysRefused(t *testing.T) {
+	allowAll := func(kind, pattern string) []AssetInterceptRule {
+		r := rule(kind, pattern, true)
+		r.Action = "allow"
+		return []AssetInterceptRule{r}
+	}
+	// Allow rules that match every case below, so only the onion check can refuse.
+	everything := append(allowAll("fuzzy_domain", "o"), allowAll("fuzzy_url", "o")...)
+	for _, c := range []struct {
+		name               string
+		domains, ips, urls []string
+		want               bool
+	}{
+		{"onion domain", []string{"abcdefexample.onion"}, nil, nil, false},
+		{"onion domain, any case and trailing dot", []string{"ABC.Onion."}, nil, nil, false},
+		{"onion URL", nil, nil, []string{"http://abcdefexample.onion/login"}, false},
+		{"onion URL with a port", nil, nil, []string{"https://abc.onion:8443/"}, false},
+		{"a name that only contains the word", []string{"onion.example.test"}, nil, nil, true},
+		{"a name that only ends with the letters", []string{"scallion.example.test", "notonion"}, nil, nil, true},
+	} {
+		if got := EvaluateAssetGate(nil, everything, c.domains, c.ips, c.urls).Allowed; got != c.want {
+			t.Errorf("asset gate, %s: allowed = %v, want %v", c.name, got, c.want)
+		}
+	}
+	if EvaluateConnectGate(nil, allowAll("fuzzy_domain", "onion"), "abcdefexample.onion").Allowed {
+		t.Error("connect gate allowed an onion host")
+	}
+	if !EvaluateConnectGate(nil, allowAll("fuzzy_domain", "onion"), "onion.example.test").Allowed {
+		t.Error("connect gate refused an ordinary host that an allow rule matches")
+	}
+}
