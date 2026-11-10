@@ -3206,6 +3206,11 @@ function CreateTaskSheet({
       toast.error(t("create.validateSourceLimit", { max: MAX_SOURCE_TASKS }));
       return;
     }
+    // The server refuses a task with no enabled allow rule; say so before sending.
+    if (!interceptRules.some((r) => r.enabled && r.action === "allow" && r.pattern.trim() !== "")) {
+      toast.error(t("create.validateAllowRule"));
+      return;
+    }
     setCreating(true);
     try {
       const timeoutSec = Math.max(0, Math.floor(Number(timeoutMin) || 0)) * 60;

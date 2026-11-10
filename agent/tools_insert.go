@@ -230,7 +230,7 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 			// 资产闸门规则一次性载入。读取失败时闸门无法判定，整次插入中止（fail closed）。
 			blockRules, allowRules, err := t.as.AssetGateRules(t.taskID)
 			if err != nil {
-				return actool.Errorf("资产拦截校验失败：无法读取拦截/允许规则，本次未插入任何资产：" + err.Error()), nil
+				return actool.Errorf("资产拦截校验失败，本次未插入任何资产：" + err.Error()), nil
 			}
 
 			for i, item := range a.Assets {
@@ -420,7 +420,8 @@ func (t *ToolSet) addCompanyScope() actool.CoreTool {
 }
 
 // addTaskScope lets the plan agent add test scope to THE CURRENT TASK — the coverage
-// denominator and the task's authorization edge. Worker discoveries are auto-scoped
+// denominator. It does not widen what may be tested: the asset gate judges with the task's
+// allow rules, which only people write. Worker discoveries are auto-scoped
 // (precise host) by insertAssets; this tool is for DELIBERATELY WIDENING: pull a whole
 // root domain or whole company into scope, or add a specific subdomain / ip.
 func (t *ToolSet) addTaskScope() actool.CoreTool {
