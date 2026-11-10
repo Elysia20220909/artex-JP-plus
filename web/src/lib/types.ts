@@ -1559,8 +1559,13 @@ export interface UpdateCheck {
   /** 本次启动时自更新自举的结论（换装失败 / 已回滚等），无事发生时为空。 */
   boot_notice?: string;
   rolled_back?: boolean;
-  /** 查询 GitHub 失败时给出原因，此时下面的字段都不会有。 */
+  /** 查询 GitHub 失败时给出原因，此时下面的版本字段都不会有。 */
   error?: string;
+  /**
+   * error 的类别。no_release 是仓库在、但还没有正式 Release（/releases/latest 为 404），
+   * 不是网络故障。network 才建议配置全局代理。other 是限流、异常状态码等。
+   */
+  error_kind?: "network" | "no_release" | "other";
   latest?: string;
   notes?: string;
   html_url?: string;

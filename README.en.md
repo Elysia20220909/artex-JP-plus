@@ -1,4 +1,6 @@
-# AegisLoop: ARTEX-based attack and defense validation
+# AegisLoop: ARTEX-based defense validation
+
+**Centered on incident investigation and detection-rule improvement, connecting vulnerability assessment results to defense**
 
 English · [日本語](README.ja.md)
 
@@ -18,11 +20,11 @@ Open [http://localhost:8787/setup/](http://localhost:8787/setup/) to create your
 
 ## Current workflows
 
-- **Offensive:** existing ARTEX diagnostics, findings, assets, and request evidence.
 - **Defensive:** create an independent case from uploaded files or a read-only Splunk connection, preserve evidence, and explicitly start or stop the bounded AI investigation.
 - **Closed-loop → Real execution loop:** select an original finding and saved defense plan, start a real ARTEX baseline retest, collect actual file/Splunk evidence, save a candidate rule based on baseline audit logs, run a new retest with a new verification UUID, and collect the new evidence. Export the original records as JSON.
 - **Optional AWS Windows loop:** connect an already owned Windows/Splunk practice range through the isolated bridge, execute the fixed Atomic scenarios, correlate real Sysmon ProcessGuid evidence, apply practice-only baseline/candidate saved searches, and collect the new execution's native alerts. See the [connection guide](docs/aws-windows-loop.md). Implementing the connection does not itself establish a verified attack or detection improvement.
 - **Closed-loop → Log rule evaluation:** the existing offline workflow remains available for separate labeled tuning/evaluation data, structured rules, calculated metrics, and saved evaluation history.
+- **Attack simulation (Offensive):** existing ARTEX diagnostics, findings, assets, and request evidence, used to verify defenses.
 
 Actual emitted alerts and candidate **shadow matches** are separate results. Native alert results are compared across the two executions; baseline/candidate rules are also tested against the same audit events from the new execution. Shadow matching does not prove an emitted alert or deployed policy. The real loop does not derive precision, recall, false-positive rate, MTTD, or MTTR from two attacks. Collection errors, incomplete scope, missing fields, and stale source/evidence snapshots remain explicit limitations.
 
@@ -153,6 +155,8 @@ Upstream provides several methods: an install script (`./install.sh`), precompil
 > The `npm ci` in step 1) installs the devDependencies the build needs (e.g. `@tailwindcss/postcss`). If your shell has `NODE_ENV=production` set, `npm ci` skips devDependencies and the build fails with `Error: Cannot find module '@tailwindcss/postcss'`; in that case install with `npm ci --include=dev`.
 
 > Launch with `start.sh` (`start.bat` on Windows) rather than running `./artex` directly. That script is a supervisor that restarts the program based on its exit code, and it also handles the UI's "one-click update."
+
+The in-app updater checks this repository's GitHub Releases ([Elysia20220909/artex-JP-plus](https://github.com/Elysia20220909/artex-JP-plus/releases)), not upstream Autumn-27/ARTEX. A release it can install needs `artex-<version>-<os>-<arch>.zip` (the tag's leading `v` removed) plus a `SHA256SUMS` file. Drafts and prereleases are ignored by `/releases/latest`.
 
 ---
 

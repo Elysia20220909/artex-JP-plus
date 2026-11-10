@@ -2,8 +2,12 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -16,6 +20,159 @@ import (
 
 func newTestCache(fetch func(context.Context, *http.Client) (*selfupdate.Release, error)) *releaseCache {
 	return &releaseCache{fetch: fetch}
+}
+
+func TestUpdateApplyRequiresConfirmedRelease(t *testing.T) {
+	cache, hub, version := relCache, updHub, BuildVersion
+	t.Cleanup(func() { relCache, updHub, BuildVersion = cache, hub, version })
+	BuildVersion = "1.0.0"
+	latest := &selfupdate.Release{TagName: "v1.2.0"}
+	calls := 0
+	relCache = newTestCache(func(context.Context, *http.Client) (*selfupdate.Release, error) {
+		calls++
+		return latest, nil
+	})
+	updHub = &updateHub{cur: updateProgress{Phase: selfupdate.PhaseIdle}}
+	s := &Server{m: &Manager{}}
+	for _, tc := range []struct {
+		body   string
+		status int
+	}{
+		{"", 400},
+		{`{}`, 400},
+		{`{"target":"invalid"}`, 400},
+		{`{"target":"v1.1.0"}`, 409},
+	} {
+		w := httptest.NewRecorder()
+		s.updateApply(w, httptest.NewRequest("POST", "/api/update/apply", strings.NewReader(tc.body)))
+		if w.Code != tc.status {
+			t.Fatalf("apply %q: got status %d, want %d", tc.body, w.Code, tc.status)
+		}
+		if progress, running := updHub.snapshot(); running || progress.Phase != selfupdate.PhaseIdle {
+			t.Fatal("an unconfirmed update started")
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("release lookup count = %d, want 1", calls)
+	}
+}
+
+func TestUpdateOperationsShareReservation(t *testing.T) {
+	hub := updHub
+	t.Cleanup(func() { updHub = hub })
+	s := &Server{}
+	assertConflict := func(t *testing.T) {
+		t.Helper()
+		for _, handler := range []func(http.ResponseWriter, *http.Request){s.updateApply, s.updateRollback} {
+			w := httptest.NewRecorder()
+			handler(w, httptest.NewRequest("POST", "/api/update/apply", strings.NewReader(`{"target":"v1.2.0"}`)))
+			if w.Code != http.StatusConflict {
+				t.Fatalf("conflicting request got %d", w.Code)
+			}
+		}
+	}
+	for _, operation := range []struct {
+		name    string
+		version string
+	}{{"apply", "v1.2.0"}, {"rollback", ""}} {
+		t.Run(operation.name, func(t *testing.T) {
+			updHub = &updateHub{}
+			start := make(chan struct{})
+			claims := make(chan bool, 2)
+			for range 2 {
+				go func() {
+					<-start
+					claims <- updHub.begin(operation.version)
+				}()
+			}
+			close(start)
+			if first, second := <-claims, <-claims; first == second {
+				t.Fatal("exactly one operation must acquire the reservation")
+			}
+			assertConflict(t)
+			if operation.version == "" {
+				updHub.release()
+			} else {
+				updHub.finish(errors.New("test staging failure"))
+			}
+			if !updHub.begin("v1.2.0") {
+				t.Fatal("failed operation prevented a retry")
+			}
+			updHub.finish(nil)
+			if progress, running := updHub.snapshot(); !running || progress.Phase != selfupdate.PhaseStaged {
+				t.Fatal("staged update must retain its reservation until exit")
+			}
+			assertConflict(t)
+		})
+	}
+}
+
+type updateRT func(*http.Request) (*http.Response, error)
+
+func (f updateRT) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestUpdateCheckSeparatesNoReleaseFromNetwork(t *testing.T) {
+	prev := relCache
+	t.Cleanup(func() { relCache = prev })
+
+	noReleaseClient := &http.Client{Transport: updateRT(func(*http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusNotFound,
+			Body:       io.NopCloser(strings.NewReader(`{"message":"Not Found"}`)),
+			Header:     make(http.Header),
+		}, nil
+	})}
+	relCache = newTestCache(func(ctx context.Context, _ *http.Client) (*selfupdate.Release, error) {
+		return selfupdate.FetchLatest(ctx, noReleaseClient)
+	})
+
+	s := &Server{m: &Manager{}}
+	req := httptest.NewRequest(http.MethodGet, "/api/update/check?force=1", nil)
+	rec := httptest.NewRecorder()
+	s.updateCheck(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var body map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["repo"] != selfupdate.Repo {
+		t.Fatalf("repo = %v, want %s", body["repo"], selfupdate.Repo)
+	}
+	if body["repo"] != "Elysia20220909/artex-JP-plus" {
+		t.Fatalf("repo = %v", body["repo"])
+	}
+	if body["error_kind"] != selfupdate.KindNoRelease {
+		t.Fatalf("error_kind = %v, body = %s", body["error_kind"], rec.Body.String())
+	}
+	msg, _ := body["error"].(string)
+	if strings.Contains(msg, "プロキシ") || strings.Contains(msg, "接続できません") {
+		t.Fatalf("正式リリースなしを接続エラーとして返しています: %q", msg)
+	}
+	if !strings.Contains(msg, "正式なリリースがありません") {
+		t.Fatalf("正式リリースなしの文面がありません: %q", msg)
+	}
+
+	netClient := &http.Client{Transport: updateRT(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("dial tcp: connection refused")
+	})}
+	relCache = newTestCache(func(ctx context.Context, _ *http.Client) (*selfupdate.Release, error) {
+		return selfupdate.FetchLatest(ctx, netClient)
+	})
+	rec = httptest.NewRecorder()
+	s.updateCheck(rec, req)
+	body = map[string]any{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["error_kind"] != selfupdate.KindNetwork {
+		t.Fatalf("error_kind = %v, body = %s", body["error_kind"], rec.Body.String())
+	}
+	msg, _ = body["error"].(string)
+	if !strings.Contains(msg, "グローバルプロキシ") {
+		t.Fatalf("ネットワーク障害ではプロキシ案内を残します: %q", msg)
+	}
 }
 
 func TestReleaseCacheServesFromCache(t *testing.T) {

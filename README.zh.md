@@ -104,7 +104,7 @@ docker compose up -d          # 拉取 autumn27/artex 镜像 + postgres
 
 ### 方式三：下载预编译二进制（Releases）
 
-到 [Releases](https://github.com/Autumn-27/ARTEX/releases) 下载对应平台的 zip，解压后得到 `artex` + `start.sh`（Windows 为 `start.bat`）+ `skills/` + `config.example.json`：
+到本仓库 [Releases](https://github.com/Elysia20220909/artex-JP-plus/releases) 下载对应平台的 zip，解压后得到 `artex` + `start.sh`（Windows 为 `start.bat`）+ `skills/` + `config.example.json`：
 
 ```bash
 cp config.example.json config.json   # 填好 database 连接
@@ -159,7 +159,9 @@ ARTEX_TARGETS=linux/amd64,windows/amd64 ./build.sh --release
 - **更新会中断正在运行的任务**——更新即重启，请在空闲时进行。
 - **开发构建不给更新**：版本号是 `dev` 或 `git describe` 带后缀时禁用，避免正式版覆盖掉本地调试的二进制。
 - **Docker 下只换程序、不换镜像**：镜像里的 playwright / nmap 等工具链不会跟着升级，且 `docker compose up -d` 重建容器后会退回镜像自带的版本。要连镜像一起升级仍请用 `docker compose pull artex && docker compose up -d artex`。
-- 访问 GitHub 需要代理时，在同一页面配置**全局代理**即可，更新链路会走它。更新只从 GitHub 域名下载并强制 HTTPS。
+- 页面检查的是本仓库 [Elysia20220909/artex-JP-plus](https://github.com/Elysia20220909/artex-JP-plus/releases) 的正式 Release（`GET /repos/Elysia20220909/artex-JP-plus/releases/latest`），不是上游 Autumn-27/ARTEX。仓库还没有正式 Release 时，界面只说明尚未发布，不会提示去改全局代理。
+- 自动更新要求 Release 上有 `artex-<版本>-<os>-<arch>.zip`（版本号不带 `v`）和 `SHA256SUMS`。`./build.sh --release` 与 [`.github/workflows/release.yml`](.github/workflows/release.yml) 会按这个名字产出。草稿和预发布不会出现在 `releases/latest`。
+- 访问 GitHub 需要代理时，在同一页面配置**全局代理**即可，更新链路会走它。这条提示只在真正连不上 GitHub 时出现。更新只从 GitHub 域名下载并强制 HTTPS。
 
 ### 方式二：一键更新脚本
 
@@ -186,7 +188,7 @@ docker image prune -f          # 清理旧镜像（可选）
 
 ### 方式四：预编译二进制（Releases）
 
-到 [Releases](https://github.com/Autumn-27/ARTEX/releases) 下载新版本 zip，停掉旧进程后覆盖 `artex` 与 `skills/`（保留你的 `config.json` 与 `data/`），重启即可：
+到本仓库 [Releases](https://github.com/Elysia20220909/artex-JP-plus/releases) 下载新版本 zip，停掉旧进程后覆盖 `artex` 与 `skills/`（保留你的 `config.json` 与 `data/`），重启即可：
 
 ```bash
 cp -r <解压目录>/skills ./ && cp <解压目录>/artex ./

@@ -68,19 +68,8 @@ export const sidebarItems: NavGroup[] = [
     id: 1,
     label: "AegisLoop",
     items: [
+      // 防御を中心に並べる（RFC 0001）。攻撃は防御を検証するためのシミュレーションとして最後に置く。
       { id: "dashboard", title: "Overview", url: "/dashboard", icon: LayoutDashboard },
-      {
-        id: "offensive",
-        title: "Offensive",
-        icon: Target,
-        subItems: [
-          { id: "offensive-overview", title: "Offensive overview", url: "/offensive", icon: LayoutDashboard },
-          { id: "tasks", title: "Tasks", url: "/function/tasks", icon: Target },
-          { id: "assets", title: "Assets", url: "/function/assets", icon: Network },
-          { id: "findings", title: "Findings", url: "/function/findings", icon: Bug },
-          { id: "traffic", title: "Traffic", url: "/function/traffic", icon: Activity },
-        ],
-      },
       {
         id: "defensive",
         title: "Defensive",
@@ -97,6 +86,18 @@ export const sidebarItems: NavGroup[] = [
         subItems: [
           { id: "loop-cycles", title: "Improvement cycles", url: "/closed-loop", icon: Workflow },
           { id: "purple", title: "Attack-defense verification", url: "/function/purple", icon: ShieldCheck },
+        ],
+      },
+      {
+        id: "offensive",
+        title: "Attack simulation",
+        icon: Target,
+        subItems: [
+          { id: "offensive-overview", title: "Offensive overview", url: "/offensive", icon: LayoutDashboard },
+          { id: "tasks", title: "Tasks", url: "/function/tasks", icon: Target },
+          { id: "assets", title: "Assets", url: "/function/assets", icon: Network },
+          { id: "findings", title: "Findings", url: "/function/findings", icon: Bug },
+          { id: "traffic", title: "Traffic", url: "/function/traffic", icon: Activity },
         ],
       },
     ],

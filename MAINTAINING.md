@@ -27,8 +27,8 @@
 - **コードに固定した出力言語の指示。** `agent/prompt.go` の `langDirective()` が、各役割の system
   プロンプトの末尾に利用者向け出力の言語指示を足します。指示は常に日本語です。`ARTEX_LOCALE=ko` を
   指定しても日本語にフォールバックします。内部の中国語推論プロンプトは原文のままです。
-- **利用者に見える文字列。** UI は `web/messages/ja.json`（既定）と
-  `web/messages/zh.json`（上流の中国語原文）です。サーバの利用者向け文言は `locale.T` の日本語です。
+- **利用者に見える文字列。** UI は `web/messages/ja.json` だけです
+  （上流の中国語原文のカタログ `zh.json` は削除しました）。サーバの利用者向け文言は `locale.T` の日本語です。
 
 ---
 
@@ -44,8 +44,8 @@
   入力コンテキストへ戻る一部の文言（作業中断理由、横取り遮断メッセージ、トラフィック証拠ヘルパー
   など）は、一つのレコードが二つの用途を兼ねるため原文を保存します。判定根拠は
   `work/DECISIONS-FOR-JIWOO.md` の「頭脳境界の記録」に案件ごとに書いてあります。
-- **原本の中国語文書・文字列。** 文書は `README.zh.md`、UI 文字列は `web/messages/zh.json` に
-  原文を残し、上流の変更と対照しやすくします。日本語は `web/messages/ja.json` に置きます。
+- **原本の中国語文書。** `README.zh.md` に原文を残し、上流の変更と対照しやすくします。
+  UI 文字列は日本語だけで、`web/messages/ja.json` に置きます。
 - **コマンド、ペイロード、コード、URL、識別子、ログ原文。** 分析に必要な原本なので翻訳しません。
   Go のコードコメントは優先度が最も低く、上流との対照が終わるまで原文（中国語または既存の韓国語
   コメント）のままにすることがあります。識別子と API 名は変えません。
@@ -98,7 +98,7 @@ git log --name-status --oneline d003372..upstream/main
 - Go バックエンドのロジック（`db/`、`llmrec/`、`server/` など）が変わったなら → ロジックはそのまま
   反映し、**新しく生じた利用者向け応答文言**（`writeErr` など）があれば `locale.T` に日本語を置きます。
 - UI（`web/src/**`）が変わり **新しい画面文字列** が生じたなら → ハードコードせず、
-  `web/messages/zh.json`（原文）と `web/messages/ja.json`（日本語）に同じキーで追加します。
+  `web/messages/ja.json` にキーとして追加します。
 - **検知ルールが固定した上流指標**（`enrich/enrich.go` のプローバー User-Agent、`selfupdate/` の
   自己更新 User-Agent、`guard/guard.go` の監査マーカー、`db/db.go` の破壊コマンド deny 一覧、
   `cmd/artex/main.go` の既定リッスン・記録プロキシポート）が変わったなら → `detections/` の
@@ -109,7 +109,7 @@ git log --name-status --oneline d003372..upstream/main
 ### 4.3 反映する
 
 機能単位でマージするか選んで反映したあと、4.2 で分けた新しい文字列を日本語へ訳します。
-マージの過程で `ja.json` と `zh.json` のキーがずれたり、利用者に見える場所へ原文が漏れたり
+マージの過程で、利用者に見える場所へ原文が漏れたり
 しやすいので、反映直後に必ず 5 節の検査を回します。
 
 > **例（2026-10-05 時点の未反映コミット）。** `git fetch upstream` の結果、上流 `main` が
@@ -118,7 +118,7 @@ git log --name-status --oneline d003372..upstream/main
 > `llmrec/llmrec.go`、`server/intercept.go`、`server/server.go` などの Go ロジックと、
 > `web/src/app/(main)/system/intercept/page.tsx`、`web/src/lib/api.ts`、`web/src/lib/mock/handler.ts`、
 > `web/src/lib/types.ts` に触れます。したがってメンテナーは Go ロジックをそのまま反映し、intercept
-> 設定ページに新しく生じた画面文字列だけを `ja.json` と `zh.json` のキーとして抜き出して
+> 設定ページに新しく生じた画面文字列だけを `ja.json` のキーとして抜き出して
 > 翻訳します。（この 2 コミットは、この文書を書いた時点ではまだ反映していないため、ベースは
 > `d003372` のままにします。）
 
@@ -128,17 +128,16 @@ git log --name-status --oneline d003372..upstream/main
 
 上流の反映や翻訳作業のあと、下を確認します。
 
-### 5.1 ja・zh メッセージの対称
+### 5.1 ja メッセージの検査
 
-`zh.json` のキーが `ja.json` と一致し、`ja.json` の値にハングルが残っていないことを、
-次のスクリプトが検査します。`zh` は上流原文の保存用なので、キー集合だけを見ます。
+`ja.json` の値にハングルが残っていないことを、次のスクリプトが検査します。
+画面の言語は日本語だけなので、比べる相手のカタログはありません。
 
 ```bash
 python3 -I scripts/check-i18n-parity.py
 ```
 
-キー数は上流反映で増えてよいですが、`ja.json` と `zh.json` のキーは一致し、`ja.json` にハングルが残っては
-いけません。
+キー数は上流反映で増えてよいですが、`ja.json` にハングルが残ってはいけません。
 
 ### 5.2 頭脳資産の原文保存を確認する
 
@@ -301,9 +300,8 @@ done
 - ネットワークなしで点検対象だけを先に見る: `python3 -I scripts/check-external-links.py --list`
 - リリース・定期点検（新しく壊れたリンクがあれば異常終了）: `python3 -I scripts/check-external-links.py --strict`
 
-外部リンクの生存は flaky なので **マージゲートには入れません**。代わりに非遮断ワークフロー
-[`external-links`](.github/workflows/external-links.yml) が毎週月曜と手動実行で `--strict` を回し、
-allowlist にない DOWN が新しく生じると赤く出します。上流の原文保存ファイルが受け継いだ死んだリンク
+外部リンクの生存は flaky なので **マージゲートには入れません**。このフォークにはまだ定期実行のワークフローがないため、リリースの前と定期点検で
+手動で `--strict` を回し、allowlist にない DOWN が新しく生じていないかを確かめます。上流の原文保存ファイルが受け継いだ死んだリンク
 （例: `CHANGELOG.zh.md` がクレジットした、消えた貢献者アカウント）は直せないので、allowlist に理由と
 一緒に書き、strict 点検から外します。
 
@@ -312,9 +310,9 @@ allowlist にない DOWN が新しく生じると赤く出します。上流の�
 ## 9. リリース発行パイプライン
 
 バージョンタグ（`v*`）を push すると [`.github/workflows/release.yml`](.github/workflows/release.yml) が、
-五つのプラットフォーム用バイナリと、条件を満たしたときのマルチアーキテクチャ Docker イメージを作ります。
-このフォークはまだリリースタグを切ったことがなく、このワークフローは一度も実行されていないため、この節は
-パイプラインが何を前提とし何を産出するか、そしてその前提が今のリポジトリ構造と合うかを整理します。
+画面のワンクリックアップデートが受け取る zip と `SHA256SUMS` を、このリポジトリ
+[Elysia20220909/artex-JP-plus](https://github.com/Elysia20220909/artex-JP-plus) の GitHub Release として公開します。
+自己更新（`selfupdate.Repo`）が見るのはこのリポジトリであり、上流の Autumn-27/artex ではありません。
 タグを push すると公開リポジトリに GitHub Release ができるため、リリースを切る作業は発行の決定が
 済んだあとに行います。
 
@@ -329,59 +327,58 @@ git push origin v0.3.15
 
 ### 9.2 パイプラインがすること
 
-ワークフローは五つのジョブに分かれます。
+ワークフローは一つのジョブで [`build.sh --release`](build.sh) を実行します。スクリプトがフロントエンドを
+静的に書き出して埋め込み、次の対象をクロスコンパイルして zip にします。
 
-- **frontend.** フロントエンドを静的に一度書き出し（`web/out`）、その成果物を `web-dist`
-  アーティファクトとして上げます。下の binaries ジョブが対象ごとにこの成果物を再び受け取って再利用します。
-- **binaries.** 五つの対象（linux amd64・arm64、darwin amd64・arm64、windows amd64）をクロス
-  コンパイルし、対象ごとに zip にまとめます。linux amd64 バイナリには `artex -h` のスモークテストを
-  回し、バイナリが実際に実行されるかを確認します。
-- **release.** すべての zip を集めて `SHA256SUMS` チェックサムを作り、GitHub Release を作成して zip と
-  チェックサムを添付します。
-- **docker-gate.** `DOCKERHUB_USERNAME` と `DOCKERHUB_TOKEN` シークレットが設定されているかを確認し、
-  その結果を次のジョブの実行条件へ渡します。
-- **docker.** 上のシークレットがあるときだけ動き、binaries がクロスコンパイルした linux バイナリを受け取って
-  マルチアーキテクチャイメージをビルドし Docker Hub へ上げます。シークレットがなければこのジョブを飛ばし、
-  リリース CI は赤い失敗なしにバイナリリリースだけで終わります。
+- linux/amd64
+- linux/arm64
+- darwin/amd64
+- darwin/arm64
+- windows/amd64
+
+ファイル名は `artex-<バージョン>-<os>-<arch>.zip` です。バージョンから先頭の `v` を除きます
+（タグ `v1.2.3` なら `artex-1.2.3-linux-amd64.zip`）。`selfupdate.AssetName` が同じ規則で探します。
+続けて `dist/SHA256SUMS` を作り、各 zip を `sha256sum` 形式（64 桁の16進数、空白、ファイル名）で列挙します。
+linux/amd64 バイナリには `artex -h` のスモークテストを回します。
+
+最後に、ドラフトでもプリリリースでもない GitHub Release をこのリポジトリに作り、すべての zip と
+`SHA256SUMS` を添付します。画面のワンクリックアップデートは
+`GET /repos/Elysia20220909/artex-JP-plus/releases/latest` を見るため、プリリリースやドラフトだけだと
+「まだ正式なリリースがありません」になります。チェックサムに載っていない zip は、改ざん防止のため
+インストールを拒否します。
+
+Docker イメージはこのワークフローでは発行しません。自己更新が使うのは上記の Release 資産です。
 
 ### 9.3 ビルド前提がリポジトリ構造と合うか
 
-パイプラインは次の三つの前提の上で動き、この前提が今のリポジトリ構造とすべて合うかを、ローカルで
-binaries ジョブを直接再現して確認しました。
+パイプラインは [`build.sh`](build.sh) の次の前提の上で動きます。
 
-- **フロントエンドの埋め込み。** frontend ジョブが上げた `web-dist`（= `web/out` の内容）を binaries
-  ジョブが `server/webui/dist` として受け取り、`server/webui_embed.go` の `//go:embed all:webui/dist` が
-  その場所をバイナリに埋め込みます。そのため binaries ジョブはフロントエンドを再ビルドせず、
-  `ARTEX_SKIP_FRONTEND=1` で [`build.sh`](build.sh) を呼びます。
+- **フロントエンドの埋め込み。** `build.sh --release` はフロントエンドを静的書き出しし、
+  `server/webui/dist` へ同期します。`server/webui_embed.go` の `//go:embed all:webui/dist` が
+  その場所をバイナリに埋め込みます。すでに書き出し済みの成果物を再利用するときは
+  `ARTEX_SKIP_FRONTEND=1` で同じスクリプトを呼べます。
 - **バイナリとパッケージのパス。** `build.sh --target <os>/<arch>` は `dist/artex-<os>-<arch>/artex`
   バイナリと `dist/` 下の zip パッケージを作ります。zip にはバイナリと一緒に起動スクリプト（Linux・
   macOS は `start.sh`、Windows は `start.bat`）、`skills/`、`config.example.json`、`README.md` が
-  入ります。
-- **Docker イメージへのバイナリコピー。** binaries ジョブは linux バイナリを `bin-linux-<arch>`
-  アーティファクトとして別に上げ、docker ジョブがこれを `dist/<arch>/artex` として受け取ります。
-  [`Dockerfile`](Dockerfile) の `COPY dist/${TARGETARCH}/artex` が、マルチアーキテクチャビルドで buildx
-  が各プラットフォームに合わせて埋める `TARGETARCH` でそのパスを拾います。
-  [`.dockerignore`](.dockerignore) は `dist/` を除外しないため、バイナリはビルドコンテキストに
-  含まれます。
+  入ります。zip の名前は `artex-<バージョン>-<os>-<arch>.zip` で、`SHA256SUMS` の行もこのファイル名です。
 
-### 9.4 まだ決めていないこと: Docker イメージの名前空間
+### 9.4 Docker イメージは自己更新の対象外
 
-docker ジョブは現在のイメージ名を上流の `autumn27/artex` のままにしており、このフォークをどの
-名前空間で発行するかは別の決定事項です（`work/DECISIONS-FOR-JIWOO.md` の 8 番）。決定が済むまでは
-Docker Hub シークレットを置かず、その間のリリースはバイナリ zip とチェックサムだけを発行します
-（docker ジョブは飛ばします）。
+`docker-compose.yml` のイメージ名は上流の `autumn27/artex` のままです。このフォークをどの名前空間で
+イメージ発行するかは未決定であり、リリースワークフローはイメージを push しません。画面のワンクリック
+アップデートは Docker Hub ではなく、上の GitHub Release 資産だけを使います。
 
 ### 9.5 タグなしでローカルに先に検証する
 
-公開リリースを切らずにパイプラインの前提だけを確認するには、binaries ジョブをローカルで再現します。
+公開リリースを切らずにパイプラインの前提だけを確認するには、リリースビルドをローカルで再現します。
 ローカルに Go がなければ Docker で同じように回せます。既定の静的エクスポートは日本語です。
 
 ```bash
-# 1) フロントエンドの静的エクスポート（release.yml の frontend ジョブに相当）
+# 1) フロントエンドの静的エクスポート（release.yml が build.sh の中で行うのと同じ段階）
 cd web && npm ci && npm run build:static && cd ..
-# 2) binaries ジョブがアーティファクトを受け取る場所へ配置
+# 2) 埋め込み先へ配置する（release.yml は build.sh が同じ同期を行う）
 rm -rf server/webui/dist && mkdir -p server/webui/dist && cp -a web/out/. server/webui/dist/
-# 3) 一つの対象だけ binaries ジョブと同じ環境でビルド
+# 3) 一つの対象だけ、リリースと同じくパッケージ化してビルドする
 docker run --rm -v "$PWD":/app -w /app \
   -e ARTEX_SKIP_FRONTEND=1 -e ARTEX_SKIP_NPM_CI=1 \
   -e ARTEX_COMPRESS=0 -e ARTEX_PACKAGE=1 -e ARTEX_PACKAGE_DIR=dist \
@@ -391,5 +388,5 @@ docker run --rm -v "$PWD":/app -w /app \
 ```
 
 `dist/artex-linux-amd64/artex` は静的リンクされた ELF であり、`-h` を渡すと使い方を出力したあと
-終了コード 0 で終わります。これが binaries ジョブのスモークテストが確認する動作です。ビルド成果物
+終了コード 0 で終わります。これがリリースワークフローのスモークテストが確認する動作です。ビルド成果物
 （`dist/`、`server/webui/dist/`）はリポジトリにコミットしません（`.gitignore` で除外されます）。

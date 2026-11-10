@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/locale"
@@ -40,6 +41,11 @@ func validateTaskInterceptRuleReq(req *taskInterceptRuleReq) error {
 	}
 	req.Pattern = v.Pattern // 已 trim
 	return nil
+}
+
+// hasEnabledAllowRule reports whether a new task would carry the allow rule the asset gate requires.
+func hasEnabledAllowRule(rules []db.TaskInterceptRuleInput) bool {
+	return slices.ContainsFunc(rules, func(r db.TaskInterceptRuleInput) bool { return r.Enabled && r.Action == "allow" })
 }
 
 // buildTaskInterceptRules 校验创建任务时录入的任务级规则并转换为 db 输入形态。

@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { api, sseUrl } from "@/lib/api";
+import { api, HttpError, openSse } from "@/lib/api";
 import type { UpdateCheck, UpdateProgress } from "@/lib/types";
 
 /** 等待新版本上线的最长时间。一次升级要经过三次进程启动（暂存 → 换装 → 新版），
@@ -40,6 +40,15 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export function UpdateCard() {
   const t = useTranslations("settingsPage");
+  // 404（正式リリースなし）はネットワーク障害ではない。プロキシ案内は network のときだけ出す。
+  const formatUpdateError = React.useCallback(
+    (info: UpdateCheck) => {
+      if (info.error_kind === "no_release") return t("update.noRelease", { repo: info.repo });
+      if (info.error_kind === "network") return t("update.connectError", { error: info.error ?? "" });
+      return info.error ?? "";
+    },
+    [t],
+  );
   const richTags = {
     code: (chunks: React.ReactNode) => <span className="font-mono">{chunks}</span>,
   };
@@ -60,7 +69,8 @@ export function UpdateCard() {
         .then((r) => {
           setInfo(r);
           if (!quiet) {
-            if (r.error) toast.error(t("update.toast.checkFailed", { error: r.error }));
+            if (r.error_kind === "no_release") toast.message(formatUpdateError(r));
+            else if (r.error) toast.error(t("update.toast.checkFailed", { error: r.error }));
             else if (r.has_update) toast.success(t("update.toast.found", { latest: r.latest ?? "" }));
             else if (r.comparable) toast.success(t("update.toast.upToDate"));
           }
@@ -70,7 +80,7 @@ export function UpdateCard() {
         })
         .finally(() => setChecking(false));
     },
-    [t],
+    [formatUpdateError, t],
   );
 
   React.useEffect(() => {
@@ -82,16 +92,17 @@ export function UpdateCard() {
   // 判据必须是"版本变了"而不是"能连上了"：换装过程中旧版本会短暂地重新起来一次
   // （那一次只负责把 artex.new 换上去然后立刻退出），只看连通性会误判成功。
   const waitForNewVersion = React.useCallback(
-    async (fromVersion: string) => {
+    async (fromVersion: string, targetVersion?: string) => {
       setRestarting(true);
+      const expected = targetVersion?.replace(/^v/, "");
       const deadline = Date.now() + RESTART_TIMEOUT_MS;
       while (Date.now() < deadline) {
         await sleep(2000);
         try {
-          const r = await fetch("/api/health", { cache: "no-store" });
+          const r = await fetch("/api/health", { cache: "no-store", signal: AbortSignal.timeout(3000) });
           if (r.ok) {
             const j = (await r.json()) as { version?: string };
-            if (j.version && j.version !== fromVersion) {
+            if (j.version && (expected ? j.version.replace(/^v/, "") === expected : j.version !== fromVersion)) {
               toast.success(t("update.toast.updated", { version: j.version }));
               await sleep(800);
               window.location.reload();
@@ -103,6 +114,7 @@ export function UpdateCard() {
         }
       }
       setRestarting(false);
+      setBusy(false);
       toast.error(t("update.toast.restartTimeout"));
     },
     [t],
@@ -110,8 +122,17 @@ export function UpdateCard() {
 
   // 订阅更新进度。SSE 不走 Next 的 /api 重写（那层会缓冲，事件推不出来）。
   const openStream = React.useCallback(
-    (fromVersion: string) => {
-      const es = new EventSource(sseUrl("/api/update/stream"));
+    (fromVersion: string, targetVersion: string) => {
+      const es = openSse("/api/update/stream");
+      let disconnectTimer: ReturnType<typeof setTimeout> | undefined;
+      const close = () => {
+        clearTimeout(disconnectTimer);
+        es.close();
+      };
+      const checkRunningVersion = () => {
+        close();
+        void waitForNewVersion(fromVersion, targetVersion);
+      };
       es.onmessage = (ev) => {
         let p: UpdateProgress;
         try {
@@ -119,33 +140,36 @@ export function UpdateCard() {
         } catch {
           return;
         }
+        clearTimeout(disconnectTimer);
+        disconnectTimer = undefined;
         setProgress(p);
         if (p.phase === "failed") {
-          es.close();
+          close();
           setBusy(false);
           toast.error(t("update.toast.updateFailed", { error: p.error || p.message }));
           return;
         }
-        if (p.phase === "staged") {
-          es.close();
-          void waitForNewVersion(fromVersion);
+        // An idle snapshot after acceptance means the old process exited
+        // before this connection received its staged event.
+        if (p.phase === "staged" || p.phase === "idle") {
+          checkRunningVersion();
         }
       };
       es.onerror = () => {
-        // 进程退出时 SSE 必然断开。如果已经进入等待重启，这属于正常现象，
-        // 交给 /api/health 轮询继续判定即可。
-        es.close();
+        // Allow automatic reconnect first. If it does not resume, the
+        // accepted update may already have restarted the backend.
+        disconnectTimer ??= setTimeout(checkRunningVersion, 8000);
       };
-      return es;
     },
     [waitForNewVersion, t],
   );
 
   const doUpdate = () => {
-    if (!info) return;
+    if (!info?.latest) return;
+    const target = info.latest;
     const from = info.current;
     const ok = window.confirm(
-      `${t("update.confirm.title", { latest: info.latest ?? "" })}\n\n` +
+      `${t("update.confirm.title", { latest: target })}\n\n` +
         t("update.confirm.restart") +
         (info.mode === "docker" ? `\n\n${t("update.confirm.docker")}` : ""),
     );
@@ -153,13 +177,15 @@ export function UpdateCard() {
 
     setBusy(true);
     setProgress({ phase: "downloading", percent: 0, message: t("update.toast.preparing") });
-    const es = openStream(from);
-    api.applyUpdate().catch((e) => {
-      es.close();
-      setBusy(false);
-      setProgress(null);
-      toast.error(t("update.toast.startFailed", { error: (e as Error).message }));
-    });
+    api
+      .applyUpdate(target)
+      .then(() => openStream(from, target))
+      .catch((e: Error) => {
+        setBusy(false);
+        setProgress(null);
+        toast.error(t("update.toast.startFailed", { error: e.message }));
+        if (e instanceof HttpError && e.status === 409) check(true);
+      });
   };
 
   const doRollback = () => {
@@ -242,7 +268,7 @@ export function UpdateCard() {
         {info?.error && (
           <p className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/10 p-2 text-xs text-destructive">
             <TriangleAlertIcon className="mt-0.5 size-3.5 shrink-0" />
-            {t("update.connectError", { error: info.error })}
+            {formatUpdateError(info)}
           </p>
         )}
 

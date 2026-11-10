@@ -56,9 +56,9 @@ this policy can degrade performance, so we do not accept them.
   to the end of each role's system prompt. To change the output language, modify this function.
 - **Commands, payloads, code, URLs, and log text are not translated.** They are the originals
   needed for analysis, so they are left as is.
-- **The original Chinese is preserved.** Documents keep the original in `README.zh.md` and UI
-  strings keep it in `web/messages/zh.json`, so that changes in the upstream repository are
-  easy to compare against. Japanese translations live in `web/messages/ja.json`.
+- **The original Chinese documents are preserved.** `README.zh.md` keeps the original, so that
+  changes in the upstream repository are easy to compare against. UI strings are Japanese only and
+  live in `web/messages/ja.json` (the Chinese catalog `zh.json` was removed).
 - When you translate a new UI string, do not hard-code it; add it as a key in the message files.
 - **The output-language enforcement is a prompt nudge, not a hard cap.** `langDirective()`
   **instructs** the model to output Japanese; it does not force-lock the language. Japanese fidelity
@@ -118,11 +118,11 @@ connected to PostgreSQL. Six packages — `agent`, `config`, `db`, `evidence`, `
 `server` — contain tests that require a real database; if there is no `ARTEX_PG_DSN`
 environment variable and no `database` entry in the config file, those tests are skipped with
 `--- SKIP` and the package still ends in `ok`. As a result, if you fix one of these six
-packages and verify without a DSN, **it can pass locally (ok) while the PR's `go-db` job
+packages and verify without a DSN, **it can pass locally (ok) while the PR's CI (`go` job)
 fails.**
 
 To run these tests locally, bring up PostgreSQL and pass `ARTEX_PG_DSN`. The example below
-launches the same `postgres:16-alpine` as CI on an isolated network, reusing the named volumes
+launches the same `postgres:18` as CI on an isolated network, reusing the named volumes
 from above.
 
 ```bash
@@ -130,7 +130,7 @@ from above.
 docker network create artexko-db 2>/dev/null || true
 docker run -d --name artexko-pg --network artexko-db \
   -e POSTGRES_USER=artex -e POSTGRES_PASSWORD=artex -e POSTGRES_DB=artex \
-  postgres:16-alpine
+  postgres:18
 until docker exec artexko-pg pg_isready -U artex -d artex >/dev/null 2>&1; do sleep 1; done
 
 # 2) Pass the DSN to run the DB integration packages (the DSN host is the container name).
@@ -144,8 +144,8 @@ docker run --rm --network artexko-db -v "$PWD":/src -w /src \
 docker rm -f artexko-pg && docker network rm artexko-db
 ```
 
-CI's `go-db` job **isolates each of these six packages with its own postgres** and forces them
-to run before merge (`.github/workflows/ci.yml`). If you changed a DB integration package, we
+CI (the `go` job in `.github/workflows/ci.yml`) **runs every package against its own fresh database**
+before merge. If you changed a DB integration package, we
 recommend verifying that package directly with the method above before you open the PR.
 
 ### Frontend (web)
@@ -156,7 +156,7 @@ npm ci
 npm run dev          # dev server
 npm run build        # production build
 npm run build:static # static-export build (merge gate; includes TypeScript type checking)
-npm run check        # Biome lint/format check (informational; not a merge gate yet, due to pre-existing debt)
+npm run check        # Biome lint/format check (CI gates only on biome lint errors; warnings and formatting are not gated)
 npm run check:fix    # auto-fix
 ```
 
@@ -181,15 +181,15 @@ docker compose up -d     # start artex + postgres → http://localhost:8787
 3. Write the change and **run the relevant verification yourself.** For a Go change, make the
    `build`/`vet`/`test` above pass. For a web change, make `npm run build:static` pass (it also
    performs the merge gate and the TypeScript type checking). `npm run check` (Biome) still has
-   pre-existing lint debt inherited from upstream and is not a merge gate yet — `web.yml` runs it
-   only as an informational step — so you do not need to make all of it pass. Instead, just
+   pre-existing debt (warnings and formatting) inherited from upstream; CI's `web` job gates only on
+   `biome lint` errors, so you do not need to make all of it pass. Instead, just
    confirm that **your change does not add new errors** (when you commit, `lint-staged`
    automatically applies `biome check --write` to the files you staged). If you changed
    documentation (`.md`), run `python3 -I scripts/check-doc-links.py` to confirm that in-repo
    link/image references and document anchor (`#heading`) links are not broken. Anchors are built
    from headings into slugs with the same rule as GitHub and matched, so if you change a heading's
-   text without also fixing the anchor links that pointed to it, it is caught here (CI's `docs`
-   workflow enforces the same check as a merge gate). This check is also wired as the `docs` hook in
+   text without also fixing the anchor links that pointed to it, it is caught here (this check is
+   not in CI yet; it will be added once the existing broken links are fixed). This check is also wired as the `docs` hook in
    the repository root's [`.pre-commit-config.yaml`](.pre-commit-config.yaml), so if you run
    `pre-commit install` it runs automatically on every commit (it uses only the Python standard
    library and no network, so it finishes without Docker).

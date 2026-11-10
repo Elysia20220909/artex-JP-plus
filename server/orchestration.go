@@ -306,11 +306,16 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 			if pin != nil {
 				llmIDs = []int64{*pin}
 			}
+			rules, err := s.spawnTaskRules(a.ParentRef)
+			if err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
 			t, err := s.m.CreateTaskWithOptions(a.Description, a.Goal, db.TaskCreateOptions{
 				SourceTaskIDs:        sourceIDs,
 				LLMProfileIDs:        llmIDs,
 				TimeoutSeconds:       a.TimeoutSeconds,
 				PlanHeartbeatSeconds: a.PlanHeartbeatSeconds,
+				InterceptRules:       rules,
 			})
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
@@ -327,6 +332,25 @@ func (s *Server) toolSpawnTask() actool.CoreTool {
 			s.launchTask(t, a.Description+" "+a.Goal, a.SeedFirstIntent)
 			return actool.Text(fmt.Sprintf("task created: %s", t.ID)), nil
 		})
+}
+
+// spawnTaskRules gives a task an agent spawns the boundary a person already set: the parent
+// task's rules, copied as they are. Agents cannot write allow rules, so without a parent that
+// has an enabled one the spawn is refused rather than starting a task that may test nothing.
+func (s *Server) spawnTaskRules(parentRef string) ([]db.TaskInterceptRuleInput, error) {
+	parentID, _ := strconv.ParseInt(strings.TrimSpace(parentRef), 10, 64)
+	parentRules, err := s.m.PG().Assets().ListTaskInterceptRules(parentID) // no parent → no rules
+	if err != nil {
+		return nil, err
+	}
+	rules := make([]db.TaskInterceptRuleInput, 0, len(parentRules))
+	for _, r := range parentRules {
+		rules = append(rules, db.TaskInterceptRuleInput{Enabled: r.Enabled, Action: r.Action, Kind: r.Kind, Pattern: r.Pattern, Note: r.Note})
+	}
+	if !hasEnabledAllowRule(rules) {
+		return nil, db.ErrNoTaskAllowRules
+	}
+	return rules, nil
 }
 
 func (s *Server) toolPauseTask() actool.CoreTool {

@@ -2,6 +2,9 @@ package selfupdate
 
 import (
 	"archive/zip"
+	"context"
+	"errors"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -401,6 +404,131 @@ func TestCheckURLRejectsNonGitHub(t *testing.T) {
 		if err := checkURL(u); err != nil {
 			t.Errorf("checkURL(%q) 应当放行，却报错: %v", raw, err)
 		}
+	}
+}
+
+func TestReleaseSourceIsThisFork(t *testing.T) {
+	const want = "Elysia20220909/artex-JP-plus"
+	if Repo != want {
+		t.Fatalf("Repo = %q, want %q", Repo, want)
+	}
+	if strings.Contains(Repo, "Autumn-27") {
+		t.Fatalf("更新源が上流のままです: %q", Repo)
+	}
+	wantURL := "https://api.github.com/repos/" + want + "/releases/latest"
+	if latestURL != wantURL {
+		t.Fatalf("latestURL = %q, want %q", latestURL, wantURL)
+	}
+	// モジュールパスは更新源ではない。このテストファイルの import が
+	// github.com/Autumn-27/artex のままでも、公開先の定数とは別物である。
+	if strings.Contains(want, "github.com/") {
+		t.Fatal("Repo は owner/name であり、モジュールパスではない")
+	}
+}
+
+func TestFetchLatestNoReleaseIsNotANetworkError(t *testing.T) {
+	ctx := context.Background()
+	_, err := FetchLatest(ctx, stubClient(http.StatusNotFound, `{"message":"Not Found"}`))
+	if err == nil {
+		t.Fatal("404 はエラーであるべきです")
+	}
+	if Classify(err) != KindNoRelease {
+		t.Fatalf("Classify = %q, want %q (%v)", Classify(err), KindNoRelease, err)
+	}
+	if strings.Contains(err.Error(), "プロキシ") || strings.Contains(err.Error(), "接続できません") {
+		t.Fatalf("正式リリースなしを接続失敗と表示しています: %q", err.Error())
+	}
+	if !strings.Contains(err.Error(), "Elysia20220909/artex-JP-plus") {
+		t.Fatalf("どのリポジトリかを示していません: %q", err.Error())
+	}
+}
+
+func TestFetchLatestNetworkErrorKeepsProxyHint(t *testing.T) {
+	ctx := context.Background()
+	client := &http.Client{Transport: rtFunc(func(*http.Request) (*http.Response, error) {
+		return nil, errors.New("dial tcp 127.0.0.1:443: connect: connection refused")
+	})}
+	_, err := FetchLatest(ctx, client)
+	if err == nil {
+		t.Fatal("接続失敗はエラーであるべきです")
+	}
+	if Classify(err) != KindNetwork {
+		t.Fatalf("Classify = %q, want %q (%v)", Classify(err), KindNetwork, err)
+	}
+	if !strings.Contains(err.Error(), "グローバルプロキシ") {
+		t.Fatalf("ネットワーク障害ではプロキシ案内を残します: %q", err.Error())
+	}
+}
+
+func TestFetchLatestOtherErrorsDoNotSuggestProxy(t *testing.T) {
+	ctx := context.Background()
+	cases := []struct {
+		name   string
+		status int
+		body   string
+	}{
+		{"rate-limit", http.StatusForbidden, ""},
+		{"server", http.StatusInternalServerError, ""},
+		{"bad-json", http.StatusOK, "{not json"},
+		{"missing-tag", http.StatusOK, "{}"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := FetchLatest(ctx, stubClient(tc.status, tc.body))
+			if err == nil {
+				t.Fatal("エラーを期待しました")
+			}
+			if Classify(err) != KindOther {
+				t.Fatalf("Classify = %q, want %q (%v)", Classify(err), KindOther, err)
+			}
+			if strings.Contains(err.Error(), "プロキシ") {
+				t.Fatalf("プロキシ案内はネットワーク障害だけです: %q", err.Error())
+			}
+		})
+	}
+}
+
+func TestAssetNamesAndChecksumMatchReleaseLayout(t *testing.T) {
+	if sumsAsset != "SHA256SUMS" {
+		t.Fatalf("sumsAsset = %q, want SHA256SUMS", sumsAsset)
+	}
+	script, err := os.ReadFile(filepath.Join("..", "build.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(script)
+	if !strings.Contains(src, `package_name="artex-${ARTEX_BUILD_VERSION}-${goos}-${goarch}"`) {
+		t.Fatal("build.sh の zip 名が updater の AssetName と揃っていません")
+	}
+	if !strings.Contains(src, `ARTEX_BUILD_VERSION="${ARTEX_BUILD_VERSION#v}"`) {
+		t.Fatal("build.sh がタグの v を外していません。AssetName は v なしの名前を要求します")
+	}
+	if !strings.Contains(src, `checksum_file="$ARTEX_PACKAGE_DIR/SHA256SUMS"`) {
+		t.Fatal("build.sh が SHA256SUMS を書きません")
+	}
+	workflow, err := os.ReadFile(filepath.Join("..", ".github", "workflows", "release.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf := string(workflow)
+	for _, needle := range []string{"./build.sh --release", "dist/SHA256SUMS", "dist/*.zip"} {
+		if !strings.Contains(wf, needle) {
+			t.Errorf("release.yml に %q がありません", needle)
+		}
+	}
+	// コメントで上流の名前に触れてもよい。公開先の URL やイメージ名として使っていたら失敗。
+	for _, banned := range []string{
+		"github.com/Autumn-27/ARTEX/releases",
+		"github.com/Autumn-27/artex/releases",
+		"autumn27/artex",
+		"--repo Autumn-27",
+	} {
+		if strings.Contains(wf, banned) {
+			t.Fatalf("release.yml が上流を公開先にしています: %s", banned)
+		}
+	}
+	if strings.Contains(wf, "prerelease: true") || strings.Contains(wf, "--prerelease") {
+		t.Fatal("プリリリースは /releases/latest に出ないため、updater が正式リリースなしと判断します")
 	}
 }
 

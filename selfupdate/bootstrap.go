@@ -10,6 +10,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -204,22 +205,56 @@ func smokeTest(bin string) error {
 // Unix 和 Windows 都允许 rename 一个正在运行的可执行文件（Windows 禁止的是删除和
 // 覆盖，rename 不在其列），所以这里不需要分平台，也不需要先停掉自己。
 func swap(p Paths) error {
-	// Windows 的 rename 不会覆盖已存在的目标，上一轮升级留下的 .old 必须先清掉。
-	if err := os.Remove(p.Old); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf(locale.T("以前のバックアップ %s の整理に失敗しました: %w"), p.Old, err)
+	hold, err := os.MkdirTemp(p.Dir, ".artex-update-")
+	if err != nil {
+		return err
 	}
+	defer os.Remove(hold) // A nonempty directory is recovery evidence.
+	older := filepath.Join(hold, filepath.Base(p.Old))
+	hadOlder, err := moveIfPresent(p.Old, older)
+	if err != nil {
+		return fmt.Errorf(locale.T("以前のバックアップ %s の退避に失敗しました: %w"), p.Old, err)
+	}
+
 	if err := os.Rename(p.Current, p.Old); err != nil {
-		return fmt.Errorf(locale.T("現在のバージョンのバックアップに失敗しました: %w"), err)
+		failure := fmt.Errorf(locale.T("現在のバージョンのバックアップに失敗しました: %w"), err)
+		if hadOlder {
+			return restoreRename(older, p.Old, failure)
+		}
+		return failure
 	}
 	if err := os.Rename(p.New, p.Current); err != nil {
-		// 换装失败但当前版本已经被挪走了，必须原样放回去，否则下次启动没有可执行文件。
+		failure := fmt.Errorf(locale.T("新しいバージョンのインストールに失敗しました: %w"), err)
 		if rerr := os.Rename(p.Old, p.Current); rerr != nil {
-			return fmt.Errorf(locale.T("新しいバージョンのインストールに失敗し(%v)、現在のバージョンの復旧にも失敗しました: %w"), err, rerr)
+			return errors.Join(failure, fmt.Errorf(locale.T("現行版の復元に失敗しました (%s → %s、退避先 %s): %w"), p.Old, p.Current, hold, rerr))
 		}
-		return fmt.Errorf(locale.T("新しいバージョンのインストールに失敗しました: %w"), err)
+		if hadOlder {
+			return restoreRename(older, p.Old, failure)
+		}
+		return failure
+	}
+	if hadOlder {
+		if err := os.Remove(older); err != nil {
+			log.Printf(locale.T("[update] 退避した旧版を %s に保持しました: %v"), older, err)
+		}
 	}
 	_ = os.Remove(p.Sum)
 	return nil
+}
+
+func moveIfPresent(from, to string) (bool, error) {
+	err := os.Rename(from, to)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func restoreRename(from, to string, failure error) error {
+	if err := os.Rename(from, to); err != nil {
+		return errors.Join(failure, fmt.Errorf(locale.T("ファイルの復元に失敗しました (%s → %s): %w"), from, to, err))
+	}
+	return failure
 }
 
 // rollback 把 swap 备份的旧版本换回来。
@@ -234,7 +269,7 @@ func rollback(p Paths) error {
 		return fmt.Errorf(locale.T("失敗したバージョンの移動に失敗しました: %w"), err)
 	}
 	if err := os.Rename(p.Old, p.Current); err != nil {
-		return fmt.Errorf(locale.T("以前のバージョンの復旧に失敗しました: %w"), err)
+		return restoreRename(failed, p.Current, fmt.Errorf(locale.T("以前のバージョンの復旧に失敗しました: %w"), err))
 	}
 	return nil
 }
@@ -246,26 +281,37 @@ func Rollback() error {
 	if err != nil {
 		return err
 	}
+	return rollbackToBackup(p)
+}
+
+func rollbackToBackup(p Paths) error {
 	if _, err := os.Stat(p.Old); err != nil {
 		return errors.New(locale.T("ロールバックできる以前のバージョンがありません(") + p.Old + locale.T(" なし)"))
 	}
-	cleanStaged(p)
 	if err := smokeTest(p.Old); err != nil {
 		return fmt.Errorf(locale.T("以前のバージョンを実行できないため、ロールバックを拒否します: %w"), err)
 	}
-	// 交换当前与备份：回滚之后还能再滚回来。
-	tmp := p.Current + ".swap"
-	_ = os.Remove(tmp)
+	// Exchange the executables without overwriting any previous recovery files.
+	hold, err := os.MkdirTemp(p.Dir, ".artex-rollback-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(hold)
+	tmp := filepath.Join(hold, filepath.Base(p.Current))
 	if err := os.Rename(p.Current, tmp); err != nil {
 		return fmt.Errorf(locale.T("現在のバージョンの移動に失敗しました: %w"), err)
 	}
 	if err := os.Rename(p.Old, p.Current); err != nil {
-		_ = os.Rename(tmp, p.Current)
-		return fmt.Errorf(locale.T("以前のバージョンのインストールに失敗しました: %w"), err)
+		return restoreRename(tmp, p.Current, fmt.Errorf(locale.T("以前のバージョンのインストールに失敗しました: %w"), err))
 	}
 	if err := os.Rename(tmp, p.Old); err != nil {
-		log.Printf("[update] 回滚后整理备份失败（不影响运行）：%v", err)
+		failure := fmt.Errorf(locale.T("ロールバック後のバックアップを保存できませんでした (%s): %w"), tmp, err)
+		if rerr := os.Rename(p.Current, p.Old); rerr != nil {
+			return errors.Join(failure, fmt.Errorf(locale.T("以前のバージョンの復元に失敗しました (%s → %s): %w"), p.Current, p.Old, rerr))
+		}
+		return restoreRename(tmp, p.Current, failure)
 	}
+	cleanStaged(p)
 	_ = os.Remove(p.Marker)
 	return nil
 }

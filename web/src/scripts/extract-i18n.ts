@@ -285,5 +285,5 @@ console.log("");
 console.log("メッセージが多い名前空間 上位 15:");
 for (const [ns, n] of topNs) console.log(`  ${String(n).padStart(4)}  ${ns}`);
 console.log("");
-console.log("出力: web/messages/{zh.json, zh.sources.json}（ja.json は手翻訳の正本なので上書きしない）");
+console.log("出力: web/messages/{zh.json, zh.sources.json}（どちらもローカル用でコミットしない。ja.json は手翻訳の正本なので上書きしない）");
 console.log("─".repeat(64));
