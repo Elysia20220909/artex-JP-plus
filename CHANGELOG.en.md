@@ -12,6 +12,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 - State-changing API requests sent from a page on another origin (including another port on the same machine) are now refused with `403`. Previously, opening a page on another `localhost` port while signed in could call the API with the login cookie and run commands through the custom tool test. Reads (GET) and non-browser clients such as curl are unchanged.
 
+### The UI is Japanese only
+
+- Removed the Chinese catalog that preserved the upstream originals (`web/messages/zh.json`); the UI language is now Japanese only. `NEXT_PUBLIC_LOCALE=zh` falls back to Japanese. To compare against the upstream originals, see the upstream repository or generate the original catalog locally with `npm run extract:i18n`.
+
 ### Tasks without an allow rule cannot start an attack simulation (RFC 0002)
 
 - Creating a task now requires at least one enabled "allow" rule; without one the request is refused with `400`. **Existing tasks that have no allow rule can no longer register assets or create intents bound to assets.** To continue, add an allow rule from the task overview.

@@ -36,7 +36,8 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# i18n — 生成物。ja.json/zh.json はコミットし、キーごとの出典（ファイル:行）索引は
-# 容量が大きく、ソースを直すたびに行番号がずれて diff が揺れるので除外する。
-# `npm run extract:i18n` でいつでも再生成できる（配線と翻訳のとき使う）。
+# i18n — 生成物。コミットするのは ja.json だけ。`npm run extract:i18n` が作る、ソース中の原文
+# （中国語）のカタログ zh.json と、キーごとの出典（ファイル:行）索引は、上流の取り込みや配線の
+# ときにローカルで使うもので、配布しない。いつでも再生成できる。
+/messages/zh.json
 /messages/zh.sources.json

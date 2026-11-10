@@ -56,9 +56,9 @@ this policy can degrade performance, so we do not accept them.
   to the end of each role's system prompt. To change the output language, modify this function.
 - **Commands, payloads, code, URLs, and log text are not translated.** They are the originals
   needed for analysis, so they are left as is.
-- **The original Chinese is preserved.** Documents keep the original in `README.zh.md` and UI
-  strings keep it in `web/messages/zh.json`, so that changes in the upstream repository are
-  easy to compare against. Japanese translations live in `web/messages/ja.json`.
+- **The original Chinese documents are preserved.** `README.zh.md` keeps the original, so that
+  changes in the upstream repository are easy to compare against. UI strings are Japanese only and
+  live in `web/messages/ja.json` (the Chinese catalog `zh.json` was removed).
 - When you translate a new UI string, do not hard-code it; add it as a key in the message files.
 - **The output-language enforcement is a prompt nudge, not a hard cap.** `langDirective()`
   **instructs** the model to output Japanese; it does not force-lock the language. Japanese fidelity

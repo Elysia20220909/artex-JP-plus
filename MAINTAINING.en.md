@@ -47,9 +47,8 @@ an upstream change touches these assets, **apply it as is, without translating**
   interception-block messages, traffic-evidence helpers, and so on) is kept in the original, because
   a single record serves two purposes. The rationale is recorded case by case under the "brain
   boundary records" in `work/DECISIONS-FOR-JIWOO.md`.
-- **The original Chinese documents and strings.** Documents keep the original in `README.zh.md` and
-  UI strings keep it in `web/messages/zh.json`, so that diffing against upstream changes stays easy.
-  Japanese translations live in `web/messages/ja.json`.
+- **The original Chinese documents.** `README.zh.md` keeps the original, so that diffing against
+  upstream changes stays easy. UI strings are Japanese only and live in `web/messages/ja.json`.
 - **Command, payload, code, URL, identifier, and log originals.** These are the originals needed for
   analysis, so they are not translated. Go code comments are the lowest priority as well and stay in
   the original until the upstream diff is finished.
@@ -105,8 +104,7 @@ The classification criteria are as follows.
   check for **newly introduced user-facing strings** (`writeErr`, and the like) and translate those
   into Japanese via `locale.T`.
 - If the UI (`web/src/**`) changed and introduced **new screen strings** → do not hard-code them;
-  add them under the same key to `web/messages/zh.json` (original) and `web/messages/ja.json`
-  (Japanese).
+  add them as keys to `web/messages/ja.json`.
 - If **upstream indicators pinned by the detection rules** changed (the prober User-Agent in
   `enrich/enrich.go`, the self-update User-Agent in `selfupdate/`, the audit marker in
   `guard/guard.go`, the destructive-command deny list in `db/db.go`, the default listen and
@@ -119,7 +117,7 @@ The classification criteria are as follows.
 ### 4.3 Apply
 
 Merge or cherry-pick feature by feature, then translate the new strings you separated out in 4.2 into
-Japanese. During the merge it is easy for `ja.json` / `zh.json` keys to fall out of sync or for an
+Japanese. During the merge it is easy for an
 original string to leak into a user-facing slot, so always run the checks in section 5 right after
 applying.
 
@@ -129,7 +127,7 @@ applying.
 > Go logic such as `db/llm_usage.go`, `llmrec/llmrec.go`, `server/intercept.go`, and `server/server.go`,
 > and `web/src/app/(main)/system/intercept/page.tsx`, `web/src/lib/api.ts`, `web/src/lib/mock/handler.ts`,
 > and `web/src/lib/types.ts`. The maintainer therefore applies the Go logic as is and only extracts and
-> translates the new screen strings introduced on the intercept settings page into `ja.json` / `zh.json`
+> translates the new screen strings introduced on the intercept settings page into `ja.json`
 > keys. (These two commits had not yet been applied at the time this document was written, so the base
 > stays at `d003372`.)
 
@@ -139,10 +137,10 @@ applying.
 
 After applying an upstream change or doing translation work, verify the following three things.
 
-### 5.1 ja ↔ zh message symmetry and leftover Hangul
+### 5.1 Leftover Hangul in ja messages
 
-`zh.json` keys must match `ja.json`. `ja.json` values must not contain Hangul. `zh.json` is the
-upstream original, so only the key set is compared.
+`ja.json` values must not contain Hangul. The UI is Japanese only, so there is no other catalog
+to compare against.
 
 ```bash
 python3 -I scripts/check-i18n-parity.py
