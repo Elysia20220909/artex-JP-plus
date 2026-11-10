@@ -17,19 +17,17 @@ Docker Desktop または Docker Engine と Compose v2 を起動したあと、�
 
 ## UI の言語
 
-UI の言語は **ビルド時** に決まり、ユーザーに見える文言は日本語（`ja`）です。`ARTEX_LOCALE` に `ko` や未知の値を渡しても日本語になります。フロントエンドだけ、上流照合用の中国語 `zh` を `NEXT_PUBLIC_LOCALE=zh` で選べます。
+UI の言語は **ビルド時** に決まり、ユーザーに見える文言は日本語（`ja`）です。`ARTEX_LOCALE` や `NEXT_PUBLIC_LOCALE` に、廃止した `zh`・`ko` や未知の値を渡しても日本語になります。
 
 | 値 | 言語 |
 | --- | --- |
 | `ja`（既定） | 日本語（[README.md](../README.md) · [利用ガイド](USER_GUIDE_JA.md)） |
-| `zh` | 中国語（上流の原文を保存したもの。フロントエンドのみ） |
 
 ```sh
-./scripts/local-start.sh                      # 日本語
-cd web && NEXT_PUBLIC_LOCALE=zh npm run dev   # 開発サーバーだけ上流の中国語
+./scripts/local-start.sh   # 日本語
 ```
 
-`docker-compose.local.yml` は、同じ値をフロントエンドのビルド引数（`NEXT_PUBLIC_LOCALE`）とバックエンドの環境変数（`ARTEX_LOCALE`）へ渡します。言語を変えると UI を再ビルドします。メッセージカタログは `web/messages/{ja,zh}.json` です。日本語ビルドに韓国語が残っていないかは `python3 -I scripts/check-web-cjk.py web/out`（既定がハングル検査）で確認します。
+`docker-compose.local.yml` は、同じ値をフロントエンドのビルド引数（`NEXT_PUBLIC_LOCALE`）とバックエンドの環境変数（`ARTEX_LOCALE`）へ渡します。言語を変えると UI を再ビルドします。メッセージカタログは `web/messages/ja.json` です。日本語ビルドに韓国語が残っていないかは `python3 -I scripts/check-web-cjk.py web/out`（既定がハングル検査）で確認します。
 
 Go のテストは `go test ./...` で通ります。文言を断言するテストは `locale.T` の日本語で期待値を書き、「日本語になっているか」の検査は共通ヘルパー `locale/localetest`（`Assert`・`ChineseLeak`）を使います。PostgreSQL の統合テスト（`ARTEX_PG_DSN`）は、パッケージ同士が DB を共有すると干渉するので、パッケージごとに新しい DB へ分けて実行してください。
 

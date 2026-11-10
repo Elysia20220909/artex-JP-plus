@@ -59,8 +59,10 @@ func TestGraphOverviewExpandsAssociatedCompanyScope(t *testing.T) {
 	}
 	t.Cleanup(func() { _, _ = assets.DeleteByIDs([]int64{assetID}) })
 
+	// Binding an intent to the company's asset passes the asset gate, which needs an allow rule.
+	allowDomain := []db.TaskInterceptRuleInput{{Enabled: true, Action: "allow", Kind: "exact_domain", Pattern: domain}}
 	task, err := d.CreateTaskWithOptions("company context", "read configured scope", db.TaskCreateOptions{
-		CompanyIDs: []int64{companyID},
+		CompanyIDs: []int64{companyID}, InterceptRules: allowDomain,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -122,7 +124,7 @@ func TestGraphOverviewExpandsAssociatedCompanyScope(t *testing.T) {
 
 	coverageDisabled := false
 	disabledTask, err := d.CreateTaskWithOptions("company context without coverage", "still expose company assets", db.TaskCreateOptions{
-		CompanyIDs: []int64{companyID}, CoverageEnabled: &coverageDisabled,
+		CompanyIDs: []int64{companyID}, CoverageEnabled: &coverageDisabled, InterceptRules: allowDomain,
 	})
 	if err != nil {
 		t.Fatal(err)

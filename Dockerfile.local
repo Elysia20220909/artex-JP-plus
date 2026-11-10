@@ -7,7 +7,7 @@ RUN --mount=type=cache,target=/root/.npm npm ci --include=dev
 COPY web/ ./
 
 FROM web-source AS web-build
-# UI の言語はビルド時に決まる（既定 ja、ko は韓国語、zh は上流の原文）。
+# UI の言語は日本語（ja）だけ。廃止した zh・ko を渡しても ja になる。
 # docker-compose.local.yml が ARTEX_LOCALE をこの引数へ渡す。
 ARG NEXT_PUBLIC_LOCALE=ja
 ENV NEXT_PUBLIC_LOCALE=${NEXT_PUBLIC_LOCALE}

@@ -19,7 +19,16 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 - State-changing API requests sent from a page on another origin (including another port on the same machine) are now refused with `403`. Previously, opening a page on another `localhost` port while signed in could call the API with the login cookie and run commands through the custom tool test. Reads (GET) and non-browser clients such as curl are unchanged.
 
-### Defense-first navigation (RFC 0001)
+### The UI is Japanese only
+
+- Removed the Chinese catalog that preserved the upstream originals (`web/messages/zh.json`); the UI language is now Japanese only. `NEXT_PUBLIC_LOCALE=zh` falls back to Japanese. To compare against the upstream originals, see the upstream repository or generate the original catalog locally with `npm run extract:i18n`.
+
+### Tasks without an allow rule cannot start an attack simulation (RFC 0002)
+
+- Creating a task now requires at least one enabled "allow" rule; without one the request is refused with `400`. **Existing tasks that have no allow rule can no longer register assets or create intents bound to assets.** To continue, add an allow rule from the task overview.
+- Tasks created by an agent (`spawn_task`) inherit the parent task's rules. Without a parent task that has an enabled allow rule, no task is created.
+- The asset gate (block/allow) now stops registration when its rules cannot be read, instead of skipping the check.
+- Limit: the gate stops asset registration and intent creation. It does not yet stop the agent's network traffic itself (RFC 0002, stage 2 onward).
 
 - The sidebar now reads Overview → Defensive → Closed-loop → Attack simulation. Offensive is shown as "攻撃シミュレーション" (attack simulation) and placed last, as a way to verify defenses. URLs are unchanged.
 - The overview is reordered around defense: the area cards, the flow diagram, and the start links follow investigation → improvement → attack simulation, and recent cases appear above the flow diagram.
