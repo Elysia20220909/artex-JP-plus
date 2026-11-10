@@ -411,6 +411,7 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 		}
 		if tr != nil {
 			m.traffic = tr
+			tr.SetConnectGate(pg.Assets().CheckConnect) // task traffic may reach only what the task's allow rules allow
 			go func() {
 				log.Printf("[traffic] recording proxy on %s (set HTTP_PROXY=%s + trust _ca CA)", proxyAddr, tr.ProxyAddr())
 				if err := tr.Start(); err != nil {
@@ -764,6 +765,16 @@ func (m *Manager) ProxyAddr() string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.globalProxy
+}
+
+// TaskProxyAddr is ProxyAddr for the agents of one task. While traffic capture is on it carries
+// the task's proxy credential, so the recording proxy can hold the task to its allow rules.
+// With capture off there is no recording proxy to judge anything, and this is plain ProxyAddr.
+func (m *Manager) TaskProxyAddr(taskID string) string {
+	if id, err := strconv.ParseInt(taskID, 10, 64); err == nil && m.traffic != nil && m.TrafficEnabled() {
+		return m.traffic.TaskProxyAddr(id)
+	}
+	return m.ProxyAddr()
 }
 
 // ProxyCACert returns the CA cert path agents must trust to verify HTTPS through

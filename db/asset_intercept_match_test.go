@@ -127,3 +127,33 @@ func TestAssetInterceptCandidates(t *testing.T) {
 		t.Fatalf("URL 中的 IP 应被 CIDR 命中, ips=%v rule=%+v", ips, r)
 	}
 }
+
+// The proxy sees only a host when a connection opens (HTTPS hides the path), so it judges hosts.
+func TestEvaluateConnectGate(t *testing.T) {
+	block := []AssetInterceptRule{rule("fuzzy_domain", ".gov.cn", true)}
+	allowRule := func(kind, pattern string) []AssetInterceptRule {
+		r := rule(kind, pattern, true)
+		r.Action = "allow"
+		return []AssetInterceptRule{r}
+	}
+	for _, c := range []struct {
+		name  string
+		allow []AssetInterceptRule
+		host  string
+		want  bool
+	}{
+		{"domain rule allows its host", allowRule("exact_domain", "app.example.test"), "app.example.test", true},
+		{"domain rule refuses another host", allowRule("exact_domain", "app.example.test"), "other.example.test", false},
+		{"cidr rule allows an address inside", allowRule("cidr", "10.0.0.0/8"), "10.1.2.3", true},
+		{"cidr rule refuses an address outside", allowRule("cidr", "10.0.0.0/8"), "192.0.2.1", false},
+		{"a URL rule allows connecting to its own host", allowRule("exact_url", "https://app.example.test/login"), "app.example.test", true},
+		{"a URL rule refuses another host", allowRule("exact_url", "https://app.example.test/login"), "evil.example.test", false},
+		{"fuzzy URL rule naming the host allows it", allowRule("fuzzy_url", "app.example.test"), "app.example.test", true},
+		{"a block rule wins over an allow rule", allowRule("fuzzy_domain", "gov.cn"), "www.beijing.gov.cn", false},
+		{"no allow rule refuses everything", nil, "app.example.test", false},
+	} {
+		if got := EvaluateConnectGate(block, c.allow, c.host).Allowed; got != c.want {
+			t.Errorf("%s: allowed = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
