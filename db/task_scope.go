@@ -6,6 +6,8 @@ import (
 	"net"
 	"strconv"
 	"strings"
+
+	"github.com/Autumn-27/artex/torpolicy"
 )
 
 // TaskScope is one row of a task's test scope — the coverage denominator and the
@@ -59,6 +61,13 @@ func ipToHostCIDR(ip string) string {
 // silently ignored. taskID<=0 or empty kind → no-op.
 func (s *AssetStore) upsertTaskScopeResult(ts TaskScope) (bool, error) {
 	if ts.TaskID <= 0 || ts.Kind == "" {
+		return false, nil
+	}
+	// 最後の砦: .onion のドメインは、どの経路から来ても保存しない（package torpolicy）。
+	// 利用者・エージェントが明示して追加する経路（ParseScopeInput / AddAgentScope）は、
+	// ここへ来る前にエラーで断る。ここで黙って捨てるのは、登録した資産から範囲を
+	// 自動で導く AddAutoScope のような経路で、資産の記録そのものは失敗させないためである。
+	if ts.Domain != "" && torpolicy.HostIsOnion(ts.Domain) {
 		return false, nil
 	}
 	var domainVal, netVal, companyVal, valueVal any
@@ -156,6 +165,14 @@ func (s *AssetStore) AddAgentScope(taskID int64, kind, value, reason, source str
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return ts, fmt.Errorf("value 不能为空")
+	}
+	// .onion は所有も許可も証明できない対象なので、スコープに入れない（固定の床。
+	// docs/whitehat-policy.md §2-1 許可の原則、package torpolicy）。企業（company）は
+	// ホストではなく ID/名前なので検査しない。このエラーはエージェントの add_scope にも
+	// 返るため、同関数の他のエラーと同じく原文（中国語）で書く。意味: 「.onion
+	// （Tor の秘匿サービス）はスコープに追加できない。所有や許可を確認できないため」。
+	if kind != "company" && torpolicy.HostIsOnion(value) {
+		return ts, ErrOnionScope
 	}
 	switch kind {
 	case "company":

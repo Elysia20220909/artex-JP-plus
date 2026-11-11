@@ -8,6 +8,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### Operations through or against Tor are refused
+
+- An egress proxy (the global proxy or the web-search proxy) can no longer point at Tor. Saving a SOCKS proxy on a default Tor port (`9050`, `9150`), or a proxy whose host is `.onion`, is refused with `400`, and so is the connection test. **If a Tor proxy is already saved, it is ignored at startup and traffic goes direct** (this is logged). Ordinary HTTP and SOCKS5 proxies are unchanged.
+- `.onion` hosts can no longer be added to a task's scope or a company's scope, whether from the UI or by an agent.
+- Agent tool calls that run `tor`, `torsocks`, `torify`, or `tor-resolve`, that name a SOCKS proxy on a default Tor port, or that connect to an `.onion` URL are refused. The planning and conversation agents and user-defined HTTP and command tools are covered as well. A command that does not connect anywhere, such as a log search or a note of a finding, is not refused just because an `.onion` URL appears in it. Each refusal is written to the audit log.
+- This is a fixed rule, separate from the intercept rules (which can be disabled or deleted), and no setting turns it off. The reason is the "auditability" and "no detection evasion" criteria in the [white-hat policy](docs/whitehat-policy.md): the owner of a target must be able to trace where an authorized test came from.
+- Limits: the checks match strings and default ports. A renamed binary, Tor on a non-default port, or a connection made inside a user-defined script tool is not caught, and nothing is checked against the Tor exit-node list. Restricting targets is the job of the scope allowlist (stage 3 of the policy).
+
 ### Cross-origin writes rejected
 
 - State-changing API requests sent from a page on another origin (including another port on the same machine) are now refused with `403`. Previously, opening a page on another `localhost` port while signed in could call the API with the login cookie and run commands through the custom tool test. Reads (GET) and non-browser clients such as curl are unchanged.
