@@ -352,6 +352,12 @@ func (s *Server) runCommandTool(ctx context.Context, execRaw json.RawMessage, pa
 		return actool.Errorf("command 为空"), nil
 	}
 	cmd := renderTemplate(spec.Command, params, shellQuote)
+	// 固定の床（Tor の拒否）: 利用者定義のコマンド型ツールは、組み立てたコマンドを
+	// Bash ツールの名前を経ずに直接走らせるので、guard のフック（Bash の入力の検査）を
+	// 通らない。HTTP 型と同じく、組み立てた後のコマンドを実行の直前に検査する。
+	if hit, _ := torpolicy.CommandUsesTor(cmd); hit {
+		return actool.Errorf(guard.TorBlockMessage()), nil
+	}
 	// 复用 Bash 也在用的底层 run(经 Bash CoreTool.Call):自动继承安全 floor/超时/
 	// 代理 env/输出溢出。工具与 Bash 平级、共用底层,不经过 Bash 这个工具让模型调。
 	bashIn, _ := json.Marshal(map[string]any{"command": cmd})

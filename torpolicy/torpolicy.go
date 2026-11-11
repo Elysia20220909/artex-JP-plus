@@ -126,17 +126,28 @@ var passivePrograms = map[string]bool{
 
 // commandConnectsToOnion は、.onion の URL が「接続し得るコマンド」の区画にあるかを返す。
 // コマンドを引用符の外の ; | & 改行で区切り、区画ごとに先頭のプログラムを見る。
-// プログラムが passivePrograms にあり、区画にコマンド置換（$( ) や `）が無ければ、
+// プログラムが passivePrograms にあり、区画に置換（$( )・`・<( )・>( )）が無ければ、
 // その区画の URL は宛先ではないとみなす。
 func commandConnectsToOnion(cmd string) bool {
 	for _, seg := range splitShellSegments(cmd) {
 		if !reOnionURL.MatchString(seg) {
 			continue
 		}
-		if strings.Contains(seg, "$(") || strings.Contains(seg, "`") {
+		if hasSubstitution(seg) {
 			return true // 置換の中で接続し得る
 		}
 		if !passivePrograms[segmentProgram(seg)] {
+			return true
+		}
+	}
+	return false
+}
+
+// hasSubstitution は、区画に別のコマンドを走らせる置換があるかを返す。
+// コマンド置換（$( ) と `）と、プロセス置換（<( ) と >( )）を見る。
+func hasSubstitution(seg string) bool {
+	for _, s := range []string{"$(", "`", "<(", ">("} {
+		if strings.Contains(seg, s) {
 			return true
 		}
 	}

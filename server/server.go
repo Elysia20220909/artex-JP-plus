@@ -26,6 +26,7 @@ import (
 	"github.com/Autumn-27/artex/llmrec"
 	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/report"
+	"github.com/Autumn-27/artex/torpolicy"
 	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/norma/llm"
 	actool "github.com/Autumn-27/norma/tool"
@@ -3676,6 +3677,12 @@ func (s *Server) testWebSearch(w http.ResponseWriter, r *http.Request) {
 	// Proxy is taken from the form as-is (empty = direct), so testing reflects exactly
 	// what's shown — including an intentional "clear proxy to test direct" before saving.
 	proxy := strings.TrimSpace(req.Proxy)
+	// 固定の床（Tor の拒否）: 「テスト」は保存前のプロキシで実際に検索の通信を出すので、
+	// 保存（SetWebSearch）と同じ検査をここにも掛ける。
+	if torpolicy.ProxyIsTor(proxy) {
+		writeErr(w, 400, ErrTorProxy.Error())
+		return
+	}
 	// API keys are secrets the form omits when already saved, so fall back to stored.
 	braveKey := storedBraveKey
 	if strings.TrimSpace(req.BraveKey) != "" {

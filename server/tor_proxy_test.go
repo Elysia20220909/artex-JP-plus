@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -46,6 +47,41 @@ func TestRunHTTPToolRejectsTor(t *testing.T) {
 		"tor proxy":         `{"method":"GET","url":"https://acme.com/","proxy":"socks5://127.0.0.1:9050"}`,
 	} {
 		res, err := s.runHTTPTool(context.Background(), json.RawMessage(exec), map[string]any{"host": "abcdefghijklmnop.onion"}, nil)
+		if err != nil {
+			t.Fatalf("%s: unexpected error %v", name, err)
+		}
+		b, _ := json.Marshal(res)
+		if !strings.Contains(string(b), "Tor") {
+			t.Errorf("%s: want the Tor refusal, got %s", name, b)
+		}
+	}
+}
+
+// 検索の「テスト」は保存前のプロキシで実際に通信を出すので、保存と同じく Tor を断る。
+// 断れば probe は走らない（走れば nil の設定で落ちる）。
+func TestTestWebSearchRejectsTorProxy(t *testing.T) {
+	s := &Server{m: &Manager{}}
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest("POST", "/api/settings/web-search/test", strings.NewReader(`{"web_search_proxy":"socks5://127.0.0.1:9050"}`))
+	s.testWebSearch(rec, req)
+	if rec.Code != 400 || !strings.Contains(rec.Body.String(), "Tor") {
+		t.Errorf("testWebSearch with a Tor proxy = %d %s, want 400 with the Tor refusal", rec.Code, rec.Body.String())
+	}
+}
+
+// 利用者定義のコマンド型ツールも、組み立てた後のコマンドを実行の直前に検査する。
+// 断ればコマンドは走らない。
+func TestRunCommandToolRejectsTor(t *testing.T) {
+	s := &Server{m: &Manager{}}
+	for name, exec := range map[string]string{
+		"tor wrapper in the template": `{"command":"torsocks curl {url}"}`,
+		"onion destination by param":  `{"command":"curl {url}"}`,
+	} {
+		params := map[string]any{"url": "https://acme.com/"}
+		if name == "onion destination by param" {
+			params["url"] = "http://abcdefghijklmnop.onion/"
+		}
+		res, err := s.runCommandTool(context.Background(), json.RawMessage(exec), params, nil)
 		if err != nil {
 			t.Fatalf("%s: unexpected error %v", name, err)
 		}
