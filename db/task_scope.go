@@ -6,6 +6,8 @@ import (
 	"net"
 	"strconv"
 	"strings"
+
+	"github.com/Autumn-27/artex/torpolicy"
 )
 
 // TaskScope is one row of a task's test scope — the coverage denominator and the
@@ -156,6 +158,14 @@ func (s *AssetStore) AddAgentScope(taskID int64, kind, value, reason, source str
 	value = strings.TrimSpace(value)
 	if value == "" {
 		return ts, fmt.Errorf("value 不能为空")
+	}
+	// .onion は所有も許可も証明できない対象なので、スコープに入れない（固定の床。
+	// docs/whitehat-policy.md §2-1 許可の原則、package torpolicy）。企業（company）は
+	// ホストではなく ID/名前なので検査しない。このエラーはエージェントの add_scope にも
+	// 返るため、同関数の他のエラーと同じく原文（中国語）で書く。意味: 「.onion
+	// （Tor の秘匿サービス）はスコープに追加できない。所有や許可を確認できないため」。
+	if kind != "company" && torpolicy.HostIsOnion(value) {
+		return ts, fmt.Errorf("不允许将 .onion（Tor 隐藏服务）加入范围：无法确认其归属或授权")
 	}
 	switch kind {
 	case "company":

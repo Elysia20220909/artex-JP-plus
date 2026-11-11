@@ -52,3 +52,73 @@ func TestSystemBlockMessagePreservedIsBrainInput(t *testing.T) {
 }
 
 var _ = hook.PreToolUse
+
+// Tor の拒否は DB ルールではなく固定の床である。interceptor が無くても（＝利用者が
+// 何も設定していなくても）必ず効き、拒否は監査ログに block として残る。
+func TestTorFloorBlocksWithoutInterceptor(t *testing.T) {
+	g := New()
+	pre := func(tool string, input map[string]string) (bool, string) {
+		raw, _ := json.Marshal(input)
+		b, msg, _ := g.Hooks().PreToolUse(context.Background(), tool, raw)
+		return b, msg
+	}
+
+	blocked := []struct {
+		tool  string
+		input map[string]string
+	}{
+		{"Bash", map[string]string{"command": "torsocks curl https://acme.com/"}},
+		{"Bash", map[string]string{"command": "curl -x socks5h://127.0.0.1:9050 https://acme.com/"}},
+		{"Bash", map[string]string{"command": "curl http://abcdefghijklmnop.onion/"}},
+		{"shell_open", map[string]string{"command": "tor"}},
+		{"shell_send", map[string]string{"text": "torify nmap -sT acme.com"}},
+		{"WebFetch", map[string]string{"url": "http://abcdefghijklmnop.onion/"}},
+		{"mcp__browser__navigate", map[string]string{"url": "https://xyz.onion/login"}},
+	}
+	for _, c := range blocked {
+		b, msg := pre(c.tool, c.input)
+		if !b {
+			t.Errorf("%s %v: want block, got allow", c.tool, c.input)
+			continue
+		}
+		// エージェントが標的側の防御と誤解して迂回しないよう、プラットフォームの
+		// 判断だと分かる枠（systemBlockMessage）で返ること。
+		if want := systemBlockMessage(torBlockReason); msg != want {
+			t.Errorf("%s: block message = %q, want %q", c.tool, msg, want)
+		}
+	}
+
+	audit := g.Audit()
+	if len(audit) != len(blocked) {
+		t.Fatalf("audit entries = %d, want %d (one block row per refused call)", len(audit), len(blocked))
+	}
+	for i, e := range audit {
+		if e.Action != "block" || e.Reason == "" {
+			t.Errorf("audit[%d] = %+v, want action=block with a reason", i, e)
+		}
+	}
+	if audit[0].Command != "torsocks curl https://acme.com/" {
+		t.Errorf("audit must keep the refused command, got %q", audit[0].Command)
+	}
+}
+
+// 柵は Tor だけを止める。普通の出口プロキシ、Tor ポートの有無を調べる診断、検知調査の
+// 検索、.onion に文章として触れるだけの記録は通す。
+func TestTorFloorAllowsOrdinaryWork(t *testing.T) {
+	g := New()
+	for _, c := range []struct {
+		tool  string
+		input map[string]string
+	}{
+		{"Bash", map[string]string{"command": "curl -x socks5://10.0.0.1:1080 https://acme.com/"}},
+		{"Bash", map[string]string{"command": "nmap -p 9050,9150 acme.com"}},
+		{"Bash", map[string]string{"command": `grep -rn '\.onion' access.log`}},
+		{"WebFetch", map[string]string{"url": "https://acme.com/"}},
+		{"record_finding", map[string]string{"detail": "page links to http://abcdefghijklmnop.onion/ — report to owner"}},
+	} {
+		raw, _ := json.Marshal(c.input)
+		if b, msg, _ := g.Hooks().PreToolUse(context.Background(), c.tool, raw); b {
+			t.Errorf("%s %v: want allow, got block (%s)", c.tool, c.input, msg)
+		}
+	}
+}

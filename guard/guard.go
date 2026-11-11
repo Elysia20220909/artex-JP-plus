@@ -5,6 +5,11 @@
 // later.) Destructive/exfil gating is no longer hard-coded here — it lives in the
 // DB intercept rules (seeded as ordinary [内置] rules, so users can disable or
 // delete them), evaluated via applyIntercept.
+//
+// 例外が一つある。Tor の拒否（torFloor）は DB ルールではなく、ここに置く固定の床で
+// ある。利用者が無効化・削除できてはならない規則なので、interceptor の有無や
+// ツールごとの有効/無効に関係なく、applyIntercept より前に必ず評価する
+// （docs/whitehat-policy.md §2-3 監査性 / §2-6 検知回避をしない、package torpolicy）。
 package guard
 
 import (
@@ -15,6 +20,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/torpolicy"
 	"github.com/Autumn-27/norma/hook"
 )
 
@@ -74,8 +80,45 @@ func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 		_ = json.Unmarshal(ev.Input, &in)
 		cmd = in.Text
 	}
+	if reason, blocked := torFloor(ev.ToolName, cmd, ev.Input); blocked {
+		// 拒否も監査ログに残す（Command 付き）。g.block は allow を記録しないので、
+		// 一つの呼び出しにつき記録は block の 1 行だけになる。
+		return g.block(ev.ToolName, systemBlockMessage(reason), cmd)
+	}
 	g.record(ev.ToolName, "allow", "", cmd)
 	return g.applyIntercept(ctx, ev)
+}
+
+// torBlockReason は Tor の拒否理由である。systemBlockMessage に包まれてエージェントへ
+// 返る tool_result になるので、同関数の他の理由（F14 頭脳保全の判断）と同じく中国語の
+// 原文で書く。意味: 「匿名化ネットワーク（Tor / .onion）を経由または対象とする操作は
+// 許可されない。許可された診断は出どころを追跡できなければならない。別のポートや
+// 別のツールへ替えて迂回せず、直結または設定済みの出口プロキシを使うこと」。
+const torBlockReason = "不允许经由或针对匿名网络（Tor / .onion）的操作：授权测试必须可追溯来源。" +
+	"请勿更换端口或工具绕过，改用直连或已配置的出口代理"
+
+// networkTools は、URL を宛先として外へ接続する（シェル以外の）ツールである。
+// .onion の URL 検査はここに挙げたツールにだけ掛ける。所見の記録など、文章として
+// .onion に言及するだけのツール入力まで止めないためである。
+var networkTools = map[string]bool{
+	"WebFetch":               true,
+	"mcp__browser__navigate": true,
+}
+
+// torFloor は、利用者が外せない Tor の拒否を判定する。cmd はシェル系ツール
+// （Bash / shell_open / shell_send）から取り出したコマンド文字列で、それ以外の
+// ツールでは空である。
+func torFloor(tool, cmd string, input []byte) (string, bool) {
+	if cmd != "" {
+		if hit, _ := torpolicy.CommandUsesTor(cmd); hit {
+			return torBlockReason, true
+		}
+		return "", false
+	}
+	if networkTools[tool] && torpolicy.InputTargetsOnion(input) {
+		return torBlockReason, true
+	}
+	return "", false
 }
 
 // applyIntercept evaluates user-configured intercept rules against the tool call.
