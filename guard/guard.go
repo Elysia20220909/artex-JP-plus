@@ -5,16 +5,23 @@
 // later.) Destructive/exfil gating is no longer hard-coded here — it lives in the
 // DB intercept rules (seeded as ordinary [内置] rules, so users can disable or
 // delete them), evaluated via applyIntercept.
+//
+// 例外が一つある。Tor の拒否（torFloor）は DB ルールではなく、ここに置く固定の床で
+// ある。利用者が無効化・削除できてはならない規則なので、interceptor の有無や
+// ツールごとの有効/無効に関係なく、applyIntercept より前に必ず評価する
+// （docs/whitehat-policy.md §2-3 監査性 / §2-6 検知回避をしない、package torpolicy）。
 package guard
 
 import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/torpolicy"
 	"github.com/Autumn-27/norma/hook"
 )
 
@@ -54,28 +61,96 @@ func newGuard(ic *intercept.Interceptor) *Guard {
 // Hooks returns the hook registry to attach to an agent session.
 func (g *Guard) Hooks() *hook.Registry { return g.reg }
 
+// FloorHooks は、固定の床（Tor の拒否）だけを評価するフックを返す。DB の遮断ルールや
+// ツールの有効/無効は評価しない。planner・main agent のように、これまで guard を
+// 通していなかったセッションに付ける。それらの役割に遮断ルールまで新しく掛けて
+// 動作を変えることなく、床だけはどの役割でも外れないようにするためである。
+// 拒否はこの Guard の監査ログに残る。
+func (g *Guard) FloorHooks() *hook.Registry {
+	reg := hook.NewRegistry()
+	reg.On(hook.PreToolUse, func(_ context.Context, ev hook.Event) hook.Result {
+		cmd := shellCommand(ev)
+		if reason, blocked := torFloor(ev.ToolName, cmd, ev.Input); blocked {
+			return g.block(ev.ToolName, systemBlockMessage(reason), cmd)
+		}
+		return hook.Result{}
+	})
+	return reg
+}
+
 func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 	// Extract the shell-command surface for the audit log: Bash + the interactive-shell
 	// tools (shell_open's command, shell_send's text). Destructive/exfil gating is no
 	// longer hard-coded here — it now lives in the DB intercept rules, evaluated by
 	// applyIntercept below. Other tools record an empty command.
-	var cmd string
+	cmd := shellCommand(ev)
+	if reason, blocked := torFloor(ev.ToolName, cmd, ev.Input); blocked {
+		// 拒否も監査ログに残す（Command 付き）。g.block は allow を記録しないので、
+		// 一つの呼び出しにつき記録は block の 1 行だけになる。
+		return g.block(ev.ToolName, systemBlockMessage(reason), cmd)
+	}
+	g.record(ev.ToolName, "allow", "", cmd)
+	return g.applyIntercept(ctx, ev)
+}
+
+// TorBlockMessage は、Tor の拒否をエージェントへ返すときの文言である。guard のフックを
+// 通らない実行境界（利用者定義の HTTP ツールなど）で同じ拒否を返すために公開する。
+func TorBlockMessage() string { return systemBlockMessage(torBlockReason) }
+
+// shellCommand は、シェル系ツール（Bash / shell_open の command、shell_send の text）
+// からコマンド文字列を取り出す。それ以外のツールでは空を返す。
+func shellCommand(ev hook.Event) string {
 	switch ev.ToolName {
 	case "Bash", "shell_open":
 		var in struct {
 			Command string `json:"command"`
 		}
 		_ = json.Unmarshal(ev.Input, &in)
-		cmd = in.Command
+		return in.Command
 	case "shell_send":
 		var in struct {
 			Text string `json:"text"`
 		}
 		_ = json.Unmarshal(ev.Input, &in)
-		cmd = in.Text
+		return in.Text
 	}
-	g.record(ev.ToolName, "allow", "", cmd)
-	return g.applyIntercept(ctx, ev)
+	return ""
+}
+
+// torBlockReason は Tor の拒否理由である。systemBlockMessage に包まれてエージェントへ
+// 返る tool_result になるので、同関数の他の理由（F14 頭脳保全の判断）と同じく中国語の
+// 原文で書く。意味: 「匿名化ネットワーク（Tor / .onion）を経由または対象とする操作は
+// 許可されない。許可された診断は出どころを追跡できなければならない。別のポートや
+// 別のツールへ替えて迂回せず、直結または設定済みの出口プロキシを使うこと」。
+const torBlockReason = "不允许经由或针对匿名网络（Tor / .onion）的操作：授权测试必须可追溯来源。" +
+	"请勿更换端口或工具绕过，改用直连或已配置的出口代理"
+
+// isNetworkTool は、URL を宛先として外へ接続する（シェル以外の）ツールかを返す。
+// .onion の検査はこれらの入力の "url" にだけ掛ける。所見の記録など、文章として
+// .onion に言及するだけのツール入力まで止めないためである。
+//
+// ブラウザー MCP のツール名は mcp__<server>__<tool> で、組み込みの Playwright MCP では
+// mcp__browser__browser_navigate になる（server/assembly.go）。サーバー名や
+// ツール名の版による違いに左右されないよう、MCP ツールは名前を決め打ちにせず、
+// すべて "url" 引数を検査する（"url" を持たないツールには何も起きない）。
+func isNetworkTool(tool string) bool {
+	return tool == "WebFetch" || strings.HasPrefix(tool, "mcp__")
+}
+
+// torFloor は、利用者が外せない Tor の拒否を判定する。cmd はシェル系ツール
+// （Bash / shell_open / shell_send）から取り出したコマンド文字列で、それ以外の
+// ツールでは空である。
+func torFloor(tool, cmd string, input []byte) (string, bool) {
+	if cmd != "" {
+		if hit, _ := torpolicy.CommandUsesTor(cmd); hit {
+			return torBlockReason, true
+		}
+		return "", false
+	}
+	if isNetworkTool(tool) && torpolicy.InputTargetsOnion(input) {
+		return torBlockReason, true
+	}
+	return "", false
 }
 
 // applyIntercept evaluates user-configured intercept rules against the tool call.
