@@ -93,6 +93,10 @@ func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 	return g.applyIntercept(ctx, ev)
 }
 
+// TorBlockMessage は、Tor の拒否をエージェントへ返すときの文言である。guard のフックを
+// 通らない実行境界（利用者定義の HTTP ツールなど）で同じ拒否を返すために公開する。
+func TorBlockMessage() string { return systemBlockMessage(torBlockReason) }
+
 // shellCommand は、シェル系ツール（Bash / shell_open の command、shell_send の text）
 // からコマンド文字列を取り出す。それ以外のツールでは空を返す。
 func shellCommand(ev hook.Event) string {

@@ -18,7 +18,9 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/torpolicy"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 )
@@ -442,6 +444,12 @@ func (s *Server) runHTTPTool(ctx context.Context, execRaw json.RawMessage, param
 	rawURL := renderTemplate(spec.URL, params, identity)
 	if strings.TrimSpace(rawURL) == "" {
 		return actool.Errorf("http url 为空"), nil
+	}
+	// 固定の床（Tor の拒否）: 利用者定義の HTTP ツールは、宛先を実行時に組み立て、
+	// プロキシも自分で持つので、guard のフック（ツール入力の検査）では捕まえられない。
+	// 組み立てた後の宛先と、実際に使うプロキシを、送信の直前に検査する（package torpolicy）。
+	if torpolicy.HostIsOnion(rawURL) || torpolicy.ProxyIsTor(spec.Proxy) {
+		return actool.Errorf(guard.TorBlockMessage()), nil
 	}
 	var bodyReader io.Reader
 	if spec.Body != "" {

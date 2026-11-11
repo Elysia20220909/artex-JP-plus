@@ -1,7 +1,10 @@
 package server
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 )
 
@@ -31,5 +34,24 @@ func TestSetWebSearchRejectsTorProxyBeforeSaving(t *testing.T) {
 	}
 	if m.webSearchOn || m.webSearchProxy != "" {
 		t.Errorf("a refused request must change nothing: on=%v proxy=%q", m.webSearchOn, m.webSearchProxy)
+	}
+}
+
+// 利用者定義の HTTP ツールは guard のフックでは捕まえられないので、送信の直前で断る。
+// 断れば通信は起きない（Tor プロキシも .onion も、このテスト環境には存在しない）。
+func TestRunHTTPToolRejectsTor(t *testing.T) {
+	s := &Server{m: &Manager{}}
+	for name, exec := range map[string]string{
+		"onion destination": `{"method":"GET","url":"http://{host}/"}`,
+		"tor proxy":         `{"method":"GET","url":"https://acme.com/","proxy":"socks5://127.0.0.1:9050"}`,
+	} {
+		res, err := s.runHTTPTool(context.Background(), json.RawMessage(exec), map[string]any{"host": "abcdefghijklmnop.onion"}, nil)
+		if err != nil {
+			t.Fatalf("%s: unexpected error %v", name, err)
+		}
+		b, _ := json.Marshal(res)
+		if !strings.Contains(string(b), "Tor") {
+			t.Errorf("%s: want the Tor refusal, got %s", name, b)
+		}
 	}
 }

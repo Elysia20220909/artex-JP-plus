@@ -91,7 +91,8 @@ var (
 	reTorSocksURL = regexp.MustCompile(`(?i)socks[45]?[ah]?://[^\s'"]*:(?:9050|9150)(?:[^0-9]|$)`)
 	// curl の --socks5 / --socks5-hostname / --socks4a と、--proxy 無しで host:port を渡す形。
 	reTorSocksFlag = regexp.MustCompile(`(?i)--socks[45]a?(?:-hostname)?[=\s]+['"]?[^\s'"]*:(?:9050|9150)(?:[^0-9]|$)`)
-	// .onion を宛先とする URL（スキーム付き）。ログの検索語としての ".onion" は対象外。
+	// .onion を宛先とする URL（スキーム付き）。接続しないコマンド（grep・echo など）の
+	// 引数に現れるだけのものは、commandConnectsToOnion が区画ごとに見分けて除く。
 	reOnionURL = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://(?:[^\s/'"@]*@)?[a-z0-9.-]*\.onion(?:[:/?#'"\s]|$)`)
 )
 
@@ -105,10 +106,82 @@ func CommandUsesTor(cmd string) (bool, string) {
 		return true, "tor-binary"
 	case reTorSocksURL.MatchString(cmd), reTorSocksFlag.MatchString(cmd):
 		return true, "tor-socks-proxy"
-	case reOnionURL.MatchString(cmd):
+	case commandConnectsToOnion(cmd):
 		return true, "onion-url"
 	}
 	return false, ""
+}
+
+// passivePrograms は、引数に URL があってもそこへ接続しないコマンドである。
+// ログの調査（grep 'http://x.onion/' access.log）や、見つけた指標の記録
+// （printf … >> findings.txt）を止めないために使う。ここに無いコマンドは、
+// 接続し得るものとして扱う（分からないものは止める側に倒す）。
+var passivePrograms = map[string]bool{
+	"grep": true, "egrep": true, "fgrep": true, "rg": true, "ag": true, "ack": true,
+	"echo": true, "printf": true, "cat": true, "tee": true, "less": true, "more": true,
+	"head": true, "tail": true, "sort": true, "uniq": true, "wc": true, "cut": true, "tr": true,
+	"sed": true, "awk": true, "gawk": true, "jq": true, "yq": true, "strings": true,
+	"ls": true, "find": true, "touch": true, "mkdir": true, "test": true, "[": true, "true": true, ":": true,
+}
+
+// commandConnectsToOnion は、.onion の URL が「接続し得るコマンド」の区画にあるかを返す。
+// コマンドを引用符の外の ; | & 改行で区切り、区画ごとに先頭のプログラムを見る。
+// プログラムが passivePrograms にあり、区画にコマンド置換（$( ) や `）が無ければ、
+// その区画の URL は宛先ではないとみなす。
+func commandConnectsToOnion(cmd string) bool {
+	for _, seg := range splitShellSegments(cmd) {
+		if !reOnionURL.MatchString(seg) {
+			continue
+		}
+		if strings.Contains(seg, "$(") || strings.Contains(seg, "`") {
+			return true // 置換の中で接続し得る
+		}
+		if !passivePrograms[segmentProgram(seg)] {
+			return true
+		}
+	}
+	return false
+}
+
+// splitShellSegments は、引用符（' と "）の外にある ; | & 改行でコマンドを区切る。
+// シェルの完全な解析ではない。引用符が閉じていなければ、残りを一つの区画として返す。
+func splitShellSegments(cmd string) []string {
+	var segs []string
+	var quote rune
+	start := 0
+	for i, r := range cmd {
+		switch {
+		case quote != 0:
+			if r == quote {
+				quote = 0
+			}
+		case r == '\'' || r == '"':
+			quote = r
+		case r == ';' || r == '|' || r == '&' || r == '\n':
+			segs = append(segs, cmd[start:i])
+			start = i + 1
+		}
+	}
+	return append(segs, cmd[start:])
+}
+
+// segmentProgram は、区画の先頭のプログラム名（パスを除いた名前）を返す。
+// sudo などの前置きと、VAR=値 の代入は読み飛ばす。
+func segmentProgram(seg string) string {
+	for _, f := range strings.Fields(seg) {
+		f = strings.TrimLeft(f, "({")
+		switch {
+		case f == "", f == "sudo", f == "nohup", f == "exec", f == "command", f == "env", f == "time":
+			continue
+		case strings.Contains(f, "=") && !strings.HasPrefix(f, "="):
+			continue // VAR=値
+		}
+		if i := strings.LastIndex(f, "/"); i >= 0 {
+			f = f[i+1:]
+		}
+		return strings.ToLower(f)
+	}
+	return ""
 }
 
 // InputTargetsOnion は、URL を宛先として接続するツール（WebFetch、ブラウザーの

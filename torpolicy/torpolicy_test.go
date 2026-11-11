@@ -125,3 +125,32 @@ func TestRedactProxy(t *testing.T) {
 		}
 	}
 }
+
+// .onion の URL は、接続し得るコマンドの区画にあるときだけ宛先とみなす。
+func TestCommandOnionURLOnlyBlocksConnectingCommands(t *testing.T) {
+	for _, cmd := range []string{
+		"cd /tmp; curl -s http://abcdefghijklmnop.onion/ | grep title",
+		"echo $(curl http://abcdefghijklmnop.onion/)", // 置換の中で接続する
+		"echo `curl http://abcdefghijklmnop.onion/`",
+		"sudo nc -X 5 http://abcdefghijklmnop.onion/ 80",
+		`python3 -c "import requests; requests.get('http://abcdefghijklmnop.onion/')"`, // 分からないものは止める
+		"grep x log.txt && curl http://abcdefghijklmnop.onion/",
+		"FOO=1 wget http://abcdefghijklmnop.onion/",
+	} {
+		if got, kind := CommandUsesTor(cmd); !got || kind != "onion-url" {
+			t.Errorf("CommandUsesTor(%q) = (%v, %q), want (true, onion-url)", cmd, got, kind)
+		}
+	}
+	// 接続しないコマンドの引数に現れる URL は宛先ではない（ログ調査・指標の記録）。
+	for _, cmd := range []string{
+		"grep -F 'http://abcdefghijklmnop.onion/' access.log",
+		"printf '%s' 'http://abcdefghijklmnop.onion/' >> findings.txt",
+		`echo "IOC: http://abcdefghijklmnop.onion/a;b|c" | tee -a notes.md`, // 引用符の中の ; | は区切りではない
+		"cat access.log | grep 'https://xyz.onion/' | sort | uniq -c",
+		"sudo /usr/bin/grep -rn 'http://abcdefghijklmnop.onion' /var/log",
+	} {
+		if got, kind := CommandUsesTor(cmd); got {
+			t.Errorf("CommandUsesTor(%q) blocked as %q, want allow", cmd, kind)
+		}
+	}
+}
