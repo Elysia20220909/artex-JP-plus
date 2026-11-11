@@ -356,9 +356,6 @@ func ValidateProxyURL(raw string) (*url.URL, error) {
 	if u.Host == "" {
 		return nil, fmt.Errorf("代理 %q 缺少主机地址", raw)
 	}
-	if db.IsOnionHost(u.Hostname()) {
-		return nil, fmt.Errorf("代理 %q 是 Tor 隐藏服务(.onion)，不允许作为出口代理", raw)
-	}
 	return u, nil
 }
 

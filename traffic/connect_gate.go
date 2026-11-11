@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/torpolicy"
 )
 
 // The connect gate (RFC 0002, stage 2). A task's agent gets a proxy URL that names its task
@@ -64,8 +64,8 @@ func (t *Traffic) authorize(res http.ResponseWriter, req *http.Request) (bool, e
 	if host == "" {
 		host = hostOnly(req.Host)
 	}
-	// Tor hidden services are refused for everyone, task or not.
-	if db.IsOnionHost(host) {
+	// Tor hidden services are refused for everyone, task or not (package torpolicy's fixed floor).
+	if torpolicy.HostIsOnion(host) {
 		return refuse("Tor 隐藏服务(.onion)不允许访问")
 	}
 	if !tagged {

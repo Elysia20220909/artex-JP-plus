@@ -157,7 +157,4 @@ func TestProxyRefusesOnionHosts(t *testing.T) {
 			t.Errorf("%s: authorize = %v (status %d), want %v", c.name, ok, rec.Code, c.want)
 		}
 	}
-	if _, err := ValidateProxyURL("socks5://abcdefexample.onion:1080"); err == nil {
-		t.Error("an onion host was accepted as the egress proxy")
-	}
 }

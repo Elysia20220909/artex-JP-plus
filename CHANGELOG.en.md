@@ -27,7 +27,7 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 ### The recording proxy refuses connections outside the allow rules (RFC 0002, stage 2)
 
 - Traffic from a task's agents is now checked by the recording proxy against the task's allow rules. A connection to a host outside them is refused with `403` before it is made (HTTP and HTTPS). **A task that only has a domain allow rule is refused when it connects to the same target by IP address, and vice versa.** Add the allow rule for the form you need.
-- Tor hidden services (`.onion`) are refused whatever the allow rules say: asset registration, intent creation, and any traffic through the recording proxy (task or chat). An `.onion` address cannot be set as the egress proxy either. This is refused in code, not by a rule, so no setting turns it off.
+- The Tor refusal (see "Operations through or against Tor are refused" above) now covers two more places. `.onion` hosts are also refused at asset registration and intent creation, and for any traffic through the recording proxy (task or chat), whatever the allow rules say.
 - Limits: this stops tools that follow the proxy settings. Tools that ignore them, and raw-socket tools such as `nmap`, are not stopped (stage 3). Traffic while capture is off, and traffic from chat sessions that belong to no task, are unchanged.
 
 ### Tasks without an allow rule cannot start an attack simulation (RFC 0002)
