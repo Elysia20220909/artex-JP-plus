@@ -136,6 +136,12 @@ func TestCommandOnionURLOnlyBlocksConnectingCommands(t *testing.T) {
 		`python3 -c "import requests; requests.get('http://abcdefghijklmnop.onion/')"`, // 分からないものは止める
 		"grep x log.txt && curl http://abcdefghijklmnop.onion/",
 		"FOO=1 wget http://abcdefghijklmnop.onion/",
+		// 引数から別のコマンドを走らせられるプログラムは、接続しない扱いにしない。
+		`awk 'BEGIN {system("curl http://abcdefghijklmnop.onion/")}'`,
+		`sed -n '1e curl http://abcdefghijklmnop.onion/' x`,
+		"find . -exec curl http://abcdefghijklmnop.onion/ {} +",
+		"echo http://abcdefghijklmnop.onion/ | xargs curl", // URL を次の区画のプログラムへ渡して接続する
+		"echo http://abcdefghijklmnop.onion/ | bash",
 		"cat <(curl http://abcdefghijklmnop.onion/)",                 // プロセス置換の中で接続する
 		"echo hi | tee >(curl -d @- http://abcdefghijklmnop.onion/)", // 同上（出力側）
 	} {
@@ -150,6 +156,7 @@ func TestCommandOnionURLOnlyBlocksConnectingCommands(t *testing.T) {
 		`echo "IOC: http://abcdefghijklmnop.onion/a;b|c" | tee -a notes.md`, // 引用符の中の ; | は区切りではない
 		"cat access.log | grep 'https://xyz.onion/' | sort | uniq -c",
 		"sudo /usr/bin/grep -rn 'http://abcdefghijklmnop.onion' /var/log",
+		"cd /var/log && grep -c 'http://abcdefghijklmnop.onion/' access.log",
 	} {
 		if got, kind := CommandUsesTor(cmd); got {
 			t.Errorf("CommandUsesTor(%q) blocked as %q, want allow", cmd, kind)

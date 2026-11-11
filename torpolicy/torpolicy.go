@@ -116,25 +116,34 @@ func CommandUsesTor(cmd string) (bool, string) {
 // ログの調査（grep 'http://x.onion/' access.log）や、見つけた指標の記録
 // （printf … >> findings.txt）を止めないために使う。ここに無いコマンドは、
 // 接続し得るものとして扱う（分からないものは止める側に倒す）。
+//
+// 引数の中から別のコマンドを走らせられるプログラムは、ここに入れない。
+// awk（system()）、sed（e コマンド）、find（-exec）、xargs などである。
+// それらの引数に .onion の URL があれば、接続し得るものとして止める。
 var passivePrograms = map[string]bool{
 	"grep": true, "egrep": true, "fgrep": true, "rg": true, "ag": true, "ack": true,
-	"echo": true, "printf": true, "cat": true, "tee": true, "less": true, "more": true,
+	"echo": true, "printf": true, "cat": true, "tee": true,
 	"head": true, "tail": true, "sort": true, "uniq": true, "wc": true, "cut": true, "tr": true,
-	"sed": true, "awk": true, "gawk": true, "jq": true, "yq": true, "strings": true,
-	"ls": true, "find": true, "touch": true, "mkdir": true, "test": true, "[": true, "true": true, ":": true,
+	"jq": true, "strings": true,
+	"ls": true, "cd": true, "pwd": true, "touch": true, "mkdir": true, "test": true, "[": true, "true": true, ":": true,
 }
 
-// commandConnectsToOnion は、.onion の URL が「接続し得るコマンド」の区画にあるかを返す。
+// commandConnectsToOnion は、.onion の URL を含むコマンドが接続し得るかを返す。
 // コマンドを引用符の外の ; | & 改行で区切り、区画ごとに先頭のプログラムを見る。
-// プログラムが passivePrograms にあり、区画に置換（$( )・`・<( )・>( )）が無ければ、
-// その区画の URL は宛先ではないとみなす。
+// すべての区画が passivePrograms のプログラムで、どこにも置換（$( )・`・<( )・>( )）が
+// 無いときだけ、URL は宛先ではないとみなす。一つでも他のプログラムがあれば止める。
+// URL を含む区画だけを見ると、echo URL | xargs curl のように、URL を次の区画の
+// プログラムへ渡して接続する形を見逃すためである。
 func commandConnectsToOnion(cmd string) bool {
+	if !reOnionURL.MatchString(cmd) {
+		return false
+	}
+	if hasSubstitution(cmd) {
+		return true // 置換の中で接続し得る
+	}
 	for _, seg := range splitShellSegments(cmd) {
-		if !reOnionURL.MatchString(seg) {
+		if strings.TrimSpace(seg) == "" {
 			continue
-		}
-		if hasSubstitution(seg) {
-			return true // 置換の中で接続し得る
 		}
 		if !passivePrograms[segmentProgram(seg)] {
 			return true

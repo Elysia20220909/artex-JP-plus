@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -470,7 +471,20 @@ func (s *Server) runHTTPTool(ctx context.Context, execRaw json.RawMessage, param
 	for k, v := range spec.Headers {
 		req.Header.Set(k, renderTemplate(v, params, identity))
 	}
-	client := &http.Client{Timeout: timeoutOr(spec.TimeoutMs, 30000)}
+	client := &http.Client{
+		Timeout: timeoutOr(spec.TimeoutMs, 30000),
+		// 固定の床（Tor の拒否）: 最初の宛先だけでなく、リダイレクト先も送信の前に検査する。
+		// 回数の上限は、既定（10 回）と同じにする。
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if torpolicy.HostIsOnion(req.URL.Host) {
+				return errors.New(guard.TorBlockMessage())
+			}
+			if len(via) >= 10 {
+				return errors.New("stopped after 10 redirects")
+			}
+			return nil
+		},
+	}
 	if tr := s.httpProxyTransport(spec); tr != nil {
 		client.Transport = tr
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -89,5 +90,24 @@ func TestRunCommandToolRejectsTor(t *testing.T) {
 		if !strings.Contains(string(b), "Tor") {
 			t.Errorf("%s: want the Tor refusal, got %s", name, b)
 		}
+	}
+}
+
+// 利用者定義の HTTP ツールは、リダイレクト先が .onion のときも断る。
+// 手元のサーバーが .onion へ 302 を返す。断れば、その先への通信は起きない。
+func TestRunHTTPToolRejectsRedirectToOnion(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://abcdefghijklmnop.onion/", http.StatusFound)
+	}))
+	defer srv.Close()
+	s := &Server{m: &Manager{}}
+	exec, _ := json.Marshal(map[string]string{"method": "GET", "url": srv.URL})
+	res, err := s.runHTTPTool(context.Background(), exec, nil, nil)
+	if err != nil {
+		t.Fatalf("unexpected error %v", err)
+	}
+	b, _ := json.Marshal(res)
+	if !strings.Contains(string(b), "Tor") {
+		t.Errorf("want the Tor refusal on redirect, got %s", b)
 	}
 }
