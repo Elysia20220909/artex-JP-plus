@@ -1,12 +1,14 @@
 package db
 
 import (
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
 	"strings"
 	"unicode"
 
+	"github.com/Autumn-27/artex/torpolicy"
 	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
 )
@@ -89,6 +91,25 @@ func looksLikeIPAddress(value string) bool {
 // ParseScopeInput validates an explicitly typed rule. Legacy callers can omit
 // Kind and use the same automatic classification as the single-textarea UI.
 func ParseScopeInput(input ScopeInput) (ParsedScope, error) {
+	rule, err := parseScopeInput(input)
+	if err != nil {
+		return rule, err
+	}
+	// .onion は所有も許可も証明できない対象なので、範囲に入れない（固定の床。
+	// docs/whitehat-policy.md §2-1、package torpolicy）。企業の範囲・タスクの資産画面・
+	// エージェントの add_scope は、すべてこの関数を通る。エラー文は同じ関数群の他の
+	// エラーに合わせて原文（中国語）。意味: 「.onion（Tor の秘匿サービス）は範囲に
+	// 追加できない。所有や許可を確認できないため」。
+	if rule.Kind == "domain" && torpolicy.HostIsOnion(rule.Domain) {
+		return ParsedScope{Kind: rule.Kind, Raw: rule.Raw}, ErrOnionScope
+	}
+	return rule, nil
+}
+
+// ErrOnionScope は、.onion を範囲に追加しようとしたときの拒否である。
+var ErrOnionScope = errors.New("不允许将 .onion（Tor 隐藏服务）加入范围：无法确认其归属或授权")
+
+func parseScopeInput(input ScopeInput) (ParsedScope, error) {
 	kind := strings.ToLower(strings.TrimSpace(input.Kind))
 	raw := strings.TrimSpace(input.Value)
 	if kind == "" {

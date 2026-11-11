@@ -6,6 +6,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -18,7 +19,9 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/torpolicy"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 )
@@ -350,6 +353,12 @@ func (s *Server) runCommandTool(ctx context.Context, execRaw json.RawMessage, pa
 		return actool.Errorf("command 为空"), nil
 	}
 	cmd := renderTemplate(spec.Command, params, shellQuote)
+	// 固定の床（Tor の拒否）: 利用者定義のコマンド型ツールは、組み立てたコマンドを
+	// Bash ツールの名前を経ずに直接走らせるので、guard のフック（Bash の入力の検査）を
+	// 通らない。HTTP 型と同じく、組み立てた後のコマンドを実行の直前に検査する。
+	if hit, _ := torpolicy.CommandUsesTor(cmd); hit {
+		return actool.Errorf(guard.TorBlockMessage()), nil
+	}
 	// 复用 Bash 也在用的底层 run(经 Bash CoreTool.Call):自动继承安全 floor/超时/
 	// 代理 env/输出溢出。工具与 Bash 平级、共用底层,不经过 Bash 这个工具让模型调。
 	bashIn, _ := json.Marshal(map[string]any{"command": cmd})
@@ -443,6 +452,12 @@ func (s *Server) runHTTPTool(ctx context.Context, execRaw json.RawMessage, param
 	if strings.TrimSpace(rawURL) == "" {
 		return actool.Errorf("http url 为空"), nil
 	}
+	// 固定の床（Tor の拒否）: 利用者定義の HTTP ツールは、宛先を実行時に組み立て、
+	// プロキシも自分で持つので、guard のフック（ツール入力の検査）では捕まえられない。
+	// 組み立てた後の宛先と、実際に使うプロキシを、送信の直前に検査する（package torpolicy）。
+	if torpolicy.HostIsOnion(rawURL) || torpolicy.ProxyIsTor(spec.Proxy) {
+		return actool.Errorf(guard.TorBlockMessage()), nil
+	}
 	var bodyReader io.Reader
 	if spec.Body != "" {
 		bodyReader = strings.NewReader(renderTemplate(spec.Body, params, identity))
@@ -456,7 +471,20 @@ func (s *Server) runHTTPTool(ctx context.Context, execRaw json.RawMessage, param
 	for k, v := range spec.Headers {
 		req.Header.Set(k, renderTemplate(v, params, identity))
 	}
-	client := &http.Client{Timeout: timeoutOr(spec.TimeoutMs, 30000)}
+	client := &http.Client{
+		Timeout: timeoutOr(spec.TimeoutMs, 30000),
+		// 固定の床（Tor の拒否）: 最初の宛先だけでなく、リダイレクト先も送信の前に検査する。
+		// 回数の上限は、既定（10 回）と同じにする。
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if torpolicy.HostIsOnion(req.URL.Host) {
+				return errors.New(guard.TorBlockMessage())
+			}
+			if len(via) >= 10 {
+				return errors.New("stopped after 10 redirects")
+			}
+			return nil
+		},
+	}
 	if tr := s.httpProxyTransport(spec); tr != nil {
 		client.Transport = tr
 	}

@@ -20,6 +20,7 @@ import (
 	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/torpolicy"
 	"github.com/Autumn-27/artex/traffic"
 	actool "github.com/Autumn-27/norma/tool"
 )
@@ -438,13 +439,23 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 		m.tavilyKey = v
 	}
 	if v, ok, _ := pg.GetSetting(settingWebSearchProxy); ok {
-		m.webSearchProxy = v
+		if torpolicy.ProxyIsTor(v) {
+			// 以前の版で保存された Tor プロキシは使わない（DB の値は消さず、無視して直結）。
+			log.Printf("[proxy] 保存済みの検索用プロキシ %q は Tor を指すため無視します（docs/whitehat-policy.md）", torpolicy.RedactProxy(v))
+		} else {
+			m.webSearchProxy = v
+		}
 	}
 	// Global egress proxy (default: direct). When capture is on, feed it to the
 	// MITM as its upstream so recorded traffic exits through it; when capture is
 	// off, ProxyAddr hands it to agents directly (bash env / WebFetch).
 	if v, ok, _ := pg.GetSetting(settingGlobalProxy); ok {
-		m.globalProxy = strings.TrimSpace(v)
+		if torpolicy.ProxyIsTor(v) {
+			// 以前の版で保存された Tor プロキシは使わない（DB の値は消さず、無視して直結）。
+			log.Printf("[proxy] 保存済みのグローバルプロキシ %q は Tor を指すため無視します（docs/whitehat-policy.md）", torpolicy.RedactProxy(v))
+		} else {
+			m.globalProxy = strings.TrimSpace(v)
+		}
 	}
 	if m.traffic != nil {
 		if err := m.traffic.SetUpstreamProxy(m.globalProxy); err != nil {
@@ -601,6 +612,10 @@ func (m *Manager) SetWebSearch(on bool, backend string, braveKey, tavilyKey, pro
 	backend = strings.TrimSpace(backend)
 	if backend == "" {
 		backend = defaultWebSearchBackend
+	}
+	// 何も保存する前に検査する（拒否したのに他の設定だけ書き換わる、を避ける）。
+	if proxy != nil && torpolicy.ProxyIsTor(*proxy) {
+		return ErrTorProxy
 	}
 	if err := m.pg.SetBool(settingWebSearchOn, on); err != nil {
 		return err
@@ -778,6 +793,11 @@ func (m *Manager) ProxyCACert() string {
 	return m.traffic.CACertPath()
 }
 
+// ErrTorProxy は、出口プロキシに Tor（SOCKS の 9050 / 9150、または .onion のホスト）を
+// 指定したときの拒否である。許可された診断は出どころを追える必要があるため、設定では
+// 外せない（docs/whitehat-policy.md §2-3 / §2-6、package torpolicy）。
+var ErrTorProxy = errors.New(locale.T("Tor を経由するプロキシは設定できません。許可された診断は、どこから来た操作かを追跡できる必要があります（ホワイトハット方針）。直結、または通常の出口プロキシを指定してください"))
+
 // GlobalProxy returns the configured global egress proxy URL (empty = direct).
 func (m *Manager) GlobalProxy() string {
 	m.mu.RLock()
@@ -794,6 +814,9 @@ func (m *Manager) SetGlobalProxy(raw string) error {
 	if raw != "" {
 		if _, err := traffic.ValidateProxyURL(raw); err != nil {
 			return err
+		}
+		if torpolicy.ProxyIsTor(raw) {
+			return ErrTorProxy
 		}
 	}
 	if err := m.pg.SetSetting(settingGlobalProxy, raw); err != nil {
