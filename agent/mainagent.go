@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/llm"
@@ -18,6 +19,7 @@ import (
 // (→planner) or direct high-priority intents (→frontier). It does NOT run the
 // autonomous intent-generation loop (that is the planner's job).
 type MainAgent struct {
+	guard           *guard.Guard // 固定の床（Tor の拒否）の記録先。nil でも床は掛かる
 	findingRecorder FindingRecorder
 	prov            llm.Provider
 	model           string
@@ -62,6 +64,10 @@ func NewMainAgent(prov llm.Provider, model, workDir string, tx *transcript.Store
 }
 
 func (m *MainAgent) SetCompactionWindowResolver(fn func() int) { m.windowFn = fn }
+
+// SetGuard は、固定の床（Tor の拒否）の拒否を記録する Guard を渡す。渡さなくても
+// 床そのものは必ず掛かる（floorHooks）。
+func (m *MainAgent) SetGuard(g *guard.Guard) { m.guard = g }
 
 func (m *MainAgent) compactionWindow() int {
 	if m.windowFn != nil {
@@ -163,6 +169,7 @@ func (m *MainAgent) Chat(ctx context.Context, taskID int64, mainSeg int, as *db.
 		Settlement:   wrapupSettlement("mainagent", nil),
 		NonStreaming: m.nonStreaming(), // 该 profile 选非流式时走 Provider.Complete
 		MaxTokens:    m.maxTokens(),    // 0 = 不发上限,由服务端默认值决定
+		Hooks:        floorHooks(m.guard),
 	}
 	if m.tx != nil { // persist raw human↔AI conversation; one accumulating file per segment
 		opts.Transcript = m.tx

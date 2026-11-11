@@ -8,7 +8,8 @@
 //
 //   - 出口プロキシ: ProxyIsTor（設定の保存時・起動時の読み込み時）
 //   - 診断対象:     HostIsOnion（スコープ登録時）
-//   - ツール呼び出し: CommandUsesTor / InputTargetsOnion（guard の PreToolUse）
+//   - ツール呼び出し: CommandUsesTor / InputTargetsOnion（guard の PreToolUse。
+//     worker・chat に加え、planner・main agent のセッションにも床だけを掛ける）
 //
 // これは DB の遮断ルール（利用者が無効化・削除できる）とは別の、コード側の固定の
 // 床である。設定で外せない。
@@ -21,6 +22,7 @@
 package torpolicy
 
 import (
+	"encoding/json"
 	"net"
 	"net/url"
 	"regexp"
@@ -71,6 +73,16 @@ func ProxyIsTor(raw string) bool {
 	return strings.HasPrefix(strings.ToLower(u.Scheme), "socks") && torSocksPorts[u.Port()]
 }
 
+// RedactProxy は、ログに書くためにプロキシ URL から認証情報（user:pass@）を除き、
+// scheme://host:port だけを返す。解析できない値は中身を出さず "(解析できない値)" にする。
+func RedactProxy(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || u.Host == "" {
+		return "(解析できない値)"
+	}
+	return u.Scheme + "://" + u.Host
+}
+
 var (
 	// コマンドの先頭位置（行頭、または ; & | ( ` $( の直後）に置かれた Tor 系の
 	// 実行ファイル。sudo / env VAR=… / パス付き（/usr/bin/tor）も拾う。
@@ -99,8 +111,18 @@ func CommandUsesTor(cmd string) (bool, string) {
 	return false, ""
 }
 
-// InputTargetsOnion は、シェル以外のツール入力（JSON の生バイト列）に、.onion を
-// 宛先とする URL が含まれるかを返す。
+// InputTargetsOnion は、URL を宛先として接続するツール（WebFetch、ブラウザーの
+// navigate など）の入力 JSON で、最上位の "url" が .onion を指すかを返す。
+// スキームの無い "abc.onion/path" も宛先として扱う。
 func InputTargetsOnion(input []byte) bool {
-	return len(input) > 0 && reOnionURL.Match(input)
+	if len(input) == 0 {
+		return false
+	}
+	var in struct {
+		URL string `json:"url"`
+	}
+	if err := json.Unmarshal(input, &in); err != nil {
+		return false
+	}
+	return HostIsOnion(in.URL)
 }

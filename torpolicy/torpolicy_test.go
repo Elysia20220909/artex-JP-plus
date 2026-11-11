@@ -87,16 +87,41 @@ func TestCommandUsesTor(t *testing.T) {
 }
 
 func TestInputTargetsOnion(t *testing.T) {
-	if !InputTargetsOnion([]byte(`{"url":"http://abcdefghijklmnop.onion/login"}`)) {
-		t.Error("an .onion URL in tool input must be detected")
+	for _, in := range []string{
+		`{"url":"http://abcdefghijklmnop.onion/login"}`,
+		`{"url":"abcdefghijklmnop.onion/login"}`, // スキーム無しでも宛先
+		`{"url":"HTTPS://user@XYZ.onion:8443/"}`,
+	} {
+		if !InputTargetsOnion([]byte(in)) {
+			t.Errorf("InputTargetsOnion(%q) = false, want true", in)
+		}
 	}
 	for _, in := range []string{
 		``,
+		`not json`,
 		`{"url":"https://acme.com/"}`,
-		`{"note":"the page links to a hidden service (abc.onion) — report it"}`, // 所見の記録は妨げない
+		`{"url":"https://acme.com/?next=http://abc.onion/"}`,                // 宛先は acme.com
+		`{"note":"the page links to http://abc.onion/ — report it"}`,        // 所見の記録は妨げない
+		`{"url":"https://acme.com/","detail":"links to http://abc.onion/"}`, // url 以外の欄は見ない
 	} {
 		if InputTargetsOnion([]byte(in)) {
 			t.Errorf("InputTargetsOnion(%q) = true, want false", in)
+		}
+	}
+}
+
+// ログに認証情報を出さない。
+func TestRedactProxy(t *testing.T) {
+	for raw, want := range map[string]string{
+		"socks5://alice:s3cret@127.0.0.1:9050": "socks5://127.0.0.1:9050",
+		"socks5://127.0.0.1:9150":              "socks5://127.0.0.1:9150",
+		" http://u:p@proxy.abc.onion:3128/x ":  "http://proxy.abc.onion:3128",
+		"::not a url::":                        "(解析できない値)",
+		"":                                     "(解析できない値)",
+	} {
+		got := RedactProxy(raw)
+		if got != want {
+			t.Errorf("RedactProxy(%q) = %q, want %q", raw, got, want)
 		}
 	}
 }

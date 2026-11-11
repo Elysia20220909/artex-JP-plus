@@ -73,7 +73,10 @@ func TestTorFloorBlocksWithoutInterceptor(t *testing.T) {
 		{"shell_open", map[string]string{"command": "tor"}},
 		{"shell_send", map[string]string{"text": "torify nmap -sT acme.com"}},
 		{"WebFetch", map[string]string{"url": "http://abcdefghijklmnop.onion/"}},
-		{"mcp__browser__navigate", map[string]string{"url": "https://xyz.onion/login"}},
+		// 組み込みの Playwright MCP の実際のツール名（mcp__<server>__<tool>）。
+		{"mcp__browser__browser_navigate", map[string]string{"url": "https://xyz.onion/login"}},
+		// サーバー名・ツール名が違う MCP でも、url 引数は検査する。
+		{"mcp__playwright__navigate", map[string]string{"url": "xyz.onion/login"}},
 	}
 	for _, c := range blocked {
 		b, msg := pre(c.tool, c.input)
@@ -114,11 +117,38 @@ func TestTorFloorAllowsOrdinaryWork(t *testing.T) {
 		{"Bash", map[string]string{"command": "nmap -p 9050,9150 acme.com"}},
 		{"Bash", map[string]string{"command": `grep -rn '\.onion' access.log`}},
 		{"WebFetch", map[string]string{"url": "https://acme.com/"}},
+		{"mcp__browser__browser_navigate", map[string]string{"url": "https://acme.com/"}},
+		{"mcp__browser__browser_type", map[string]string{"text": "see http://abcdefghijklmnop.onion/"}},
 		{"record_finding", map[string]string{"detail": "page links to http://abcdefghijklmnop.onion/ — report to owner"}},
 	} {
 		raw, _ := json.Marshal(c.input)
 		if b, msg, _ := g.Hooks().PreToolUse(context.Background(), c.tool, raw); b {
 			t.Errorf("%s %v: want allow, got block (%s)", c.tool, c.input, msg)
 		}
+	}
+}
+
+// FloorHooks は床だけを評価する。planner・main agent 用で、拒否は同じ監査ログに残り、
+// 許可した呼び出しは記録しない（遮断ルールも評価しない）。
+func TestFloorHooksOnlyEnforceTheTorFloor(t *testing.T) {
+	g := New()
+	h := g.FloorHooks()
+	run := func(tool string, input map[string]string) bool {
+		raw, _ := json.Marshal(input)
+		b, _, _ := h.PreToolUse(context.Background(), tool, raw)
+		return b
+	}
+	if !run("Bash", map[string]string{"command": "torsocks curl https://acme.com/"}) {
+		t.Error("FloorHooks must block a Tor command")
+	}
+	if !run("WebFetch", map[string]string{"url": "http://abcdefghijklmnop.onion/"}) {
+		t.Error("FloorHooks must block an .onion fetch")
+	}
+	if run("Bash", map[string]string{"command": "curl https://acme.com/"}) {
+		t.Error("FloorHooks must allow ordinary commands")
+	}
+	audit := g.Audit()
+	if len(audit) != 2 || audit[0].Action != "block" || audit[1].Action != "block" {
+		t.Errorf("audit = %+v, want exactly the two block rows", audit)
 	}
 }

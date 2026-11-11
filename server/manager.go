@@ -441,7 +441,7 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	if v, ok, _ := pg.GetSetting(settingWebSearchProxy); ok {
 		if torpolicy.ProxyIsTor(v) {
 			// 以前の版で保存された Tor プロキシは使わない（DB の値は消さず、無視して直結）。
-			log.Printf("[proxy] 保存済みの検索用プロキシ %q は Tor を指すため無視します（docs/whitehat-policy.md）", v)
+			log.Printf("[proxy] 保存済みの検索用プロキシ %q は Tor を指すため無視します（docs/whitehat-policy.md）", torpolicy.RedactProxy(v))
 		} else {
 			m.webSearchProxy = v
 		}
@@ -452,7 +452,7 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	if v, ok, _ := pg.GetSetting(settingGlobalProxy); ok {
 		if torpolicy.ProxyIsTor(v) {
 			// 以前の版で保存された Tor プロキシは使わない（DB の値は消さず、無視して直結）。
-			log.Printf("[proxy] 保存済みのグローバルプロキシ %q は Tor を指すため無視します（docs/whitehat-policy.md）", strings.TrimSpace(v))
+			log.Printf("[proxy] 保存済みのグローバルプロキシ %q は Tor を指すため無視します（docs/whitehat-policy.md）", torpolicy.RedactProxy(v))
 		} else {
 			m.globalProxy = strings.TrimSpace(v)
 		}

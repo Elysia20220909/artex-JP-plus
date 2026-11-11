@@ -16,6 +16,7 @@ import (
 	"context"
 	"encoding/json"
 	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -60,26 +61,29 @@ func newGuard(ic *intercept.Interceptor) *Guard {
 // Hooks returns the hook registry to attach to an agent session.
 func (g *Guard) Hooks() *hook.Registry { return g.reg }
 
+// FloorHooks は、固定の床（Tor の拒否）だけを評価するフックを返す。DB の遮断ルールや
+// ツールの有効/無効は評価しない。planner・main agent のように、これまで guard を
+// 通していなかったセッションに付ける。それらの役割に遮断ルールまで新しく掛けて
+// 動作を変えることなく、床だけはどの役割でも外れないようにするためである。
+// 拒否はこの Guard の監査ログに残る。
+func (g *Guard) FloorHooks() *hook.Registry {
+	reg := hook.NewRegistry()
+	reg.On(hook.PreToolUse, func(_ context.Context, ev hook.Event) hook.Result {
+		cmd := shellCommand(ev)
+		if reason, blocked := torFloor(ev.ToolName, cmd, ev.Input); blocked {
+			return g.block(ev.ToolName, systemBlockMessage(reason), cmd)
+		}
+		return hook.Result{}
+	})
+	return reg
+}
+
 func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 	// Extract the shell-command surface for the audit log: Bash + the interactive-shell
 	// tools (shell_open's command, shell_send's text). Destructive/exfil gating is no
 	// longer hard-coded here — it now lives in the DB intercept rules, evaluated by
 	// applyIntercept below. Other tools record an empty command.
-	var cmd string
-	switch ev.ToolName {
-	case "Bash", "shell_open":
-		var in struct {
-			Command string `json:"command"`
-		}
-		_ = json.Unmarshal(ev.Input, &in)
-		cmd = in.Command
-	case "shell_send":
-		var in struct {
-			Text string `json:"text"`
-		}
-		_ = json.Unmarshal(ev.Input, &in)
-		cmd = in.Text
-	}
+	cmd := shellCommand(ev)
 	if reason, blocked := torFloor(ev.ToolName, cmd, ev.Input); blocked {
 		// 拒否も監査ログに残す（Command 付き）。g.block は allow を記録しないので、
 		// 一つの呼び出しにつき記録は block の 1 行だけになる。
@@ -87,6 +91,26 @@ func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 	}
 	g.record(ev.ToolName, "allow", "", cmd)
 	return g.applyIntercept(ctx, ev)
+}
+
+// shellCommand は、シェル系ツール（Bash / shell_open の command、shell_send の text）
+// からコマンド文字列を取り出す。それ以外のツールでは空を返す。
+func shellCommand(ev hook.Event) string {
+	switch ev.ToolName {
+	case "Bash", "shell_open":
+		var in struct {
+			Command string `json:"command"`
+		}
+		_ = json.Unmarshal(ev.Input, &in)
+		return in.Command
+	case "shell_send":
+		var in struct {
+			Text string `json:"text"`
+		}
+		_ = json.Unmarshal(ev.Input, &in)
+		return in.Text
+	}
+	return ""
 }
 
 // torBlockReason は Tor の拒否理由である。systemBlockMessage に包まれてエージェントへ
@@ -97,12 +121,16 @@ func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 const torBlockReason = "不允许经由或针对匿名网络（Tor / .onion）的操作：授权测试必须可追溯来源。" +
 	"请勿更换端口或工具绕过，改用直连或已配置的出口代理"
 
-// networkTools は、URL を宛先として外へ接続する（シェル以外の）ツールである。
-// .onion の URL 検査はここに挙げたツールにだけ掛ける。所見の記録など、文章として
+// isNetworkTool は、URL を宛先として外へ接続する（シェル以外の）ツールかを返す。
+// .onion の検査はこれらの入力の "url" にだけ掛ける。所見の記録など、文章として
 // .onion に言及するだけのツール入力まで止めないためである。
-var networkTools = map[string]bool{
-	"WebFetch":               true,
-	"mcp__browser__navigate": true,
+//
+// ブラウザー MCP のツール名は mcp__<server>__<tool> で、組み込みの Playwright MCP では
+// mcp__browser__browser_navigate になる（server/assembly.go）。サーバー名や
+// ツール名の版による違いに左右されないよう、MCP ツールは名前を決め打ちにせず、
+// すべて "url" 引数を検査する（"url" を持たないツールには何も起きない）。
+func isNetworkTool(tool string) bool {
+	return tool == "WebFetch" || strings.HasPrefix(tool, "mcp__")
 }
 
 // torFloor は、利用者が外せない Tor の拒否を判定する。cmd はシェル系ツール
@@ -115,7 +143,7 @@ func torFloor(tool, cmd string, input []byte) (string, bool) {
 		}
 		return "", false
 	}
-	if networkTools[tool] && torpolicy.InputTargetsOnion(input) {
+	if isNetworkTool(tool) && torpolicy.InputTargetsOnion(input) {
 		return torBlockReason, true
 	}
 	return "", false
