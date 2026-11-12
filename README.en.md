@@ -18,6 +18,8 @@ cd aegisloop
 
 Open [http://localhost:8787/setup/](http://localhost:8787/setup/) to create your administrator password. Add your own LLM connection when running ARTEX attacks or AI investigations. The default deployment starts ARTEX and PostgreSQL; it includes no stored provider keys, previous database, practice target, or Splunk. Use `./scripts/local-test.sh` for the isolated integration checks with mock model and Splunk services. The inherited installation instructions below describe the underlying project; this extension uses `local-start.sh` as its entry point.
 
+**The default build is defense-only ([RFC 0003](docs/rfcs/0003-defense-only-build.md), Japanese).** It serves standalone Defensive cases, log connections, and offline log-rule evaluation; every attack-simulation API returns `404` and is hidden from the UI. No environment variable or setting enables it. To run attack simulation against targets you own or are authorized to test, build from source with `NEXT_PUBLIC_OFFENSIVE=1` for the frontend and `-tags embedui,offensive` for the backend. The attack-simulation descriptions below assume that full build.
+
 ## Current workflows
 
 - **Defensive:** create an independent case from uploaded files or a read-only Splunk connection, preserve evidence, and explicitly start or stop the bounded AI investigation.

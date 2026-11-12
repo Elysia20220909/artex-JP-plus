@@ -20,6 +20,7 @@ import { SidebarTrigger } from "@/components/ui/sidebar";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { OFFENSIVE } from "@/config/app-config";
 import {
   type ClosedLoopIteration,
   type ClosedLoopSummary,
@@ -674,10 +675,11 @@ function OfflineClosedLoopPanel() {
 export default function ClosedLoopPage() {
   const t = useTranslations("LiveLoop");
   const tr = useTranslations("RangeLoop");
-  const [tab, setTab] = React.useState("live");
+  // 防御専用のビルド（RFC 0003）は、攻撃を実行する live・range のタブを出さない。
+  const [tab, setTab] = React.useState(OFFENSIVE ? "live" : "offline");
   React.useEffect(() => {
     const requested = new URLSearchParams(window.location.search).get("tab");
-    if (requested === "range" || requested === "offline") setTab(requested);
+    if (OFFENSIVE && (requested === "range" || requested === "offline")) setTab(requested);
   }, []);
   const changeTab = (value: string) => {
     setTab(value);
@@ -690,17 +692,21 @@ export default function ClosedLoopPage() {
     <Tabs value={tab} onValueChange={changeTab} className="flex flex-1 flex-col gap-0">
       <div className="border-b px-4 py-3 lg:px-6">
         <TabsList className="h-auto flex-wrap">
-          <TabsTrigger value="live">{t("liveTab")}</TabsTrigger>
-          <TabsTrigger value="range">{tr("tab")}</TabsTrigger>
+          {OFFENSIVE ? <TabsTrigger value="live">{t("liveTab")}</TabsTrigger> : null}
+          {OFFENSIVE ? <TabsTrigger value="range">{tr("tab")}</TabsTrigger> : null}
           <TabsTrigger value="offline">{t("offlineTab")}</TabsTrigger>
         </TabsList>
       </div>
-      <TabsContent value="live" className="mt-0">
-        <ClosedLoopLivePanel />
-      </TabsContent>
-      <TabsContent value="range" className="mt-0">
-        <ClosedLoopRangePanel />
-      </TabsContent>
+      {OFFENSIVE ? (
+        <TabsContent value="live" className="mt-0">
+          <ClosedLoopLivePanel />
+        </TabsContent>
+      ) : null}
+      {OFFENSIVE ? (
+        <TabsContent value="range" className="mt-0">
+          <ClosedLoopRangePanel />
+        </TabsContent>
+      ) : null}
       <TabsContent value="offline" className="mt-0">
         <OfflineClosedLoopPanel />
       </TabsContent>

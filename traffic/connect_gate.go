@@ -1,0 +1,86 @@
+package traffic
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/Autumn-27/artex/torpolicy"
+)
+
+// The connect gate (RFC 0002, stage 2). A task's agent gets a proxy URL that names its task
+// (TaskProxyAddr); the proxy asks the gate about every host such a request wants to reach and
+// refuses before any connection is made. Requests without a credential — the chat agent, the
+// browser MCP server, a person using the proxy by hand — are not judged by the task gate.
+// Tor hidden services (.onion) are refused for every request, with or without a credential.
+//
+// This stops tools that follow the proxy environment. A tool that ignores it, or raw sockets,
+// is not stopped here; that needs the network-level limit of stage 3.
+
+const taskProxyUserPrefix = "task-"
+
+// SetConnectGate installs the judge for task traffic. Call it before Start. gate returns nil to
+// allow the host, or the reason to refuse it.
+func (t *Traffic) SetConnectGate(gate func(taskID int64, host string) error) { t.connectGate = gate }
+
+// taskProxySecret is what proves a request speaks for taskID: only this process can compute it,
+// so an agent cannot claim another task's allow rules.
+func (t *Traffic) taskProxySecret(taskID int64) string {
+	mac := hmac.New(sha256.New, t.proxyKey)
+	fmt.Fprintf(mac, "artex-proxy-task-v1\x00%d", taskID)
+	return hex.EncodeToString(mac.Sum(nil)[:16])
+}
+
+// TaskProxyAddr is ProxyAddr carrying the task's credential, for the agents of that task.
+func (t *Traffic) TaskProxyAddr(taskID int64) string {
+	u, err := url.Parse(t.ProxyAddr())
+	if err != nil {
+		return t.ProxyAddr()
+	}
+	u.User = url.UserPassword(taskProxyUserPrefix+strconv.FormatInt(taskID, 10), t.taskProxySecret(taskID))
+	return u.String()
+}
+
+// authorize is the proxy's entry check (go-mitmproxy calls it for every request, CONNECT
+// included, before it dials or tunnels). It refuses with 403 and returns false.
+func (t *Traffic) authorize(res http.ResponseWriter, req *http.Request) (bool, error) {
+	// BasicAuth only reads Authorization, so hand it the proxy header's value.
+	user, secret, tagged := (&http.Request{Header: http.Header{"Authorization": {req.Header.Get("Proxy-Authorization")}}}).BasicAuth()
+	req.Header.Del("Proxy-Authorization") // the credential is for this proxy only: never forward or record it
+	refuse := func(reason string) (bool, error) {
+		log.Printf("[traffic] 平台管控：拒绝 %q 经代理访问 %s：%s", user, req.Host, reason)
+		// Written first so the agent reads a platform refusal, not the library's bare 407.
+		http.Error(res, "【ARTEX 平台管控·非目标防御】此连接被平台拦截。原因："+reason+"。此操作被禁止。", http.StatusForbidden)
+		return false, errors.New(reason)
+	}
+	host := req.URL.Hostname() // plain HTTP carries an absolute URL; CONNECT carries host:port
+	if host == "" {
+		host = hostOnly(req.Host)
+	}
+	// Tor hidden services are refused for everyone, task or not (package torpolicy's fixed floor).
+	if torpolicy.HostIsOnion(host) {
+		return refuse("Tor 隐藏服务(.onion)不允许访问")
+	}
+	if !tagged {
+		return true, nil
+	}
+	taskID, err := strconv.ParseInt(strings.TrimPrefix(user, taskProxyUserPrefix), 10, 64)
+	if err != nil || taskID <= 0 || !strings.HasPrefix(user, taskProxyUserPrefix) ||
+		!hmac.Equal([]byte(secret), []byte(t.taskProxySecret(taskID))) {
+		return refuse("代理凭据无效")
+	}
+	if t.connectGate == nil {
+		return refuse("平台未配置连接校验，无法判定")
+	}
+	if err := t.connectGate(taskID, host); err != nil {
+		return refuse(err.Error())
+	}
+	return true, nil
+}

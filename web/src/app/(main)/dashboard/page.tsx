@@ -20,12 +20,15 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { OFFENSIVE } from "@/config/app-config";
 import { type AegisOverview, aegisApi, type DefensiveCaseSummary, defensiveApi } from "@/lib/defensive-api";
 
 // 防御を中心にした並び（RFC 0001）。調査で検知を確かめ、ルールを改善し、攻撃シミュレーションで
 // その防御を検証する。カード・流れの図・開始の入口は、すべてこの順に並べる。
-const DEFENSE_FIRST_FLOW = ["defend", "improve", "attack"] as const;
-type FlowStep = (typeof DEFENSE_FIRST_FLOW)[number];
+const ALL_STEPS = ["defend", "improve", "attack"] as const;
+type FlowStep = (typeof ALL_STEPS)[number];
+// 防御専用のビルド（RFC 0003）には、攻撃シミュレーションの入口を出さない。
+const DEFENSE_FIRST_FLOW: readonly FlowStep[] = OFFENSIVE ? ALL_STEPS : ALL_STEPS.filter((step) => step !== "attack");
 
 // 「どこから始めますか」の入口。キーは overview.start.* / overview.startHint.* の文言と対応する。
 const START_LINKS: Record<FlowStep, { href: string; icon: typeof TargetIcon }> = {
@@ -126,7 +129,7 @@ export default function DashboardPage() {
           <AlertDescription>{error}</AlertDescription>
         </Alert>
       ) : null}
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className={`grid gap-4 ${OFFENSIVE ? "lg:grid-cols-3" : "lg:grid-cols-2"}`}>
         {areas.map((area) => (
           <Card key={area.id} className="relative overflow-hidden">
             <CardHeader>
@@ -237,7 +240,9 @@ export default function DashboardPage() {
           <CardDescription>{t("overview.flowHelp")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid items-center gap-3 md:grid-cols-[1fr_auto_1fr_auto_1fr]">
+          <div
+            className={`grid items-center gap-3 ${OFFENSIVE ? "md:grid-cols-[1fr_auto_1fr_auto_1fr]" : "md:grid-cols-[1fr_auto_1fr]"}`}
+          >
             {DEFENSE_FIRST_FLOW.map((step, i) => (
               <React.Fragment key={step}>
                 {i ? <ArrowRightIcon className="hidden size-4 text-muted-foreground md:block" /> : null}

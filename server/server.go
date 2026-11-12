@@ -1028,7 +1028,7 @@ func (s *Server) Handler() http.Handler {
 	// another origin are refused before auth (Sec-Fetch-Site / Origin vs Host; reads pass).
 	api := cors(http.NewCrossOriginProtection().Handler(s.requireAuth(mux)))
 	root := http.NewServeMux()
-	root.Handle("/api/", api)
+	root.Handle("/api/", defenseOnlyGate(api))
 	root.Handle("/", s.webuiHandler())
 	return root
 }
