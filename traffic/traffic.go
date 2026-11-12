@@ -7,6 +7,7 @@ package traffic
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -165,6 +166,10 @@ type Traffic struct {
 	// reason; connections to them are tunneled transparently (fail-open) so the
 	// request still reaches the target — unrecorded — instead of being killed.
 	pass sync.Map // hostname(string) -> struct{}
+	// connectGate judges the hosts a task's traffic may reach, and proxyKey signs the per-task
+	// proxy credential that says which task a request belongs to (connect_gate.go).
+	connectGate func(taskID int64, host string) error
+	proxyKey    []byte
 	// upstream is the global egress proxy every captured request is forwarded
 	// through (nil = dial targets directly). Both the intercepted and the
 	// transparent-passthrough paths honor it (go-mitmproxy's getUpstreamConn),
@@ -195,7 +200,11 @@ func Open(dir, addr string) (*Traffic, error) {
 	if err != nil {
 		return nil, err
 	}
-	t := &Traffic{dir: dir, addr: addr, db: db, closed: make(chan struct{})}
+	t := &Traffic{dir: dir, addr: addr, db: db, closed: make(chan struct{}), proxyKey: make([]byte, 32)}
+	if _, err := rand.Read(t.proxyKey); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err := t.initIndex(); err != nil {
 		db.Close()
 		return nil, err
@@ -226,6 +235,7 @@ func Open(dir, addr string) (*Traffic, error) {
 		_, tunnel := t.pass.Load(hostOnly(req.Host))
 		return !tunnel
 	})
+	p.SetAuthProxy(t.authorize)
 	p.AddAddon(&sink{t: t})
 	t.proxy = p
 	return t, nil

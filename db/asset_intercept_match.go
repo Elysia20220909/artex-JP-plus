@@ -6,6 +6,8 @@ import (
 	"net"
 	"net/url"
 	"strings"
+
+	"github.com/Autumn-27/artex/torpolicy"
 )
 
 // 资产拦截规则的匹配/执行层。asset_intercept.go 只负责规则存储，这里负责把
@@ -184,6 +186,13 @@ type AssetGateDecision struct {
 // allowRules 为空/无启用项时，允许闸门不生效（即不启用白名单，全部放行），
 // 避免「未配置允许规则」把所有资产挡掉。
 func EvaluateAssetGate(blockRules, allowRules []AssetInterceptRule, domains, ips, urls []string) AssetGateDecision {
+	// Tor hidden services first (package torpolicy's fixed floor), in code rather than as a rule,
+	// so no allow rule can open them. HostIsOnion reads a bare host and a full URL alike.
+	for _, candidate := range append(append([]string{}, domains...), urls...) {
+		if torpolicy.HostIsOnion(candidate) {
+			return AssetGateDecision{Allowed: false, Reason: onionRefusal}
+		}
+	}
 	if rule, _, ok := MatchAssetInterceptRules(blockRules, domains, ips, urls); ok {
 		return AssetGateDecision{Allowed: false, Reason: rule.Reason()}
 	}
@@ -193,6 +202,50 @@ func EvaluateAssetGate(blockRules, allowRules []AssetInterceptRule, domains, ips
 		}
 	}
 	return AssetGateDecision{Allowed: true}
+}
+
+// onionRefusal goes to the agent as the reason, like the other gate reasons.
+const onionRefusal = "Tor 隐藏服务(.onion)不允许测试"
+
+// EvaluateConnectGate judges a task's connection to host (a domain or an IP) for the recording
+// proxy, which sees no path when an HTTPS connection opens. So:
+//   - a task with no enabled allow rule may connect nowhere;
+//   - a URL-kind allow rule allows connecting to its own host;
+//   - shortcut: URL-kind block rules with a path are not judged here, only host/IP/CIDR ones —
+//     judge the full URL after interception if path-level blocking of traffic is ever needed.
+func EvaluateConnectGate(blockRules, allowRules []AssetInterceptRule, host string) AssetGateDecision {
+	if !hasEnabledRule(allowRules) {
+		return AssetGateDecision{Allowed: false, Reason: ErrNoTaskAllowRules.Error()}
+	}
+	var domains, ips []string
+	if net.ParseIP(host) != nil {
+		ips = []string{host}
+	} else {
+		domains = []string{host}
+	}
+	urls := []string{"http://" + host + "/", "https://" + host + "/"}
+	for _, r := range allowRules {
+		if r.Kind != "exact_url" && r.Kind != "fuzzy_url" {
+			continue
+		}
+		if u, err := url.Parse(strings.TrimSpace(r.Pattern)); err == nil && strings.EqualFold(u.Hostname(), host) {
+			urls = append(urls, r.Pattern)
+		}
+	}
+	return EvaluateAssetGate(blockRules, allowRules, domains, ips, urls)
+}
+
+// CheckConnect is the recording proxy's judge (traffic.SetConnectGate): nil when the task may
+// connect to host, otherwise the reason. Rules it cannot read refuse the connection.
+func (s *AssetStore) CheckConnect(taskID int64, host string) error {
+	blockRules, allowRules, err := s.AssetGateRules(taskID)
+	if err != nil {
+		return err
+	}
+	if d := EvaluateConnectGate(blockRules, allowRules, host); !d.Allowed {
+		return errors.New(d.Reason)
+	}
+	return nil
 }
 
 // AssetInterceptHit 描述一个被闸门拒绝的资产（拦截命中 或 不在允许范围）。
