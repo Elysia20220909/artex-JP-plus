@@ -31,6 +31,8 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - The asset gate (block/allow) now stops registration when its rules cannot be read, instead of skipping the check.
 - Limit: the gate stops asset registration and intent creation. It does not yet stop the agent's network traffic itself (RFC 0002, stage 2 onward).
 
+### Defense-first navigation (RFC 0001)
+
 - The sidebar now reads Overview → Defensive → Closed-loop → Attack simulation. Offensive is shown as "攻撃シミュレーション" (attack simulation) and placed last, as a way to verify defenses. URLs are unchanged.
 - The overview is reordered around defense: the area cards, the flow diagram, and the start links follow investigation → improvement → attack simulation, and recent cases appear above the flow diagram.
 
