@@ -2,6 +2,10 @@ import { resolveLocale } from "@/i18n/config";
 
 import packageJson from "../../package.json";
 
+// 既定のビルドは防御専用（RFC 0003）。攻撃シミュレーションの導線は、バックエンドを
+// -tags offensive でビルドするときに、NEXT_PUBLIC_OFFENSIVE=1 を付けてビルドして出す。
+export const OFFENSIVE = process.env.NEXT_PUBLIC_OFFENSIVE === "1";
+
 const currentYear = new Date().getFullYear();
 
 // ブラウザタブの題名と検索エンジン向けの説明。layout.tsx の静的 metadata に入り、

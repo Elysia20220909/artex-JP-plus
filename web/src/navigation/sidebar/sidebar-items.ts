@@ -25,6 +25,8 @@ import {
   Wrench,
 } from "lucide-react";
 
+import { OFFENSIVE } from "@/config/app-config";
+
 export type NavBadge = "new" | "soon";
 
 export interface NavSubItem {
@@ -63,7 +65,7 @@ export interface NavGroup {
   items: NavMainItem[];
 }
 
-export const sidebarItems: NavGroup[] = [
+const allItems: NavGroup[] = [
   {
     id: 1,
     label: "AegisLoop",
@@ -131,3 +133,33 @@ export const sidebarItems: NavGroup[] = [
     ],
   },
 ];
+
+// 防御専用のビルド（RFC 0003）で出す項目。ここにない項目の API は、バックエンドが 404 を返す。
+const DEFENSE_ONLY_IDS = new Set([
+  "dashboard",
+  "defensive",
+  "defensive-cases",
+  "security-sources",
+  "closed-loop",
+  "loop-cycles",
+  "llm-records",
+  "llm",
+  "notify",
+  "logs",
+  "settings",
+]);
+
+function defenseOnly(groups: NavGroup[]): NavGroup[] {
+  return groups
+    .map((group) => ({
+      ...group,
+      items: group.items
+        .filter((item) => DEFENSE_ONLY_IDS.has(item.id))
+        .map((item) =>
+          item.subItems ? { ...item, subItems: item.subItems.filter((sub) => DEFENSE_ONLY_IDS.has(sub.id)) } : item,
+        ),
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
+export const sidebarItems: NavGroup[] = OFFENSIVE ? allItems : defenseOnly(allItems);

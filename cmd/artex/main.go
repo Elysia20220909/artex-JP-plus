@@ -113,6 +113,10 @@ func run() int {
 		skillDir = abs
 	}
 	log.Printf(locale.T("[config] skill ディレクトリー: %s"), skillDir)
+	server.DefenseOnly = !offensiveBuild
+	if server.DefenseOnly {
+		log.Print(locale.T("[config] 防御専用のビルドです。攻撃シミュレーションは -tags offensive のビルドでだけ動きます"))
+	}
 	srv := server.New(ctx, mgr, skillDir, *dataDir, config.BaseDir())
 	httpSrv := &http.Server{
 		Addr:              *addr,
