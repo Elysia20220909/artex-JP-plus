@@ -39,7 +39,7 @@ func newScheduler(s *Server) *Scheduler {
 
 // Run loops until ctx is done, ticking the scheduler. Started once from server New.
 func (sc *Scheduler) Run(ctx context.Context) {
-	if sc.pg == nil {
+	if sc.pg == nil || DefenseOnly { // RFC 0003：トリガーはカスタムエージェントを起動する
 		return
 	}
 	sc.init()
