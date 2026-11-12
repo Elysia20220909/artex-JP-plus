@@ -485,7 +485,7 @@ func (s *Server) runHTTPTool(ctx context.Context, execRaw json.RawMessage, param
 			return nil
 		},
 	}
-	if tr := s.httpProxyTransport(spec); tr != nil {
+	if tr := s.httpProxyTransport(spec, tc); tr != nil {
 		client.Transport = tr
 	}
 	resp, err := client.Do(req)
@@ -501,12 +501,15 @@ func (s *Server) runHTTPTool(ctx context.Context, execRaw json.RawMessage, param
 
 // httpProxyTransport builds a Transport for the http tool's proxy config, or nil
 // (direct). use_recording_proxy routes through the recording proxy + trusts its CA.
-func (s *Server) httpProxyTransport(spec httpExec) *http.Transport {
+// While the session is recording, the session's own proxy always wins (see sessionRecordingProxy).
+func (s *Server) httpProxyTransport(spec httpExec, tc *actool.ToolContext) *http.Transport {
 	proxyStr := strings.TrimSpace(spec.Proxy)
 	var caFile string
-	if spec.UseRecordingProxy {
+	if p, ca := sessionRecordingProxy(tc); p != "" {
+		proxyStr, caFile = p, ca
+	} else if spec.UseRecordingProxy {
 		if addr := s.m.ProxyAddr(); addr != "" {
-			proxyStr = "http://" + addr
+			proxyStr = addr // already a URL with its scheme
 			caFile = s.m.ProxyCACert()
 		}
 	}
@@ -527,6 +530,29 @@ func (s *Server) httpProxyTransport(spec httpExec) *http.Transport {
 		}
 	}
 	return tr
+}
+
+// sessionRecordingProxy returns the recording proxy and CA the session's Bash gets (tc.Env), or ""
+// when the session is not recording. A task agent's proxy carries the task's credential, so going
+// through it holds the call to the task's allow rules (RFC 0002 stage 2); the tool's own proxy
+// settings must not route around it. The CA is set only while recording (see agent proxyEnv).
+func sessionRecordingProxy(tc *actool.ToolContext) (proxy, ca string) {
+	if tc == nil {
+		return "", ""
+	}
+	for _, kv := range tc.Env {
+		k, v, _ := strings.Cut(kv, "=")
+		switch k {
+		case "HTTPS_PROXY":
+			proxy = v
+		case "SSL_CERT_FILE":
+			ca = v
+		}
+	}
+	if proxy == "" || ca == "" {
+		return "", ""
+	}
+	return proxy, ca
 }
 
 // ---------- helpers ----------
