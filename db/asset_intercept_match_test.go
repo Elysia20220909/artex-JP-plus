@@ -1,6 +1,9 @@
 package db
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func rule(kind, pattern string, enabled bool) AssetInterceptRule {
 	return AssetInterceptRule{Kind: kind, Pattern: pattern, Enabled: enabled}
@@ -60,12 +63,12 @@ func TestEvaluateAssetGate(t *testing.T) {
 	allow := []AssetInterceptRule{rule("fuzzy_domain", "example.com", true)}
 
 	// 1. 命中拦截规则 → 拒绝（拦截原因优先）。
-	if d := EvaluateAssetGate(block, allow, []string{"www.gov.cn"}, nil, nil); d.Allowed {
+	if d := EvaluateAssetGate(block, allow, nil, []string{"www.gov.cn"}, nil, nil); d.Allowed {
 		t.Fatal("命中拦截规则应被拒绝")
 	}
 
 	// 2. 未命中拦截、有允许规则但不命中 → 拒绝（不允许）。
-	d := EvaluateAssetGate(block, allow, []string{"foo.other.com"}, nil, nil)
+	d := EvaluateAssetGate(block, allow, nil, []string{"foo.other.com"}, nil, nil)
 	if d.Allowed {
 		t.Fatal("有白名单且不命中应被拒绝")
 	}
@@ -73,19 +76,20 @@ func TestEvaluateAssetGate(t *testing.T) {
 		t.Fatal("拒绝应带原因")
 	}
 
-	// 3. 未命中拦截、命中允许规则 → 放行。
-	if d := EvaluateAssetGate(block, allow, []string{"api.example.com"}, nil, nil); !d.Allowed {
+	// 3. 未命中拦截、命中允许规则（公开的目标须已确认所有）→ 放行。
+	owned := OwnedTargets{verified("domain", "example.com", "dns", time.Hour)}
+	if d := EvaluateAssetGate(block, allow, owned, []string{"api.example.com"}, nil, nil); !d.Allowed {
 		t.Fatal("命中白名单应放行")
 	}
 
 	// 4. 无允许规则（白名单未启用）→ 未命中拦截即放行。
-	if d := EvaluateAssetGate(block, nil, []string{"foo.other.com"}, nil, nil); !d.Allowed {
+	if d := EvaluateAssetGate(block, nil, nil, []string{"foo.other.com"}, nil, nil); !d.Allowed {
 		t.Fatal("无白名单时未命中拦截应放行")
 	}
 
 	// 5. 允许规则全部禁用 → 视为白名单未启用，放行。
 	disabledAllow := []AssetInterceptRule{rule("fuzzy_domain", "example.com", false)}
-	if d := EvaluateAssetGate(nil, disabledAllow, []string{"foo.other.com"}, nil, nil); !d.Allowed {
+	if d := EvaluateAssetGate(nil, disabledAllow, nil, []string{"foo.other.com"}, nil, nil); !d.Allowed {
 		t.Fatal("白名单全禁用时应放行")
 	}
 
@@ -93,7 +97,7 @@ func TestEvaluateAssetGate(t *testing.T) {
 	if d := EvaluateAssetGate(
 		[]AssetInterceptRule{rule("fuzzy_domain", ".gov.cn", true)},
 		[]AssetInterceptRule{rule("fuzzy_domain", ".gov.cn", true)},
-		[]string{"www.gov.cn"}, nil, nil,
+		nil, []string{"www.gov.cn"}, nil, nil,
 	); d.Allowed {
 		t.Fatal("拦截应优先于允许")
 	}
@@ -152,7 +156,7 @@ func TestEvaluateConnectGate(t *testing.T) {
 		{"a block rule wins over an allow rule", allowRule("fuzzy_domain", "gov.cn"), "www.beijing.gov.cn", false},
 		{"no allow rule refuses everything", nil, "app.example.test", false},
 	} {
-		if got := EvaluateConnectGate(block, c.allow, c.host).Allowed; got != c.want {
+		if got := EvaluateConnectGate(block, c.allow, nil, c.host).Allowed; got != c.want {
 			t.Errorf("%s: allowed = %v, want %v", c.name, got, c.want)
 		}
 	}
@@ -179,14 +183,14 @@ func TestOnionHostsAlwaysRefused(t *testing.T) {
 		{"a name that only contains the word", []string{"onion.example.test"}, nil, nil, true},
 		{"a name that only ends with the letters", []string{"scallion.example.test", "notonion"}, nil, nil, true},
 	} {
-		if got := EvaluateAssetGate(nil, everything, c.domains, c.ips, c.urls).Allowed; got != c.want {
+		if got := EvaluateAssetGate(nil, everything, nil, c.domains, c.ips, c.urls).Allowed; got != c.want {
 			t.Errorf("asset gate, %s: allowed = %v, want %v", c.name, got, c.want)
 		}
 	}
-	if EvaluateConnectGate(nil, allowAll("fuzzy_domain", "onion"), "abcdefexample.onion").Allowed {
+	if EvaluateConnectGate(nil, allowAll("fuzzy_domain", "onion"), nil, "abcdefexample.onion").Allowed {
 		t.Error("connect gate allowed an onion host")
 	}
-	if !EvaluateConnectGate(nil, allowAll("fuzzy_domain", "onion"), "onion.example.test").Allowed {
+	if !EvaluateConnectGate(nil, allowAll("fuzzy_domain", "onion"), nil, "onion.example.test").Allowed {
 		t.Error("connect gate refused an ordinary host that an allow rule matches")
 	}
 }

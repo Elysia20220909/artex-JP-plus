@@ -25,6 +25,7 @@ import (
 	"github.com/Autumn-27/artex/llmpool"
 	"github.com/Autumn-27/artex/llmrec"
 	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/ownercheck"
 	"github.com/Autumn-27/artex/report"
 	"github.com/Autumn-27/artex/torpolicy"
 	"github.com/Autumn-27/artex/traffic"
@@ -109,6 +110,8 @@ type Server struct {
 	m      *Manager
 	engine *Engine
 	ctx    context.Context
+
+	ownerCheck *ownercheck.Verifier // nil: the real network (tests replace it)
 
 	skillDir string // root directory for skill subdirectories
 	jwtKey   []byte // HS256 signing key loaded from / generated into dataDir/jwt.key
@@ -777,6 +780,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/tasks/{id}/intercept-rules/{rid}", s.taskInterceptUpdateRule)
 	mux.HandleFunc("DELETE /api/tasks/{id}/intercept-rules/{rid}", s.taskInterceptDeleteRule)
 	mux.HandleFunc("POST /api/tasks/{id}/intercept-rules/{rid}/toggle", s.taskInterceptToggleRule)
+	mux.HandleFunc("GET /api/target-ownership", s.listTargetOwnership)
+	mux.HandleFunc("POST /api/target-ownership", s.createTargetOwnership)
+	mux.HandleFunc("POST /api/target-ownership/{id}/verify", s.verifyTargetOwnership)
+	mux.HandleFunc("DELETE /api/target-ownership/{id}", s.deleteTargetOwnership)
 	mux.HandleFunc("POST /api/tasks/control/batch", s.controlTasksBatch)
 	mux.HandleFunc("GET /api/task-archives", s.listTaskArchives)
 	mux.HandleFunc("GET /api/task-archives/{id}", s.getTaskArchive)
