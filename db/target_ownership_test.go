@@ -39,6 +39,14 @@ func TestHostNeedsOwnership(t *testing.T) {
 		{"db.internal", false},
 		{"nas.home.arpa", false},
 		{"purple-lab-splunk", false}, // a Docker service name has no dot
+		// Integer and hex spellings of an IPv4 address have no dot but are addresses; the
+		// resolver turns them into one, so they need proof like the dotted form.
+		{"134744072", true},  // 8.8.8.8
+		{"0x8080808", true},  // 8.8.8.8
+		{"0X08080808", true}, // 8.8.8.8
+		{"2130706433", true}, // 127.0.0.1, but whether private is not judged from this spelling
+		{"0x7f000001", true},
+		{"deadbeef", false}, // hex without 0x is a name, not an address
 		// Not a host at all: refuse rather than exempt.
 		{"", true},
 	} {
@@ -97,6 +105,7 @@ func TestAssetGateRequiresOwnershipForPublicTargets(t *testing.T) {
 	owned := OwnedTargets{
 		verified("domain", "example.com", "dns", time.Hour),
 		verified("ip", "203.0.113.7", "http", time.Hour),
+		verified("domain", "files.example.org", "http", time.Hour),
 	}
 	fuzzy := allowRules(rule("fuzzy_domain", "example", true), rule("cidr", "0.0.0.0/0", true), rule("fuzzy_url", "example", true))
 	for _, c := range []struct {
@@ -112,6 +121,16 @@ func TestAssetGateRequiresOwnershipForPublicTargets(t *testing.T) {
 		{"an unowned public URL", nil, nil, []string{"https://example.evil.com/login"}, false},
 		{"an owned URL", nil, nil, []string{"https://app.example.com/login"}, true},
 		{"an owned name with an unowned address still registers", []string{"app.example.com"}, []string{"198.51.100.1"}, nil, true},
+		{"a private address cannot carry an unowned public name", []string{"victim.example.net"}, []string{"10.0.0.5"}, nil, false},
+		{"a private address cannot carry an unowned public one", nil, []string{"10.0.0.5", "198.51.100.1"}, nil, false},
+		{"a reserved name cannot carry an unowned public address", []string{"example-app.test"}, []string{"198.51.100.1"}, nil, false},
+		{"an owned name cannot carry an unowned one", []string{"app.example.com", "example.evil.net"}, nil, nil, false},
+		{"an owned URL cannot carry an unowned name", []string{"example.evil.net"}, nil, []string{"https://app.example.com/"}, false},
+		{"an owned name with a private address", []string{"app.example.com"}, []string{"10.0.0.5"}, nil, true},
+		// A stored asset also lists its derived root domain; a host proven by its own file still opens.
+		{"the root domain beside its owned host", []string{"files.example.org", "example.org"}, nil, nil, true},
+		{"the root domain beside an unowned host", []string{"app.example.net", "example.net"}, nil, nil, false},
+		{"an unparseable URL refuses", []string{"app.example.com"}, nil, []string{"http://[bad"}, false},
 	} {
 		d := EvaluateAssetGate(nil, fuzzy, owned, c.domains, c.ips, c.urls)
 		if d.Allowed != c.want {
@@ -120,6 +139,17 @@ func TestAssetGateRequiresOwnershipForPublicTargets(t *testing.T) {
 		if !d.Allowed && !strings.Contains(d.Reason, "所有") {
 			t.Errorf("%s: the reason should say ownership is missing: %q", c.name, d.Reason)
 		}
+	}
+}
+
+func TestValidateOwnershipTargetRefusesIntegerSpelling(t *testing.T) {
+	for _, v := range []string{"134744072", "0x8080808"} {
+		if _, err := validateOwnershipTarget("domain", v, "dns"); err == nil {
+			t.Errorf("domain %q was accepted; an IPv4 address spelled as one label cannot be proven", v)
+		}
+	}
+	if _, err := validateOwnershipTarget("domain", "deadbeef.example.com", "dns"); err != nil {
+		t.Errorf("an ordinary domain was refused: %v", err)
 	}
 }
 
@@ -134,6 +164,7 @@ func TestConnectGateRequiresOwnershipForPublicHosts(t *testing.T) {
 		{"example.evil.com", false},
 		{"198.51.100.1", false},
 		{"10.0.0.5", true},
+		{"134744072", false}, // 8.8.8.8 spelled as an integer
 	} {
 		if got := EvaluateConnectGate(nil, allow, owned, c.host).Allowed; got != c.want {
 			t.Errorf("connect %s: allowed = %v, want %v", c.host, got, c.want)

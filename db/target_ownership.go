@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -67,11 +68,33 @@ func HostNeedsOwnership(host string) bool {
 	if ip := net.ParseIP(h); ip != nil {
 		return !(ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsUnspecified())
 	}
+	if integerIPv4Spelling(h) {
+		return true // an address the resolver accepts; not judged private from this spelling
+	}
 	if h == "localhost" || !strings.Contains(h, ".") {
 		return false
 	}
 	for _, s := range reservedSuffixes {
 		if strings.HasSuffix(h, s) {
+			return false
+		}
+	}
+	return true
+}
+
+// integerIPv4Spelling reports whether h is a single label the C resolver reads as an IPv4
+// address (inet_aton): decimal or octal digits, or 0x and hex digits. h is lower case.
+func integerIPv4Spelling(h string) bool {
+	digits, isDigit := h, func(c rune) bool { return c >= '0' && c <= '9' }
+	if rest, ok := strings.CutPrefix(h, "0x"); ok {
+		digits = rest
+		isDigit = func(c rune) bool { return c >= '0' && c <= '9' || c >= 'a' && c <= 'f' }
+	}
+	if h == "" {
+		return false
+	}
+	for _, c := range digits { // a bare "0x" reads as 0.0.0.0, so it counts too
+		if !isDigit(c) {
 			return false
 		}
 	}
@@ -105,6 +128,47 @@ func (o OwnedTargets) permits(candidate string) bool {
 	return !HostNeedsOwnership(h) || o.Covers(h)
 }
 
+// coversPublic reports whether every public target an asset points at is owned, so one owned
+// or private candidate cannot carry an unowned one. Public addresses are excused when the asset
+// has an owned public name (a CDN or shared host answers for it). A name that is a parent of an
+// owned name on the same asset is excused too: it is the derived root domain, not a target.
+func (o OwnedTargets) coversPublic(domains, ips, urls []string) bool {
+	var names, addrs []string
+	for _, group := range [][]string{domains, ips, urls} {
+		for _, c := range group {
+			h := normalizeHost(candidateHost(c))
+			if net.ParseIP(h) != nil {
+				addrs = append(addrs, h)
+			} else {
+				names = append(names, h)
+			}
+		}
+	}
+	var ownedNames []string
+	for _, n := range names {
+		if HostNeedsOwnership(n) && o.Covers(n) {
+			ownedNames = append(ownedNames, n)
+		}
+	}
+	for _, n := range names {
+		if !HostNeedsOwnership(n) || o.Covers(n) {
+			continue
+		}
+		if !slices.ContainsFunc(ownedNames, func(owned string) bool { return strings.HasSuffix(owned, "."+n) }) {
+			return false
+		}
+	}
+	if len(ownedNames) > 0 {
+		return true
+	}
+	for _, a := range addrs {
+		if HostNeedsOwnership(a) && !o.Covers(a) {
+			return false
+		}
+	}
+	return true
+}
+
 // ---------- store ----------
 
 const targetOwnershipCols = `id, kind, value, method, token, verified_at, last_checked_at, last_error, created_at`
@@ -131,6 +195,9 @@ func validateOwnershipTarget(kind, value, method string) (string, error) {
 	case "domain":
 		if net.ParseIP(v) != nil || !validDomainName(v) {
 			return "", fmt.Errorf("ドメイン名として読めません: %q", value)
+		}
+		if integerIPv4Spelling(v) {
+			return "", fmt.Errorf("%q は IP アドレスの別の表記です。IP は 8.8.8.8 のような通常の表記で登録してください", value)
 		}
 		if method != "dns" && method != "http" {
 			return "", fmt.Errorf("確認の方法が正しくありません: %q", method)

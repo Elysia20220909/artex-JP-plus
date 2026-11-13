@@ -182,7 +182,7 @@ type AssetGateDecision struct {
 //  1. 命中任一启用的 blockRules → 拒绝（拦截原因）。
 //  2. 否则若 allowRules 存在启用项且都不命中 → 拒绝（不在允许范围）。
 //  3. 公开的目标还须已确认所有（owned，RFC 0002 段階 4）：只有「命中允许规则且非公开或已确认所有」
-//     的候选串才能放行。
+//     的候选串才能放行；且资产指向的其他公开目标也须已确认所有（见 OwnedTargets.coversPublic）。
 //  4. 否则放行。
 //
 // allowRules 为空/无启用项时，允许闸门不生效（即不启用白名单，全部放行），
@@ -203,8 +203,8 @@ func EvaluateAssetGate(blockRules, allowRules []AssetInterceptRule, owned OwnedT
 			return AssetGateDecision{Allowed: false, Reason: "不在任务允许(白名单)范围内，不允许测试"}
 		}
 		// Each candidate on its own, so a fuzzy rule cannot open an unowned name by also
-		// matching an owned one on the same asset.
-		if !allowedOwnedCandidate(allowRules, owned, domains, ips, urls) {
+		// matching an owned one on the same asset; and no unowned public target may ride along.
+		if !allowedOwnedCandidate(allowRules, owned, domains, ips, urls) || !owned.coversPublic(domains, ips, urls) {
 			return AssetGateDecision{Allowed: false, Reason: ownershipRefusal}
 		}
 	}
