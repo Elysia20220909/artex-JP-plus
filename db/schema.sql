@@ -1285,6 +1285,22 @@ DROP TRIGGER IF EXISTS trg_task_intercept_rules_upd ON task_intercept_rules;
 CREATE TRIGGER trg_task_intercept_rules_upd BEFORE UPDATE ON task_intercept_rules
     FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+-- 公開された対象の所有の確認（RFC 0002 段階 4）。許可ルールは、公開されたドメイン・IP には、
+-- ここで確認済み（verified_at が 90 日以内）のものにだけ効く。タスクをまたいで共有する。
+CREATE TABLE IF NOT EXISTS target_ownership (
+    id              BIGSERIAL PRIMARY KEY,
+    kind            TEXT NOT NULL CHECK (kind IN ('domain', 'ip')),
+    value           TEXT NOT NULL,
+    method          TEXT NOT NULL CHECK (method IN ('dns', 'http')),
+    token           TEXT NOT NULL,
+    verified_at     TIMESTAMPTZ,
+    last_checked_at TIMESTAMPTZ,
+    last_error      TEXT NOT NULL DEFAULT '',
+    created_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    CHECK (kind = 'domain' OR method = 'http')
+);
+CREATE INDEX IF NOT EXISTS idx_target_ownership_verified ON target_ownership(verified_at) WHERE verified_at IS NOT NULL;
+
 -- =====================================================================
 -- M. 漏洞 IM 推送
 --

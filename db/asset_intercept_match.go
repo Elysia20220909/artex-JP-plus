@@ -181,11 +181,13 @@ type AssetGateDecision struct {
 // EvaluateAssetGate 执行任务级闸门判定：
 //  1. 命中任一启用的 blockRules → 拒绝（拦截原因）。
 //  2. 否则若 allowRules 存在启用项且都不命中 → 拒绝（不在允许范围）。
-//  3. 否则放行。
+//  3. 公开的目标还须已确认所有（owned，RFC 0002 段階 4）：只有「命中允许规则且非公开或已确认所有」
+//     的候选串才能放行；且资产指向的其他公开目标也须已确认所有（见 OwnedTargets.coversPublic）。
+//  4. 否则放行。
 //
 // allowRules 为空/无启用项时，允许闸门不生效（即不启用白名单，全部放行），
-// 避免「未配置允许规则」把所有资产挡掉。
-func EvaluateAssetGate(blockRules, allowRules []AssetInterceptRule, domains, ips, urls []string) AssetGateDecision {
+// 避免「未配置允许规则」把所有资产挡掉。任务的闸门由 AssetGateRules 保证一定带允许规则。
+func EvaluateAssetGate(blockRules, allowRules []AssetInterceptRule, owned OwnedTargets, domains, ips, urls []string) AssetGateDecision {
 	// Tor hidden services first (package torpolicy's fixed floor), in code rather than as a rule,
 	// so no allow rule can open them. HostIsOnion reads a bare host and a full URL alike.
 	for _, candidate := range append(append([]string{}, domains...), urls...) {
@@ -200,9 +202,45 @@ func EvaluateAssetGate(blockRules, allowRules []AssetInterceptRule, domains, ips
 		if _, _, ok := MatchAssetInterceptRules(allowRules, domains, ips, urls); !ok {
 			return AssetGateDecision{Allowed: false, Reason: "不在任务允许(白名单)范围内，不允许测试"}
 		}
+		// Each candidate on its own, so a fuzzy rule cannot open an unowned name by also
+		// matching an owned one on the same asset; and no unowned public target may ride along.
+		if !allowedOwnedCandidate(allowRules, owned, domains, ips, urls) || !owned.coversPublic(domains, ips, urls) {
+			return AssetGateDecision{Allowed: false, Reason: ownershipRefusal}
+		}
 	}
 	return AssetGateDecision{Allowed: true}
 }
+
+// allowedOwnedCandidate reports whether some candidate is matched by an allow rule and is either
+// not public or covered by a verified ownership.
+func allowedOwnedCandidate(allowRules []AssetInterceptRule, owned OwnedTargets, domains, ips, urls []string) bool {
+	try := func(d, i, u []string, c string) bool {
+		if !owned.permits(c) {
+			return false
+		}
+		_, _, ok := MatchAssetInterceptRules(allowRules, d, i, u)
+		return ok
+	}
+	for _, c := range domains {
+		if try([]string{c}, nil, nil, c) {
+			return true
+		}
+	}
+	for _, c := range ips {
+		if try(nil, []string{c}, nil, c) {
+			return true
+		}
+	}
+	for _, c := range urls {
+		if try(nil, nil, []string{c}, c) {
+			return true
+		}
+	}
+	return false
+}
+
+// ownershipRefusal goes to the agent as the reason, like the other gate reasons.
+const ownershipRefusal = "公开的目标须先在平台上确认所有权(DNS TXT 或网站文件)后才允许测试；该目标未确认所有，不允许测试。请停止测试并告知用户"
 
 // onionRefusal goes to the agent as the reason, like the other gate reasons.
 const onionRefusal = "Tor 隐藏服务(.onion)不允许测试"
@@ -213,7 +251,7 @@ const onionRefusal = "Tor 隐藏服务(.onion)不允许测试"
 //   - a URL-kind allow rule allows connecting to its own host;
 //   - shortcut: URL-kind block rules with a path are not judged here, only host/IP/CIDR ones —
 //     judge the full URL after interception if path-level blocking of traffic is ever needed.
-func EvaluateConnectGate(blockRules, allowRules []AssetInterceptRule, host string) AssetGateDecision {
+func EvaluateConnectGate(blockRules, allowRules []AssetInterceptRule, owned OwnedTargets, host string) AssetGateDecision {
 	if !hasEnabledRule(allowRules) {
 		return AssetGateDecision{Allowed: false, Reason: ErrNoTaskAllowRules.Error()}
 	}
@@ -232,17 +270,17 @@ func EvaluateConnectGate(blockRules, allowRules []AssetInterceptRule, host strin
 			urls = append(urls, r.Pattern)
 		}
 	}
-	return EvaluateAssetGate(blockRules, allowRules, domains, ips, urls)
+	return EvaluateAssetGate(blockRules, allowRules, owned, domains, ips, urls)
 }
 
 // CheckConnect is the recording proxy's judge (traffic.SetConnectGate): nil when the task may
 // connect to host, otherwise the reason. Rules it cannot read refuse the connection.
 func (s *AssetStore) CheckConnect(taskID int64, host string) error {
-	blockRules, allowRules, err := s.AssetGateRules(taskID)
+	blockRules, allowRules, owned, err := s.AssetGateRules(taskID)
 	if err != nil {
 		return err
 	}
-	if d := EvaluateConnectGate(blockRules, allowRules, host); !d.Allowed {
+	if d := EvaluateConnectGate(blockRules, allowRules, owned, host); !d.Allowed {
 		return errors.New(d.Reason)
 	}
 	return nil
@@ -273,24 +311,29 @@ var ErrNoTaskAllowRules = errors.New("本任务没有启用的允许(白名单)�
 // allow = task-level allow. A read error is returned, never swallowed: a gate that cannot
 // read its rules cannot judge, so callers must refuse rather than let assets through.
 // A task must carry an enabled allow rule (people write those; agents cannot), so a task
-// without one gets ErrNoTaskAllowRules instead of an allow-everything gate.
-func (s *AssetStore) AssetGateRules(taskID int64) (block, allow []AssetInterceptRule, err error) {
+// without one gets ErrNoTaskAllowRules instead of an allow-everything gate. owned is the set of
+// verified ownerships (RFC 0002 stage 4), shared by every task.
+func (s *AssetStore) AssetGateRules(taskID int64) (block, allow []AssetInterceptRule, owned OwnedTargets, err error) {
 	block, err = s.db.ListAssetInterceptRules()
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	if taskID > 0 {
 		tb, ta, err := s.TaskInterceptRulesSplit(taskID)
 		if err != nil {
-			return nil, nil, err
+			return nil, nil, nil, err
 		}
 		if !hasEnabledRule(ta) {
-			return nil, nil, ErrNoTaskAllowRules
+			return nil, nil, nil, ErrNoTaskAllowRules
 		}
 		block = append(block, tb...)
 		allow = ta
 	}
-	return block, allow, nil
+	owned, err = s.db.VerifiedOwnerships()
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return block, allow, owned, nil
 }
 
 // CheckAssetsIntercept 按 id 载入资产，逐个执行「先拦截后允许」闸门判定，返回所有
@@ -300,7 +343,7 @@ func (s *AssetStore) CheckAssetsIntercept(taskID int64, ids []int64) ([]AssetInt
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	blockRules, allowRules, err := s.AssetGateRules(taskID)
+	blockRules, allowRules, owned, err := s.AssetGateRules(taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -315,7 +358,7 @@ func (s *AssetStore) CheckAssetsIntercept(taskID int64, ids []int64) ([]AssetInt
 	var hits []AssetInterceptHit
 	for _, a := range assets {
 		domains, ips, urls := a.interceptCandidates()
-		if d := EvaluateAssetGate(blockRules, allowRules, domains, ips, urls); !d.Allowed {
+		if d := EvaluateAssetGate(blockRules, allowRules, owned, domains, ips, urls); !d.Allowed {
 			hits = append(hits, AssetInterceptHit{Asset: a, Reason: d.Reason})
 		}
 	}

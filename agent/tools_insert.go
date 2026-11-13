@@ -228,7 +228,7 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 			var errs []errEntry
 
 			// 资产闸门规则一次性载入。读取失败时闸门无法判定，整次插入中止（fail closed）。
-			blockRules, allowRules, err := t.as.AssetGateRules(t.taskID)
+			blockRules, allowRules, owned, err := t.as.AssetGateRules(t.taskID)
 			if err != nil {
 				return actool.Errorf("资产拦截校验失败，本次未插入任何资产：" + err.Error()), nil
 			}
@@ -236,7 +236,7 @@ func (t *ToolSet) insertAssets() actool.CoreTool {
 			for i, item := range a.Assets {
 				// 资产闸门：先拦截后允许，被拒的资产禁止插入（跳过 Upsert 及后续副作用）。
 				domains, ips, urls := assetInterceptCandidates(item)
-				if d := db.EvaluateAssetGate(blockRules, allowRules, domains, ips, urls); !d.Allowed {
+				if d := db.EvaluateAssetGate(blockRules, allowRules, owned, domains, ips, urls); !d.Allowed {
 					errs = append(errs, errEntry{
 						Index: i,
 						Error: fmt.Sprintf("资产 %s %s，已禁止插入", assetInputLabel(item), d.Reason),
