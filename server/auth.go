@@ -1,15 +1,21 @@
 package server
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"log"
+	"math"
 	"math/big"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/golang-jwt/jwt/v5"
 	"golang.org/x/crypto/bcrypt"
@@ -22,6 +28,11 @@ const (
 	authPassKey    = "auth.password_hash"
 	jwtTTL         = 7 * 24 * time.Hour
 	keyChars       = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
+	// passwordMinChars matches the check on the web setup page.
+	passwordMinChars = 8
+	// passwordMaxBytes is the most bcrypt accepts.
+	passwordMaxBytes = 72
 )
 
 // 認証エンドポイントが HTTP 応答で返す、利用者に見える文言である。韓国語 UI でログインや
@@ -42,6 +53,9 @@ var (
 	authErrCurrentPasswordWrong = locale.T("現在のパスワードが正しくありません")
 	authErrBadCredential        = locale.T("ユーザー名またはパスワードが正しくありません")
 	authErrPasswordStore        = locale.T("パスワードの設定状態を処理できませんでした")
+	authErrPasswordTooShort     = locale.T("パスワードは8文字以上にしてください")
+	authErrPasswordTooLong      = locale.T("パスワードは72バイト以下にしてください")
+	authErrTooManyAttempts      = locale.T("試行回数が多すぎます。しばらくしてから、もう一度お試しください")
 )
 
 // loadOrCreateJWTKey reads the 32-byte signing key from keyDir/jwt.key. keyDir is
@@ -82,24 +96,101 @@ func loadOrCreateJWTKey(keyDir, dataDir string) ([]byte, error) {
 	return buf, nil
 }
 
-// signJWT issues a 7-day HS256 token for user ARTEX.
-func signJWT(key []byte) (string, error) {
-	return jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.RegisteredClaims{
-		Subject:   "ARTEX",
-		ExpiresAt: jwt.NewNumericDate(time.Now().Add(jwtTTL)),
-		IssuedAt:  jwt.NewNumericDate(time.Now()),
+// sessionClaims binds a token to the password it was issued under.
+type sessionClaims struct {
+	PasswordFingerprint string `json:"pwf,omitempty"`
+	jwt.RegisteredClaims
+}
+
+// passwordFingerprint derives the token's password binding. It is keyed because
+// JWT payloads are readable by the browser and must not expose the bcrypt hash.
+func passwordFingerprint(key []byte, passwordHash string) string {
+	if passwordHash == "" {
+		return ""
+	}
+	mac := hmac.New(sha256.New, key)
+	mac.Write([]byte("artex-session-v1\x00" + passwordHash))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// signSessionJWT issues a 7-day HS256 token for user ARTEX, valid until the
+// stored password hash changes.
+func signSessionJWT(key []byte, passwordHash string) (string, error) {
+	now := time.Now()
+	return jwt.NewWithClaims(jwt.SigningMethodHS256, sessionClaims{
+		PasswordFingerprint: passwordFingerprint(key, passwordHash),
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   "ARTEX",
+			ExpiresAt: jwt.NewNumericDate(now.Add(jwtTTL)),
+			IssuedAt:  jwt.NewNumericDate(now),
+		},
 	}).SignedString(key)
 }
 
-// verifyJWT returns true when tokenStr is a valid, non-expired HS256 token.
-func verifyJWT(tokenStr string, key []byte) bool {
-	t, err := jwt.Parse(tokenStr, func(t *jwt.Token) (any, error) {
-		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, fmt.Errorf("unexpected signing method")
-		}
+// parseSessionJWT returns the claims of a validly signed, non-expired HS256 token.
+func parseSessionJWT(tokenStr string, key []byte) (*sessionClaims, bool) {
+	claims := &sessionClaims{}
+	t, err := jwt.ParseWithClaims(tokenStr, claims, func(*jwt.Token) (any, error) {
 		return key, nil
-	})
-	return err == nil && t.Valid
+	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired())
+	if err != nil || !t.Valid {
+		return nil, false
+	}
+	return claims, true
+}
+
+// authenticate validates the request's token and writes the error response when
+// it fails. Reading the hash on every request means a password changed outside
+// this process (reset-password.sh) also ends existing sessions immediately. A
+// server without a database has no password to bind to, so only the signature counts.
+func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) bool {
+	tok := extractToken(r)
+	if tok == "" {
+		writeErr(w, 401, authErrUnauthorized)
+		return false
+	}
+	claims, ok := parseSessionJWT(tok, s.jwtKey)
+	if !ok {
+		writeErr(w, 401, authErrTokenInvalid)
+		return false
+	}
+	if s.m == nil || s.m.pg == nil {
+		return true
+	}
+	hash, _, err := s.m.pg.GetSetting(authPassKey)
+	if err != nil {
+		writeErr(w, 500, authErrPasswordStore)
+		return false
+	}
+	if !hmac.Equal([]byte(claims.PasswordFingerprint), []byte(passwordFingerprint(s.jwtKey, hash))) {
+		writeErr(w, 401, authErrTokenInvalid)
+		return false
+	}
+	return true
+}
+
+// passwordPolicyError returns the user-facing reason a new password is rejected,
+// or "" when it is acceptable.
+func passwordPolicyError(password string) string {
+	if utf8.RuneCountInString(password) < passwordMinChars {
+		return authErrPasswordTooShort
+	}
+	if len(password) > passwordMaxBytes {
+		return authErrPasswordTooLong
+	}
+	return ""
+}
+
+// acquireLoginAttempt counts a password check against the client's limit and
+// writes the 429 response when the client is locked out.
+func (s *Server) acquireLoginAttempt(w http.ResponseWriter, r *http.Request) (key string, ok bool) {
+	key = loginClientKey(r)
+	retryAfter, ok := s.loginLimiter.acquire(key, time.Now())
+	if !ok {
+		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retryAfter.Seconds()))))
+		writeErr(w, http.StatusTooManyRequests, authErrTooManyAttempts)
+	}
+	return key, ok
 }
 
 // extractToken reads the JWT from the Authorization header or artex_token cookie.
@@ -122,13 +213,7 @@ func (s *Server) requireAuth(h http.Handler) http.Handler {
 			h.ServeHTTP(w, r)
 			return
 		}
-		tok := extractToken(r)
-		if tok == "" {
-			writeErr(w, 401, authErrUnauthorized)
-			return
-		}
-		if !verifyJWT(tok, s.jwtKey) {
-			writeErr(w, 401, authErrTokenInvalid)
+		if !s.authenticate(w, r) {
 			return
 		}
 		h.ServeHTTP(w, r)
@@ -173,12 +258,16 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, authErrPasswordEmpty)
 		return
 	}
+	if msg := passwordPolicyError(req.Password); msg != "" {
+		writeErr(w, 400, msg)
+		return
+	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
 	if err != nil {
 		writeErr(w, 500, authErrPasswordHash)
 		return
 	}
-	tok, err := signJWT(s.jwtKey)
+	tok, err := signSessionJWT(s.jwtKey, string(hash))
 	if err != nil {
 		writeErr(w, 500, authErrTokenGen)
 		return
@@ -197,14 +286,14 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 
 // POST /api/auth/change-password — changes the admin password. Requires a valid
 // token (this route is under /api/auth/* which requireAuth exempts, so the token
-// is validated here) AND the current password.
+// is validated here) AND the current password. Every earlier token stops working,
+// so the response carries a replacement that keeps this session signed in.
 func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 	pg := s.pg(w)
 	if pg == nil {
 		return
 	}
-	if !verifyJWT(extractToken(r), s.jwtKey) {
-		writeErr(w, 401, authErrUnauthorized)
+	if !s.authenticate(w, r) {
 		return
 	}
 	var req struct {
@@ -219,25 +308,44 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, authErrNewPasswordEmpty)
 		return
 	}
-	hash, ok, _ := pg.GetSetting(authPassKey)
+	if msg := passwordPolicyError(req.NewPassword); msg != "" {
+		writeErr(w, 400, msg)
+		return
+	}
+	hash, ok, err := pg.GetSetting(authPassKey)
+	if err != nil {
+		writeErr(w, 500, authErrPasswordStore)
+		return
+	}
 	if !ok || hash == "" {
 		writeErr(w, 403, authErrPasswordNotInit)
 		return
 	}
-	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.OldPassword)); err != nil {
-		writeErr(w, 401, authErrCurrentPasswordWrong)
+	clientKey, allowed := s.acquireLoginAttempt(w, r)
+	if !allowed {
 		return
 	}
+	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.OldPassword)); err != nil {
+		// 403, not 401: the session is still valid, and the web client signs out on 401.
+		writeErr(w, 403, authErrCurrentPasswordWrong)
+		return
+	}
+	s.loginLimiter.reset(clientKey)
 	newHash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
 	if err != nil {
 		writeErr(w, 500, authErrPasswordHash)
+		return
+	}
+	tok, err := signSessionJWT(s.jwtKey, string(newHash))
+	if err != nil {
+		writeErr(w, 500, authErrTokenGen)
 		return
 	}
 	if err := pg.SetSetting(authPassKey, string(newHash)); err != nil {
 		writeErr(w, 500, authErrSaveFailedPrefix+err.Error())
 		return
 	}
-	writeJSON(w, 200, map[string]any{"ok": true})
+	writeJSON(w, 200, map[string]any{"ok": true, "token": tok})
 }
 
 // POST /api/auth/login — validates username/password and returns a JWT.
@@ -254,20 +362,29 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, authErrBadRequest)
 		return
 	}
-	if req.Username != "ARTEX" {
-		writeErr(w, 401, authErrBadCredential)
+	hash, ok, err := pg.GetSetting(authPassKey)
+	if err != nil {
+		writeErr(w, 500, authErrPasswordStore)
 		return
 	}
-	hash, ok, _ := pg.GetSetting(authPassKey)
 	if !ok || hash == "" {
 		writeErr(w, 403, authErrPasswordNotInit)
+		return
+	}
+	clientKey, allowed := s.acquireLoginAttempt(w, r)
+	if !allowed {
+		return
+	}
+	if req.Username != "ARTEX" {
+		writeErr(w, 401, authErrBadCredential)
 		return
 	}
 	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)); err != nil {
 		writeErr(w, 401, authErrBadCredential)
 		return
 	}
-	tok, err := signJWT(s.jwtKey)
+	s.loginLimiter.reset(clientKey)
+	tok, err := signSessionJWT(s.jwtKey, hash)
 	if err != nil {
 		writeErr(w, 500, authErrTokenGen)
 		return

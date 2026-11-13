@@ -115,14 +115,21 @@ func ensureDatabase(dsn string) error {
 	if err := admin.Ping(); err != nil {
 		return nil
 	}
+	if strings.ContainsRune(dbName, 0) {
+		return fmt.Errorf("invalid database name %q", dbName)
+	}
 	var exists bool
 	_ = admin.QueryRow(`SELECT true FROM pg_database WHERE datname=$1`, dbName).Scan(&exists)
 	if !exists {
-		if _, err := admin.Exec(`CREATE DATABASE "` + dbName + `"`); err != nil {
+		if _, err := admin.Exec(`CREATE DATABASE ` + quotePostgresIdent(dbName)); err != nil {
 			return fmt.Errorf("create database %q: %w", dbName, err)
 		}
 	}
 	return nil
+}
+
+func quotePostgresIdent(ident string) string {
+	return `"` + strings.ReplaceAll(ident, `"`, `""`) + `"`
 }
 
 // Open connects, applies the schema (idempotent), and seeds builtin rows.

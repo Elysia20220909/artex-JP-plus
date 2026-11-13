@@ -17,6 +17,13 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - The defense-only build (no tags) does not have this API.
 - Limits: there is no UI yet (API only). The check connects directly, not through the global proxy.
 
+### Authentication hardening
+
+- Password checks are now rate-limited per client. After 5 consecutive failures, each further failure locks the client for 30 seconds, doubling up to 15 minutes, and the server returns `429` with `Retry-After`. Behind a reverse proxy, all users share the same limit.
+- Changing the password (including with `reset-password.sh`) immediately invalidates existing tokens. **Updating to this version logs out existing sessions once.**
+- New passwords are also validated on the server (at least 8 characters, at most 72 bytes). `reset-password.sh` applies the same rule before writing to the database.
+- A wrong current password now returns `403` instead of logging the user out, and a failed login no longer reloads the page.
+
 ### Operations through or against Tor are refused
 
 - An egress proxy (the global proxy or the web-search proxy) can no longer point at Tor. Saving a SOCKS proxy on a default Tor port (`9050`, `9150`), or a proxy whose host is `.onion`, is refused with `400`, and so is the connection test. **If a Tor proxy is already saved, it is ignored at startup and traffic goes direct** (this is logged). Ordinary HTTP and SOCKS5 proxies are unchanged.

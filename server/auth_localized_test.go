@@ -68,6 +68,9 @@ func TestAuthErrorConstantsLocalized(t *testing.T) {
 		"authErrPasswordNotInit":      authErrPasswordNotInit,
 		"authErrCurrentPasswordWrong": authErrCurrentPasswordWrong,
 		"authErrBadCredential":        authErrBadCredential,
+		"authErrPasswordTooShort":     authErrPasswordTooShort,
+		"authErrPasswordTooLong":      authErrPasswordTooLong,
+		"authErrTooManyAttempts":      authErrTooManyAttempts,
 	}
 	for name, msg := range consts {
 		assertKoreanError(t, name, msg)
