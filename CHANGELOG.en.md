@@ -8,6 +8,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### Public targets can be attacked only once their ownership is verified (RFC 0002, stage 4)
+
+- Allow rules now open a public domain or IP only once its ownership is verified. **This applies to existing tasks' allow rules too: a rule naming a public target stops working until its ownership is verified.** Asset registration, intent creation and connections through the recording proxy are refused.
+- Ownership is verified with a DNS TXT record (the domain and its subdomains) or a file at a fixed path on the web server (that host only). A verification lasts 90 days. The API is `GET`/`POST /api/target-ownership`, `POST /api/target-ownership/{id}/verify` and `DELETE /api/target-ownership/{id}`.
+- Private addresses, `localhost`, reserved names such as `.test`, and names without a dot (such as Docker service names) need no verification, so lab environments work as before.
+- The defense-only build (no tags) does not have this API.
+- Limits: there is no UI yet (API only). The check connects directly, not through the global proxy.
+
 ### Operations through or against Tor are refused
 
 - An egress proxy (the global proxy or the web-search proxy) can no longer point at Tor. Saving a SOCKS proxy on a default Tor port (`9050`, `9150`), or a proxy whose host is `.onion`, is refused with `400`, and so is the connection test. **If a Tor proxy is already saved, it is ignored at startup and traffic goes direct** (this is logged). Ordinary HTTP and SOCKS5 proxies are unchanged.
