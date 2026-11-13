@@ -118,6 +118,9 @@ type Server struct {
 
 	loginLimiter loginLimiter // throttles password checks per client
 
+	setupToken        string // init requires it until the admin password is set (setup_guard.go)
+	setupTokenFromEnv bool   // the operator supplied it, so it is not printed
+
 	// concMu serializes concurrency-cap decisions (admission + reconcile) so a
 	// scheduler tick and an HTTP settings change / task creation can't both count
 	// free slots off the same snapshot and over-promote past the limit.
@@ -221,7 +224,12 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 	if err != nil {
 		log.Fatalf("[auth] JWT key: %v", err)
 	}
+	setupToken, setupTokenFromEnv, err := newSetupToken(os.Getenv)
+	if err != nil {
+		log.Fatalf("[auth] setup token: %v", err)
+	}
 	s := &Server{m: m, engine: NewEngine(m), ctx: ctx, skillDir: skillDir, jwtKey: key, chatBusy: map[string]bool{},
+		setupToken: setupToken, setupTokenFromEnv: setupTokenFromEnv,
 		chatCancel: map[string]context.CancelCauseFunc{}, triggerQ: map[string][]triggeredRun{},
 		triggerActive: map[string]int{}, triggerCfg: map[string]triggerBehavior{},
 		profChatAgents: map[int64]*agent.ChatAgent{},

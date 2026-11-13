@@ -17,13 +17,15 @@
     "setup": {
       "confirmPassword": "パスワードの確認",
       "confirmPlaceholder": "パスワードをもう一度入力してください",
-      "desc": "ARTEX を初めて利用します。アカウントのログインパスワードを設定してください（8文字以上）。",
+      "desc": "ARTEX を初めて利用します。サーバーのログに出た初期設定のトークンを入力し、ログインパスワードを設定してください（8文字以上）。",
       "errorBackend": "バックエンドサービスに接続できません",
       "errorInit": "初期化に失敗しました",
       "errorMismatch": "入力した2つのパスワードが一致しません",
       "errorTooShort": "パスワードは8文字以上にしてください",
       "newPassword": "新しいパスワード",
       "newPasswordPlaceholder": "8文字以上",
+      "setupToken": "初期設定のトークン",
+      "setupTokenPlaceholder": "サーバーのログに出たトークン、または ARTEX_SETUP_TOKEN の値",
       "submit": "パスワードを設定してログイン",
       "submitting": "保存中…",
       "title": "パスワードの初期設定"

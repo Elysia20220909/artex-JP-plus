@@ -27,6 +27,9 @@ import (
 // -ldflags "-X main.version=<tag>". Defaults to "dev" for local builds.
 var version = "dev"
 
+// defaultAddr accepts local connections only; serving other hosts takes an explicit -addr.
+const defaultAddr = "127.0.0.1:8787"
+
 const banner = `
     _    ____ _____ _______  __
    / \  |  _ \_   _| ____\ \/ /
@@ -53,7 +56,7 @@ func main() {
 
 func run() int {
 	var (
-		addr    = flag.String("addr", ":8787", "HTTP listen address")
+		addr    = flag.String("addr", defaultAddr, "HTTP listen address (use :8787 to serve other hosts)")
 		dataDir = flag.String("data", filepath.Join(config.BaseDir(), "data"), "data directory for SQLite stores (default: data/ next to the executable)")
 		proxy   = flag.String("proxy", "127.0.0.1:8788", "traffic recording proxy address (empty to disable)")
 	)
@@ -118,9 +121,10 @@ func run() int {
 		log.Print(locale.T("[config] 防御専用のビルドです。攻撃シミュレーションは -tags offensive のビルドでだけ動きます"))
 	}
 	srv := server.New(ctx, mgr, skillDir, *dataDir, config.BaseDir())
+	srv.AnnounceSetup(*addr)
 	httpSrv := &http.Server{
 		Addr:              *addr,
-		Handler:           srv.Handler(),
+		Handler:           server.HostGuard(srv.Handler(), server.ParseAllowedHosts(os.Getenv("ARTEX_ALLOWED_HOSTS"))),
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 

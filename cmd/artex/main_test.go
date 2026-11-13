@@ -13,6 +13,14 @@ import (
 	"github.com/Autumn-27/artex/agent"
 )
 
+// Before the admin password is set, init needs only the setup token printed in the log; the
+// default listen address keeps other hosts from reaching that window at all.
+func TestDefaultListenAddrIsLoopback(t *testing.T) {
+	if defaultAddr != "127.0.0.1:8787" {
+		t.Errorf("defaultAddr = %q, want 127.0.0.1:8787", defaultAddr)
+	}
+}
+
 func TestShutdownContextPreservesNamedCause(t *testing.T) {
 	signalCtx, signalCancel := context.WithCancel(context.Background())
 	ctx, shutdown := shutdownContext(signalCtx)

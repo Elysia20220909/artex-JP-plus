@@ -16,6 +16,10 @@ if [ ! -s .env.local ] || [ ! -s .local-runtime/jwt.key ]; then
   printf 'Existing .env.local or JWT key is empty; restore it instead of rotating credentials.\n' >&2
   exit 1
 fi
+# The first-run setup page asks for this token; it only matters until the admin password is set.
+if ! grep -q '^ARTEX_SETUP_TOKEN=' .env.local; then
+  printf 'ARTEX_SETUP_TOKEN=%s\n' "$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')" >> .env.local
+fi
 chmod 600 .env.local .local-runtime/jwt.key
 
 set -- --env-file .env.local -f docker-compose.local.yml
@@ -24,3 +28,4 @@ if [ -f .local-runtime/attack-range/bridge/compose.env ]; then
 fi
 docker compose "$@" config --quiet
 docker compose "$@" up -d --build --wait --wait-timeout 180
+printf 'First-run setup token: ARTEX_SETUP_TOKEN in .env.local (needed only until the admin password is set).\n'

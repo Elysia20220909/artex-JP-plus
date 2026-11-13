@@ -46,8 +46,11 @@ func TestAuthInitConcurrent(t *testing.T) {
 CREATE TABLE settings (key text PRIMARY KEY, value text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now())`); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{m: &Manager{pg: &db.DB{DB: store}}, jwtKey: []byte("auth-init-test-key-only")}
+	s := &Server{m: &Manager{pg: &db.DB{DB: store}}, jwtKey: []byte("auth-init-test-key-only"), setupToken: testSetupToken}
 	handler := s.Handler()
+	initBody := func(password string) string {
+		return `{"password":"` + password + `","setup_token":"` + testSetupToken + `"}`
+	}
 	request := func(method, path, body string) *httptest.ResponseRecorder {
 		w := httptest.NewRecorder()
 		handler.ServeHTTP(w, httptest.NewRequest(method, path, strings.NewReader(body)))
@@ -75,7 +78,7 @@ CREATE TABLE settings (key text PRIMARY KEY, value text NOT NULL, updated_at tim
 			for _, password := range []string{"test-password-one", "test-password-two"} {
 				go func() {
 					<-start
-					results <- attempt{password, request("POST", "/api/auth/init", `{"password":"`+password+`"}`)}
+					results <- attempt{password, request("POST", "/api/auth/init", initBody(password))}
 				}()
 			}
 			close(start)
@@ -104,7 +107,7 @@ CREATE TABLE settings (key text PRIMARY KEY, value text NOT NULL, updated_at tim
 			if successes != 1 {
 				t.Fatalf("successful initializations = %d, want 1", successes)
 			}
-			if w := request("POST", "/api/auth/init", `{"password":"test-password-three"}`); w.Code != http.StatusForbidden {
+			if w := request("POST", "/api/auth/init", initBody("test-password-three")); w.Code != http.StatusForbidden {
 				t.Fatalf("already initialized: got %d", w.Code)
 			}
 		})
@@ -115,7 +118,7 @@ CREATE TABLE settings (key text PRIMARY KEY, value text NOT NULL, updated_at tim
 	}
 	for _, w := range []*httptest.ResponseRecorder{
 		request("GET", "/api/auth/status", ""),
-		request("POST", "/api/auth/init", `{"password":"test-password-four"}`),
+		request("POST", "/api/auth/init", initBody("test-password-four")),
 	} {
 		if w.Code != http.StatusInternalServerError || strings.Contains(w.Body.String(), `"token":`) {
 			t.Fatalf("closed database: got status %d", w.Code)

@@ -195,6 +195,7 @@ func TestParseSessionJWTRejectsUnsafeTokens(t *testing.T) {
 // TestAuthFlowHardening exercises the handlers against a real settings table.
 func TestAuthFlowHardening(t *testing.T) {
 	s, handler, store := newAuthTestServer(t)
+	s.setupToken = testSetupToken
 	type reply struct {
 		code  int
 		token string
@@ -240,7 +241,7 @@ func TestAuthFlowHardening(t *testing.T) {
 	}
 	initialize := func(password string) reply {
 		t.Helper()
-		return do("/api/auth/init", "", jsonBody(map[string]string{"password": password}))
+		return do("/api/auth/init", "", jsonBody(map[string]string{"password": password, "setup_token": testSetupToken}))
 	}
 	changePassword := func(token, current, next string) reply {
 		t.Helper()

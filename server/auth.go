@@ -234,7 +234,8 @@ func (s *Server) authStatus(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"initialized": hash != ""})
 }
 
-// POST /api/auth/init — sets the password for the first time; rejected if already set.
+// POST /api/auth/init — sets the password for the first time with the setup token; rejected if
+// already set.
 func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 	pg := s.pg(w)
 	if pg == nil {
@@ -252,9 +253,18 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Password string `json:"password"`
+		Password   string `json:"password"`
+		SetupToken string `json:"setup_token"`
 	}
-	if err := decode(r, &req); err != nil || req.Password == "" {
+	if err := decode(r, &req); err != nil {
+		writeErr(w, 400, authErrBadRequest)
+		return
+	}
+	if !setupTokenMatches(s.setupToken, req.SetupToken) {
+		writeErr(w, 403, authErrSetupToken)
+		return
+	}
+	if req.Password == "" {
 		writeErr(w, 400, authErrPasswordEmpty)
 		return
 	}

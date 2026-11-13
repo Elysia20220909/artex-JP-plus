@@ -66,7 +66,10 @@ log "ビルド完了: $BIN ($(du -h "$BIN" | cut -f1))"
 # 4) サーバー起動（既存プロセスは止める / 外部 LLM env は外す）
 pkill -f "$BIN -addr" 2>/dev/null || true; sleep 1
 log "バックエンド起動 ($HTTP_ADDR)"
+# 初回設定（/api/auth/init）に要るトークン。この起動だけの値で、表示も保存もしない。
+SETUP_TOKEN="$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
 env -u ANTHROPIC_BASE_URL -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u OPENAI_BASE_URL \
+  ARTEX_SETUP_TOKEN="$SETUP_TOKEN" \
   ARTEX_PG_DSN="postgres://postgres@127.0.0.1:$PGPORT/artex?sslmode=disable" \
   ARTEX_SKILL_DIR="$REPO/skills" \
   "$BIN" -addr "$HTTP_ADDR" > "$REPO/.local-runtime/artex.log" 2>&1 &
@@ -87,7 +90,7 @@ if printf '%s' "$STATUS" | grep -q '"initialized":true'; then
 else
   log "管理者パスワードを自動設定（/api/auth/init）"
   RESP="$(curl -s -X POST "$BASE/api/auth/init" -H 'Content-Type: application/json' \
-    -d "{\"password\":\"$ARTEX_ADMIN_PASSWORD\"}")"
+    -d "{\"password\":\"$ARTEX_ADMIN_PASSWORD\",\"setup_token\":\"$SETUP_TOKEN\"}")"
   printf '%s' "$RESP" | grep -q '"token"' || { log "初期化に失敗: $RESP"; exit 1; }
   umask 077; printf 'username=ARTEX\npassword=%s\n' "$ARTEX_ADMIN_PASSWORD" > "$CREDFILE"
   log "管理者を作成し、資格情報を $CREDFILE に保存（600・gitignore 済み）"

@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### First-run setup cannot be claimed, and DNS rebinding is refused
+
+- **First-run setup now needs a token.** Until the admin password is set, `/api/auth/init` succeeds only with the setup token. Set it with `ARTEX_SETUP_TOKEN`; otherwise a new one is generated at each start and printed only to the server log. `./scripts/local-start.sh` writes one to `.env.local`, and `scripts/dev-autosetup.sh` passes one automatically. The setup page has a field for it.
+- **The API answers only to IP addresses and `localhost` as the Host** (against DNS rebinding). **Behind a reverse proxy, set the public name in `ARTEX_ALLOWED_HOSTS` (comma-separated); otherwise the API returns 403.** `X-Forwarded-Host` is not trusted.
+- The backend now listens on `127.0.0.1:8787` by default. Containers pass `-addr :8787` explicitly and are unchanged. Listening beyond loopback before the password is set logs a warning.
+
 ### Public targets can be attacked only once their ownership is verified (RFC 0002, stage 4)
 
 - Allow rules now open a public domain or IP only once its ownership is verified. **This applies to existing tasks' allow rules too: a rule naming a public target stops working until its ownership is verified.** Asset registration, intent creation and connections through the recording proxy are refused.
