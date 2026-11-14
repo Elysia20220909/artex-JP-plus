@@ -1,5 +1,6 @@
 import {
   Activity,
+  BadgeCheck,
   Ban,
   BellRing,
   Bot,
@@ -127,6 +128,7 @@ const allItems: NavGroup[] = [
       { id: "notify", title: "Notifications", url: "/system/notify", icon: BellRing },
       { id: "intercept", title: "Intercept rules", url: "/system/intercept", icon: ShieldAlert },
       { id: "asset-intercept", title: "Asset interception", url: "/system/intercept/assets", icon: Ban },
+      { id: "target-ownership", title: "Target ownership", url: "/system/intercept/ownership", icon: BadgeCheck },
       { id: "approvals", title: "Approvals", url: "/system/intercept/approvals", icon: ClipboardList },
       { id: "logs", title: "Logs", url: "/system/logs", icon: ScrollText },
       { id: "settings", title: "Settings", url: "/system/settings", icon: Settings2 },

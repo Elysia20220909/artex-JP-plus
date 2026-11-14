@@ -173,6 +173,7 @@
       "skills": "スキル",
       "sync": "資産の同期",
       "tasks": "タスク",
+      "target-ownership": "所有の確認",
       "tools": "ツール",
       "traffic": "トラフィック",
       "workspace": "ワークスペース",
@@ -1801,6 +1802,62 @@
       "cidrInvalid": "CIDR の形式が正しくありません。192.168.0.0/16 の形式で入力してください"
     },
     "deleteConfirm": "資産ブロックのルール「{pattern}」を削除しますか？"
+  },
+  "targetOwnershipPage": {
+    "title": "所有の確認",
+    "subtitle": "公開されたドメイン・IP は、ここで所有を確かめたものだけが、タスクの許可ルールで攻撃の対象になります",
+    "intro": "確認を追加すると、置くべき値が表示されます。DNS かファイルに置いてから「確認する」を押してください。確認は 90 日で切れます。プライベートなアドレスや .test などの予約された名前は、確認なしで許可ルールに使えます",
+    "add": "確認を追加",
+    "loading": "読み込み中…",
+    "empty": "所有の確認はまだありません",
+    "colTarget": "対象",
+    "colStatus": "状態",
+    "colChallenge": "置く値",
+    "verify": "確認する",
+    "delete": "削除",
+    "deleteConfirm": "{value} の所有の確認を削除しますか？ 削除すると、この対象への許可ルールはすぐに効かなくなります",
+    "coversSubdomains": "サブドメインまで",
+    "coversHostOnly": "このホストだけ",
+    "kind": {
+      "domain": "ドメイン",
+      "ip": "IP アドレス"
+    },
+    "method": {
+      "dns": "DNS の TXT レコード",
+      "http": "Web サーバーのファイル"
+    },
+    "status": {
+      "verified": "確認済み（{until} まで）",
+      "expired": "期限切れ（{until}）",
+      "unverified": "未確認"
+    },
+    "challenge": {
+      "dnsName": "レコード名",
+      "dnsValue": "TXT の値",
+      "url": "ファイルの URL",
+      "body": "ファイルの中身"
+    },
+    "editor": {
+      "title": "所有の確認を追加",
+      "desc": "所有者であることを確かめる値を発行します。発行しただけでは許可されません",
+      "kind": "対象の種類",
+      "value": "対象",
+      "valueHint": "ポートやパスは付けずに入力します",
+      "method": "確かめ方",
+      "hintDns": "指定した名前に TXT レコードを置きます。確かめると、サブドメインもまとめて許可ルールに使えます",
+      "hintHttp": "Web サーバーの決まった場所にファイルを置きます。確かめられるのは、そのホストだけです。IP アドレスはこの方法だけです",
+      "cancel": "キャンセル",
+      "creating": "発行中…",
+      "create": "発行する"
+    },
+    "toast": {
+      "loadFailed": "所有の確認を読み込めませんでした",
+      "valueRequired": "対象を入力してください",
+      "created": "確認用の値を発行しました",
+      "verified": "{value} の所有を確かめました",
+      "verifyFailed": "{value} の所有を確かめられませんでした。理由は一覧に表示します",
+      "deleted": "所有の確認を削除しました"
+    }
   },
   "scopeEditor": {
     "defaultLabel": "資産の範囲",
