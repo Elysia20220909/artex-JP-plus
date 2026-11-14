@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### Safer development setup without Docker
+
+- `scripts/dev-autosetup.sh` was rebuilt ([guide, Japanese](docs/dev-autosetup.md)). PostgreSQL listens on loopback only and requires SCRAM authentication, and the app connects with a dedicated, unprivileged role. It no longer uses `su`, `chown -R` or kills processes by name, and runs as a normal user.
+- The admin password and tokens are no longer printed. Credentials are stored under `.local-runtime/dev-autosetup/` with mode 600 and are kept across reruns. The first-run setup token is passed automatically.
+- **The old `/tmp/pgtest/data` database (reachable without a password) is not migrated or deleted automatically.** Move it by following the guide if you need it. Python 3.10 or later is required.
+
 ### First-run setup cannot be claimed, and DNS rebinding is refused
 
 - **First-run setup now needs a token.** Until the admin password is set, `/api/auth/init` succeeds only with the setup token. Set it with `ARTEX_SETUP_TOKEN`; otherwise a new one is generated at each start and printed only to the server log. `./scripts/local-start.sh` writes one to `.env.local`, and `scripts/dev-autosetup.sh` passes one automatically. The setup page has a field for it.
