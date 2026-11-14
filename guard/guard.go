@@ -43,8 +43,9 @@ type Guard struct {
 	interceptor *intercept.Interceptor // optional; nil disables user-configured rules
 }
 
-// New creates a Guard without user-configured intercept rules (used for pentest
-// tasks where the Interceptor is not yet available).
+// New creates a Guard without user-configured intercept rules: only the fixed Tor
+// floor applies. Tasks and chats use NewWithInterceptor; this is the fallback for a
+// session that was given no guard, and for tests.
 func New() *Guard { return newGuard(nil) }
 
 // NewWithInterceptor creates a Guard with user-configured intercept rules.
@@ -60,23 +61,6 @@ func newGuard(ic *intercept.Interceptor) *Guard {
 
 // Hooks returns the hook registry to attach to an agent session.
 func (g *Guard) Hooks() *hook.Registry { return g.reg }
-
-// FloorHooks は、固定の床（Tor の拒否）だけを評価するフックを返す。DB の遮断ルールや
-// ツールの有効/無効は評価しない。planner・main agent のように、これまで guard を
-// 通していなかったセッションに付ける。それらの役割に遮断ルールまで新しく掛けて
-// 動作を変えることなく、床だけはどの役割でも外れないようにするためである。
-// 拒否はこの Guard の監査ログに残る。
-func (g *Guard) FloorHooks() *hook.Registry {
-	reg := hook.NewRegistry()
-	reg.On(hook.PreToolUse, func(_ context.Context, ev hook.Event) hook.Result {
-		cmd := shellCommand(ev)
-		if reason, blocked := torFloor(ev.ToolName, cmd, ev.Input); blocked {
-			return g.block(ev.ToolName, systemBlockMessage(reason), cmd)
-		}
-		return hook.Result{}
-	})
-	return reg
-}
 
 func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 	// Extract the shell-command surface for the audit log: Bash + the interactive-shell

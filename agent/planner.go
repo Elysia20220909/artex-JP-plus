@@ -22,7 +22,7 @@ import (
 // assets, judges whether the task goal is met, and emits 0..N exploration intents
 // into the frontier. It is the sole intent generator.
 type Planner struct {
-	guard             *guard.Guard // 固定の床（Tor の拒否）の記録先。nil でも床は掛かる
+	guard             *guard.Guard // 承認ゲート。nil でも Tor の拒否だけは掛かる（gateHooks）
 	findingRecorder   FindingRecorder
 	prov              llm.Provider
 	model             string
@@ -56,8 +56,8 @@ func NewPlanner(prov llm.Provider, model, workDir string, tx *transcript.Store, 
 
 func (p *Planner) SetCompactionWindowResolver(fn func() int) { p.windowFn = fn }
 
-// SetGuard は、固定の床（Tor の拒否）の拒否を記録する Guard を渡す。渡さなくても
-// 床そのものは必ず掛かる（floorHooks）。
+// SetGuard は、planner のツール呼び出しを通す承認ゲートを渡す。渡さなくても
+// Tor の拒否は必ず掛かる（gateHooks）。
 func (p *Planner) SetGuard(g *guard.Guard) { p.guard = g }
 
 // SetCompactor wires the cold-node compactor (cold-digest §7). Called each
@@ -380,6 +380,7 @@ func (p *Planner) Plan(ctx context.Context, taskID int64, as *db.AssetStore, ts 
 	// 资产覆盖度功能关闭时剔除 add_task_scope/list_untested_assets（不入 prompt）。
 	base := append(tsx.DropCoverageTools(tsx.PlannerTools()), actool.DefaultTools()...)
 	ctx = WithRunInfo(ctx, RunInfo{TaskID: taskID, ExplorationID: explorationID(ts)})
+	ctx = gateContext(ctx, taskID, "planner", emit)
 	tools, def, cleanup := AugmentTools(ctx, "planner", base)
 	defer cleanup()
 	// 关键态势（刚完成的意图 + 预取的完整图）改放【本轮 user 输入】(见下方 input)，system
@@ -443,7 +444,7 @@ func (p *Planner) Plan(ctx context.Context, taskID int64, as *db.AssetStore, ts 
 		Settlement:   settle,
 		NonStreaming: p.nonStreaming(), // 该 profile 选非流式时走 Provider.Complete
 		MaxTokens:    p.maxTokens(),    // 0 = 不发上限,由服务端默认值决定
-		Hooks:        floorHooks(p.guard),
+		Hooks:        gateHooks(p.guard),
 	}
 	if p.tx != nil { // persist raw LLM conversation; one accumulating file per task's planner
 		opts.Transcript = p.tx
