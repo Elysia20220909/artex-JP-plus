@@ -41,6 +41,7 @@ func TestInterceptMessagesLocalized(t *testing.T) {
 		{"reasonApprovalTimeout", reasonApprovalTimeout},
 		{"reasonManualDeny", reasonManualDeny},
 		{"reasonManualAllow", reasonManualAllow},
+		{"msgRulesUnreadable", msgRulesUnreadable},
 		{"ErrAlreadyDecided", ErrAlreadyDecided.Error()},
 	} {
 		assertKorean(t, c.name, c.s)

@@ -12,10 +12,12 @@
 package intercept
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"regexp"
 	"strconv"
 	"strings"
@@ -40,6 +42,7 @@ var (
 	reasonApprovalTimeout      = locale.T("承認がタイムアウトしたため、タイムアウトポリシーに従って処理します")
 	reasonManualDeny           = locale.T("人が実行を拒否しました")
 	reasonManualAllow          = locale.T("人が実行を許可しました")
+	msgRulesUnreadable         = locale.T("遮断ルールを読み込めないため、実行できません。プラットフォーム側の問題であり、対象側の防御ではありません")
 )
 
 // ctxKey is the unexported context key type to avoid collisions.
@@ -179,12 +182,36 @@ func (i *Interceptor) Invalidate() {
 	i.mu.Unlock()
 }
 
+// loadLocked fills both caches. It fails closed: what it cannot read or compile is an error (the
+// caller then refuses the call), never an empty rule list. The enabled-tools set is loaded first
+// so a rule error stops only the gated tools.
 func (i *Interceptor) loadLocked() error {
+	// Enabled-tools set from settings, falling back to the hard-coded defaults.
+	val, ok, err := i.db.GetSetting("intercept_enabled_tools")
+	if err != nil {
+		return err
+	}
+	names := defaultEnabledTools
+	if ok {
+		var saved []string
+		if err := json.Unmarshal([]byte(val), &saved); err != nil {
+			// A corrupt value must not switch the gate off for every tool.
+			log.Printf("[intercept] intercept_enabled_tools is not valid JSON; using the default tool set: %v", err)
+		} else {
+			names = saved
+		}
+	}
+	enabled := make(map[string]bool, len(names))
+	for _, n := range names {
+		enabled[n] = true
+	}
+	i.enabledTools = enabled
+
 	rules, err := i.db.ListInterceptRules()
 	if err != nil {
 		return err
 	}
-	var out []compiledRule
+	out := []compiledRule{} // non-nil: "loaded, no rules" is cached too
 	for _, r := range rules {
 		if !r.Enabled {
 			continue
@@ -193,34 +220,20 @@ func (i *Interceptor) loadLocked() error {
 		if r.MatchType == "regex" {
 			re, err := regexp.Compile(r.Pattern)
 			if err != nil {
-				continue // skip rules with bad regex rather than crashing
+				if r.Action == "allow" {
+					// Dropping an allow rule cannot open anything.
+					log.Printf("[intercept] skipping allow rule %q (#%d): bad regex: %v", r.Name, r.ID, err)
+					continue
+				}
+				// A deny/ask rule that silently stopped matching would open what it guards.
+				log.Printf("[intercept] rule %q (#%d) has a bad regex; gated tools are refused until it is fixed or disabled: %v", r.Name, r.ID, err)
+				return fmt.Errorf("intercept rule %q (#%d): %w", r.Name, r.ID, err)
 			}
 			cr.re = re
 		}
 		out = append(out, cr)
 	}
 	i.cached = out
-
-	// Load enabled-tools set from settings, falling back to hard-coded defaults.
-	val, ok, _ := i.db.GetSetting("intercept_enabled_tools")
-	if !ok {
-		m := make(map[string]bool, len(defaultEnabledTools))
-		for _, n := range defaultEnabledTools {
-			m[n] = true
-		}
-		i.enabledTools = m
-	} else {
-		var names []string
-		if json.Unmarshal([]byte(val), &names) != nil {
-			i.enabledTools = map[string]bool{}
-		} else {
-			m := make(map[string]bool, len(names))
-			for _, n := range names {
-				m[n] = true
-			}
-			i.enabledTools = m
-		}
-	}
 	return nil
 }
 
@@ -259,7 +272,10 @@ func (i *Interceptor) IsToolEnabled(name string) bool {
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	if i.enabledTools == nil {
-		_ = i.loadLocked()
+		_ = i.loadLocked() // a rule error leaves the set loaded; Match reports that error
+		if i.enabledTools == nil {
+			return true // the set itself is unreadable: keep the tool in the gate, where Match refuses it
+		}
 	}
 	return i.enabledTools[name]
 }
@@ -521,14 +537,19 @@ func judgeActionLabel(action string) string {
 
 // Match evaluates the rule list (priority DESC) against a tool call.
 // Returns (Decision, true) for the first matching enabled rule, or
-// (Decision{}, false) if no rule matches.
+// (Decision{}, false) if no rule matches. Rules that cannot be read are a deny, not "no match":
+// a gate that cannot judge must refuse.
 func (i *Interceptor) Match(toolName string, input []byte) (Decision, bool) {
 	rules, err := i.rules()
-	if err != nil || len(rules) == 0 {
+	if err != nil {
+		return Decision{Action: "deny", Message: msgRulesUnreadable}, true
+	}
+	if len(rules) == 0 {
 		return Decision{}, false
 	}
+	forms := inputForms(input)
 	for _, r := range rules {
-		if ruleMatches(r, toolName, input) {
+		if ruleMatches(r, toolName, forms) {
 			msg := r.Message
 			if msg == "" {
 				msg = defaultMessage(r.Action, r.Name)
@@ -548,20 +569,64 @@ func (i *Interceptor) Match(toolName string, input []byte) (Decision, bool) {
 	return Decision{}, false
 }
 
-func ruleMatches(r compiledRule, toolName string, input []byte) bool {
-	var subject string
+// inputForms returns the texts a tool_input rule is tried against: the raw JSON as the model
+// sent it, the same JSON re-encoded without \u escapes, and every string value inside it. The
+// model chooses how to spell its JSON, so judging only the raw text lets "rm" pass a rule
+// written for "rm". Input that is not JSON is judged as raw text only.
+//
+// shortcut: this undoes JSON spelling only. Shell-level rewrites of a command (quoting, variables,
+// splitting it across shell_send calls) still pass pattern rules; closing that needs the command
+// to run somewhere it cannot do harm, not a better pattern.
+func inputForms(input []byte) []string {
+	forms := []string{string(input)}
+	var v any
+	if json.Unmarshal(input, &v) != nil {
+		return forms
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if enc.Encode(v) == nil {
+		forms = append(forms, strings.TrimSpace(buf.String()))
+	}
+	var walk func(any)
+	walk = func(x any) {
+		switch t := x.(type) {
+		case string:
+			forms = append(forms, t)
+		case []any:
+			for _, e := range t {
+				walk(e)
+			}
+		case map[string]any:
+			for _, e := range t {
+				walk(e)
+			}
+		}
+	}
+	walk(v)
+	return forms
+}
+
+// ruleMatches reports whether r matches the tool call. forms is inputForms of the call's input.
+func ruleMatches(r compiledRule, toolName string, forms []string) bool {
 	switch r.MatchTarget {
 	case "tool_name":
-		subject = toolName
+		forms = []string{toolName}
 	case "tool_input":
-		subject = string(input)
 	default:
 		return false
 	}
-	if r.MatchType == "regex" {
-		return r.re != nil && r.re.MatchString(subject)
+	for _, subject := range forms {
+		if r.MatchType == "regex" {
+			if r.re != nil && r.re.MatchString(subject) {
+				return true
+			}
+		} else if strings.Contains(subject, r.Pattern) {
+			return true
+		}
 	}
-	return strings.Contains(subject, r.Pattern)
+	return false
 }
 
 func defaultMessage(action, name string) string {
