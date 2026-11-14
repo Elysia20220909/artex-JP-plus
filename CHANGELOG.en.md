@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### Intercept rules are no longer bypassed by escapes or by a failed load
+
+- Rules that match the tool input now also catch commands written with JSON `\u` escapes. Besides the raw JSON, they are tried against the unescaped form and each string value inside it. Everything that matched before still matches.
+- **When the rules or their settings cannot be read, the call is refused instead of allowed.** If the rules cannot be read, gated tools (such as `Bash`) are refused. A corrupt enabled-tools setting falls back to the default set. A deny or ask rule whose regex does not compile makes gated tools refuse until it is fixed or disabled (the server log names the rule; saving such a rule from the UI is still rejected up front).
+- Limit: rewriting a command at the shell level (quoting, variables, splitting it across sends) is not something pattern rules can stop.
+
 ### Safer development setup without Docker
 
 - `scripts/dev-autosetup.sh` was rebuilt ([guide, Japanese](docs/dev-autosetup.md)). PostgreSQL listens on loopback only and requires SCRAM authentication, and the app connects with a dedicated, unprivileged role. It no longer uses `su`, `chown -R` or kills processes by name, and runs as a normal user.
