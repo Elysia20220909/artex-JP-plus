@@ -1,10 +1,13 @@
 # タグ v* を push すると、画面のワンクリックアップデートが受け取れる GitHub Release を作る。
 # 参照先は selfupdate.Repo（Elysia20220909/artex-JP-plus）。上流 Autumn-27/artex には出さない。
-# /releases/latest はドラフトとプリリリースを無視するため、ここは通常のリリースとして公開する。
+# ここでは下書きまでを作る。管理者が手元で scripts/sign-release.sh を実行すると、
+# SHA256SUMS.sig（Ed25519 の署名）が付いて公開され、/releases/latest に出る。
+# 署名のないリリースを、アプリは受け取らない（selfupdate/signature.go）。
 #
 # 資産名は build.sh と selfupdate.AssetName で揃える:
 #   artex-<version>-<os>-<arch>.zip   version はタグ先頭の v を除いたもの
 #   SHA256SUMS                        sha256sum 形式。zip のファイル名が鍵
+#   SHA256SUMS.sig                    署名。このワークフローは作らない（秘密鍵を GitHub に置かないため）
 name: release
 
 on:
@@ -32,6 +35,15 @@ jobs:
         run: |
           if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
             echo 'Expected a stable release tag in vMAJOR.MINOR.PATCH format.' >&2
+            exit 1
+          fi
+
+      # レビューを通っていないブランチのコミットにタグを打っても、リリースにしない。
+      - name: Require the tagged commit to be on main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then
+            echo 'The tagged commit is not on main.' >&2
             exit 1
           fi
 
@@ -133,14 +145,14 @@ jobs:
                   require(archive.testzip() is None, f"Corrupt ZIP entry in {name}")
           PY
 
-      - name: Publish GitHub Release
+      - name: Create draft GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           set -eu
           version="${TAG#v}"
-          # プリリリースにもドラフトにもしない。そうしないと /releases/latest が 404 のままになる。
+          # 下書きで作る。署名して公開するのは scripts/sign-release.sh である。
           notes=$(printf '%s\n' \
             "ARTEX JP plus ${TAG}" \
             "" \
@@ -148,9 +160,11 @@ jobs:
             "" \
             "- artex-<version>-<os>-<arch>.zip（version はタグ先頭の v を除いたもの。例: ${TAG} → artex-${version}-linux-amd64.zip）" \
             "- SHA256SUMS（sha256sum 形式。各 zip のファイル名とダイジェスト）" \
+            "- SHA256SUMS.sig（SHA256SUMS に対する Ed25519 の署名。公開の前に付く）" \
             "" \
             "公開先: https://github.com/Elysia20220909/artex-JP-plus/releases")
           gh release create "${TAG}" dist/*.zip dist/SHA256SUMS \
             --title "${TAG}" \
+            --draft \
             --verify-tag \
             --notes "${notes}"
