@@ -19,6 +19,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - **When the rules or their settings cannot be read, the call is refused instead of allowed.** If the rules cannot be read, gated tools (such as `Bash`) are refused. A corrupt enabled-tools setting falls back to the default set. A deny or ask rule whose regex does not compile makes gated tools refuse until it is fixed or disabled (the server log names the rule; saving such a rule from the UI is still rejected up front).
 - Limit: rewriting a command at the shell level (quoting, variables, splitting it across sends) is not something pattern rules can stop.
 
+### The agent's shell no longer receives the server's secrets
+
+- The agent's `Bash` and interactive shells, and user-defined scripts, no longer inherit the server's own secrets through the environment: variables starting with `ARTEX_`, `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `PGPASSWORD`, `DATABASE_URL`, and any name ending in `_API_KEY`, `_TOKEN`, `_SECRET` or `_PASSWORD`. This keeps the database DSN and API keys out of `env` output, and so out of the LLM context and the records.
+- **If you pass keys to scanning tools through the environment (for example `SHODAN_API_KEY`), list their names in `ARTEX_AGENT_ENV_KEEP` (comma separated). Otherwise they are empty inside the shell.** Variables starting with `ARTEX_` are never passed, even when listed.
+- Limit: this is not containment. The shell runs as the same OS user as the server and can still read config files and process information. MCP server processes are not covered.
+
 ### Safer development setup without Docker
 
 - `scripts/dev-autosetup.sh` was rebuilt ([guide, Japanese](docs/dev-autosetup.md)). PostgreSQL listens on loopback only and requires SCRAM authentication, and the app connects with a dedicated, unprivileged role. It no longer uses `su`, `chown -R` or kills processes by name, and runs as a normal user.

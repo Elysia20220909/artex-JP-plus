@@ -185,3 +185,22 @@ func TestHTTPToolTruncatesLargeBody(t *testing.T) {
 		t.Fatalf("oversized http body was not truncated: len=%d", len(out))
 	}
 }
+
+// 利用者定義のスクリプトは、サーバー自身の秘密（DB の接続文字列など）を環境変数で受け取らない。
+func TestExecPythonDoesNotInheritServerSecrets(t *testing.T) {
+	interp, err := exec.LookPath("python3")
+	if err != nil {
+		t.Skip("python3 unavailable")
+	}
+	t.Setenv("ARTEX_PG_DSN", "review-marker-not-a-real-dsn")
+	code := `import os
+print("dsn=[" + os.environ.get("ARTEX_PG_DSN","") + "] path_set=" + str(bool(os.environ.get("PATH"))))
+`
+	out, err := execPython(context.Background(), interp, "test", code, nil, t.TempDir(), nil, 10*time.Second)
+	if err != nil {
+		t.Fatalf("execPython error: %v", err)
+	}
+	if !strings.Contains(out, "dsn=[] path_set=True") {
+		t.Errorf("the script must see PATH but not ARTEX_PG_DSN:\n%s", out)
+	}
+}

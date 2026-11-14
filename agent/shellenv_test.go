@@ -1,0 +1,83 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	actool "github.com/Autumn-27/norma/tool"
+)
+
+// runShell は、エージェントの Bash ツールを shellEnv の環境で実際に動かし、出力を返す。
+func runShell(t *testing.T, command string) string {
+	t.Helper()
+	in, _ := json.Marshal(map[string]string{"command": command})
+	res, err := actool.NewBash().Call(context.Background(), in,
+		&actool.ToolContext{WorkingDir: t.TempDir(), Env: shellEnv("", "")})
+	if err != nil {
+		t.Fatalf("Bash tool: %v", err)
+	}
+	out, _ := json.Marshal(res)
+	if !strings.Contains(string(out), "done") {
+		t.Fatalf("Bash tool did not run the command: %s", out)
+	}
+	return string(out)
+}
+
+// エージェントのシェルは、サーバー自身の秘密（DB の接続文字列、API キーなど）を受け取らない。
+func TestShellEnvHidesServerSecrets(t *testing.T) {
+	const marker = "shellenv-marker-not-a-real-secret"
+	for _, k := range []string{"ARTEX_PG_DSN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "PGPASSWORD", "DATABASE_URL", "SOME_SERVICE_TOKEN", "SOME_CLIENT_SECRET", "SOME_DB_PASSWORD"} {
+		t.Setenv(k, marker)
+	}
+	if out := runShell(t, "env; echo done"); strings.Contains(out, marker) {
+		t.Error("the agent's shell can read a server secret from its environment")
+	}
+}
+
+// 秘密でない変数はそのまま届く。PATH が無いと、診断ツールを起動できない。
+func TestShellEnvKeepsOrdinaryVariables(t *testing.T) {
+	t.Setenv("SHELLENV_ORDINARY", "ordinary-value")
+	out := runShell(t, `echo "[$SHELLENV_ORDINARY]"; test -n "$PATH" && echo done`)
+	if !strings.Contains(out, "[ordinary-value]") {
+		t.Errorf("an ordinary variable must reach the shell: %s", out)
+	}
+}
+
+// 運用者が診断ツール用に置いたキーは、ARTEX_AGENT_ENV_KEEP に名前を挙げれば届く。
+func TestShellEnvKeepList(t *testing.T) {
+	t.Setenv("SHODAN_API_KEY", "kept-value")
+	t.Setenv("OTHER_API_KEY", "dropped-value")
+	t.Setenv("ARTEX_AGENT_ENV_KEEP", " shodan_api_key , ARTEX_PG_DSN")
+	t.Setenv("ARTEX_PG_DSN", "dsn-value")
+	out := runShell(t, "env; echo done")
+	if !strings.Contains(out, "kept-value") {
+		t.Error("a key named in ARTEX_AGENT_ENV_KEEP must reach the shell")
+	}
+	if strings.Contains(out, "dropped-value") {
+		t.Error("a key not named in ARTEX_AGENT_ENV_KEEP must stay hidden")
+	}
+	if strings.Contains(out, "dsn-value") {
+		t.Error("ARTEX_ variables must stay hidden even when named in the keep list")
+	}
+}
+
+// プロキシの変数は今までどおり入り、秘密を空にする指定より後ろに来る。
+func TestShellEnvKeepsProxyVariables(t *testing.T) {
+	t.Setenv("ARTEX_PG_DSN", "dsn-value")
+	env := shellEnv("http://127.0.0.1:8788", "/data/ca.pem")
+	for _, want := range []string{"ARTEX_PG_DSN=", "HTTP_PROXY=http://127.0.0.1:8788", "SSL_CERT_FILE=/data/ca.pem"} {
+		if !slices.Contains(env, want) {
+			t.Errorf("shellEnv is missing %q", want)
+		}
+	}
+}
+
+func TestWithoutSecrets(t *testing.T) {
+	got := WithoutSecrets([]string{"PATH=/bin", "ARTEX_PG_DSN=x", "artex_setup_token=x", "GITHUB_TOKEN=x", "HOME=/h", "malformed"})
+	if want := []string{"PATH=/bin", "HOME=/h", "malformed"}; !slices.Equal(got, want) {
+		t.Errorf("WithoutSecrets = %v, want %v", got, want)
+	}
+}

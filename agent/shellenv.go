@@ -1,0 +1,81 @@
+package agent
+
+import (
+	"os"
+	"strings"
+)
+
+// エージェントのシェルに渡さない環境変数の決め方。サーバー自身の設定（ARTEX_*）と、
+// 名前から秘密と分かるものを対象にする。
+//
+// shortcut: これは「env の出力に秘密が混ざって LLM の文脈や記録へ流れる」ことを防ぐだけで、
+// 封じ込めではない。シェルはサーバーと同じ OS ユーザーで動くので、/proc や設定ファイルは
+// 読める。分離が要るなら RFC 0002 段階 3（別コンテナでの実行）へ進む。
+var (
+	secretEnvNames    = []string{"ANTHROPIC_API_KEY", "OPENAI_API_KEY", "PGPASSWORD", "DATABASE_URL"}
+	secretEnvSuffixes = []string{"_API_KEY", "_TOKEN", "_SECRET", "_PASSWORD"}
+)
+
+// agentEnvKeepVar は、運用者が診断ツール用に置いたキー（SHODAN_API_KEY など）を
+// シェルへ通すための、カンマ区切りの名前の一覧である。ARTEX_* は挙げても通さない。
+const agentEnvKeepVar = "ARTEX_AGENT_ENV_KEEP"
+
+func secretEnvKey(key string, keep map[string]bool) bool {
+	k := strings.ToUpper(key)
+	if strings.HasPrefix(k, "ARTEX_") {
+		return true
+	}
+	if keep[k] {
+		return false
+	}
+	for _, n := range secretEnvNames {
+		if k == n {
+			return true
+		}
+	}
+	for _, s := range secretEnvSuffixes {
+		if strings.HasSuffix(k, s) {
+			return true
+		}
+	}
+	return false
+}
+
+func envKeepList() map[string]bool {
+	keep := map[string]bool{}
+	for _, n := range strings.Split(os.Getenv(agentEnvKeepVar), ",") {
+		if n = strings.ToUpper(strings.TrimSpace(n)); n != "" {
+			keep[n] = true
+		}
+	}
+	return keep
+}
+
+// WithoutSecrets は、env（"KEY=value" の並び）から秘密の変数を除いて返す。
+// 子プロセスの環境を自分で組み立てる呼び出し元（利用者定義ツール）が使う。
+func WithoutSecrets(env []string) []string {
+	keep := envKeepList()
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		if k, _, ok := strings.Cut(kv, "="); ok && secretEnvKey(k, keep) {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
+// shellEnv は、エージェントの Bash・対話シェルに渡す追加の環境変数を返す：サーバーの
+// 秘密を空にする指定と、プロキシの変数（proxyEnv）。norma は子プロセスの環境を
+// os.Environ() から作り、ここで返した変数で上書きする。変数を消す手段は無いので、
+// 秘密は "KEY=" で空にする（名前は残るが、値は渡らない）。
+func shellEnv(proxyAddr, caCert string) []string {
+	keep := envKeepList()
+	var out []string
+	for _, kv := range os.Environ() {
+		if k, _, ok := strings.Cut(kv, "="); ok && k != "" && secretEnvKey(k, keep) {
+			out = append(out, k+"=")
+		}
+	}
+	return append(out, proxyEnv(proxyAddr, caCert)...)
+}
