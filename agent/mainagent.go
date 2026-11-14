@@ -19,7 +19,7 @@ import (
 // (→planner) or direct high-priority intents (→frontier). It does NOT run the
 // autonomous intent-generation loop (that is the planner's job).
 type MainAgent struct {
-	guard           *guard.Guard // 固定の床（Tor の拒否）の記録先。nil でも床は掛かる
+	guard           *guard.Guard // 承認ゲート。nil でも Tor の拒否だけは掛かる（gateHooks）
 	findingRecorder FindingRecorder
 	prov            llm.Provider
 	model           string
@@ -65,8 +65,8 @@ func NewMainAgent(prov llm.Provider, model, workDir string, tx *transcript.Store
 
 func (m *MainAgent) SetCompactionWindowResolver(fn func() int) { m.windowFn = fn }
 
-// SetGuard は、固定の床（Tor の拒否）の拒否を記録する Guard を渡す。渡さなくても
-// 床そのものは必ず掛かる（floorHooks）。
+// SetGuard は、main agent のツール呼び出しを通す承認ゲートを渡す。渡さなくても
+// Tor の拒否は必ず掛かる（gateHooks）。
 func (m *MainAgent) SetGuard(g *guard.Guard) { m.guard = g }
 
 func (m *MainAgent) compactionWindow() int {
@@ -132,6 +132,7 @@ func (m *MainAgent) Chat(ctx context.Context, taskID int64, mainSeg int, as *db.
 	// 资产覆盖度功能关闭时剔除 add_task_scope/list_untested_assets（不入 prompt）。
 	base := append(tsx.DropCoverageTools(tsx.MainAgentTools()), actool.DefaultTools()...)
 	ctx = WithRunInfo(ctx, RunInfo{TaskID: taskID, ExplorationID: explorationID(ts)})
+	ctx = gateContext(ctx, taskID, "mainagent", emit)
 	tools, def, cleanup := AugmentTools(ctx, "mainagent", base)
 	defer cleanup()
 	// 本任务的工作目录 <workDir>/tasks/<taskID>，先建好。
@@ -169,7 +170,7 @@ func (m *MainAgent) Chat(ctx context.Context, taskID int64, mainSeg int, as *db.
 		Settlement:   wrapupSettlement("mainagent", nil),
 		NonStreaming: m.nonStreaming(), // 该 profile 选非流式时走 Provider.Complete
 		MaxTokens:    m.maxTokens(),    // 0 = 不发上限,由服务端默认值决定
-		Hooks:        floorHooks(m.guard),
+		Hooks:        gateHooks(m.guard),
 	}
 	if m.tx != nil { // persist raw human↔AI conversation; one accumulating file per segment
 		opts.Transcript = m.tx

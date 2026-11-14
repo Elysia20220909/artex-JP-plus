@@ -127,28 +127,3 @@ func TestTorFloorAllowsOrdinaryWork(t *testing.T) {
 		}
 	}
 }
-
-// FloorHooks は床だけを評価する。planner・main agent 用で、拒否は同じ監査ログに残り、
-// 許可した呼び出しは記録しない（遮断ルールも評価しない）。
-func TestFloorHooksOnlyEnforceTheTorFloor(t *testing.T) {
-	g := New()
-	h := g.FloorHooks()
-	run := func(tool string, input map[string]string) bool {
-		raw, _ := json.Marshal(input)
-		b, _, _ := h.PreToolUse(context.Background(), tool, raw)
-		return b
-	}
-	if !run("Bash", map[string]string{"command": "torsocks curl https://acme.com/"}) {
-		t.Error("FloorHooks must block a Tor command")
-	}
-	if !run("WebFetch", map[string]string{"url": "http://abcdefghijklmnop.onion/"}) {
-		t.Error("FloorHooks must block an .onion fetch")
-	}
-	if run("Bash", map[string]string{"command": "curl https://acme.com/"}) {
-		t.Error("FloorHooks must allow ordinary commands")
-	}
-	audit := g.Audit()
-	if len(audit) != 2 || audit[0].Action != "block" || audit[1].Action != "block" {
-		t.Errorf("audit = %+v, want exactly the two block rows", audit)
-	}
-}

@@ -8,6 +8,11 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### The planner and the main agent go through the approval gate
+
+- Tool calls from the planner and the main agent now pass the same approval gate as the worker and chat (intercept rules, LLM judge). Until now only the Tor refusal applied to them, so deny rules did not cover the same `Bash` tool.
+- **When an ask rule matches, the planner waits for the decision and the task's planning does not advance meanwhile.** The request shows up in the task view and in the approvals list. With the LLM judge enabled, planner and main-agent calls are judged too.
+
 ### Intercept rules are no longer bypassed by escapes or by a failed load
 
 - Rules that match the tool input now also catch commands written with JSON `\u` escapes. Besides the raw JSON, they are tried against the unescaped form and each string value inside it. Everything that matched before still matches.
