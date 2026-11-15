@@ -7,11 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 
+	"github.com/Autumn-27/artex/runner"
 	"github.com/Autumn-27/artex/torpolicy"
 )
 
@@ -19,10 +21,12 @@ import (
 // (TaskProxyAddr); the proxy asks the gate about every host such a request wants to reach and
 // refuses before any connection is made. Requests without a credential — the chat agent, the
 // browser MCP server, a person using the proxy by hand — are not judged by the task gate.
+// From the command runner's network (RFC 0004) a request without a credential is refused: there,
+// everything must be judged.
 // Tor hidden services (.onion) are refused for every request, with or without a credential.
 //
 // This stops tools that follow the proxy environment. A tool that ignores it, or raw sockets,
-// is not stopped here; that needs the network-level limit of stage 3.
+// is not stopped here; the runner's network, which has no other way out, stops those.
 
 const taskProxyUserPrefix = "task-"
 
@@ -69,6 +73,9 @@ func (t *Traffic) authorize(res http.ResponseWriter, req *http.Request) (bool, e
 		return refuse("Tor 隐藏服务(.onion)不允许访问")
 	}
 	if !tagged {
+		if t.sandbox != nil && runner.InSandbox(req.RemoteAddr, t.sandbox) {
+			return refuse("来自命令运行器的连接必须携带任务的代理凭据（不属于任务的会话不能访问外部）")
+		}
 		return true, nil
 	}
 	taskID, err := strconv.ParseInt(strings.TrimPrefix(user, taskProxyUserPrefix), 10, 64)
@@ -84,3 +91,6 @@ func (t *Traffic) authorize(res http.ResponseWriter, req *http.Request) (bool, e
 	}
 	return true, nil
 }
+
+// SetSandboxNet names the network the command runner is on (RFC 0004). Call it before Start.
+func (t *Traffic) SetSandboxNet(n *net.IPNet) { t.sandbox = n }

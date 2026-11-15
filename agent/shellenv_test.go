@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Autumn-27/artex/runner"
 	actool "github.com/Autumn-27/norma/tool"
 )
 
@@ -79,5 +80,18 @@ func TestWithoutSecrets(t *testing.T) {
 	got := WithoutSecrets([]string{"PATH=/bin", "ARTEX_PG_DSN=x", "artex_setup_token=x", "GITHUB_TOKEN=x", "HOME=/h", "malformed"})
 	if want := []string{"PATH=/bin", "HOME=/h", "malformed"}; !slices.Equal(got, want) {
 		t.Errorf("WithoutSecrets = %v, want %v", got, want)
+	}
+}
+
+// ランナーの場所は秘密ではない。bash の名前で置いた中継が読むので、シェルにも、
+// 自分で環境を組み立てる呼び出し元にも残す（RFC 0004）。消すと、すべてのコマンドが
+// 「ランナーが設定されていません」で失敗する。
+func TestRunnerAddrReachesTheShell(t *testing.T) {
+	t.Setenv(runner.AddrVar, "runner:8790")
+	if _, blanked := SecretBlanks()[runner.AddrVar]; blanked {
+		t.Errorf("%s is blanked for the shell", runner.AddrVar)
+	}
+	if got := WithoutSecrets([]string{runner.AddrVar + "=runner:8790"}); len(got) != 1 {
+		t.Errorf("%s is dropped from a child's environment", runner.AddrVar)
 	}
 }

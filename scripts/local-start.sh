@@ -9,6 +9,11 @@ if [ ! -e .env.local ]; then
   printf 'POSTGRES_PASSWORD=%s\n' "$password" > .env.local
 fi
 mkdir -p .local-runtime data
+# ARTEX_OFFENSIVE=1: the attack-simulation build. Agent commands run in a second container that
+# sees only these folders (RFC 0004). Made here so that they belong to this user, not to root.
+if [ "${ARTEX_OFFENSIVE:-}" = 1 ]; then
+  mkdir -p data/tasks data/sessions data/.tools data/runner-ca
+fi
 if [ ! -e .local-runtime/jwt.key ]; then
   od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > .local-runtime/jwt.key
 fi
@@ -37,6 +42,9 @@ if [ -n "$(find data ! -user "$ARTEX_UID" -print -quit)" ]; then
 fi
 
 set -- --env-file .env.local -f docker-compose.local.yml
+if [ "${ARTEX_OFFENSIVE:-}" = 1 ]; then
+  set -- "$@" -f docker-compose.runner.yml
+fi
 if [ -f .local-runtime/attack-range/bridge/compose.env ]; then
   set -- "$@" --env-file .local-runtime/attack-range/bridge/compose.env -f docker-compose.range-bridge.yml
 fi

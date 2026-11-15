@@ -8,6 +8,15 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### Attack-simulation commands run in a separate container (RFC 0004, stage 3a)
+
+- **The full (offensive) build now runs agent commands in a separate container, the runner.** This covers Bash, interactive shells, stdio MCP servers and script-type custom tools. The runner's only way out is the recording proxy, so traffic outside a task's allow rules cannot leave even with tools that ignore proxy settings, such as `nmap`. Start it with `ARTEX_OFFENSIVE=1 ./scripts/local-start.sh` ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- **Without a runner, an offensive build does not execute commands.** If you ran a `-tags embedui,offensive` binary without Docker, switch to the command above. For development, `-tags embedui,offensive,hostexec` runs commands in place as before, without the egress limit. No environment variable or setting switches this.
+- With a runner, traffic recording cannot be switched off. Traffic from the runner is refused by the recording proxy unless it carries a task credential, and is always refused by the API.
+- No longer available: `ping`, UDP, `nmap` scans, `ssh` and other non-HTTP(S) traffic, the browser MCP, outbound traffic from chats that belong to no task, and stdio MCP servers that connect to outside services. TCP connections and the browser return, judged, in later stages.
+- Limits: tasks share one runner. File tools (Read, Write and so on) still run next to the server. Editing the compose file removes the limit.
+- The default (defense-only) build and `./scripts/local-start.sh` without arguments are unchanged.
+
 ### Shell scripts work from a Windows checkout
 
 - On Windows, `.sh` files were checked out with CRLF line endings, and `start.sh`, `reset-password.sh` and others stopped with syntax errors. `.sh` files are now always checked out with LF (`.gitattributes`). In an existing checkout, after pulling this change, delete the `.sh` files and check them out again with `git checkout -- "*.sh"` (set aside any uncommitted changes to `.sh` files first).

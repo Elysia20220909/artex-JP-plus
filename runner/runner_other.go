@@ -1,0 +1,24 @@
+//go:build !linux
+
+package runner
+
+import (
+	"errors"
+	"fmt"
+	"net"
+	"os"
+)
+
+// The runner is a Linux container; elsewhere there is nothing to relay to.
+var errUnsupported = errors.New("the command runner needs Linux")
+
+func Install() (cleanup func(), err error) { return nil, errUnsupported }
+
+func Relay(args []string) int {
+	fmt.Fprintln(os.Stderr, errUnsupported)
+	return 126
+}
+
+func Serve(ln net.Listener) error { return errUnsupported }
+
+func Forward(ln net.Listener, upstream string) error { return errUnsupported }

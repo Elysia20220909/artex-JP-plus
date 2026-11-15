@@ -23,6 +23,7 @@ import (
 	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/runner"
 	"github.com/Autumn-27/artex/torpolicy"
 	"github.com/Autumn-27/norma/hook"
 	"github.com/Autumn-27/norma/permission"
@@ -437,7 +438,8 @@ func execPython(ctx context.Context, interp, key, code string, params map[string
 
 	runCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	c := exec.CommandContext(runCtx, interp, tmp)
+	name, args := runner.Wrap(interp, []string{tmp}, nil) // RFC 0004：ランナーがあれば、そこで動かす
+	c := exec.CommandContext(runCtx, name, args...)
 	c.Dir = workDir
 	base := agent.WithoutSecrets(os.Environ()) // サーバーの秘密はスクリプトに渡さない
 	c.Env = append(base, sessionEnv...)        // 会话代理 env

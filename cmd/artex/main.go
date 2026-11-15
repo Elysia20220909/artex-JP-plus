@@ -19,6 +19,7 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/config"
 	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/runner"
 	"github.com/Autumn-27/artex/selfupdate"
 	"github.com/Autumn-27/artex/server"
 )
@@ -51,6 +52,14 @@ func printBanner(addr string) {
 // whether to relaunch us (see selfupdate.ExitRestart) — so the body has to live
 // in a function that can *return* rather than os.Exit past its own defers.
 func main() {
+	switch {
+	case filepath.Base(os.Args[0]) == "bash":
+		// Started under the name "bash": this is the relay the server put first on its own
+		// PATH (runner.Install). It hands the command to the runner container (RFC 0004).
+		os.Exit(runner.Relay(append([]string{"bash"}, os.Args[1:]...)))
+	case len(os.Args) > 1 && os.Args[1] == "runner":
+		os.Exit(runRunner(os.Args[2:]))
+	}
 	os.Exit(run())
 }
 
@@ -122,6 +131,32 @@ func run() int {
 	ctx, shutdown := shutdownContext(sigCtx)
 	defer shutdown(agent.AbortShutdown)
 
+	// RFC 0004: where the commands of agents run. Settled before any agent can start one.
+	runnerAddr := os.Getenv(runner.AddrVar)
+	server.SandboxNet, err = sandboxConfig(runnerAddr, os.Getenv(sandboxCIDRVar), *proxy)
+	if err != nil {
+		log.Printf("[config] %v", err)
+		return 1
+	}
+	switch {
+	case runnerAddr != "" || (offensiveBuild && !hostExecBuild):
+		// An offensive build never runs a command next to the server: without a runner the
+		// relay refuses each command. No setting changes this; -tags hostexec does.
+		cleanup, err := runner.Install()
+		if err != nil {
+			log.Printf(locale.T("[config] コマンドの中継を用意できません: %v（offensive のビルドは、Linux の Docker 構成のランナーでコマンドを実行します。開発用にサーバーと同じ場所で実行するには -tags hostexec でビルドします）"), err)
+			return 1
+		}
+		defer cleanup()
+		if runnerAddr != "" {
+			log.Printf(locale.T("[config] エージェントのコマンドは、ランナー（%s）で実行します。通信の出口は記録プロキシだけです"), runnerAddr)
+		} else {
+			log.Print(locale.T("[config] ランナー（ARTEX_RUNNER_ADDR）がありません。エージェントのコマンドは実行されません（RFC 0004）"))
+		}
+	case offensiveBuild:
+		log.Print(locale.T("[config] hostexec のビルドです。エージェントのコマンドをサーバーと同じ場所で実行し、通信の出口を絞りません（開発用）"))
+	}
+
 	mgr, err := server.NewManager(*dataDir, *proxy)
 	if err != nil {
 		log.Fatalf("open stores: %v", err)
@@ -147,7 +182,7 @@ func run() int {
 	srv.AnnounceSetup(*addr)
 	httpSrv := &http.Server{
 		Addr:              *addr,
-		Handler:           server.HostGuard(srv.Handler(), server.ParseAllowedHosts(os.Getenv("ARTEX_ALLOWED_HOSTS"))),
+		Handler:           server.SandboxGuard(server.HostGuard(srv.Handler(), server.ParseAllowedHosts(os.Getenv("ARTEX_ALLOWED_HOSTS"))), server.SandboxNet),
 		ReadHeaderTimeout: 10 * time.Second,
 		TLSConfig:         tlsConfig,
 	}

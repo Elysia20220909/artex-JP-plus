@@ -170,6 +170,7 @@ type Traffic struct {
 	// proxy credential that says which task a request belongs to (connect_gate.go).
 	connectGate func(taskID int64, host string) error
 	proxyKey    []byte
+	sandbox     *net.IPNet // the command runner's network (RFC 0004); nil without a runner
 	// upstream is the global egress proxy every captured request is forwarded
 	// through (nil = dial targets directly). Both the intercepted and the
 	// transparent-passthrough paths honor it (go-mitmproxy's getUpstreamConn),

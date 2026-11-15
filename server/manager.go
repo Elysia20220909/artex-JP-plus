@@ -233,8 +233,9 @@ type Manager struct {
 	mu          sync.RWMutex
 	tasks       map[string]*Task
 	active      string
-	trafficOn   bool // 流量捕获开关（默认关；settings.traffic_capture）
-	llmRecOn    bool // LLM 录制开关（默认关；settings.llm_record）
+	trafficOn   bool   // 流量捕获开关（默认关；settings.traffic_capture）
+	runnerCA    string // RFC 0004：ランナーに見せる CA 証明書の写し（ランナーなしでは空）
+	llmRecOn    bool   // LLM 录制开关（默认关；settings.llm_record）
 	// 联网搜索开关与来源（默认关；settings.web_search_*）。brave-free 需要 braveKey；tavily 需要 tavilyKey。
 	// webSearchProxy 是独立出口代理(http/https/socks5)，与记录流量的 MITM 代理无关。
 	webSearchOn      bool
@@ -413,12 +414,27 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 		if tr != nil {
 			m.traffic = tr
 			tr.SetConnectGate(pg.Assets().CheckConnect) // task traffic may reach only what the task's allow rules allow
+			tr.SetSandboxNet(SandboxNet)
 			go func() {
 				log.Printf("[traffic] recording proxy on %s (set HTTP_PROXY=%s + trust _ca CA)", proxyAddr, tr.ProxyAddr())
 				if err := tr.Start(); err != nil {
 					log.Printf("[traffic] proxy stopped: %v", err)
 				}
 			}()
+		}
+	}
+	if SandboxNet != nil {
+		// With a runner, commands reach the network only through the recording proxy. Without
+		// the proxy, or without its CA where the runner can read it, nothing would work — and
+		// starting anyway would hide why.
+		if m.traffic == nil {
+			_ = pg.Close()
+			return nil, errors.New(locale.T("コマンドのランナーを使う構成では、記録プロキシが必要です（起動できませんでした）"))
+		}
+		if m.runnerCA, err = publishRunnerCA(dir, m.traffic.CACertPath()); err != nil {
+			_ = m.traffic.Close()
+			_ = pg.Close()
+			return nil, fmt.Errorf("publish the proxy CA to the runner: %w", err)
 		}
 	}
 	// Asset auto-completion engine (§5): HTTP probes routed through the recording
@@ -475,12 +491,30 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 func (m *Manager) TrafficEnabled() bool {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	return m.trafficOn
+	return m.trafficOn || SandboxNet != nil
+}
+
+// publishRunnerCA copies the recording proxy's CA certificate — the public half only — to
+// <data>/runner-ca, the one directory of the proxy's the runner container is shown. The private
+// key stays in traffic/_ca, which the runner never sees.
+func publishRunnerCA(dataDir, caCert string) (string, error) {
+	pem, err := os.ReadFile(caCert)
+	if err != nil {
+		return "", err
+	}
+	out := filepath.Join(dataDir, "runner-ca", "ca-cert.pem")
+	if err := os.MkdirAll(filepath.Dir(out), 0o755); err != nil {
+		return "", err
+	}
+	return out, os.WriteFile(out, pem, 0o644)
 }
 
 // SetTrafficEnabled persists and applies the traffic-capture toggle. Callers must
 // rebuild the agents (applyLLM) afterwards so the new proxy/tools/prompt take hold.
 func (m *Manager) SetTrafficEnabled(on bool) error {
+	if !on && SandboxNet != nil {
+		return errors.New(locale.T("コマンドのランナーを使う構成では、通信の記録を切れません。記録プロキシが、通信を許可ルールで判定する唯一の場所だからです"))
+	}
 	if err := m.pg.SetBool(settingTrafficCapture, on); err != nil {
 		return err
 	}
@@ -800,6 +834,9 @@ func (m *Manager) TaskProxyAddr(taskID string) string {
 func (m *Manager) ProxyCACert() string {
 	if m.traffic == nil || !m.TrafficEnabled() {
 		return ""
+	}
+	if m.runnerCA != "" {
+		return m.runnerCA // the same certificate, where the runner can read it too
 	}
 	return m.traffic.CACertPath()
 }
