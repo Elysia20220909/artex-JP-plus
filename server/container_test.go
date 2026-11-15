@@ -34,6 +34,8 @@ func TestLocalContainerDoesNotRunAsRoot(t *testing.T) {
 	for _, needle := range []string{
 		`user: "${ARTEX_UID:-1000}:${ARTEX_GID:-1000}"`,
 		"cap_drop: [ALL]",
+		// ping は cap_net_raw 付きのファイルで、上限の集合に無いと実行そのものが拒否される。
+		"cap_add: [NET_RAW]",
 		"security_opt: [no-new-privileges:true]",
 	} {
 		if !strings.Contains(compose, needle) {

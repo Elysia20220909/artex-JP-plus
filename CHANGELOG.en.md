@@ -10,7 +10,7 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ### The container no longer runs as root
 
-- **The container started by `./scripts/local-start.sh` now runs as an unprivileged user.** Agent commands run as the same user and cannot rewrite the executable or the update files under `/app`. All capabilities are dropped and `no-new-privileges` is set.
+- **The container started by `./scripts/local-start.sh` now runs as an unprivileged user.** Agent commands run as the same user and cannot rewrite the executable or the update files under `/app`. The process holds no capabilities and `no-new-privileges` is set. `ping` still works.
 - **Operations that need root stop working**, such as nmap SYN scans (`-sS`) and `apt-get install`. Connect scans still work.
 - **If `data/` holds files written by the earlier root container, the script refuses to start and prints the command that fixes their owner.**
 - One-click update is unavailable inside the container; update the container by rebuilding the image.
