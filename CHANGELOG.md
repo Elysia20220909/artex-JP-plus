@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+### 脆弱性のある依存を更新
+
+- `web`：`hono` を 4.13.16、`@hono/node-server` を 2.1.6 に上げました（`package.json` の overrides で固定している版。5 件と 2 件の修正を含みます）。どちらもアプリのコードからは直接使っておらず、`@modelcontextprotocol/sdk` 経由で入るものです。
+- `skills/api-recon/scripts`：`puppeteer-core` を 25.16.0 に上げました。一緒に入る `zod` が 4.6.7 になり、大きな入力でメモリを使い切る問題（重大度：高）が直ります。Node は 22.12 以上が必要です。
+- 残り：`minimatch`（`shadcn` のコマンド経由、要求の範囲の外に修正版）と `deepmerge`（修正版なし）は、そのままです。
+
 ### Windows で取得しても、シェルスクリプトが動く
 
 - Windows で取得すると `.sh` の改行が CRLF になり、`start.sh`・`reset-password.sh` などが構文エラーで止まっていました。`.sh` は常に LF で取り出すようにしました（`.gitattributes`）。すでに取得済みの場合は、この変更を取り込んだあとで `.sh` のファイルを消し、`git checkout -- "*.sh"` で取り出し直してください（`.sh` に未コミットの変更があれば、先に退避してください）。
