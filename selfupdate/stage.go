@@ -130,6 +130,7 @@ func Stage(ctx context.Context, c *http.Client, rel *Release, currentVersion str
 }
 
 // fetchSums 下载并解析 SHA256SUMS，返回 文件名 → 十六进制摘要。
+// 署名（SHA256SUMS.sig）を検証できない一覧は、中身を見る前に拒否する。
 func fetchSums(ctx context.Context, c *http.Client, rel *Release) (map[string]string, error) {
 	asset, ok := rel.FindAsset(sumsAsset)
 	if !ok {
@@ -144,6 +145,22 @@ func fetchSums(ctx context.Context, c *http.Client, rel *Release) (map[string]st
 	raw, err := io.ReadAll(io.LimitReader(body, 1<<20))
 	if err != nil {
 		return nil, fmt.Errorf(locale.T("%s の読み取りに失敗しました: %w"), sumsAsset, err)
+	}
+	sigFile, ok := rel.FindAsset(sigAsset)
+	if !ok {
+		return nil, fmt.Errorf(locale.T("このリリースに %s がなく、配布元を検証できないため、アップデートを拒否します"), sigAsset)
+	}
+	sigBody, err := get(ctx, c, sigFile.URL)
+	if err != nil {
+		return nil, fmt.Errorf(locale.T("%s のダウンロードに失敗しました: %w"), sigAsset, err)
+	}
+	defer sigBody.Close()
+	sig, err := io.ReadAll(io.LimitReader(sigBody, 4096))
+	if err != nil {
+		return nil, fmt.Errorf(locale.T("%s の読み取りに失敗しました: %w"), sigAsset, err)
+	}
+	if err := verifySums(raw, string(sig)); err != nil {
+		return nil, fmt.Errorf(locale.T("%s の署名を検証できないため、アップデートを拒否します: %w"), sumsAsset, err)
 	}
 	out := parseSums(string(raw))
 	if len(out) == 0 {

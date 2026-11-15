@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### Updates are accepted only from releases with a verified signature
+
+- **One-click update now refuses a release whose `SHA256SUMS.sig` (an Ed25519 signature) does not verify.** Until now the download was only compared against `SHA256SUMS` from the same release, which does not help when the release itself is replaced. The public keys are embedded in the app; the private key is not stored on GitHub.
+- The release procedure changed: `release.yml` creates a draft, and the maintainer runs `scripts/sign-release.sh` locally to attach the signature and publish ([procedure, Japanese](docs/release.md)).
+- A tag on a commit that is not on main no longer produces a release.
+
 ### The planner and the main agent go through the approval gate
 
 - Tool calls from the planner and the main agent now pass the same approval gate as the worker and chat (intercept rules, LLM judge). Until now only the Tor refusal applied to them, so deny rules did not cover the same `Bash` tool.
