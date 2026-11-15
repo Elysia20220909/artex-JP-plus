@@ -14,7 +14,7 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - A tool or MCP server that a person enabled is disabled again when an agent rewrites it.
 - **Command-type custom tools now go through the same deny/ask rules as Bash.** Only the Tor refusal applied before, so a command that Bash would refuse passed when wrapped in a tool. Calls that used to pass may now be stopped by existing rules.
 - **A stdio MCP server process no longer receives the server's secret environment variables** (the database DSN, API keys). If an MCP tool relied on one (for example `GITHUB_TOKEN`), set it in that MCP server's own env.
-- Limits: script-type and HTTP-type tools are not inspected on each call (what a person enabled is trusted). Tools and MCP servers registered earlier are left as they are; review the lists once.
+- Limits: script-type and HTTP-type tools are not inspected on each call (what a person enabled is trusted). Tools and MCP servers registered earlier are left as they are; review the lists once. The agent's shell runs as the same OS user as the server, so an agent that reads the signing key (`jwt.key`) and calls the API can enable a tool itself; closing that needs the agent in a separate container (RFC 0002 stage 3, not started).
 
 ### The UI and API can be served over HTTPS
 

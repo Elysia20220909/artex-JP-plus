@@ -167,7 +167,6 @@ type customToolToolInput struct {
 	Schema      json.RawMessage `json:"schema"`
 	Agents      []string        `json:"agents"`
 	Deferred    bool            `json:"deferred"`
-	Enabled     *bool           `json:"enabled"`
 }
 
 func customToolSchema(keyDesc string) map[string]any {
@@ -179,7 +178,6 @@ func customToolSchema(keyDesc string) map[string]any {
 		"schema":      map[string]any{"type": "object", "description": "参数 JSON-Schema(shell/command/script 可留空; http 必填且需含 properties)"},
 		"agents":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "绑定的 agent key(可选)"},
 		"deferred":    map[string]any{"type": "boolean", "description": "是否延迟(shell 类型无效；仅 command/script/http 的不常用工具才开)"},
-		"enabled":     map[string]any{"type": "boolean", "description": "被忽略:由 agent 创建/修改的工具一律先禁用,需管理员在界面启用"},
 	}, "key", "kind")
 }
 
@@ -258,7 +256,6 @@ type mcpToolInput struct {
 	Args      json.RawMessage `json:"args"`
 	Env       json.RawMessage `json:"env"`
 	URL       string          `json:"url"`
-	Enabled   *bool           `json:"enabled"`
 	Insecure  *bool           `json:"insecure"`
 }
 
@@ -270,7 +267,6 @@ func mcpSchema(withID bool) map[string]any {
 		"args":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "命令参数数组"},
 		"env":       map[string]any{"type": "object", "description": "环境变量 {KEY:VALUE}"},
 		"url":       strParam("http/sse 的 URL"),
-		"enabled":   map[string]any{"type": "boolean", "description": "被忽略:由 agent 创建/修改的 MCP 一律先禁用,需管理员在界面启用"},
 		"insecure":  map[string]any{"type": "boolean", "description": "http: 跳过 TLS 证书校验(自签证书时置 true, 默认 false)"},
 	}
 	required := []string{"name", "transport"}
