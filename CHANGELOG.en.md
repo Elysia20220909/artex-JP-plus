@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### A skill for building practice targets with Marmot
+
+- Added the `marmot-lab` skill: how to create a throwaway virtual machine with `mactl` on a [Marmot](https://github.com/takara9/marmot) server you run yourself (a platform that creates virtual machines on a Linux host), and delete it afterwards. Marmot and `mactl` are not bundled; you provide them.
+- The agent runs `mactl` with the rights of whoever is logged in. Create a low-privilege Marmot user for artex and set `mactl delete` to "ask" in the approval rules (see "Preparation" in the skill).
+- Limit: written from the Marmot v0.39.0 documentation and not tried on a real server.
+
 ### Shell scripts work from a Windows checkout
 
 - On Windows, `.sh` files were checked out with CRLF line endings, and `start.sh`, `reset-password.sh` and others stopped with syntax errors. `.sh` files are now always checked out with LF (`.gitattributes`). In an existing checkout, after pulling this change, delete the `.sh` files and check them out again with `git checkout -- "*.sh"` (set aside any uncommitted changes to `.sh` files first).
