@@ -128,7 +128,7 @@ The original (Chinese UI) screens are available in [`README.zh.md`](README.zh.md
 
 > **Prerequisites:** Docker and Docker Compose. The database is **PostgreSQL**, brought up by compose. Exploration requires an **LLM** (`ANTHROPIC_API_KEY` or `OPENAI_API_KEY`; can also be set in the UI).
 
-> **⚠️ The `docker compose up -d` quick start below does not work right now.** The `artex` service in `docker-compose.yml` is set to pull `autumn27/artex`, the upstream (original) image, but that image has been taken down from Docker Hub and can no longer be pulled (verified 2026-10-09). As a result this command fails at the image-pull step with `pull access denied` / `manifest unknown`. To get the Korean edition's screens and output, build it via the **single-binary build from source** path under ["Other installation methods"](#other-installation-methods) below, which currently works. A Korean-edition Docker image is in the works.
+> **⚠️ The `docker compose up -d` quick start below does not work right now.** The `artex` service in `docker-compose.yml` no longer names an image by default: the upstream image (`autumn27/artex`) was taken down from Docker Hub (verified 2026-10-09), and an image published by a third party would receive the database DSN and the LLM API keys. The command stops and asks for `ARTEX_IMAGE` (a name pinned by digest, `name@sha256:…`). To get the Korean edition's screens and output, build it via the **single-binary build from source** path under ["Other installation methods"](#other-installation-methods) below, which currently works. A Korean-edition Docker image is in the works.
 
 ```bash
 git clone https://github.com/jiwoochris/artex-ko.git
@@ -144,7 +144,7 @@ The upstream image bundles common tools (ripgrep, curl, vim, npm, nmap, and more
 
 Upstream provides several methods: an install script (`./install.sh`), precompiled binaries (Releases), and a single-binary build from source. The commands and full procedure are collected in the "安装" (Installation) section of [`README.zh.md`](README.zh.md#安装) (in Chinese); the essentials are reproduced below.
 
-- **Install script:** running `./install.sh` detects/installs Docker and then lets you choose "① all-in-Docker" or "② local compile and run." Note that the default "① all-in-Docker" tries to pull the same upstream image (`autumn27/artex`) as the quick start above, but that image has been taken down from Docker Hub (see the warning above), so this path currently fails at the image-pull step; the script detects this and prints the same notice before stopping. To get the Korean edition's screens and output, choose "② local compile and run" or use the **single-binary build from source** path below.
+- **Install script:** running `./install.sh` checks for Docker (it no longer installs it for you) and then lets you choose "① all-in-Docker" or "② local compile and run." Note that the default "① all-in-Docker" stops unless `ARTEX_IMAGE` is set, for the reason given in the warning above. To get the Korean edition's screens and output, choose "② local compile and run" or use the **single-binary build from source** path below.
 - **Single-binary build from source:**
 
   ```bash

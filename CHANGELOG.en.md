@@ -8,6 +8,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### Install scripts no longer fetch or run third-party code by default
+
+- **`docker-compose.yml`, `install.sh` and `update.sh` no longer pull the upstream Docker image by default.** An image published by a third party would receive the database DSN and the LLM API keys. To use one, set `ARTEX_IMAGE` to a name pinned by digest (`name@sha256:…`). `ARTEX_TAG` is no longer used. If you run this stack, add `ARTEX_IMAGE` to `.env` (the Docker path of `reset-password.sh` needs it too).
+- **`install.sh` no longer installs Docker for you.** It stops piping a downloaded script into a root shell and adding the user to the `docker` group, and points to the official instructions instead.
+- The PostgreSQL started by `install.sh` is published on `127.0.0.1` only. It used to listen on all interfaces.
+- `.env` and `config.json` written by `install.sh` are readable by the owner only (mode 600).
+- **Base Docker images and GitHub Actions are pinned by digest / commit instead of by tag**, because a tag can be repointed at its source. New digests arrive as Dependabot PRs; merge them, or the base images stop receiving fixes.
+
 ### The container no longer runs as root
 
 - **The container started by `./scripts/local-start.sh` now runs as an unprivileged user.** Agent commands run as the same user and cannot rewrite the executable or the update files under `/app`. The process holds no capabilities and `no-new-privileges` is set. `ping` still works.

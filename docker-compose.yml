@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16-alpine@sha256:f377d590e5474681d4d7838635031a2b50647923b7abfa803ce9b5ff35d5c663
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-artex}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?.env ファイルに POSTGRES_PASSWORD を設定してください}
@@ -15,7 +15,10 @@ services:
     restart: unless-stopped
 
   artex:
-    image: autumn27/artex:${ARTEX_TAG:-latest}
+    # 上流のイメージは第三者が配るもので、下の接続情報と API キーを受け取る。既定では取得しない。
+    # 使う場合は、名前をダイジェスト付きで指定する（例: ARTEX_IMAGE=name@sha256:…）。
+    # この拡張の標準の入口は ./scripts/local-start.sh（ソースからビルドする）。
+    image: ${ARTEX_IMAGE:?上流のイメージは既定では取得しません。./scripts/local-start.sh を使うか、ARTEX_IMAGE に name@sha256:… を指定してください}
     depends_on:
       postgres:
         condition: service_healthy

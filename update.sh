@@ -27,16 +27,10 @@ update_docker(){
   command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 \
     || die "docker / docker compose が見つかりません。先に ./install.sh でインストール・デプロイしてください"
   [ -f .env ] || die ".env が見つかりません。先に ./install.sh で初回デプロイを完了してください"
-
-  # 任意: 指定したバージョン tag へ上げる（空なら .env の ARTEX_TAG、既定は latest）
-  local tag; tag="$(ask '対象イメージの tag（Enter で .env / latest を使用）' '')"
-  if [ -n "$tag" ]; then
-    if grep -q '^ARTEX_TAG=' .env; then
-      sed -i.bak "s|^ARTEX_TAG=.*|ARTEX_TAG=${tag}|" .env && rm -f .env.bak
-    else
-      printf '\nARTEX_TAG=%s\n' "$tag" >> .env
-    fi
-    ok "ARTEX_TAG を ${tag} に設定しました"
+  # 上流のイメージは第三者が配るもので、DB の接続情報と LLM の API キーを受け取る。
+  # 既定では取得しない。運用者が名前をダイジェスト付きで指定したときだけ使う（.env でもよい）。
+  if [ -z "${ARTEX_IMAGE:-}" ] && ! grep -qs '^ARTEX_IMAGE=.' .env; then
+    die "上流の Docker イメージは既定では取得しません。日本語版は ./scripts/local-start.sh で起動してください。上流のイメージを使う場合は、ARTEX_IMAGE に名前とダイジェスト（name@sha256:…）を指定してください"
   fi
 
   # artex だけを更新する。postgres は 16-alpine 固定なので追従しない（取得しても帯域の無駄で、
@@ -44,8 +38,7 @@ update_docker(){
   # サービス名を付けて up すると、pg が止まっていれば自動で起動し、既に動いていれば再構成しない。
   info "新しいイメージを取得します（artex のみ）…"
   if ! docker compose pull artex; then
-    warn "上流イメージ autumn27/artex を Docker Hub から取得できません（現在、上流で公開が止まっているため pull が拒否されます）"
-    die "Docker イメージの更新経路は現在使えません。日本語版は「2) ローカル更新（go で再コンパイル）」でビルドしてください"
+    die "指定したイメージを取得できません。日本語版は「2) ローカル更新（go で再コンパイル）」でビルドしてください"
   fi
   info "再構成して起動します（artex は再起動時に schema を自動でマイグレーションします）…"
   docker compose up -d artex

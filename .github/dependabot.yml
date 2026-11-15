@@ -67,3 +67,29 @@ updates:
       - dependencies
     commit-message:
       prefix: "chore(deps)"
+
+  # 土台のイメージはダイジェストで固定している（Dockerfile*、docker-compose*.yml）。
+  # 新しいダイジェストは、ここから PR で受け取る。取り込まないと、土台の修正が入らない。
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
+    commit-message:
+      prefix: "chore(deps)"
+
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    open-pull-requests-limit: 3
+    labels:
+      - dependencies
+    commit-message:
+      prefix: "chore(deps)"
