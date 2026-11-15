@@ -8,6 +8,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### Shell scripts work from a Windows checkout
+
+- On Windows, `.sh` files were checked out with CRLF line endings, and `start.sh`, `reset-password.sh` and others stopped with syntax errors. `.sh` files are now always checked out with LF (`.gitattributes`). In an existing checkout, after pulling this change, delete the `.sh` files and check them out again with `git checkout -- "*.sh"` (set aside any uncommitted changes to `.sh` files first).
+
 ### Tools and MCP servers registered by an agent stay off until a person enables them
 
 - **Custom tools and MCP servers that an agent (`auto`) creates or changes are now stored disabled**, even when it asks for them to be enabled. An administrator reviews and enables them in the UI. Until now, instructions injected into what the agent read could register and run a command without approval (an MCP server was launched at the next restart).
