@@ -62,6 +62,15 @@ func (s *Server) AnnounceSetup(addr string) {
 	}
 }
 
+// PlainHTTPWarning returns the startup warning for an API that other hosts can reach without
+// TLS, or "" when it listens on this host only.
+func PlainHTTPWarning(addr string) string {
+	if loopbackListen(addr) {
+		return ""
+	}
+	return fmt.Sprintf(locale.T("[config] 警告: %s で、暗号化なし（HTTP）で待ち受けています。ログインのトークンと LLM の API キーが、そのままネットワークを流れます。-tls-cert と -tls-key で HTTPS にするか、127.0.0.1 で待ち受けてください"), addr)
+}
+
 // loopbackListen reports whether addr accepts connections from this host only.
 func loopbackListen(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)

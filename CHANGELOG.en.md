@@ -8,6 +8,15 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### The UI and API can be served over HTTPS
+
+- **`-tls-auto` serves HTTPS with a self-signed certificate made on first start**, for a home server reached from other PCs or phones. To use your own certificate, pass `-tls-cert` and `-tls-key` ([transport encryption, Japanese](docs/transport-encryption.md)).
+- HTTPS accepts TLS 1.3 only. The key exchange is the hybrid post-quantum `X25519MLKEM768`.
+- A broken certificate setting stops the server at startup; it never falls back to HTTP.
+- Listening beyond `127.0.0.1` over plain HTTP now prints a warning at startup, because the login token and the LLM API keys would travel in the clear.
+- The default (`127.0.0.1:8787`, HTTP) is unchanged.
+- A test now guards the post-quantum key exchange that outgoing TLS already uses.
+
 ### Install scripts no longer fetch or run third-party code by default
 
 - **`docker-compose.yml`, `install.sh` and `update.sh` no longer pull the upstream Docker image by default.** An image published by a third party would receive the database DSN and the LLM API keys. To use one, set `ARTEX_IMAGE` to a name pinned by digest (`name@sha256:…`). `ARTEX_TAG` is no longer used. If you run this stack, add `ARTEX_IMAGE` to `.env` (the Docker path of `reset-password.sh` needs it too).
