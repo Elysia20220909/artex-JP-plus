@@ -306,7 +306,7 @@ ARTEX は、**ご自身が所有している、または書面で明示的な許
 
 > 実行は、`./artex` を直接動かさず、`start.sh`（Windows は `start.bat`）で行ってください。このスクリプトは、終了コードに応じてプログラムを立ち上げ直す監視役で、UI の「ワンクリックアップデート」も、このスクリプトが処理します。
 
-画面のワンクリックアップデートは、このリポジトリ [Elysia20220909/artex-JP-plus](https://github.com/Elysia20220909/artex-JP-plus/releases) の正式な GitHub Release（`/releases/latest`）を見ます。上流の Autumn-27/ARTEX は見ません。まだ正式リリースがないときは「まだ正式なリリースがありません」とだけ表示し、グローバルプロキシの案内は出しません。プロキシの案内は、GitHub へ実際に接続できないときだけ出ます。
+画面のワンクリックアップデートは、このリポジトリ [Elysia20220909/artex-JP-plus](https://github.com/Elysia20220909/artex-JP-plus/releases) の正式な GitHub Release（`/releases/latest`）を見ます。上流の Autumn-27/ARTEX は見ません。まだ正式リリースがないときは「まだ正式なリリースがありません」とだけ表示し、グローバルプロキシの案内は出しません。リポジトリが非公開のあいだも、同じ表示になります（認証なしで見るため、ワンクリックアップデートは公開後にだけ動きます）。プロキシの案内は、GitHub へ実際に接続できないときだけ出ます。
 
 受け取る資産は `./build.sh --release` が作るものと一致します。タグ `v1.2.3` なら `artex-1.2.3-<os>-<arch>.zip`（先頭の `v` は付けない）と、各 zip を列挙した `SHA256SUMS` です。ドラフトとプリリリースは `releases/latest` の対象外です。発行手順は [MAINTAINING.md のリリース節](MAINTAINING.md#9-リリース発行パイプライン) にあります。
 

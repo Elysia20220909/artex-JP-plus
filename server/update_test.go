@@ -153,6 +153,10 @@ func TestUpdateCheckSeparatesNoReleaseFromNetwork(t *testing.T) {
 	if !strings.Contains(msg, "正式なリリースがありません") {
 		t.Fatalf("正式リリースなしの文面がありません: %q", msg)
 	}
+	// 認証なしの GitHub API は、非公開のリポジトリーにも 404 を返す。どちらかは区別できない。
+	if !strings.Contains(msg, "非公開") {
+		t.Fatalf("リポジトリーが非公開の場合に触れていません: %q", msg)
+	}
 
 	netClient := &http.Client{Transport: updateRT(func(*http.Request) (*http.Response, error) {
 		return nil, errors.New("dial tcp: connection refused")

@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 #
 # 実行専用イメージ（イメージの中ではコンパイルしない）: 常用ツールだけを入れ、**あらかじめコンパイルした Linux 単一バイナリ**を置く。
-# バイナリは CI の binaries job がクロスコンパイルし（純 Go、QEMU なし）、目標アーキテクチャごとに
+# バイナリは上流では CI がクロスコンパイルし（純 Go、QEMU なし）、目標アーキテクチャごとに
 # ビルドコンテキストの dist/<TARGETARCH>/artex に置く。こうすると、複数アーキテクチャのビルドで arm64 は apt 層だけを
 # エミュレーションすればよく、Next/Go のコンパイルはもうエミュレーションしないので、かなり速い。
 #
@@ -10,15 +10,18 @@
 #   mkdir -p server/webui && cp -r web/out server/webui/dist
 #   CGO_ENABLED=0 GOARCH=amd64 go build -tags embedui -o dist/amd64/artex ./cmd/artex
 #   docker build -t artex:local .
-FROM python:3.12-slim-bookworm
+#
+# このリポジトリのワークフローは、このイメージをビルドしない（上流の経路を残した参考用）。
+# 普段使うのは Dockerfile.local で、そちらは root で動かさない。ここは root のままである:
+# JWT キーを /app に作るので、/app に書けないユーザーへ切り替えると起動できない。
+FROM node:22-bookworm-slim
 ARG TARGETARCH
 # 常用ツール: ripgrep / curl / vim に加え、recon でよく使うツール一式（必要に応じて追加・削除）。
-# Node は NodeSource から 20.x を入れる: bookworm 既定の apt nodejs は 18 で、Playwright は >=20 を要求する。
+# Node は土台のイメージのものを使う（Dockerfile.local と同じ）。ダウンロードしたスクリプトを
+# シェルへ流し込む入れ方（NodeSource の setup スクリプト）はしない。
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      ca-certificates ripgrep curl wget vim git jq unzip \
+      ca-certificates python3 python3-pip python3-venv ripgrep curl wget vim git jq unzip \
       dnsutils iputils-ping netcat-openbsd inetutils-telnet whois nmap \
-    && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
-    && apt-get install -y --no-install-recommends nodejs \
     && rm -rf /var/lib/apt/lists/*
 # Playwright MCP と CLI をグローバルにあらかじめ入れる（実行時に npx でネットワークからダウンロードしないため）。
 # @playwright/mcp: browser MCP は `npx @playwright/mcp` ですぐ実行する（グローバル導入済み。-y/@latest は不要）。

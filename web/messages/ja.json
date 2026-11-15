@@ -3180,7 +3180,7 @@
       "modeStandalone": "スタンドアロンプログラム",
       "changelog": "変更履歴",
       "connectError": "GitHub に接続できません：{error} 上でグローバルプロキシを設定してから、もう一度お試しください。",
-      "noRelease": "リポジトリー {repo} には、まだ正式なリリースがありません。",
+      "noRelease": "リポジトリー {repo} には、まだ正式なリリースがありません（リポジトリーが非公開の場合も、この表示になります）。",
       "noAsset": "{latest} には {os}/{arch} 用のリリースパッケージがない（{asset} がない）ため、自動でアップデートできません。",
       "willDownloadPrefix": "ダウンロード対象：",
       "willDownloadSize": "（{size}）",

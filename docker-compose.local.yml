@@ -24,6 +24,14 @@ services:
       args:
         NEXT_PUBLIC_LOCALE: ${ARTEX_LOCALE:-ja}
     init: true
+    # root では動かさない。scripts/local-start.sh がホストの利用者の UID を渡すので、
+    # data/ と jwt.key をそのまま読み書きできる。
+    user: "${ARTEX_UID:-1000}:${ARTEX_GID:-1000}"
+    cap_drop: [ALL]
+    # ping のためだけに残す。ping は cap_net_raw 付きのファイルで、これが上限に無いと実行を拒否される。
+    # no-new-privileges の下では、一般ユーザーのプロセスはこの権限を得られない（ping は権限なしの ICMP で動く）。
+    cap_add: [NET_RAW]
+    security_opt: [no-new-privileges:true]
     depends_on:
       postgres:
         condition: service_healthy

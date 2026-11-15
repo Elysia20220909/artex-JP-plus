@@ -22,6 +22,20 @@ if ! grep -q '^ARTEX_SETUP_TOKEN=' .env.local; then
 fi
 chmod 600 .env.local .local-runtime/jwt.key
 
+# The container does not run as root. Give it this user's UID so it can use data/ and the JWT key.
+ARTEX_UID=$(id -u) ARTEX_GID=$(id -g)
+if [ "$ARTEX_UID" -eq 0 ]; then
+  ARTEX_UID=1000 ARTEX_GID=1000
+  chown -R 1000:1000 data .local-runtime/jwt.key
+fi
+export ARTEX_UID ARTEX_GID
+# Files written by the earlier root container are not writable any more; do not guess, ask.
+if [ -n "$(find data ! -user "$ARTEX_UID" -print -quit)" ]; then
+  printf 'data/ has files not owned by UID %s (written by an earlier root container).\nRun this, then start again: sudo chown -R %s:%s data\n' \
+    "$ARTEX_UID" "$ARTEX_UID" "$ARTEX_GID" >&2
+  exit 1
+fi
+
 set -- --env-file .env.local -f docker-compose.local.yml
 if [ -f .local-runtime/attack-range/bridge/compose.env ]; then
   set -- "$@" --env-file .local-runtime/attack-range/bridge/compose.env -f docker-compose.range-bridge.yml
