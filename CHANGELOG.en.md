@@ -8,6 +8,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### Tools and MCP servers registered by an agent stay off until a person enables them
+
+- **Custom tools and MCP servers that an agent (`auto`) creates or changes are now stored disabled**, even when it asks for them to be enabled. An administrator reviews and enables them in the UI. Until now, instructions injected into what the agent read could register and run a command without approval (an MCP server was launched at the next restart).
+- A tool or MCP server that a person enabled is disabled again when an agent rewrites it.
+- **Command-type custom tools now go through the same deny/ask rules as Bash.** Only the Tor refusal applied before, so a command that Bash would refuse passed when wrapped in a tool. Calls that used to pass may now be stopped by existing rules.
+- **A stdio MCP server process no longer receives the server's secret environment variables** (the database DSN, API keys). If an MCP tool relied on one (for example `GITHUB_TOKEN`), set it in that MCP server's own env.
+- Limits: script-type and HTTP-type tools are not inspected on each call (what a person enabled is trusted). Tools and MCP servers registered earlier are left as they are; review the lists once.
+
 ### The UI and API can be served over HTTPS
 
 - **`-tls-auto` serves HTTPS with a self-signed certificate made on first start**, for a home server reached from other PCs or phones. To use your own certificate, pass `-tls-cert` and `-tls-key` ([transport encryption, Japanese](docs/transport-encryption.md)).

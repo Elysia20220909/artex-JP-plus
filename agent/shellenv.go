@@ -70,12 +70,23 @@ func WithoutSecrets(env []string) []string {
 // os.Environ() から作り、ここで返した変数で上書きする。変数を消す手段は無いので、
 // 秘密は "KEY=" で空にする（名前は残るが、値は渡らない）。
 func shellEnv(proxyAddr, caCert string) []string {
-	keep := envKeepList()
 	var out []string
-	for _, kv := range os.Environ() {
-		if k, _, ok := strings.Cut(kv, "="); ok && k != "" && secretEnvKey(k, keep) {
-			out = append(out, k+"=")
-		}
+	for k := range SecretBlanks() {
+		out = append(out, k+"=")
 	}
 	return append(out, proxyEnv(proxyAddr, caCert)...)
+}
+
+// SecretBlanks は、サーバーの環境にある秘密の変数を空にする指定（名前 → ""）を返す。
+// 子プロセスの環境を os.Environ() から作り、変数を消せない起動経路（エージェントのシェル、
+// stdio の MCP サーバー）が、上書きとして渡す。
+func SecretBlanks() map[string]string {
+	keep := envKeepList()
+	out := map[string]string{}
+	for _, kv := range os.Environ() {
+		if k, _, ok := strings.Cut(kv, "="); ok && k != "" && secretEnvKey(k, keep) {
+			out[k] = ""
+		}
+	}
+	return out
 }

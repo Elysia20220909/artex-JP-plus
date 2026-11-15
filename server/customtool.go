@@ -21,8 +21,10 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/guard"
+	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/torpolicy"
+	"github.com/Autumn-27/norma/hook"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
 )
@@ -360,15 +362,30 @@ func (s *Server) runCommandTool(ctx context.Context, execRaw json.RawMessage, pa
 	if hit, _ := torpolicy.CommandUsesTor(cmd); hit {
 		return actool.Errorf(guard.TorBlockMessage()), nil
 	}
+	bashIn, _ := json.Marshal(map[string]any{"command": cmd})
+	// 承認ゲート: 組み立てた後のコマンドを、Bash の入力として拒否・確認のルールに掛ける。
+	// これが無いと、Bash では止まるコマンドが、道具に包むだけで通る。
+	if blocked, reason, _ := s.commandGate().PreToolUse(ctx, "Bash", bashIn); blocked {
+		return actool.Errorf(reason), nil
+	}
 	// 复用 Bash 也在用的底层 run(经 Bash CoreTool.Call):自动继承安全 floor/超时/
 	// 代理 env/输出溢出。工具与 Bash 平级、共用底层,不经过 Bash 这个工具让模型调。
-	bashIn, _ := json.Marshal(map[string]any{"command": cmd})
 	if spec.TimeoutMs > 0 {
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, timeoutOr(spec.TimeoutMs, 120000))
 		defer cancel()
 	}
 	return actool.NewBash().Call(ctx, bashIn, tc)
+}
+
+// commandGate returns the approval gate a command tool's rendered command goes through: the
+// same rules as the agents' Bash. Without an interceptor (unit tests) only the fixed floor applies.
+func (s *Server) commandGate() *hook.Registry {
+	var ic *intercept.Interceptor
+	if s.m != nil {
+		ic = s.m.interceptor
+	}
+	return guard.NewWithInterceptor(ic).Hooks()
 }
 
 // ---------- script(仅 Python):临时文件 + stdin JSON + env ----------

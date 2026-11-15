@@ -179,18 +179,23 @@ func customToolSchema(keyDesc string) map[string]any {
 		"schema":      map[string]any{"type": "object", "description": "参数 JSON-Schema(shell/command/script 可留空; http 必填且需含 properties)"},
 		"agents":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "绑定的 agent key(可选)"},
 		"deferred":    map[string]any{"type": "boolean", "description": "是否延迟(shell 类型无效；仅 command/script/http 的不常用工具才开)"},
-		"enabled":     map[string]any{"type": "boolean", "description": "是否启用(默认 true)"},
+		"enabled":     map[string]any{"type": "boolean", "description": "被忽略:由 agent 创建/修改的工具一律先禁用,需管理员在界面启用"},
 	}, "key", "kind")
 }
 
+// agentRegisteredNote is appended to what the agent reads back after it registers a tool or
+// an MCP server.
+const agentRegisteredNote = " It is disabled: an administrator has to review and enable it in the UI before any agent can use it. Do not retry or work around this."
+
+// toDBTool builds the row for a tool an AGENT creates or rewrites. It is always stored
+// disabled, whatever the agent asked for: what an agent reads can carry injected
+// instructions, and a custom tool or an MCP server is a command that would otherwise run
+// outside the approval gate. A person enables it in the UI after reading it. The operator's
+// own API (pgCreateCustomTool / pgSaveMCP) does not go through here.
 func toDBTool(a customToolToolInput) *db.Tool {
-	enabled := true
-	if a.Enabled != nil {
-		enabled = *a.Enabled
-	}
 	return &db.Tool{
 		Key: a.Key, Description: a.Description, Schema: a.Schema, Agents: a.Agents,
-		Enabled: enabled, Kind: a.Kind, Exec: a.Exec, Deferred: a.Deferred,
+		Enabled: false, Kind: a.Kind, Exec: a.Exec, Deferred: a.Deferred,
 	}
 }
 
@@ -216,7 +221,7 @@ func (s *Server) toolCreateCustomTool() actool.CoreTool {
 			if err := s.m.pg.CreateCustomTool(toDBTool(a)); err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
-			return actool.Text("custom tool created: " + a.Key), nil
+			return actool.Text("custom tool created: " + a.Key + "." + agentRegisteredNote), nil
 		})
 }
 
@@ -239,7 +244,7 @@ func (s *Server) toolUpdateCustomTool() actool.CoreTool {
 			if err := s.m.pg.UpdateCustomTool(toDBTool(a)); err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
-			return actool.Text("custom tool updated: " + a.Key), nil
+			return actool.Text("custom tool updated: " + a.Key + "." + agentRegisteredNote), nil
 		})
 }
 
@@ -265,7 +270,7 @@ func mcpSchema(withID bool) map[string]any {
 		"args":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "命令参数数组"},
 		"env":       map[string]any{"type": "object", "description": "环境变量 {KEY:VALUE}"},
 		"url":       strParam("http/sse 的 URL"),
-		"enabled":   map[string]any{"type": "boolean", "description": "是否启用(默认 true)"},
+		"enabled":   map[string]any{"type": "boolean", "description": "被忽略:由 agent 创建/修改的 MCP 一律先禁用,需管理员在界面启用"},
 		"insecure":  map[string]any{"type": "boolean", "description": "http: 跳过 TLS 证书校验(自签证书时置 true, 默认 false)"},
 	}
 	required := []string{"name", "transport"}
@@ -276,18 +281,16 @@ func mcpSchema(withID bool) map[string]any {
 	return objSchema(props, required...)
 }
 
+// toDB builds the row for an MCP server an AGENT registers or rewrites: always disabled, for
+// the reason given at toDBTool. A disabled server is not launched at startup either.
 func (a mcpToolInput) toDB() *db.MCPServer {
-	enabled := true
-	if a.Enabled != nil {
-		enabled = *a.Enabled
-	}
 	insecure := false
 	if a.Insecure != nil {
 		insecure = *a.Insecure
 	}
 	return &db.MCPServer{
 		ID: a.ID, Name: a.Name, Transport: a.Transport, Command: a.Command,
-		Args: a.Args, Env: a.Env, URL: a.URL, Enabled: enabled, Insecure: insecure,
+		Args: a.Args, Env: a.Env, URL: a.URL, Enabled: false, Insecure: insecure,
 	}
 }
 
@@ -305,7 +308,7 @@ func (s *Server) toolCreateMCP() actool.CoreTool {
 			if err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
-			return actool.Text(fmt.Sprintf("mcp created: id=%d name=%s", id, a.Name)), nil
+			return actool.Text(fmt.Sprintf("mcp created: id=%d name=%s.", id, a.Name) + agentRegisteredNote), nil
 		})
 }
 
@@ -321,6 +324,6 @@ func (s *Server) toolUpdateMCP() actool.CoreTool {
 			if _, err := s.m.pg.SaveMCP(a.toDB()); err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
-			return actool.Text(fmt.Sprintf("mcp updated: id=%d", a.ID)), nil
+			return actool.Text(fmt.Sprintf("mcp updated: id=%d.", a.ID) + agentRegisteredNote), nil
 		})
 }

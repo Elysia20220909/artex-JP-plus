@@ -2,11 +2,13 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"time"
 
+	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/mcphttp"
@@ -44,7 +46,7 @@ func connectMCP(ctx context.Context, m *db.MCPServer) (mcpClient, error) {
 		if m.Command == "" {
 			return nil, errors.New(errMCPStdioNoCommand)
 		}
-		return mcp.NewStdioClient(ctx, m.Name, m.Command, jsonStrMap(m.Env), jsonStrSlice(m.Args)...)
+		return mcp.NewStdioClient(ctx, m.Name, m.Command, mcpProcessEnv(m.Env), jsonStrSlice(m.Args)...)
 	case "http":
 		if m.URL == "" {
 			return nil, errors.New(errMCPHTTPNoURL)
@@ -59,6 +61,18 @@ func connectMCP(ctx context.Context, m *db.MCPServer) (mcpClient, error) {
 	default:
 		return nil, fmt.Errorf(errMCPUnknownTransportFmt, m.Transport)
 	}
+}
+
+// mcpProcessEnv is the environment a stdio MCP server is started with, on top of the
+// server's own. norma copies os.Environ() into the child and cannot drop a variable, so the
+// server's secrets (the database DSN, API keys) are blanked the same way the agent's shell
+// blanks them. What the MCP server's own config sets is passed as written.
+func mcpProcessEnv(configured json.RawMessage) map[string]string {
+	env := agent.SecretBlanks()
+	for k, v := range jsonStrMap(configured) {
+		env[k] = v
+	}
+	return env
 }
 
 // discoverAndCacheMCP connects to one MCP, lists its tools, and persists the tool
@@ -84,6 +98,13 @@ func (s *Server) discoverAndCacheMCP(ctx context.Context, m *db.MCPServer) error
 	return nil
 }
 
+// startupDiscoverable reports whether startup may launch m to list its tools: only a server
+// that is enabled and has no cached tools yet. A server an agent registered is stored
+// disabled, so a restart never runs its command.
+func startupDiscoverable(m *db.MCPServer) bool {
+	return m.Enabled && len(m.Tools) == 0
+}
+
 // discoverEmptyMCPsOnStartup fills the tool cache for any enabled MCP that has none
 // yet (notably the seeded browser MCP on first run). Runs sequentially in one
 // goroutine so we never spawn many stdio servers (npx) at once, and never blocks
@@ -95,7 +116,7 @@ func (s *Server) discoverEmptyMCPsOnStartup() {
 		return
 	}
 	for _, m := range servers {
-		if !m.Enabled || len(m.Tools) > 0 {
+		if !startupDiscoverable(m) {
 			continue
 		}
 		ctx, cancel := context.WithTimeout(s.ctx, 90*time.Second)
