@@ -168,7 +168,8 @@ func FetchLatest(ctx context.Context, c *http.Client) (*Release, error) {
 	case resp.StatusCode == http.StatusNotFound:
 		// 仓库存在但还没有非 draft、非 prerelease 的正式版时，GitHub 对 /releases/latest 返回 404。
 		// 这不是连不上，不能建议用户去改全局代理。
-		return nil, classifyError(KindNoRelease, fmt.Errorf(locale.T("リポジトリー %s には、まだ正式なリリースがありません"), Repo))
+		// 認証なしの API は、非公開のリポジトリーにも同じ 404 を返すので、区別できない。
+		return nil, classifyError(KindNoRelease, fmt.Errorf(locale.T("リポジトリー %s には、まだ正式なリリースがありません(リポジトリーが非公開の場合も、この表示になります)"), Repo))
 	case resp.StatusCode != http.StatusOK:
 		return nil, classifyError(KindOther, fmt.Errorf(locale.T("GitHub の応答コード %d"), resp.StatusCode))
 	}

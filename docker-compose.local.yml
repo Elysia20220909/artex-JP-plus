@@ -24,6 +24,11 @@ services:
       args:
         NEXT_PUBLIC_LOCALE: ${ARTEX_LOCALE:-ja}
     init: true
+    # root では動かさない。scripts/local-start.sh がホストの利用者の UID を渡すので、
+    # data/ と jwt.key をそのまま読み書きできる。
+    user: "${ARTEX_UID:-1000}:${ARTEX_GID:-1000}"
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     depends_on:
       postgres:
         condition: service_healthy

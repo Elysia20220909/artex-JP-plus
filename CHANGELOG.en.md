@@ -8,6 +8,15 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### The container no longer runs as root
+
+- **The container started by `./scripts/local-start.sh` now runs as an unprivileged user.** Agent commands run as the same user and cannot rewrite the executable or the update files under `/app`. All capabilities are dropped and `no-new-privileges` is set.
+- **Operations that need root stop working**, such as nmap SYN scans (`-sS`) and `apt-get install`. Connect scans still work.
+- **If `data/` holds files written by the earlier root container, the script refuses to start and prints the command that fixes their owner.**
+- One-click update is unavailable inside the container; update the container by rebuilding the image.
+- The reference `Dockerfile` no longer pipes a downloaded script (NodeSource) into a shell.
+- The update check now says, in the UI and the docs, that a private repository looks the same as "no release yet".
+
 ### Updates are accepted only from releases with a verified signature
 
 - **One-click update now refuses a release whose `SHA256SUMS.sig` (an Ed25519 signature) does not verify.** Until now the download was only compared against `SHA256SUMS` from the same release, which does not help when the release itself is replaced. The public keys are embedded in the app; the private key is not stored on GitHub.

@@ -54,6 +54,12 @@ COPY --from=go-build /out/artex ./artex
 COPY start.sh ./start.sh
 COPY skills/ ./skills/
 RUN chmod +x ./artex ./start.sh
+# root では動かさない。エージェントのコマンドも、このユーザーで動く。/app は root の所有のままなので、
+# 実行ファイルや artex.new を書き換えられない（コンテナの更新は、イメージの入れ替えで行う）。
+# HOME は、compose が渡す任意の UID でも書けるようにしておく（npm・pip などのキャッシュ用）。
+ENV HOME=/home/artex
+RUN mkdir -p /home/artex && chmod 1777 /home/artex
+USER 1000:1000
 EXPOSE 8787 8788
 ENTRYPOINT ["/app/start.sh"]
 CMD ["-addr", ":8787", "-proxy", ":8788"]
