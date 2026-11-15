@@ -14,6 +14,7 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - **`install.sh` no longer installs Docker for you.** It stops piping a downloaded script into a root shell and adding the user to the `docker` group, and points to the official instructions instead.
 - The PostgreSQL started by `install.sh` is published on `127.0.0.1` only. It used to listen on all interfaces.
 - `.env` and `config.json` written by `install.sh` are readable by the owner only (mode 600).
+- **Base Docker images and GitHub Actions are pinned by digest / commit instead of by tag**, because a tag can be repointed at its source. New digests arrive as Dependabot PRs; merge them, or the base images stop receiving fixes.
 
 ### The container no longer runs as root
 

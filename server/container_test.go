@@ -79,6 +79,51 @@ func TestInstallScriptsHaveSafeDefaults(t *testing.T) {
 	}
 }
 
+// 外から取得するイメージと Action は、タグではなく中身（ダイジェスト、コミット）で固定する。
+// タグは取得元で差し替えられる。更新は Dependabot の PR で受け取る（.github/dependabot.yml）。
+func TestExternalImagesAndActionsArePinned(t *testing.T) {
+	digest := regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
+
+	from := regexp.MustCompile(`(?m)^FROM (\S+)(?: AS (\S+))?$`)
+	for _, name := range []string{"Dockerfile", "Dockerfile.local", "Dockerfile.range-bridge"} {
+		stages := map[string]bool{} // 前のステージの名前は、外のイメージではない
+		for _, m := range from.FindAllStringSubmatch(repoFile(t, name), -1) {
+			if !stages[m[1]] && !digest.MatchString(m[1]) {
+				t.Errorf("%s: FROM %s がダイジェストで固定されていません", name, m[1])
+			}
+			stages[m[2]] = true
+		}
+	}
+
+	image := regexp.MustCompile(`(?m)^\s*image:\s*(\S+)$`)
+	for _, name := range []string{"docker-compose.yml", "docker-compose.local.yml", "docker-compose.test.yml"} {
+		for _, m := range image.FindAllStringSubmatch(repoFile(t, name), -1) {
+			// ${…} は運用者が指定する名前か、手元でビルドするイメージである。
+			if !strings.HasPrefix(m[1], "${") && !digest.MatchString(m[1]) {
+				t.Errorf("%s: image %s がダイジェストで固定されていません", name, m[1])
+			}
+		}
+	}
+
+	workflows, err := filepath.Glob(filepath.Join("..", ".github", "workflows", "*.yml"))
+	if err != nil || len(workflows) == 0 {
+		t.Fatalf("ワークフローが見つかりません: %v", err)
+	}
+	uses := regexp.MustCompile(`(?m)^\s*(?:- )?uses:\s*(\S+)`)
+	commit := regexp.MustCompile(`@[0-9a-f]{40}$`)
+	for _, path := range workflows {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range uses.FindAllStringSubmatch(string(b), -1) {
+			if !commit.MatchString(m[1]) {
+				t.Errorf("%s: uses %s がコミットで固定されていません", filepath.Base(path), m[1])
+			}
+		}
+	}
+}
+
 // ダウンロードした内容を、確かめずにシェルへ流し込まない。
 func TestDockerfilesDoNotPipeDownloadsIntoAShell(t *testing.T) {
 	pipe := regexp.MustCompile(`\|\s*(ba)?sh\b`)
