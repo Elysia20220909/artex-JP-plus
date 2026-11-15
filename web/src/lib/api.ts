@@ -80,6 +80,7 @@ import type {
   SSProject,
   SSTask,
   Stats,
+  TargetOwnership,
   Task,
   TaskArchive,
   TaskArchivePage,
@@ -1211,6 +1212,14 @@ export const api = {
   deleteAssetInterceptRule: (id: number) => del<{ deleted: number }>(`/asset-intercept/rules/${id}`),
   toggleAssetInterceptRule: (id: number, enabled: boolean) =>
     post<{ ok: boolean; enabled: boolean }>(`/asset-intercept/rules/${id}/toggle`, { enabled }),
+
+  // ---- target ownership（公開された対象の所有の確認） ----
+  targetOwnerships: () => get<TargetOwnership[]>("/target-ownership").then(arr),
+  createTargetOwnership: (o: Pick<TargetOwnership, "kind" | "value" | "method">) =>
+    post<TargetOwnership>("/target-ownership", o),
+  // A failed check answers 422 and records the reason in last_error, so reload after either outcome.
+  verifyTargetOwnership: (id: number) => post<TargetOwnership>(`/target-ownership/${id}/verify`),
+  deleteTargetOwnership: (id: number) => del<{ ok: boolean }>(`/target-ownership/${id}`),
 
   // ---- intercept pending (ask) ----
   interceptPending: () => get<{ pending: InterceptPending[] }>("/intercept/pending").then((r) => arr(r.pending)),

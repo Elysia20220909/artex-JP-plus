@@ -84,7 +84,8 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - Ownership is verified with a DNS TXT record (the domain and its subdomains) or a file at a fixed path on the web server (that host only). A verification lasts 90 days. The API is `GET`/`POST /api/target-ownership`, `POST /api/target-ownership/{id}/verify` and `DELETE /api/target-ownership/{id}`.
 - Private addresses, `localhost`, reserved names such as `.test`, and names without a dot (such as Docker service names) need no verification, so lab environments work as before. Spellings that read as an IPv4 address, such as `134744072` or `0x8080808`, still need it.
 - The defense-only build (no tags) does not have this API.
-- Limits: there is no UI yet (API only). The check connects directly, not through the global proxy.
+- The page is System → Target ownership (offensive builds only). Adding a check shows the TXT record or file URL to publish; "Verify" runs the check, and a failure shows its reason in the list.
+- Limit: the check connects directly, not through the global proxy.
 
 ### Authentication hardening
 

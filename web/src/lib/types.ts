@@ -1293,6 +1293,20 @@ export interface AssetInterceptRuleInput {
   enabled: boolean;
 }
 
+// 公開された対象の所有の確認（RFC 0002 段階 4、/api/target-ownership）。
+export interface TargetOwnership {
+  id: number;
+  kind: "domain" | "ip";
+  value: string;
+  method: "dns" | "http";
+  token: string;
+  verified_at: string | null;
+  last_checked_at: string | null;
+  last_error: string;
+  created_at: string;
+  challenge: { dns_name?: string; dns_value?: string; url?: string };
+}
+
 export interface AssetInterceptRule {
   id: number;
   enabled: boolean;
