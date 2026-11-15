@@ -59,8 +59,31 @@ func run() int {
 		addr    = flag.String("addr", defaultAddr, "HTTP listen address (use :8787 to serve other hosts)")
 		dataDir = flag.String("data", filepath.Join(config.BaseDir(), "data"), "data directory for SQLite stores (default: data/ next to the executable)")
 		proxy   = flag.String("proxy", "127.0.0.1:8788", "traffic recording proxy address (empty to disable)")
+		tlsCert = flag.String("tls-cert", "", "certificate file (PEM) to serve HTTPS; needs -tls-key (env: ARTEX_TLS_CERT)")
+		tlsKey  = flag.String("tls-key", "", "private key file (PEM) to serve HTTPS; needs -tls-cert (env: ARTEX_TLS_KEY)")
+		tlsAuto = flag.Bool("tls-auto", false, "serve HTTPS with a self-signed certificate made on first start (env: ARTEX_TLS_AUTO=1)")
 	)
 	flag.Parse()
+
+	// -tls-auto fills in a self-signed pair only when the operator named no files of their own.
+	// It lives next to the executable, like jwt.key: the data directory is browsable from the UI.
+	if (*tlsAuto || os.Getenv("ARTEX_TLS_AUTO") == "1") &&
+		*tlsCert == "" && *tlsKey == "" && os.Getenv("ARTEX_TLS_CERT") == "" && os.Getenv("ARTEX_TLS_KEY") == "" {
+		var err error
+		*tlsCert, *tlsKey, err = selfSignedPair(config.BaseDir(), server.ParseAllowedHosts(os.Getenv("ARTEX_ALLOWED_HOSTS")), time.Now())
+		if err != nil {
+			log.Printf("[config] %v", err)
+			return 1
+		}
+	}
+
+	// Refuse to start on a broken HTTPS setup before anything else runs: serving plain HTTP
+	// instead would expose the login token and the LLM API keys on the wire.
+	tlsConfig, err := listenTLS(*tlsCert, *tlsKey)
+	if err != nil {
+		log.Printf("[config] %v", err)
+		return 1
+	}
 
 	// hand the build version to the server package so GET /api/health can report it
 	// to the frontend top bar.
@@ -126,11 +149,27 @@ func run() int {
 		Addr:              *addr,
 		Handler:           server.HostGuard(srv.Handler(), server.ParseAllowedHosts(os.Getenv("ARTEX_ALLOWED_HOSTS"))),
 		ReadHeaderTimeout: 10 * time.Second,
+		TLSConfig:         tlsConfig,
+	}
+	scheme := "https"
+	if tlsConfig != nil {
+		log.Printf(locale.T("[config] HTTPS で待ち受けます。証明書の SHA-256 フィンガープリント: %s"), certFingerprint(tlsConfig))
+	} else {
+		scheme = "http"
+		if warning := server.PlainHTTPWarning(*addr); warning != "" {
+			log.Print(warning)
+		}
 	}
 
 	go func() {
-		log.Printf("ARTEX %s backend listening on %s (data=%s, workers=%d)", version, *addr, *dataDir, mgr.Workers())
-		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Printf("ARTEX %s backend listening on %s://%s (data=%s, workers=%d)", version, scheme, *addr, *dataDir, mgr.Workers())
+		var err error
+		if tlsConfig != nil {
+			err = httpSrv.ListenAndServeTLS("", "") // the pair is already in TLSConfig
+		} else {
+			err = httpSrv.ListenAndServe()
+		}
+		if err != nil && err != http.ErrServerClosed {
 			log.Fatalf("serve: %v", err)
 		}
 	}()

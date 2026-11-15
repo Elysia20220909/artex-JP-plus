@@ -4,6 +4,9 @@
 
 # 認証署名キー・ローカル資格情報・ローカル設定
 /jwt.key
+# -tls-auto が作る自己署名の証明書と秘密鍵
+/tls-cert.pem
+/tls-key.pem
 /.local-runtime/
 /.env.local
 /.env
