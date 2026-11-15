@@ -379,7 +379,8 @@ The pipeline runs on the following assumptions in [`build.sh`](build.sh).
 
 ### 9.4 Docker images are outside self-update
 
-The image name in `docker-compose.yml` is still upstream's `autumn27/artex`. Which namespace this fork
+`docker-compose.yml` no longer names an image by default; it pulls only what `ARTEX_IMAGE` names (pinned by
+digest). Upstream's `autumn27/artex` is published by a third party and is no longer available. Which namespace this fork
 should publish images under is undecided, and the release workflow does not push an image. The in-app
 updater does not use Docker Hub; it uses the GitHub Release assets above.
 

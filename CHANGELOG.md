@@ -9,6 +9,13 @@
 
 ## [Unreleased]
 
+### 導入スクリプトは、第三者のものを既定では取得・実行しない
+
+- **`docker-compose.yml`・`install.sh`・`update.sh` は、上流の Docker イメージを既定では取得しなくなりました。** 第三者が配るイメージに、DB の接続情報と LLM の API キーを渡すことになるためです。使う場合は、`ARTEX_IMAGE` に名前をダイジェスト付き（`name@sha256:…`）で指定します。`ARTEX_TAG` は使わなくなりました。この構成で動かしている場合は、`.env` に `ARTEX_IMAGE` を足してください（`reset-password.sh` の Docker 経路も、この指定が要ります）。
+- **`install.sh` は Docker を自動では入れなくなりました。** ダウンロードしたスクリプトを root で実行し、利用者を `docker` グループへ足す動きをやめ、公式の手順を案内して止まります。
+- `install.sh` が作る PostgreSQL は、`127.0.0.1` にだけ公開します。これまでは全インターフェースに公開していました。
+- `install.sh` が作る `.env` と `config.json` は、本人だけが読める権限（600）になります。
+
 ### コンテナを root で動かさない
 
 - **`./scripts/local-start.sh` で起動するコンテナは、一般ユーザーで動くようになりました。** エージェントのコマンドも同じユーザーで動き、`/app` の実行ファイルや更新用のファイルを書き換えられません。プロセスは権限（capabilities）を持たず、`no-new-privileges` を付けています。`ping` は使えます。

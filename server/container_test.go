@@ -49,6 +49,36 @@ func TestLocalContainerDoesNotRunAsRoot(t *testing.T) {
 	}
 }
 
+// 上流の導入スクリプト（参考用に残してある）は、危ない既定の動きをしない。
+func TestInstallScriptsHaveSafeDefaults(t *testing.T) {
+	install := repoFile(t, "install.sh")
+	for _, banned := range []string{
+		"get.docker.com", // ダウンロードしたスクリプトを root で実行しない
+		"usermod",        // 利用者を docker グループ（root 相当）へ足さない
+		"-p 5432:5432",   // DB を全インターフェースに公開しない
+		".env.example",   // リポジトリに無いファイルを当てにしない
+	} {
+		if strings.Contains(install, banned) {
+			t.Errorf("install.sh に %q が残っています", banned)
+		}
+	}
+	for _, needle := range []string{"umask 077", "-p 127.0.0.1:5432:5432", "chmod 600 config.json"} {
+		if !strings.Contains(install, needle) {
+			t.Errorf("install.sh に %q がありません", needle)
+		}
+	}
+
+	// 第三者のイメージは、運用者が名前（とダイジェスト）を指定したときだけ取得する。
+	if compose := repoFile(t, "docker-compose.yml"); strings.Contains(compose, "autumn27/artex") || !strings.Contains(compose, "image: ${ARTEX_IMAGE:?") {
+		t.Error("docker-compose.yml が、指定なしで上流のイメージを取得します")
+	}
+	for _, name := range []string{"install.sh", "update.sh"} {
+		if script := repoFile(t, name); !strings.Contains(script, `"${ARTEX_IMAGE:-}"`) || strings.Contains(script, "docker compose pull || true") {
+			t.Errorf("%s が、ARTEX_IMAGE の指定を確かめずにイメージを取得します", name)
+		}
+	}
+}
+
 // ダウンロードした内容を、確かめずにシェルへ流し込まない。
 func TestDockerfilesDoNotPipeDownloadsIntoAShell(t *testing.T) {
 	pipe := regexp.MustCompile(`\|\s*(ba)?sh\b`)

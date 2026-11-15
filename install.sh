@@ -2,6 +2,8 @@
 # ARTEX インストールスクリプト: ① すべて Docker  ② ローカルコンパイルで実行
 set -euo pipefail
 cd "$(cd "$(dirname "$0")" && pwd)"
+# .env と config.json には DB のパスワードや API キーが入る。本人だけが読めるようにする。
+umask 077
 
 info(){ printf '\033[36m[*]\033[0m %s\n' "$*"; }
 ok(){   printf '\033[32m[+]\033[0m %s\n' "$*"; }
@@ -10,47 +12,40 @@ die(){  printf '\033[31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
 ask(){  local p="$1" d="${2:-}" a; read -rp "$p${d:+ [$d]}: " a; echo "${a:-$d}"; }
 rand(){ head -c 18 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 24; }
 
-# ── docker 環境の検出 / 自動インストール ──────────────────
+# ── docker 環境の検出 ─────────────────────────────
+# Docker は自動では入れない（ダウンロードしたスクリプトを root で実行しない）。
 ensure_docker(){
   if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
     ok "docker と docker compose を確認しました"; return
   fi
   warn "docker / docker compose が見つかりません"
   case "$(uname -s)" in
-    Linux)
-      if [ "$(ask 'Docker を自動でインストールしますか? (y/n)' y)" = y ]; then
-        curl -fsSL https://get.docker.com | sh
-        sudo usermod -aG docker "$USER" || true
-        ok "Docker のインストールが完了しました（ユーザーグループの変更は、再ログインするまで sudo なしでは適用されません）"
-      else
-        die "docker を自分でインストールしてから、もう一度実行してください"
-      fi ;;
     Darwin) die "macOS では Docker Desktop をインストールしてください: https://www.docker.com/products/docker-desktop/" ;;
-    *)      die "docker を自分でインストールしてから、もう一度実行してください" ;;
+    *)      die "Docker を公式の手順でインストールしてから、もう一度実行してください: https://docs.docker.com/engine/install/" ;;
   esac
 }
 
 # ── ① すべて Docker ──────────────────────────────
 install_docker(){
+  # 上流のイメージは第三者が配るもので、DB の接続情報と LLM の API キーを受け取る。
+  # 既定では取得しない。運用者が名前をダイジェスト付きで指定したときだけ使う（.env でもよい）。
+  if [ -z "${ARTEX_IMAGE:-}" ] && ! grep -qs '^ARTEX_IMAGE=.' .env; then
+    die "上流の Docker イメージは既定では取得しません。日本語版は ./scripts/local-start.sh で起動してください。上流のイメージを使う場合は、ARTEX_IMAGE に名前とダイジェスト（name@sha256:…）を指定してください"
+  fi
   ensure_docker
   if [ ! -f .env ]; then
-    cp .env.example .env 2>/dev/null || true
     local pw key
     pw="$(ask 'Postgres のパスワード（Enter でランダム生成）' "$(rand)")"
     key="$(ask 'ANTHROPIC_API_KEY（空欄でもよく、あとから UI で設定できます）' '')"
-    sed -i.bak "s|^POSTGRES_PASSWORD=.*|POSTGRES_PASSWORD=${pw}|" .env
-    sed -i.bak "s|^ANTHROPIC_API_KEY=.*|ANTHROPIC_API_KEY=${key}|" .env
-    rm -f .env.bak
+    printf 'POSTGRES_PASSWORD=%s\nANTHROPIC_API_KEY=%s\n' "$pw" "$key" > .env
+    chmod 600 .env
     ok ".env ファイルを作成しました（POSTGRES_PASSWORD を設定済み）"
   else
     info "既にある .env ファイルをそのまま使います"
   fi
   info "イメージを取得して起動します…"
-  docker compose pull || true
-  if ! docker compose up -d; then
-    warn "上流イメージ autumn27/artex を Docker Hub から取得できず、起動に失敗しました（現在、上流で公開が止まっているため pull が拒否されます）"
-    warn "日本語の画面・出力は、このスクリプトを再実行して「2) ローカル実行 (go コンパイル)」を選ぶか、README の「ソースから単一バイナリをコンパイル」の手順でビルドしてください"
-    die "Docker Compose（すべて Docker）の経路は、現在、上流イメージを取得できないため使えません"
+  if ! docker compose pull || ! docker compose up -d; then
+    die "指定したイメージを取得できないか、起動に失敗しました。日本語版は ./scripts/local-start.sh で起動してください"
   fi
   ok "起動が完了しました → http://localhost:8787"
   info "ログの確認: docker compose logs -f artex"
@@ -65,7 +60,8 @@ install_local(){
     2)
       ensure_docker
       local pw; pw="$(ask 'Postgres のパスワード（Enter でランダム）' "$(rand)")"
-      docker run -d --name artex-pg -p 5432:5432 \
+      # このホストからだけ接続できればよい。全インターフェースには公開しない。
+      docker run -d --name artex-pg -p 127.0.0.1:5432:5432 \
         -e POSTGRES_USER=artex -e POSTGRES_PASSWORD="$pw" -e POSTGRES_DB=artex \
         -v artex-pg:/var/lib/postgresql/data postgres:16-alpine
       DB_HOST=127.0.0.1 DB_PORT=5432 DB_USER=artex DB_PASS="$pw" DB_NAME=artex DB_SSL=disable ;;
@@ -91,6 +87,7 @@ install_local(){
   }
 }
 JSON
+  chmod 600 config.json
   ok "config.json ファイルを作成しました"
 
   # go 環境の確認
