@@ -10,10 +10,11 @@ import (
 )
 
 // TestSkillTools functionally exercises create_skill + update_skill_file against a
-// temp skill dir (no DB needed — these tools only touch the filesystem).
+// temp skill dir. The database is only asked who can see the skill: an agent may write a
+// skill only while no agent can see it (see agent_skill_tools_test.go).
 func TestSkillTools(t *testing.T) {
-	dir := t.TempDir()
-	s := &Server{skillDir: dir}
+	s := skillToolsFixture(t)
+	dir := s.skillDir
 
 	// create_skill writes a spec-compliant SKILL.md.
 	in, _ := json.Marshal(map[string]any{
