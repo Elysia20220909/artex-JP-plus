@@ -17,6 +17,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - Limits: tasks share one runner. File tools (Read, Write and so on) still run next to the server. Editing the compose file removes the limit.
 - The default (defense-only) build and `./scripts/local-start.sh` without arguments are unchanged.
 
+### Agents can no longer rewrite a skill that is in use
+
+- **The agent tools `create_skill` and `update_skill_file` now only create or write a skill that no agent can see.** Until now, instructions injected into what an agent read could replace the instructions or scripts of a skill in use without approval, or add an `mcps:` line to it and launch an MCP server that agent was never shown.
+- A skill an agent creates still starts out visible to no agent. An administrator reviews its content (instructions, scripts, `mcps:`) and then decides who sees it.
+- To let an agent edit a skill that is in use, remove it from every agent's visible skills first.
+- `create_skill` no longer accepts a line break in the description. Both tools refuse when the database is unavailable.
+- Limit: the agent shell runs as the same OS user as the server, so Bash or Write can still write skill files directly (through the approval gate). Closing that needs the agent to run in a separate container (RFC 0002 stage 3, not started).
+
 ### A skill for building practice targets with Marmot
 
 - Added the `marmot-lab` skill: how to create a throwaway virtual machine with `mactl` on a [Marmot](https://github.com/takara9/marmot) server you run yourself (a platform that creates virtual machines on a Linux host), and delete it afterwards. Marmot and `mactl` are not bundled; you provide them.
