@@ -16,6 +16,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - Limits: what passes through the SOCKS5 gate is not recorded (where it connected and what it refused are in the server log). While a global egress proxy is set, the gate connects to nothing. `proxychains` does not work with statically linked tools, such as those written in Go.
 - The default (defense-only) build and `./scripts/local-start.sh` without arguments are unchanged.
 
+### HTTP-type custom tools have their destination checked
+
+- **An HTTP-type custom tool now passes its rendered URL through the same approval gate as WebFetch.** Until now it connected straight from the server process with no check. Deny and ask rules written for WebFetch now apply to HTTP tools too.
+- **When it connects without a proxy, loopback and link-local addresses (including cloud metadata) are refused.** ARTEX's own API and database live there. For a tool that calls a local service, set `ARTEX_HTTP_TOOL_ALLOW_LOCAL=1` in the server's environment. LAN addresses (10.x, 192.168.x and so on) still connect as before.
+- A URL with `user@` is refused: putting `@other-host/` into a template such as `http://host{path}` replaced the destination host.
+- Redirects to another host are no longer followed. Redirects inside the same host still are.
+- Limits: with a fixed host, a parameter can still change the path and the query string. Without recording, or outside a task, the task's allow rules are not applied.
+
 ### Attack-simulation commands run in a separate container (RFC 0004, stage 3a)
 
 - **The full (offensive) build now runs agent commands in a separate container, the runner.** This covers Bash, interactive shells, stdio MCP servers and script-type custom tools. The runner's only way out is the recording proxy, so traffic outside a task's allow rules cannot leave even with tools that ignore proxy settings, such as `nmap`. Start it with `ARTEX_OFFENSIVE=1 ./scripts/local-start.sh` ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).

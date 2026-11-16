@@ -10,12 +10,14 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/Autumn-27/artex/agent"
@@ -23,6 +25,7 @@ import (
 	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/notify"
 	"github.com/Autumn-27/artex/runner"
 	"github.com/Autumn-27/artex/torpolicy"
 	"github.com/Autumn-27/norma/hook"
@@ -462,6 +465,39 @@ func execPython(ctx context.Context, interp, key, code string, params map[string
 
 // ---------- http:原生请求 + 代理 ----------
 
+// httpToolAllowLocalEnv lets HTTP tools reach loopback and link-local addresses when set to 1.
+const httpToolAllowLocalEnv = "ARTEX_HTTP_TOOL_ALLOW_LOCAL"
+
+const httpToolNoRetry = " Do not retry or work around this."
+
+// directHTTPToolTransport is the transport of an HTTP tool that has no proxy of its own. The
+// request leaves from the server process, so the address is checked when the connection is made
+// (after name resolution, on redirects too): loopback and link-local hold artex's own API, the
+// database, and the cloud metadata endpoint. A proxy from the server's environment is still dialed.
+func directHTTPToolTransport() *http.Transport {
+	tr := http.DefaultTransport.(*http.Transport).Clone()
+	direct := true // one client sends its requests one after another, so this follows the current one
+	tr.Proxy = func(r *http.Request) (*url.URL, error) {
+		pu, err := http.ProxyFromEnvironment(r)
+		direct = pu == nil
+		return pu, err
+	}
+	tr.DialContext = (&net.Dialer{Timeout: 30 * time.Second, Control: func(_, address string, _ syscall.RawConn) error {
+		if !direct || os.Getenv(httpToolAllowLocalEnv) == "1" {
+			return nil
+		}
+		host, _, err := net.SplitHostPort(address)
+		if err != nil {
+			return err
+		}
+		if notify.IsBlockedDialIP(net.ParseIP(host)) {
+			return fmt.Errorf("HTTP tools do not connect to local or link-local addresses (%s); an administrator can allow it with %s=1.%s", host, httpToolAllowLocalEnv, httpToolNoRetry)
+		}
+		return nil
+	}}).DialContext
+	return tr
+}
+
 func (s *Server) runHTTPTool(ctx context.Context, execRaw json.RawMessage, params map[string]any, tc *actool.ToolContext) (actool.Result, error) {
 	var spec httpExec
 	_ = json.Unmarshal(execRaw, &spec)
@@ -478,6 +514,18 @@ func (s *Server) runHTTPTool(ctx context.Context, execRaw json.RawMessage, param
 	// 組み立てた後の宛先と、実際に使うプロキシを、送信の直前に検査する（package torpolicy）。
 	if torpolicy.HostIsOnion(rawURL) || torpolicy.ProxyIsTor(spec.Proxy) {
 		return actool.Errorf(guard.TorBlockMessage()), nil
+	}
+	// http://host{path} に「@別のホスト/」を入れると、host はユーザー名になり、宛先が入れ替わる。
+	if u, err := url.Parse(rawURL); err != nil {
+		return actool.Errorf(err.Error()), nil
+	} else if u.User != nil {
+		return actool.Errorf("a URL with user@ is not allowed in an HTTP tool." + httpToolNoRetry), nil
+	}
+	// 承認ゲート: 組み立てた後の宛先を、WebFetch の入力として拒否・確認のルールに掛ける
+	// （コマンド型が Bash として掛けているのと同じ）。
+	gateIn, _ := json.Marshal(map[string]any{"url": rawURL, "method": method})
+	if blocked, reason, _ := s.commandGate().PreToolUse(ctx, "WebFetch", gateIn); blocked {
+		return actool.Errorf(reason), nil
 	}
 	var bodyReader io.Reader
 	if spec.Body != "" {
@@ -500,12 +548,17 @@ func (s *Server) runHTTPTool(ctx context.Context, execRaw json.RawMessage, param
 			if torpolicy.HostIsOnion(req.URL.Host) {
 				return errors.New(guard.TorBlockMessage())
 			}
+			// 別のホストは追わない: 検査した宛先とは別の相手に、道具のヘッダーごと届くため。
+			if req.URL.Host != via[0].URL.Host {
+				return fmt.Errorf("stopped at a redirect to another host (%s)", req.URL.Host)
+			}
 			if len(via) >= 10 {
 				return errors.New("stopped after 10 redirects")
 			}
 			return nil
 		},
 	}
+	client.Transport = directHTTPToolTransport()
 	if tr := s.httpProxyTransport(spec, tc); tr != nil {
 		client.Transport = tr
 	}

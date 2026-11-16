@@ -96,6 +96,7 @@ func TestRunCommandToolRejectsTor(t *testing.T) {
 // 利用者定義の HTTP ツールは、リダイレクト先が .onion のときも断る。
 // 手元のサーバーが .onion へ 302 を返す。断れば、その先への通信は起きない。
 func TestRunHTTPToolRejectsRedirectToOnion(t *testing.T) {
+	t.Setenv(httpToolAllowLocalEnv, "1") // the fake server is on loopback
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "http://abcdefghijklmnop.onion/", http.StatusFound)
 	}))
