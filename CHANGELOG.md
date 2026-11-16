@@ -9,6 +9,13 @@
 
 ## [Unreleased]
 
+### 出口のファイアウォール（nftables）のルールと手順
+
+- **ARTEX のコンテナから外へ出る通信を、Docker のホストの nftables で絞るルールを足しました**（`deploy/nftables/artex-egress.nft`、手順は [docs/egress-firewall.md](docs/egress-firewall.md)）。許可した宛先のほかは断ります。LAN の機器、クラウドのメタデータ、ホスト自身のサービスにも届かなくなります。ARTEX の中の検査の外側に置く守りで、ARTEX からは書き換えられません。
+- 使うかどうかは任意です。置かなければ、何も変わりません。ARTEX のコードは変えていません。
+- テスト（`./scripts/test-egress-firewall.sh`）は、権限なしの隔離した名前空間の中で動きます。root も Docker もいりません。
+- 限界：宛先はアドレスで指定します。DNS と IPv6 は絞りません。実機の Docker での確認は、まだしていません。
+
 ### HTTP 型のカスタムツールは、宛先の検査を通る
 
 - **HTTP 型のカスタムツールは、組み立てた後の URL を、WebFetch と同じ承認ゲートに掛けるようになりました。** これまでは、サーバーのプロセスから検査なしで直接つないでいました。WebFetch に掛けた拒否・確認のルールが、HTTP 型のツールにも効きます。
