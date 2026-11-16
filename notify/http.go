@@ -40,13 +40,13 @@ func allowLocalTargets() bool {
 	return v == "1" || strings.EqualFold(v, "true")
 }
 
-// isBlockedDialIP 报告目标 IP 是否属于「默认不允许投递」的地址段。
+// IsBlockedDialIP 报告目标 IP 是否属于「默认不允许投递」的地址段。
 //
 // 只拒绝环回、链路本地（含云元数据 169.254.169.254）、未指定与组播。
 // **不拒绝** RFC1918 私网：内网自建 Mattermost / SMTP 中继是很常见的合法用法，
 // 把它们一并挡掉会让功能在真实环境里直接不可用。这条取舍是刻意的——
 // 防护要挡住真正敏感的目标，同时不能把正常部署一起废掉。
-func isBlockedDialIP(ip net.IP) bool {
+func IsBlockedDialIP(ip net.IP) bool {
 	if ip == nil {
 		return true
 	}
@@ -77,7 +77,7 @@ func blockInternalDial(_, address string, _ syscall.RawConn) error {
 	if ip == nil {
 		return fmt.Errorf(locale.T("対象のアドレスを解釈できません: %q"), host)
 	}
-	if isBlockedDialIP(ip) {
+	if IsBlockedDialIP(ip) {
 		return fmt.Errorf(locale.T("ローカルまたはリンクローカルのアドレス %s へは送信しません (ローカルサービスへ送る必要がある場合は %s=1 を設定してください)"), ip, AllowLocalTargetsEnv)
 	}
 	return nil

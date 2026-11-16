@@ -155,7 +155,7 @@ func validateHTTPURL(raw string) error {
 	if u.Host == "" {
 		return errors.New(locale.T("ホスト名がありません"))
 	}
-	if ip := net.ParseIP(u.Hostname()); ip != nil && isBlockedDialIP(ip) && !allowLocalTargets() {
+	if ip := net.ParseIP(u.Hostname()); ip != nil && IsBlockedDialIP(ip) && !allowLocalTargets() {
 		return fmt.Errorf(locale.T("ローカルまたはリンクローカルのアドレス %s へは送信しません (ローカルサービスへ送る必要がある場合は %s=1 を設定してください)"), ip, AllowLocalTargetsEnv)
 	}
 	return nil
