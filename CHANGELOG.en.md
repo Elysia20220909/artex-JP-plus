@@ -17,6 +17,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - Limits: tasks share one runner. File tools (Read, Write and so on) still run next to the server. Editing the compose file removes the limit.
 - The default (defense-only) build and `./scripts/local-start.sh` without arguments are unchanged.
 
+### Vulnerable dependencies updated
+
+- `web`: `hono` is now 4.13.16 and `@hono/node-server` 2.1.6 (the versions pinned in `package.json` overrides; five and two fixes). Neither is used by the app code directly; both come in through `@modelcontextprotocol/sdk`.
+- `skills/api-recon/scripts`: `puppeteer-core` is now 25.16.0. The `zod` it brings in becomes 4.6.7, which fixes memory exhaustion on oversized input (severity: high). Node 22.12 or later is required.
+- Left as is: `minimatch` (through the `shadcn` CLI; the fix is outside the range its dependent asks for) and `deepmerge` (no fixed version).
+
 ### Shell scripts work from a Windows checkout
 
 - On Windows, `.sh` files were checked out with CRLF line endings, and `start.sh`, `reset-password.sh` and others stopped with syntax errors. `.sh` files are now always checked out with LF (`.gitattributes`). In an existing checkout, after pulling this change, delete the `.sh` files and check them out again with `git checkout -- "*.sh"` (set aside any uncommitted changes to `.sh` files first).
