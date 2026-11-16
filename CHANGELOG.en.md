@@ -17,6 +17,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - Limits: tasks share one runner. File tools (Read, Write and so on) still run next to the server. Editing the compose file removes the limit.
 - The default (defense-only) build and `./scripts/local-start.sh` without arguments are unchanged.
 
+### A skill for building practice targets with Marmot
+
+- Added the `marmot-lab` skill: how to create a throwaway virtual machine with `mactl` on a [Marmot](https://github.com/takara9/marmot) server you run yourself (a platform that creates virtual machines on a Linux host), and delete it afterwards. Marmot and `mactl` are not bundled; you provide them.
+- The agent runs `mactl` with the rights of whoever is logged in. Create a low-privilege Marmot user for artex and set `mactl delete` to "ask" in the approval rules (see "Preparation" in the skill).
+- Limit: written from the Marmot v0.39.0 documentation and not tried on a real server.
+
 ### Vulnerable dependencies updated
 
 - `web`: `hono` is now 4.13.16 and `@hono/node-server` 2.1.6 (the versions pinned in `package.json` overrides; five and two fixes). Neither is used by the app code directly; both come in through `@modelcontextprotocol/sdk`.
