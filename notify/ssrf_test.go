@@ -77,7 +77,7 @@ func TestIsBlockedDialIP(t *testing.T) {
 		"",
 	}
 	for _, s := range blocked {
-		if !isBlockedDialIP(net.ParseIP(s)) {
+		if !IsBlockedDialIP(net.ParseIP(s)) {
 			t.Errorf("%s 应被拒绝", s)
 		}
 	}
@@ -86,7 +86,7 @@ func TestIsBlockedDialIP(t *testing.T) {
 	// 从而逼出一次有意识的决定（而不是静默废掉一批部署）。
 	allowed := []string{"10.0.0.5", "172.16.3.4", "192.168.1.10", "8.8.8.8", "2606:4700::1111"}
 	for _, s := range allowed {
-		if isBlockedDialIP(net.ParseIP(s)) {
+		if IsBlockedDialIP(net.ParseIP(s)) {
 			t.Errorf("%s 应被放行（私网是常见的合法投递目标）", s)
 		}
 	}
