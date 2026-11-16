@@ -78,6 +78,29 @@ func (s *Server) toolDeleteAssetsByHost() actool.CoreTool {
 
 // ---- skills ----
 
+// agentSkillWritable is the rule for the skill tools an AGENT calls: it may write a skill only
+// while no agent can see it. A skill that someone made visible is in use: its instructions and
+// scripts reach every agent that loads it, and its `mcps:` line connects MCP servers those
+// agents were never shown. What an agent reads can carry injected instructions, so a visible
+// skill is changed by a person (the UI), not by a tool call. Visibility is stored by name and
+// outlives the directory, so creating a skill is checked the same way.
+// It returns "" when the write may go ahead, otherwise the refusal to hand back to the agent.
+// When it cannot tell who sees the skill, it refuses.
+func (s *Server) agentSkillWritable(name string) string {
+	const note = " An administrator has to change it in the UI. Do not retry or work around this."
+	if s.m == nil || s.m.pg == nil {
+		return "cannot check which agents can see skill " + name + " (no database)." + note
+	}
+	agents, err := s.m.pg.SkillAgents(name)
+	if err != nil {
+		return "cannot check which agents can see skill " + name + ": " + err.Error() + "." + note
+	}
+	if len(agents) > 0 {
+		return "skill " + name + " is visible to agents, so it cannot be written through this tool." + note
+	}
+	return ""
+}
+
 func (s *Server) toolCreateSkill() actool.CoreTool {
 	return wrTool("create_skill",
 		"创建一个新 skill(写 SKILL.md，agentskills.io 规范)。name 小写字母/数字/连字符。",
@@ -94,6 +117,13 @@ func (s *Server) toolCreateSkill() actool.CoreTool {
 			}
 			if strings.TrimSpace(a.Description) == "" {
 				return actool.Errorf("description 必填"), nil
+			}
+			// description is written as one frontmatter line; a line break would add fields (mcps:).
+			if strings.ContainsAny(a.Description, "\r\n") {
+				return actool.Errorf("description must be a single line"), nil
+			}
+			if msg := s.agentSkillWritable(a.Name); msg != "" {
+				return actool.Errorf(msg), nil
 			}
 			path := filepath.Join(s.skillDir, a.Name)
 			if _, err := os.Stat(path); err == nil {
@@ -116,7 +146,7 @@ func (s *Server) toolCreateSkill() actool.CoreTool {
 				_ = os.RemoveAll(path)
 				return actool.Errorf(err.Error()), nil
 			}
-			return actool.Text("skill created: " + a.Name), nil
+			return actool.Text("skill created: " + a.Name + ". No agent can use it until an administrator reviews it and makes it visible in the UI."), nil
 		})
 }
 
@@ -133,6 +163,9 @@ func (s *Server) toolUpdateSkillFile() actool.CoreTool {
 			_ = json.Unmarshal(in, &a)
 			if !validSkillName(a.Name) {
 				return actool.Errorf("skill 名不合法"), nil
+			}
+			if msg := s.agentSkillWritable(a.Name); msg != "" {
+				return actool.Errorf(msg), nil
 			}
 			skillPath := filepath.Join(s.skillDir, a.Name)
 			if _, err := os.Stat(skillPath); os.IsNotExist(err) {
