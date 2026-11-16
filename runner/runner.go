@@ -1,0 +1,107 @@
+// Package runner runs the commands the server starts for agents in another container, whose
+// only way out is the recording proxy (RFC 0004).
+//
+// The server's process finds a relay under the name "bash" first on its PATH (Install). The
+// agent framework starts "bash -c ..." as it always did; the relay hands the command to the
+// runner (Serve) and carries its input, output, terminal size and exit code. When the runner
+// cannot be reached the command fails: it is never run next to the server instead.
+package runner
+
+import (
+	"net"
+	"net/url"
+	"strings"
+)
+
+// AddrVar names the environment variable holding the runner's address (host:port). The relay
+// reads it, so the agent's shell environment must keep it (see agent.secretEnvKey).
+const AddrVar = "ARTEX_RUNNER_ADDR"
+
+// Installed reports whether Install put the relay on PATH: commands this process starts as
+// "bash" now run in the runner.
+var Installed bool
+
+// msg is the one frame type of the relay protocol, gob-encoded in both directions.
+type msg struct {
+	Kind byte
+	Data []byte // kStdin, kStdout, kStderr
+	Code int    // kExit
+
+	// kStart only. Rows and Cols are also sent with kResize.
+	Args       []string
+	Dir        string
+	Env        []string
+	TTY        bool
+	Rows, Cols uint16
+}
+
+const (
+	kStart byte = iota + 1
+	kStdin
+	kStdinEOF
+	kResize
+	kStdout
+	kStderr
+	kExit
+)
+
+// Wrap returns the command line that starts name in the runner when the relay is installed,
+// and name and args unchanged otherwise. env is given to the command through env(1), because
+// the relay forwards only the variables it knows (forwardEnv).
+func Wrap(name string, args []string, env map[string]string) (string, []string) {
+	if !Installed {
+		return name, args
+	}
+	out := []string{"-c", `exec "$0" "$@"`, "env"}
+	for k, v := range env {
+		out = append(out, k+"="+v)
+	}
+	return "bash", append(append(out, name), args...)
+}
+
+// forwardNames are the variables a command needs from the server's side: how to reach the
+// recording proxy, which CA to trust, and the framework's no-prompt defaults. Everything else
+// in the server's environment stays behind — it is not blanked, it is never sent.
+var forwardNames = map[string]bool{
+	"NODE_USE_ENV_PROXY": true,
+	"SSL_CERT_FILE":      true, "CURL_CA_BUNDLE": true, "REQUESTS_CA_BUNDLE": true,
+	"GIT_SSL_CAINFO": true, "NODE_EXTRA_CA_CERTS": true,
+	"PAGER": true, "GIT_PAGER": true, "SYSTEMD_PAGER": true, "DEBIAN_FRONTEND": true,
+	"TERM": true,
+}
+
+var proxyNames = map[string]bool{
+	"HTTP_PROXY": true, "HTTPS_PROXY": true, "ALL_PROXY": true,
+	"http_proxy": true, "https_proxy": true, "all_proxy": true,
+}
+
+// forwardEnv picks what the relay sends out of its own environment ("KEY=value" entries).
+// A proxy variable is sent only when it points at this host: that is the recording proxy, which
+// the runner reaches on the same loopback address. An operator's own egress proxy, set for the
+// server and possibly carrying a password, is of no use in the runner and is not sent.
+func forwardEnv(environ []string) []string {
+	var out []string
+	for _, kv := range environ {
+		k, v, ok := strings.Cut(kv, "=")
+		switch {
+		case !ok:
+		case forwardNames[k], strings.HasPrefix(k, "TOOL_"): // TOOL_<NAME>: a custom tool's parameters
+			out = append(out, kv)
+		case proxyNames[k]:
+			if u, err := url.Parse(v); err == nil {
+				if ip := net.ParseIP(u.Hostname()); u.Hostname() == "localhost" || (ip != nil && ip.IsLoopback()) {
+					out = append(out, kv)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// InSandbox reports whether a connection from remoteAddr ("ip:port") must be treated as coming
+// from the sandbox network: it does come from there, or its address cannot be read.
+func InSandbox(remoteAddr string, sandbox *net.IPNet) bool {
+	host, _, err := net.SplitHostPort(remoteAddr)
+	ip := net.ParseIP(host)
+	return err != nil || ip == nil || sandbox.Contains(ip)
+}

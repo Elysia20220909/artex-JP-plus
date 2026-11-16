@@ -158,3 +158,36 @@ func TestProxyRefusesOnionHosts(t *testing.T) {
 		}
 	}
 }
+
+// RFC 0004: commands run in a container on the sandbox network. What comes from there must name
+// a task, so that it is judged; the "no credential passes unjudged" rule is for everyone else.
+func TestProxyRefusesUntaggedTrafficFromSandbox(t *testing.T) {
+	tr := &Traffic{addr: "127.0.0.1:8788", proxyKey: []byte("test-key")}
+	tr.SetConnectGate(func(int64, string) error { return nil }) // a gate that allows everything
+	_, sandbox, _ := net.ParseCIDR("172.31.255.0/24")
+	tr.SetSandboxNet(sandbox)
+	tagged, _ := url.Parse(tr.TaskProxyAddr(3))
+	pw, _ := tagged.User.Password()
+	for _, c := range []struct {
+		name, from string
+		withTask   bool
+		want       bool
+	}{
+		{"sandbox without a credential", "172.31.255.3:40000", false, false},
+		{"sandbox with a task credential", "172.31.255.3:40000", true, true},
+		{"elsewhere without a credential (chat in the server, manual use)", "127.0.0.1:40000", false, true},
+		{"a source address that cannot be read", "not-an-address", false, false},
+	} {
+		req := httptest.NewRequest("GET", "http://example.test/", nil)
+		req.RemoteAddr = c.from
+		if c.withTask {
+			req.SetBasicAuth(tagged.User.Username(), pw)
+			req.Header.Set("Proxy-Authorization", req.Header.Get("Authorization"))
+			req.Header.Del("Authorization")
+		}
+		rec := httptest.NewRecorder()
+		if ok, _ := tr.authorize(rec, req); ok != c.want || (!ok && rec.Code != http.StatusForbidden) {
+			t.Errorf("%s: authorize = %v (status %d), want %v", c.name, ok, rec.Code, c.want)
+		}
+	}
+}

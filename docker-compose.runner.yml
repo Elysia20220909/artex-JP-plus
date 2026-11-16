@@ -1,0 +1,55 @@
+# RFC 0004：攻撃シミュレーション（offensive）のビルドで、エージェントのコマンドを別のコンテナ
+# （runner）で実行する。runner は、外へ出る経路のないネットワーク（sandbox）にだけつなぐ。
+# 出口は、artex の記録プロキシだけになる。
+#
+# docker-compose.local.yml に重ねて使う。ふつうは次のとおり：
+#   ARTEX_OFFENSIVE=1 ./scripts/local-start.sh
+
+services:
+  postgres:
+    networks: [control]
+
+  artex:
+    image: ${ARTEX_OFFENSIVE_IMAGE:-artex-ko-local:offensive}
+    build:
+      args:
+        ARTEX_GO_TAGS: embedui,offensive
+        NEXT_PUBLIC_OFFENSIVE: "1"
+    environment:
+      # 中継（bash の名前で置かれる）が、コマンドを渡す先。
+      ARTEX_RUNNER_ADDR: runner:8790
+      # ここから来た通信は、記録プロキシではタスクの認証情報を求め、API ではすべて断る。
+      ARTEX_SANDBOX_CIDR: ${ARTEX_SANDBOX_SUBNET:-172.31.255.0/24}
+    networks: [control, sandbox]
+    depends_on:
+      runner:
+        condition: service_started
+
+  runner:
+    image: ${ARTEX_OFFENSIVE_IMAGE:-artex-ko-local:offensive}
+    init: true
+    user: "${ARTEX_UID:-1000}:${ARTEX_GID:-1000}"
+    # artex と違い NET_RAW も付けない。外へ出られないので、ping は使えない。
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    entrypoint: ["/app/artex", "runner", "-listen", ":8790", "-proxy", "artex:8788"]
+    command: []
+    networks: [sandbox]
+    # 見せるのは、作業用のフォルダーと、読み取り専用の skills・CA の証明書（公開の側）だけ。
+    # data の全体、jwt.key、CA の秘密鍵、DB の接続情報は渡さない。
+    volumes:
+      - ./data/tasks:/app/data/tasks
+      - ./data/sessions:/app/data/sessions
+      - ./data/.tools:/app/data/.tools
+      - ./data/runner-ca:/app/data/runner-ca:ro
+      - ./skills:/app/skills:ro
+    restart: unless-stopped
+
+networks:
+  control: {}
+  sandbox:
+    # 外へ出る経路を作らない。これを消すと、この構成の意味がなくなる。
+    internal: true
+    ipam:
+      config:
+        - subnet: ${ARTEX_SANDBOX_SUBNET:-172.31.255.0/24}

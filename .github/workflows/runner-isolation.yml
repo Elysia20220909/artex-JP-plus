@@ -1,0 +1,36 @@
+# RFC 0004：コマンドのランナーが、記録プロキシのほかへ出られないことを、実際の Docker の構成で確かめる。
+# イメージのビルドに時間がかかるので、関係するファイルが変わった PR でだけ動かす。
+name: runner-isolation
+
+on:
+  pull_request:
+    paths:
+      - docker-compose.local.yml
+      - docker-compose.runner.yml
+      - Dockerfile.local
+      - scripts/local-start.sh
+      - scripts/test-runner-isolation.sh
+      - runner/**
+      - cmd/artex/**
+      - .github/workflows/runner-isolation.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: runner-isolation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  isolation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Start the attack-simulation build and check the runner's network
+        run: ./scripts/test-runner-isolation.sh

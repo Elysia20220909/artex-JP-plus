@@ -87,3 +87,23 @@ func captureStdout(t *testing.T, fn func()) string {
 	os.Stdout = orig
 	return <-done
 }
+
+// RFC 0004: a runner setup that would leave the runner's traffic unjudged does not start.
+func TestSandboxConfigFailsClosed(t *testing.T) {
+	for _, c := range []struct {
+		name, runner, cidr, proxy string
+		wantNet, wantErr          bool
+	}{
+		{"no runner", "", "", ":8788", false, false},
+		{"runner with its network", "runner:8790", "172.31.255.0/24", ":8788", true, false},
+		{"runner without its network", "runner:8790", "", ":8788", false, true},
+		{"a network that cannot be read", "runner:8790", "172.31.255.0", ":8788", false, true},
+		{"runner without the recording proxy", "runner:8790", "172.31.255.0/24", "", false, true},
+		{"the network alone still applies the rules", "", "172.31.255.0/24", ":8788", true, false},
+	} {
+		n, err := sandboxConfig(c.runner, c.cidr, c.proxy)
+		if (n != nil) != c.wantNet || (err != nil) != c.wantErr {
+			t.Errorf("%s: net=%v err=%v, want net=%v err=%v", c.name, n, err, c.wantNet, c.wantErr)
+		}
+	}
+}

@@ -11,6 +11,9 @@ FROM web-source AS web-build
 # docker-compose.local.yml が ARTEX_LOCALE をこの引数へ渡す。
 ARG NEXT_PUBLIC_LOCALE=ja
 ENV NEXT_PUBLIC_LOCALE=${NEXT_PUBLIC_LOCALE}
+# 既定は防御専用（RFC 0003）。docker-compose.runner.yml だけが、攻撃シミュレーションの導線を出す。
+ARG NEXT_PUBLIC_OFFENSIVE=
+ENV NEXT_PUBLIC_OFFENSIVE=${NEXT_PUBLIC_OFFENSIVE}
 RUN npm run build:static
 
 FROM golang:1.26.10-bookworm@sha256:5de7c99eb78ca5e515a4c340235d0955ec5964a5071c492c15503d7c267da473 AS go-source
@@ -34,10 +37,12 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 CMD ["/bin/sh", "-c", "/out/closedloop.test -test.v && /out/defenseeval.test -test.v -test.run '^TestPurple' && /out/investigation.test -test.v && /out/agent.test -test.v -test.run '^TestInvestigator' && /out/securitysource.test -test.v -test.run '^Test(Purple|Investigation|ClosedLoop)' && /out/db.test -test.v -test.run '^Test(Purple|TaskArchive|FindingRetest|Retest|Investigation|Defensive|ClosedLoop|Aegis)' && /out/server.test -test.v -test.run '^Test(Purple|TaskArchive|FindingRetest|Retest|Investigation|Defensive|ClosedLoop|Aegis)'"]
 
 FROM go-source AS go-build
+# docker-compose.runner.yml が embedui,offensive を渡す（コマンドはランナーで動く。RFC 0004）。
+ARG ARTEX_GO_TAGS=embedui
 COPY --from=web-build /src/web/out/ ./server/webui/dist/
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    go build -p 4 -trimpath -tags embedui -ldflags="-s -w -X main.version=local-dev" -o /out/artex ./cmd/artex
+    go build -p 4 -trimpath -tags "${ARTEX_GO_TAGS}" -ldflags="-s -w -X main.version=local-dev" -o /out/artex ./cmd/artex
 
 FROM node:22-bookworm-slim@sha256:e9f565d32859f0cbfb52125eafe8be39390f24dac302dc3cdf566e8ba3ab21ee AS runtime
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/playwright

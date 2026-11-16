@@ -3,6 +3,8 @@ package agent
 import (
 	"os"
 	"strings"
+
+	"github.com/Autumn-27/artex/runner"
 )
 
 // エージェントのシェルに渡さない環境変数の決め方。サーバー自身の設定（ARTEX_*）と、
@@ -22,6 +24,9 @@ const agentEnvKeepVar = "ARTEX_AGENT_ENV_KEEP"
 
 func secretEnvKey(key string, keep map[string]bool) bool {
 	k := strings.ToUpper(key)
+	if k == runner.AddrVar {
+		return false // 秘密ではない。bash の名前で置いた中継が、ランナーの場所を知るために読む
+	}
 	if strings.HasPrefix(k, "ARTEX_") {
 		return true
 	}

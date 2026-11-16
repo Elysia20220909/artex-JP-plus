@@ -12,6 +12,7 @@ import (
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/mcphttp"
+	"github.com/Autumn-27/artex/runner"
 	"github.com/Autumn-27/norma/mcp"
 	actool "github.com/Autumn-27/norma/tool"
 )
@@ -46,7 +47,9 @@ func connectMCP(ctx context.Context, m *db.MCPServer) (mcpClient, error) {
 		if m.Command == "" {
 			return nil, errors.New(errMCPStdioNoCommand)
 		}
-		return mcp.NewStdioClient(ctx, m.Name, m.Command, mcpProcessEnv(m.Env), jsonStrSlice(m.Args)...)
+		// With a command runner (RFC 0004) the MCP server starts there, not next to this process.
+		command, args := runner.Wrap(m.Command, jsonStrSlice(m.Args), jsonStrMap(m.Env))
+		return mcp.NewStdioClient(ctx, m.Name, command, mcpProcessEnv(m.Env), args...)
 	case "http":
 		if m.URL == "" {
 			return nil, errors.New(errMCPHTTPNoURL)

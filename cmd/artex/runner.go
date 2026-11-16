@@ -1,0 +1,69 @@
+package main
+
+import (
+	"errors"
+	"flag"
+	"fmt"
+	"log"
+	"net"
+
+	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/runner"
+)
+
+// sandboxCIDRVar names the network the runner container is on. Connections from it are held to
+// stricter rules (server.SandboxGuard, traffic.SetSandboxNet).
+const sandboxCIDRVar = "ARTEX_SANDBOX_CIDR"
+
+// sandboxConfig reads the runner setup, and refuses a setup that would leave the runner's
+// traffic unjudged: a runner without its network named, a network that cannot be read, or no
+// recording proxy to judge anything.
+func sandboxConfig(runnerAddr, cidr, proxy string) (*net.IPNet, error) {
+	if cidr == "" {
+		if runnerAddr != "" {
+			return nil, fmt.Errorf(locale.T("ランナー（%s）を使うには、ランナーのネットワークの範囲（%s）も必要です"), runner.AddrVar, sandboxCIDRVar)
+		}
+		return nil, nil
+	}
+	_, sandbox, err := net.ParseCIDR(cidr)
+	if err != nil {
+		return nil, fmt.Errorf(locale.T("%s を読めません: %w"), sandboxCIDRVar, err)
+	}
+	if proxy == "" {
+		return nil, errors.New(locale.T("ランナーを使う構成では、記録プロキシ（-proxy）を無効にできません"))
+	}
+	return sandbox, nil
+}
+
+// runRunner is "artex runner": the process of the runner container. It runs the commands the
+// server's relay sends, and offers them the server's recording proxy on its own loopback
+// address — the address the server hands out in HTTP_PROXY.
+func runRunner(args []string) int {
+	fs := flag.NewFlagSet("runner", flag.ContinueOnError)
+	listen := fs.String("listen", ":8790", "address the server's relay connects to")
+	proxy := fs.String("proxy", "", "the server's recording proxy (host:port); offered to commands on the same port of 127.0.0.1")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *proxy != "" {
+		_, port, err := net.SplitHostPort(*proxy)
+		if err != nil {
+			log.Printf("[runner] -proxy: %v", err)
+			return 2
+		}
+		pl, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", port))
+		if err != nil {
+			log.Printf("[runner] %v", err)
+			return 1
+		}
+		go runner.Forward(pl, *proxy)
+	}
+	ln, err := net.Listen("tcp", *listen)
+	if err != nil {
+		log.Printf("[runner] %v", err)
+		return 1
+	}
+	log.Printf(locale.T("[runner] コマンドを待ち受けます: %s（記録プロキシ: %s）"), *listen, *proxy)
+	log.Printf("[runner] %v", runner.Serve(ln))
+	return 1
+}
