@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/runner"
 )
 
 func TestRenderSystemOverrideAndFallback(t *testing.T) {
@@ -157,5 +158,18 @@ func TestLangDirectiveJapanese(t *testing.T) {
 	}
 	if !strings.Contains(dir, "原样逐字保留") || !strings.Contains(dir, "也绝不能把中文输出给用户") {
 		t.Fatalf("ja langDirective must keep the verbatim/anti-drift clauses, got %q", dir)
+	}
+}
+
+// A worker whose commands run in the command runner is told to use proxychains for TCP other
+// than HTTP; one that runs them in place is not.
+func TestWorkerSystemMentionsProxychainsOnlyInRunner(t *testing.T) {
+	if strings.Contains(workerSystem("", "", "/data", "/data"), "proxychains") {
+		t.Error("the prompt mentions proxychains without a runner")
+	}
+	runner.Installed = true
+	defer func() { runner.Installed = false }()
+	if !strings.Contains(workerSystem("", "", "/data", "/data"), "proxychains nmap -sT") {
+		t.Error("the prompt does not tell a worker in the runner how to scan")
 	}
 }

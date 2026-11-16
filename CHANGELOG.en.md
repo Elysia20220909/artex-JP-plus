@@ -8,6 +8,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### TCP connections to allowed targets return, judged (RFC 0004, stage 3b)
+
+- **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), TCP other than HTTP and HTTPS works again**, to the hosts a task's allow rules allow and nowhere else. Prefix the command with `proxychains`, for example `proxychains nmap -sT -Pn -n <target>` or `proxychains ssh <target>` ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- The server now has a SOCKS5 gate next to the recording proxy. It requires a task credential and judges every destination the way the recording proxy does. It connects to nothing outside the allow rules, to no `.onion` name, and to none of the server's own addresses (loopback and the like).
+- Still unavailable after stage 3a: `ping`, UDP, SYN scans (`nmap -sS`), the browser MCP, and outbound traffic from chats that belong to no task.
+- Limits: what passes through the SOCKS5 gate is not recorded (where it connected and what it refused are in the server log). While a global egress proxy is set, the gate connects to nothing. `proxychains` does not work with statically linked tools, such as those written in Go.
+- The default (defense-only) build and `./scripts/local-start.sh` without arguments are unchanged.
+
 ### Attack-simulation commands run in a separate container (RFC 0004, stage 3a)
 
 - **The full (offensive) build now runs agent commands in a separate container, the runner.** This covers Bash, interactive shells, stdio MCP servers and script-type custom tools. The runner's only way out is the recording proxy, so traffic outside a task's allow rules cannot leave even with tools that ignore proxy settings, such as `nmap`. Start it with `ARTEX_OFFENSIVE=1 ./scripts/local-start.sh` ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).

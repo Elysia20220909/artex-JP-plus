@@ -52,6 +52,14 @@ func (t *Traffic) TaskProxyAddr(taskID int64) string {
 	return u.String()
 }
 
+// taskOf returns the task a proxy credential speaks for. ok is false for a credential this
+// process did not issue.
+func (t *Traffic) taskOf(user, secret string) (taskID int64, ok bool) {
+	taskID, err := strconv.ParseInt(strings.TrimPrefix(user, taskProxyUserPrefix), 10, 64)
+	return taskID, err == nil && taskID > 0 && strings.HasPrefix(user, taskProxyUserPrefix) &&
+		hmac.Equal([]byte(secret), []byte(t.taskProxySecret(taskID)))
+}
+
 // authorize is the proxy's entry check (go-mitmproxy calls it for every request, CONNECT
 // included, before it dials or tunnels). It refuses with 403 and returns false.
 func (t *Traffic) authorize(res http.ResponseWriter, req *http.Request) (bool, error) {
@@ -78,9 +86,8 @@ func (t *Traffic) authorize(res http.ResponseWriter, req *http.Request) (bool, e
 		}
 		return true, nil
 	}
-	taskID, err := strconv.ParseInt(strings.TrimPrefix(user, taskProxyUserPrefix), 10, 64)
-	if err != nil || taskID <= 0 || !strings.HasPrefix(user, taskProxyUserPrefix) ||
-		!hmac.Equal([]byte(secret), []byte(t.taskProxySecret(taskID))) {
+	taskID, ok := t.taskOf(user, secret)
+	if !ok {
 		return refuse("代理凭据无效")
 	}
 	if t.connectGate == nil {

@@ -15,6 +15,10 @@ import (
 // stricter rules (server.SandboxGuard, traffic.SetSandboxNet).
 const sandboxCIDRVar = "ARTEX_SANDBOX_CIDR"
 
+// socksAddrVar is where the server's SOCKS5 gate listens (RFC 0004, 3b): TCP other than HTTP
+// and HTTPS, for the runner's commands.
+const socksAddrVar = "ARTEX_SOCKS_ADDR"
+
 // sandboxConfig reads the runner setup, and refuses a setup that would leave the runner's
 // traffic unjudged: a runner without its network named, a network that cannot be read, or no
 // recording proxy to judge anything.
@@ -42,13 +46,17 @@ func runRunner(args []string) int {
 	fs := flag.NewFlagSet("runner", flag.ContinueOnError)
 	listen := fs.String("listen", ":8790", "address the server's relay connects to")
 	proxy := fs.String("proxy", "", "the server's recording proxy (host:port); offered to commands on the same port of 127.0.0.1")
+	socks := fs.String("socks", "", "the server's SOCKS5 gate (host:port); offered to commands on the same port of 127.0.0.1")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
-	if *proxy != "" {
-		_, port, err := net.SplitHostPort(*proxy)
+	for _, upstream := range []string{*proxy, *socks} {
+		if upstream == "" {
+			continue
+		}
+		_, port, err := net.SplitHostPort(upstream)
 		if err != nil {
-			log.Printf("[runner] -proxy: %v", err)
+			log.Printf("[runner] %v", err)
 			return 2
 		}
 		pl, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", port))
@@ -56,14 +64,14 @@ func runRunner(args []string) int {
 			log.Printf("[runner] %v", err)
 			return 1
 		}
-		go runner.Forward(pl, *proxy)
+		go runner.Forward(pl, upstream)
 	}
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		log.Printf("[runner] %v", err)
 		return 1
 	}
-	log.Printf(locale.T("[runner] コマンドを待ち受けます: %s（記録プロキシ: %s）"), *listen, *proxy)
+	log.Printf(locale.T("[runner] コマンドを待ち受けます: %s（記録プロキシ: %s、SOCKS5: %s）"), *listen, *proxy, *socks)
 	log.Printf("[runner] %v", runner.Serve(ln))
 	return 1
 }

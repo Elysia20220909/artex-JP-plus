@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
 	"sort"
@@ -415,6 +416,16 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 			m.traffic = tr
 			tr.SetConnectGate(pg.Assets().CheckConnect) // task traffic may reach only what the task's allow rules allow
 			tr.SetSandboxNet(SandboxNet)
+			if SocksAddr != "" {
+				ln, err := net.Listen("tcp", SocksAddr)
+				if err != nil {
+					_ = tr.Close()
+					_ = pg.Close()
+					return nil, fmt.Errorf("SOCKS5 gate: %w", err)
+				}
+				log.Printf("[traffic] SOCKS5 gate on %s (task credential required)", SocksAddr)
+				go func() { log.Printf("[traffic] SOCKS5 gate stopped: %v", tr.ServeSOCKS(ln)) }()
+			}
 			go func() {
 				log.Printf("[traffic] recording proxy on %s (set HTTP_PROXY=%s + trust _ca CA)", proxyAddr, tr.ProxyAddr())
 				if err := tr.Start(); err != nil {

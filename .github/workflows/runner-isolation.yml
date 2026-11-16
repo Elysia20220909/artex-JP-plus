@@ -10,6 +10,8 @@ on:
       - Dockerfile.local
       - scripts/local-start.sh
       - scripts/test-runner-isolation.sh
+      - scripts/proxychains-task.sh
+      - traffic/socks.go
       - runner/**
       - cmd/artex/**
       - .github/workflows/runner-isolation.yml
