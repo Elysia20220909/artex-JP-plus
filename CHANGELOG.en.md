@@ -16,6 +16,13 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - Limits: what passes through the SOCKS5 gate is not recorded (where it connected and what it refused are in the server log). While a global egress proxy is set, the gate connects to nothing. `proxychains` does not work with statically linked tools, such as those written in Go.
 - The default (defense-only) build and `./scripts/local-start.sh` without arguments are unchanged.
 
+### Egress firewall (nftables) rules and guide
+
+- **Added nftables rules that restrict outbound traffic from the ARTEX containers on the Docker host** (`deploy/nftables/artex-egress.nft`; guide in [docs/egress-firewall.md](docs/egress-firewall.md)). Anything but the allowed destinations is refused, including LAN devices, cloud metadata and the host's own services. This sits outside ARTEX's own checks, and ARTEX cannot change it.
+- It is optional: without it nothing changes. No ARTEX code changed.
+- The test (`./scripts/test-egress-firewall.sh`) runs inside unprivileged, isolated namespaces. It needs neither root nor Docker.
+- Limits: destinations are given by address. DNS and IPv6 are not restricted. It has not yet been checked on a real Docker host.
+
 ### HTTP-type custom tools have their destination checked
 
 - **An HTTP-type custom tool now passes its rendered URL through the same approval gate as WebFetch.** Until now it connected straight from the server process with no check. Deny and ask rules written for WebFetch now apply to HTTP tools too.

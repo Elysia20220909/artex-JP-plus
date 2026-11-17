@@ -184,6 +184,7 @@ docker compose --env-file .env.local -f docker-compose.local.yml stop
 - [エージェントによる侵害調査](docs/cert-investigation.md)：**1. ログの根拠の準備 → 2. AI 調査**、後続の検索・予算・引用・停止・履歴。
 - [ローカル実行と演習](docs/local-development.md)：初期設定、ログの収集とエクスポート、テスト。
 - [WAF・Splunk の選択式の演習環境](docs/purple-lab.md)：別の Juice Shop 対象での、検知・遮断・見逃しの比較。
+- [出口のファイアウォール（nftables）](docs/egress-firewall.md)：コンテナから外へ出る通信を、ホストの側で許可した宛先だけに絞る任意の構成。
 - [Attack Range の選択式インストール](docs/attack-range.md)：公式の管理 API・ウェブ UI をローカルの Docker にインストールするもので、Windows/Linux のクラウド演習サーバーの構築とは区別します。
 - [AWS Windows ループの接続](docs/aws-windows-loop.md)：既存の演習環境をこのウェブに接続する選択式のブリッジ。スケジュールタスクのチェーン・通常業務との対照・変種の再検証と、従来の3つの Atomic シナリオ。公式の 4321 の管理画面とは別のものです。
 - [実際のローカル画面の証跡](docs/evidence/README.md)：脆弱性・防御の検証・調査の準備・調査の進行の画面と、確認した範囲。
