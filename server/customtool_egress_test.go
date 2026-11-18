@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	actool "github.com/Autumn-27/norma/tool"
 )
 
 // countingServer is a loopback server that counts the requests reaching it.
@@ -120,5 +122,46 @@ func TestHTTPToolDoesNotFollowRedirectToAnotherHost(t *testing.T) {
 	}
 	if refused, text := callHTTPTool(t, &Server{}, first.URL+"/here", nil); refused || !strings.Contains(text, "SAME-HOST-OK") {
 		t.Errorf("a redirect inside the same host must still be followed (refused=%v): %s", refused, text)
+	}
+}
+
+// chatSession は、タスクの外（チャット）のエージェントが記録中に受け取る環境。記録用プロキシに、
+// タスクの認証情報が付いていない。
+func chatSession(proxyURL string) *actool.ToolContext {
+	return &actool.ToolContext{Env: proxyEnvForTest(proxyURL, "/nonexistent/ca.pem")}
+}
+
+// プロキシを通すと、宛先へつなぐのはプロキシになり、直接つなぐときの検査は効かない。タスクの
+// 認証情報がないプロキシは許可ルールでも判定しないので、ループバックは送る前に断る。
+func TestHTTPToolRefusesLocalTargetsThroughUntaggedProxy(t *testing.T) {
+	t.Setenv(httpToolAllowLocalEnv, "")
+	internal := newCountingServer(t, nil)
+	call := func(target string, tc *actool.ToolContext) (refused bool) {
+		t.Helper()
+		res, err := (&Server{}).runHTTPTool(context.Background(), jsonOf(t, map[string]any{"url": target}), nil, tc)
+		if err != nil {
+			t.Fatalf("runHTTPTool: %v", err)
+		}
+		return res.IsError
+	}
+
+	byName := strings.Replace(internal.URL, "127.0.0.1", "localhost", 1)
+	for _, target := range []string{internal.URL + "/admin", byName + "/admin"} {
+		proxy := newFakeProxy(t)
+		if refused := call(target, chatSession(proxy.URL)); !refused || proxy.hits != 0 {
+			t.Errorf("%s was sent through a proxy without a task credential (refused=%v, proxy hits=%d)", target, refused, proxy.hits)
+		}
+	}
+
+	// タスクの認証情報があれば、プロキシが許可ルールで判定する。ここでは断らない。
+	proxy := newFakeProxy(t)
+	if refused := call(internal.URL+"/x", recordingSession(proxy.URL)); refused || proxy.hits != 1 {
+		t.Errorf("task traffic must still reach its proxy (refused=%v, proxy hits=%d)", refused, proxy.hits)
+	}
+
+	t.Setenv(httpToolAllowLocalEnv, "1")
+	proxy = newFakeProxy(t)
+	if refused := call(internal.URL+"/x", chatSession(proxy.URL)); refused || proxy.hits != 1 {
+		t.Errorf("the opt-in did not let a local call through the proxy (refused=%v, proxy hits=%d)", refused, proxy.hits)
 	}
 }

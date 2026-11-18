@@ -19,6 +19,7 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 - **An HTTP-type custom tool now passes its rendered URL through the same approval gate as WebFetch.** Until now it connected straight from the server process with no check. Deny and ask rules written for WebFetch now apply to HTTP tools too.
 - **When it connects without a proxy, loopback and link-local addresses (including cloud metadata) are refused.** ARTEX's own API and database live there. For a tool that calls a local service, set `ARTEX_HTTP_TOOL_ALLOW_LOCAL=1` in the server's environment. LAN addresses (10.x, 192.168.x and so on) still connect as before.
+- **Through a proxy, the same addresses are refused outside a task (chat and so on).** A proxy without a task credential does not judge the destination by allow rules. With recording on, the check above did not apply and loopback was reachable. A name is resolved and checked before sending. Inside a task, the allow rules judge as before.
 - A URL with `user@` is refused: putting `@other-host/` into a template such as `http://host{path}` replaced the destination host.
 - Redirects to another host are no longer followed. Redirects inside the same host still are.
 - Limits: with a fixed host, a parameter can still change the path and the query string. Without recording, or outside a task, the task's allow rules are not applied.
