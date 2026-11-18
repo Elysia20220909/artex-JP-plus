@@ -491,11 +491,33 @@ func directHTTPToolTransport() *http.Transport {
 			return err
 		}
 		if notify.IsBlockedDialIP(net.ParseIP(host)) {
-			return fmt.Errorf("HTTP tools do not connect to local or link-local addresses (%s); an administrator can allow it with %s=1.%s", host, httpToolAllowLocalEnv, httpToolNoRetry)
+			return errLocalHTTPToolTarget(host)
 		}
 		return nil
 	}}).DialContext
 	return tr
+}
+
+func errLocalHTTPToolTarget(host string) error {
+	return fmt.Errorf("HTTP tools do not connect to local or link-local addresses (%s); an administrator can allow it with %s=1.%s", host, httpToolAllowLocalEnv, httpToolNoRetry)
+}
+
+// checkProxiedHTTPToolTarget is directHTTPToolTransport's address check for a request that goes
+// through a proxy: there the proxy makes the connection, so the host is looked at before sending.
+// A name that does not resolve here passes: some names only the proxy can resolve.
+// shortcut: the proxy resolves the name again, so a name that changes its address in between gets
+// through; check the address where the proxy dials if that ever matters.
+func checkProxiedHTTPToolTarget(ctx context.Context, host string) error {
+	if os.Getenv(httpToolAllowLocalEnv) == "1" {
+		return nil
+	}
+	ips, _ := net.DefaultResolver.LookupIP(ctx, "ip", host)
+	for _, ip := range ips {
+		if notify.IsBlockedDialIP(ip) {
+			return errLocalHTTPToolTarget(host)
+		}
+	}
+	return nil
 }
 
 func (s *Server) runHTTPTool(ctx context.Context, execRaw json.RawMessage, params map[string]any, tc *actool.ToolContext) (actool.Result, error) {
@@ -560,6 +582,13 @@ func (s *Server) runHTTPTool(ctx context.Context, execRaw json.RawMessage, param
 	}
 	client.Transport = directHTTPToolTransport()
 	if tr := s.httpProxyTransport(spec, tc); tr != nil {
+		// タスクの認証情報（task-<id>）を持つプロキシは、宛先を許可ルールで判定する。それ以外
+		// （チャットの記録用プロキシ、道具自身のプロキシ）は判定しないので、ここで見る。
+		if pu, _ := tr.Proxy(req); pu != nil && !strings.HasPrefix(pu.User.Username(), "task-") {
+			if err := checkProxiedHTTPToolTarget(runCtx, req.URL.Hostname()); err != nil {
+				return actool.Errorf(err.Error()), nil
+			}
+		}
 		client.Transport = tr
 	}
 	resp, err := client.Do(req)
