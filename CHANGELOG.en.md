@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### The tool that deletes assets in bulk waits for a person every time
+
+- **The agent tool `delete_assets_by_host` now waits for a person's approval before every run.** It deletes the assets of a host from the inventory shared by all tasks, and cannot be undone. Until now it was outside the approval gate, so instructions mixed into text the agent read were enough to run it.
+- This cannot be switched off by the gate's tool list or by an allow rule. A session that cannot ask for approval is refused. The approval record keeps the host that was deleted.
+- An unattended run (a scheduled trigger, for example) that calls this tool waits until it is approved or cancelled.
+
 ### Egress firewall (nftables) rules and guide
 
 - **Added nftables rules that restrict outbound traffic from the ARTEX containers on the Docker host** (`deploy/nftables/artex-egress.nft`; guide in [docs/egress-firewall.md](docs/egress-firewall.md)). Anything but the allowed destinations is refused, including LAN devices, cloud metadata and the host's own services. This sits outside ARTEX's own checks, and ARTEX cannot change it.
