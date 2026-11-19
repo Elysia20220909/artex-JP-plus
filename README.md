@@ -176,6 +176,7 @@ docker compose --env-file .env.local -f docker-compose.local.yml stop
 以下の文書は韓国語です。
 
 - [2026-10-11 のリリース版と現在の範囲](RELEASE_NOTES.md)：含まれる機能、実際の検証結果、新規インストールと GitHub へのアップロードの案内。
+- [文書の目次](docs/README.md)：`docs/` の文書を、用途ごとに並べた一覧。
 - [AegisLoop の使用案内](docs/aegisloop.md)：実際の攻撃・ログ収集・候補の改善・新しい再実行、API と従来のオフライン評価。
 - [AegisLoop の画面検証](docs/evidence/aegisloop-mvp.md)：独立した案件の保存、合成ルールの評価と、実装上の限界。
 - [実際のソース分析と開発の範囲](docs/aegisloop-source-analysis.md)：呼び出しの関係、再利用・拡張のポイントと、後続の要件。
