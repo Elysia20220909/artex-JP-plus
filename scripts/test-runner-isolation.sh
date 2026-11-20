@@ -36,7 +36,8 @@ expect 'runner から postgres に届かない' no in_runner nc -z -w 3 "$pg_ip"
 #    （許可した対象へ、タスクの認証情報付きで届くことは、Go のテストで確かめている。）
 url=http://example.com/ proxy=http://127.0.0.1:8788
 code=$(status in_runner)
-if [ "$code" = 403 ]; then ok 'runner から記録プロキシに届き、認証情報なしは 403'; else bad "runner から認証情報なしで記録プロキシ: $code（403 のはず）"; fi
+# 407 で認証を求める（RFC 0004 の 3d。ブラウザーは、求められてから認証情報を送る）。
+if [ "$code" = 407 ]; then ok 'runner から記録プロキシに届き、認証情報なしは 407'; else bad "runner から認証情報なしで記録プロキシ: $code（407 のはず）"; fi
 # 名前ではなくアドレスで呼ぶ。名前だと Host の検査が先に断り、このテストが空振りする。
 artex_ip=$(in_runner getent hosts artex | awk '{print $1; exit}')
 url=http://$artex_ip:8787/api/health proxy=

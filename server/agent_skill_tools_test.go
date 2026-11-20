@@ -114,7 +114,7 @@ func TestAgentCannotAddMCPsToVisibleSkill(t *testing.T) {
 		t.Errorf("update_skill_file added mcps: to a visible skill: %s", text)
 	}
 
-	wireAgentAugment(pg, s.skillDir, nil)
+	wireAgentAugment(pg, s.skillDir, nil, nil)
 	t.Cleanup(func() { agent.ToolAugment = nil })
 	_, _, cleanup := agent.ToolAugment(context.Background(), "planner")
 	defer cleanup()

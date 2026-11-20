@@ -61,17 +61,19 @@ func (t *Traffic) taskOf(user, secret string) (taskID int64, ok bool) {
 }
 
 // authorize is the proxy's entry check (go-mitmproxy calls it for every request, CONNECT
-// included, before it dials or tunnels). It refuses with 403 and returns false.
+// included, before it dials or tunnels). It refuses with 403 (407 when the runner sent no credential) and
+// returns false.
 func (t *Traffic) authorize(res http.ResponseWriter, req *http.Request) (bool, error) {
 	// BasicAuth only reads Authorization, so hand it the proxy header's value.
 	user, secret, tagged := (&http.Request{Header: http.Header{"Authorization": {req.Header.Get("Proxy-Authorization")}}}).BasicAuth()
 	req.Header.Del("Proxy-Authorization") // the credential is for this proxy only: never forward or record it
-	refuse := func(reason string) (bool, error) {
+	refuseWith := func(status int, reason string) (bool, error) {
 		log.Printf("[traffic] 平台管控：拒绝 %q 经代理访问 %s：%s", user, req.Host, reason)
 		// Written first so the agent reads a platform refusal, not the library's bare 407.
-		http.Error(res, "【ARTEX 平台管控·非目标防御】此连接被平台拦截。原因："+reason+"。此操作被禁止。", http.StatusForbidden)
+		http.Error(res, "【ARTEX 平台管控·非目标防御】此连接被平台拦截。原因："+reason+"。此操作被禁止。", status)
 		return false, errors.New(reason)
 	}
+	refuse := func(reason string) (bool, error) { return refuseWith(http.StatusForbidden, reason) }
 	host := req.URL.Hostname() // plain HTTP carries an absolute URL; CONNECT carries host:port
 	if host == "" {
 		host = hostOnly(req.Host)
@@ -82,7 +84,11 @@ func (t *Traffic) authorize(res http.ResponseWriter, req *http.Request) (bool, e
 	}
 	if !tagged {
 		if t.sandbox != nil && runner.InSandbox(req.RemoteAddr, t.sandbox) {
-			return refuse("来自命令运行器的连接必须携带任务的代理凭据（不属于任务的会话不能访问外部）")
+			// RFC 0004, 3d: ask for the credential instead of a bare refusal. Chromium (the browser
+			// MCP) sends its proxy credential only when challenged. Invalid credentials and gate
+			// refusals below stay 403, so a client does not retry them.
+			res.Header().Set("Proxy-Authenticate", `Basic realm="artex"`)
+			return refuseWith(http.StatusProxyAuthRequired, "来自命令运行器的连接必须携带任务的代理凭据（不属于任务的会话不能访问外部）")
 		}
 		return true, nil
 	}

@@ -8,6 +8,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### The browser MCP reaches the network again, judged per task (RFC 0004, stage 3d)
+
+- **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a task's agents can use the browser MCP again**, toward the hosts the task's allow rules allow and nowhere else ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- Each run's browser gets that task's proxy credential, in a temporary config file (0600) in the task's folder that is removed when the run ends.
+- The recording proxy now answers a request from the runner without a credential with 407 (asking for one) instead of 403. It is still refused.
+- Limits: the browser also sends the task's credential to a target site that asks with a 401 (only allowed targets are reached, and the credential does not let them into the recording proxy). The browser of a chat that belongs to no task cannot reach the network. Not yet tried with a real browser.
+- The default (defense-only) build and `./scripts/local-start.sh` without arguments are unchanged.
+
 ### File tools are held to the work folders and the skills (RFC 0004, stage 3c)
 
 - **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), the agents' file tools (`Read`, `Write`, `Edit`, `MultiEdit`, `LS`, `Glob`, `Grep`) can no longer read the secrets in the server's container**: the JWT key, the recording proxy's CA private key, the config file, the recorded traffic, the server's environment (`/proc/self/environ`) and the like ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
