@@ -290,6 +290,16 @@ function TaskDetailInner() {
     }
   }
 
+  async function releaseQuarantine() {
+    try {
+      await api.releaseTask(id);
+      toast.success(t("control.released"));
+      load();
+    } catch (e) {
+      toast.error(t("control.failed", { message: (e as Error).message }));
+    }
+  }
+
   async function archiveTask() {
     if (!task || archiving) return;
     setArchiving(true);
@@ -392,12 +402,42 @@ function TaskDetailInner() {
               <TooltipContent>{archiveDisabledReason}</TooltipContent>
             </Tooltip>
           )}
-          <Button size="sm" variant={controlVariant} onClick={togglePause} disabled={terminal}>
-            {controlIcon}
-            {controlLabel}
-          </Button>
+          {task.quarantined ? (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button size="sm" variant="destructive">
+                  <CircleAlertIcon data-icon="inline-start" />
+                  {t("control.release")}
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{t("control.releaseTitle", { id: task.id })}</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    {t("control.releaseDesc", { reason: task.quarantine_reason ?? "" })}
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>{t("archive.cancel")}</AlertDialogCancel>
+                  <AlertDialogAction onClick={() => void releaseQuarantine()}>
+                    {t("control.releaseConfirm")}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          ) : (
+            <Button size="sm" variant={controlVariant} onClick={togglePause} disabled={terminal}>
+              {controlIcon}
+              {controlLabel}
+            </Button>
+          )}
         </div>
         <p className="truncate text-xs text-muted-foreground">{task.goal}</p>
+        {task.quarantined && (
+          <p className="text-xs text-destructive">
+            {t("control.quarantined", { reason: task.quarantine_reason ?? "" })}
+          </p>
+        )}
         {/* Tabs */}
         <div className="no-scrollbar min-w-0 overflow-x-auto">
           <TabsList variant="default" className="min-w-max">

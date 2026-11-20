@@ -41,6 +41,18 @@ type Guard struct {
 	attrib      map[string]int // failure attribution counts (Observer / G5)
 	reg         *hook.Registry
 	interceptor *intercept.Interceptor // optional; nil disables user-configured rules
+	onForbidden func(tool, reason string)
+}
+
+// SetOnForbidden registers what follows a call refused by the fixed floor (Tor) or by a deny
+// rule a person wrote: the owner of the guard quarantines its task (RFC 0005). A refusal by
+// the LLM judge, or by a person asked for approval, is not reported here. Set before use.
+func (g *Guard) SetOnForbidden(fn func(tool, reason string)) { g.onForbidden = fn }
+
+func (g *Guard) forbidden(tool, reason string) {
+	if g.onForbidden != nil {
+		g.onForbidden(tool, reason)
+	}
 }
 
 // New creates a Guard without user-configured intercept rules: only the fixed Tor
@@ -71,6 +83,7 @@ func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 	if reason, blocked := torFloor(ev.ToolName, cmd, ev.Input); blocked {
 		// 拒否も監査ログに残す（Command 付き）。g.block は allow を記録しないので、
 		// 一つの呼び出しにつき記録は block の 1 行だけになる。
+		g.forbidden(ev.ToolName, reason)
 		return g.block(ev.ToolName, systemBlockMessage(reason), cmd)
 	}
 	g.record(ev.ToolName, "allow", "", cmd)
@@ -161,6 +174,9 @@ func (g *Guard) applyIntercept(ctx context.Context, ev hook.Event) hook.Result {
 	case "deny":
 		// 观测:deny 命中不阻塞审批,直接记一条 denied（历史/任务拦截页可见）。
 		g.interceptor.Log(ctx, intercept.ConvIDFromContext(ctx), dec, ev.ToolName, ev.Input, "denied")
+		if matched { // a rule, not the judge
+			g.forbidden(ev.ToolName, dec.Message)
+		}
 		return g.block(ev.ToolName, systemBlockMessage(dec.Message), "")
 	case "allow":
 		// Record explicit rule and model approvals so review details remain auditable.

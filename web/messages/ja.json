@@ -321,7 +321,13 @@
       "ended": "終了済み",
       "paused": "探索を一時停止しました",
       "resumed": "探索を再開しました",
-      "failed": "制御に失敗しました：{message}"
+      "failed": "制御に失敗しました：{message}",
+      "quarantined": "隔離中です。Agent が禁止された操作を試みたため、止めています。理由：{reason}",
+      "release": "隔離を解除",
+      "releaseTitle": "タスク #{id} の隔離を解除しますか？",
+      "releaseDesc": "このタスクは、Agent が禁止された操作を試みたため、止めています。理由：{reason}　解除すると、タスクは再び動きます。同じ操作をもう一度試みると、また隔離されます。",
+      "releaseConfirm": "解除して再開",
+      "released": "隔離を解除しました"
     },
     "archive": {
       "queued": "タスクをアーカイブ待ちの列に追加しました",
@@ -2516,6 +2522,8 @@
       "resumeTask": "タスクを再開",
       "pauseTask": "タスクを一時停止",
       "controlDisabled": "この状態では一時停止も再開もできません",
+      "quarantined": "隔離中",
+      "quarantinedHint": "隔離中です。タスクの詳細の画面で、理由を確かめてから解除します",
       "archiveAria": "タスク #{id} をアーカイブ"
     },
     "archiveBlock": {

@@ -1225,6 +1225,11 @@ const TaskRow = React.memo(function TaskRow({
       </TableCell>
       <TableCell>
         <StatusBadge domain="task" value={task.status} dot />
+        {task.quarantined && (
+          <Badge variant="destructive" className="ml-1" title={task.quarantine_reason}>
+            {t("row.quarantined")}
+          </Badge>
+        )}
       </TableCell>
       <TableCell className="text-muted-foreground text-center text-xs tabular-nums">
         {typeof task.goals_total === "number" && task.goals_total > 0 ? (
@@ -1460,14 +1465,16 @@ function TaskControlButton({
 }) {
   const t = useTranslations("tasksPage");
   const [pending, setPending] = React.useState(false);
-  const action = taskControlAction(task.status);
+  // A quarantined task is released on its detail page, where the reason is shown.
+  const action = task.quarantined ? null : taskControlAction(task.status);
   const label = action === "resume" ? t("row.resumeTask") : t("row.pauseTask");
+  const disabledTitle = task.quarantined ? t("row.quarantinedHint") : t("row.controlDisabled");
   return (
     <Button
       size="icon"
       variant="ghost"
       aria-label={label}
-      title={action ? label : t("row.controlDisabled")}
+      title={action ? label : disabledTitle}
       disabled={!action || pending}
       onClick={async () => {
         if (!action) return;

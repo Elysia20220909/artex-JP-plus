@@ -332,6 +332,9 @@ func (e *Engine) Resume(t *Task) {
 	if e.IsDeleting(t.ID) {
 		return
 	}
+	if _, quarantined := t.QuarantineReason(); quarantined {
+		return // only releaseTask lets it run again (RFC 0005)
+	}
 	e.paused.Delete(t.ID)
 	t.Notify()
 }

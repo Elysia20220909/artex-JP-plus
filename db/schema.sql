@@ -691,6 +691,16 @@ CROSS JOIN LATERAL unnest(asset.task_ids) AS requested(task_id)
 JOIN tasks task ON task.id=requested.task_id AND task.deleted_at IS NULL
 ON CONFLICT (task_id, asset_id) DO NOTHING;
 
+-- RFC 0005 (5a): a task stopped because one of its agents tried a forbidden operation.
+-- Only a person removes the row (the release operation). Kept apart from tasks.paused,
+-- which agents and the admission queue may clear.
+CREATE TABLE IF NOT EXISTS task_quarantines (
+    task_id    BIGINT PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+    tool       TEXT NOT NULL DEFAULT '',
+    reason     TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Ordered task-level LLM failover chain. A quota-exhausted entry is skipped
 -- until the user saves/resets the chain, which clears all failure state.
 CREATE TABLE IF NOT EXISTS task_llm_profiles (
