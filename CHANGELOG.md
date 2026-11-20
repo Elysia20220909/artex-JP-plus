@@ -9,6 +9,14 @@
 
 ## [Unreleased]
 
+### 許可した対象への TCP 接続を、判定付きで戻す（RFC 0004 の 3b）
+
+- **ランナーを使う構成（`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`）で、HTTP と HTTPS 以外の TCP が、また使えるようになりました。** 対象は、タスクの許可ルールが許すホストだけです。コマンドの前に `proxychains` を付けます。例：`proxychains nmap -sT -Pn -n <対象>`、`proxychains ssh <対象>`（[RFC 0004](docs/rfcs/0004-command-runner.md)）。
+- サーバーが、記録プロキシの隣に SOCKS5 の待ち受けを持ちます。タスクの認証情報が要り、接続先は記録プロキシと同じ判定にかかります。許可の外、`.onion`、サーバー自身の側のアドレス（ループバックなど）には、つなぎません。
+- 3a のあとも戻らないもの：`ping`、UDP、SYN スキャン（`nmap -sS`）、ブラウザーの MCP、タスクに属さないチャットからの外への通信。
+- 限界：SOCKS5 で通した通信の中身は、記録に残りません（つないだ先と、断った先は、サーバーのログに残ります）。全体の出口プロキシを設定しているあいだは、SOCKS5 は使えません。`proxychains` は、Go 製などの静的にリンクされた道具には効きません。
+- 既定のビルド（防御専用）と、引数なしの `./scripts/local-start.sh` は、変わりません。
+
 ### 出口のファイアウォール（nftables）のルールと手順
 
 - **ARTEX のコンテナから外へ出る通信を、Docker のホストの nftables で絞るルールを足しました**（`deploy/nftables/artex-egress.nft`、手順は [docs/egress-firewall.md](docs/egress-firewall.md)）。許可した宛先のほかは断ります。LAN の機器、クラウドのメタデータ、ホスト自身のサービスにも届かなくなります。ARTEX の中の検査の外側に置く守りで、ARTEX からは書き換えられません。

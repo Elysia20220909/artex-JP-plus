@@ -43,6 +43,13 @@ url=http://$artex_ip:8787/api/health proxy=
 code=$(status in_runner)
 if [ "$code" = 403 ]; then ok 'runner から API は 403'; else bad "runner から API: $code（403 のはず）"; fi
 
+# 3b：SOCKS5 の待ち受け。届くが、タスクの認証情報がなければ、どこにもつながない。
+#     （許可した対象へ、タスクの認証情報付きで届くことは、Go のテストで確かめている。）
+expect 'runner から SOCKS5 の待ち受けに届く（比較の基準）' yes in_runner nc -z -w 3 127.0.0.1 8789
+expect 'runner から認証情報なしの SOCKS5 では外へ届かない' no in_runner curl --silent --max-time 10 --socks5-hostname 127.0.0.1:8789 http://example.com/
+expect 'runner に本物の proxychains4 がある' yes in_runner test -x /usr/bin/proxychains4
+expect 'runner の proxychains は、タスクの認証情報がなければ理由を示して断る' yes in_runner sh -c 'proxychains nc -z -w 3 1.1.1.1 443 2>&1 | grep -q ARTEX'
+
 # サーバーの側の bash は中継で、コマンドは runner で動く。
 mkdir -p data/tasks/relay-check
 where=$(in_artex sh -c 'mkdir -p /tmp/relay-check && ln -sf /app/artex /tmp/relay-check/bash && cd /app/data/tasks/relay-check && /tmp/relay-check/bash -c "hostname; pwd"' | tr '\n' ' ')
