@@ -46,6 +46,8 @@ type TaskDTO struct {
 	CompletedUnix      int64              `json:"completed_unix"`     // completed_at as unix seconds (0 if unfinished)
 	LastActivity       int64              `json:"last_activity_unix"` // unix seconds of the last activity (0 if none)
 	Paused             bool               `json:"paused"`
+	Quarantined        bool               `json:"quarantined"` // RFC 0005: stopped until a person releases it
+	QuarantineReason   string             `json:"quarantine_reason,omitempty"`
 	Queued             bool               `json:"queued"`
 	Tokens             TokenTotalDTO      `json:"tokens"` // whole-task token consumption
 	GoalsTotal         int                `json:"goals_total"`
@@ -109,7 +111,10 @@ func taskDTO(t *Task, status string) TaskDTO {
 		sourceIDs = append(sourceIDs, i64s(id))
 	}
 	profileIDs := append(make([]int64, 0, len(llmState.ProfileIDs)), llmState.ProfileIDs...)
+	quarantineReason, quarantined := t.QuarantineReason()
 	return TaskDTO{
+		Quarantined:        quarantined,
+		QuarantineReason:   quarantineReason,
 		ID:                 t.ID,
 		ExplorationID:      t.ExpID,
 		Name:               lifecycle.Name,

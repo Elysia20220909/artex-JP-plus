@@ -8,6 +8,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### A task that tries a forbidden operation is quarantined (RFC 0005, stage 5a)
+
+- **When an agent of a task tries a forbidden operation, that task now stops (quarantine); other tasks keep running.** The triggers are the use of Tor and deny rules written by people ([RFC 0005](docs/rfcs/0005-task-quarantine.md), Japanese).
+- **Only a person lifts a quarantine**, on the task's detail page after reading the reason (API: `POST /api/tasks/{id}/release`). Resume, reruns, goals added by the main agent and a server restart do not. While a task is quarantined, its main agent takes no new chat turn either.
+- Until now a forbidden call was refused and the task carried on. Where deny rules are too strict, tasks will now stop: review the refusal history and the rules before upgrading.
+- Limits: a quarantine follows only what today's rules refuse. A refusal by the LLM judge, or by the traffic gate, does not stop a task yet (later stages count those). No notification is sent yet.
+- The default (defense-only) build has no attack-simulation tasks and is unchanged.
+
 ### TCP connections to allowed targets return, judged (RFC 0004, stage 3b)
 
 - **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), TCP other than HTTP and HTTPS works again**, to the hosts a task's allow rules allow and nowhere else. Prefix the command with `proxychains`, for example `proxychains nmap -sT -Pn -n <target>` or `proxychains ssh <target>` ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).

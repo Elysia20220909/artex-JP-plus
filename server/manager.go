@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Autumn-27/artex/agent"
@@ -65,9 +66,12 @@ type Task struct {
 	DeadlineAt           int64                  `json:"deadline_at,omitempty"`
 	Store                *pgdb.ExplorationStore `json:"-"`
 	Guard                *guard.Guard           `json:"-"`
-	notify               chan struct{}
-	lifecycleMu          sync.RWMutex
-	llmMu                sync.RWMutex
+	// quarantined holds the reason while the task is quarantined (RFC 0005): an agent of
+	// the task tried a forbidden operation, and only a person lets the task run again.
+	quarantined atomic.Pointer[string]
+	notify      chan struct{}
+	lifecycleMu sync.RWMutex
+	llmMu       sync.RWMutex
 
 	// pendingTriggers accumulates the concrete changes (worker done / finding) that
 	// fired planning rounds since the last one consumed them. The debounce coalesces
@@ -225,6 +229,7 @@ type Manager struct {
 	traffic     *traffic.Traffic       // process-wide recording proxy (may be nil)
 	enrich      *enrich.Engine         // engine-side asset auto-completion (DNS/HTTP)
 	interceptor *intercept.Interceptor // user-configured tool-call interception rules
+	onForbidden func(t *Task, tool, reason string)
 
 	companyMu sync.Mutex // serializes task/company-scope commits with live handle registration
 	// taskStateMu preserves commit order between PostgreSQL lifecycle writes and
@@ -944,6 +949,28 @@ func taskFromPG(pt *pgdb.Task, store *pgdb.ExplorationStore, ic *intercept.Inter
 	}
 }
 
+// QuarantineReason reports whether the task is quarantined, and why.
+func (t *Task) QuarantineReason() (string, bool) {
+	if r := t.quarantined.Load(); r != nil {
+		return *r, true
+	}
+	return "", false
+}
+
+// SetOnForbidden registers what follows a forbidden call by an agent of a task (see
+// guard.SetOnForbidden). Set it before any task runs.
+func (m *Manager) SetOnForbidden(fn func(t *Task, tool, reason string)) { m.onForbidden = fn }
+
+// watch connects a new task handle's guard to SetOnForbidden.
+func (m *Manager) watch(t *Task) *Task {
+	t.Guard.SetOnForbidden(func(tool, reason string) {
+		if m.onForbidden != nil {
+			m.onForbidden(t, tool, reason)
+		}
+	})
+	return t
+}
+
 // UpdateTaskMetadata changes list-only task metadata without interrupting any
 // planner, main-agent, or worker call.
 func (m *Manager) UpdateTaskMetadata(taskID string, patch pgdb.TaskPatch) (*Task, error) {
@@ -991,7 +1018,7 @@ func (m *Manager) CreateTaskWithOptions(description, goal string, opts pgdb.Task
 	if err != nil {
 		return nil, err
 	}
-	t := taskFromPG(pt, m.pg.Exploration(pt.ExplorationID), m.interceptor)
+	t := m.watch(taskFromPG(pt, m.pg.Exploration(pt.ExplorationID), m.interceptor))
 	m.mu.Lock()
 	m.tasks[t.ID] = t
 	m.active = t.ID
@@ -1182,6 +1209,10 @@ func (m *Manager) LoadExisting() []*Task {
 		log.Printf("[manager] reload: %v", err)
 		return nil
 	}
+	quarantines, qerr := m.pg.TaskQuarantines()
+	if qerr != nil {
+		log.Printf("[manager] 隔離の記録を読めません。読み込むタスクをすべて隔離します: %v", qerr)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var loaded []*Task
@@ -1190,7 +1221,13 @@ func (m *Manager) LoadExisting() []*Task {
 		if _, ok := m.tasks[id]; ok {
 			continue
 		}
-		t := taskFromPG(pt, m.pg.Exploration(pt.ExplorationID), m.interceptor)
+		t := m.watch(taskFromPG(pt, m.pg.Exploration(pt.ExplorationID), m.interceptor))
+		if reason, ok := quarantines[pt.ID]; ok {
+			t.quarantined.Store(&reason)
+		} else if qerr != nil { // which tasks are quarantined is unknown: none may run
+			unreadable := locale.T("隔離の記録を読めませんでした")
+			t.quarantined.Store(&unreadable)
+		}
 		m.tasks[id] = t
 		loaded = append(loaded, t)
 	}
