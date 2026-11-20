@@ -37,6 +37,7 @@
 - [RFC 0002：攻撃シミュレーションを許可された対象に閉じ込める](rfcs/0002-abuse-resistance.md)
 - [RFC 0003：既定のビルドを防御専用にする](rfcs/0003-defense-only-build.md)
 - [RFC 0004：コマンドを別のコンテナで実行し、通信の出口を絞る](rfcs/0004-command-runner.md)
+- [RFC 0005：決まりを破ろうとしたタスクを隔離し、通信を段階的に絞り、エージェントの判断を試験する](rfcs/0005-task-quarantine.md)
 
 ## 検証の記録と例
 
