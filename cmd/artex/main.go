@@ -18,6 +18,7 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/config"
+	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/runner"
 	"github.com/Autumn-27/artex/selfupdate"
@@ -180,6 +181,14 @@ func run() int {
 		skillDir = abs
 	}
 	log.Printf(locale.T("[config] skill ディレクトリー: %s"), skillDir)
+	// The file tools run in this process, not in the runner, so they are held to the folders
+	// the runner sees (RFC 0004, 3c). Settled before any agent can start.
+	if runner.Installed {
+		if err := guard.SetFileScope(fileScopeRoots(*dataDir, skillDir)); err != nil {
+			log.Printf(locale.T("[config] ファイルの道具の範囲を設定できません: %v"), err)
+			return 1
+		}
+	}
 	server.DefenseOnly = !offensiveBuild
 	if server.DefenseOnly {
 		log.Print(locale.T("[config] 防御専用のビルドです。攻撃シミュレーションは -tags offensive のビルドでだけ動きます"))

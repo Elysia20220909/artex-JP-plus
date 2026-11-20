@@ -86,8 +86,22 @@ func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 		g.forbidden(ev.ToolName, reason)
 		return g.block(ev.ToolName, systemBlockMessage(reason), cmd)
 	}
+	// ファイルの道具の範囲（RFC 0004 の 3c）。パスの誤りは悪用と限らないので、隔離には回さない。
+	input, reason, blocked := checkFileScope(ctx, ev.ToolName, ev.Input)
+	if blocked {
+		return g.block(ev.ToolName, systemBlockMessage(reason), "")
+	}
 	g.record(ev.ToolName, "allow", "", cmd)
-	return g.applyIntercept(ctx, ev)
+	if string(input) == string(ev.Input) {
+		return g.applyIntercept(ctx, ev)
+	}
+	// 遮断ルールにも、ツールが実際に開くパスを見せる。
+	ev.Input = input
+	res := g.applyIntercept(ctx, ev)
+	if res.Decision != "block" {
+		res.UpdatedInput = input
+	}
+	return res
 }
 
 // TorBlockMessage は、Tor の拒否をエージェントへ返すときの文言である。guard のフックを

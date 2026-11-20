@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"path/filepath"
 
 	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/runner"
@@ -37,6 +38,15 @@ func sandboxConfig(runnerAddr, cidr, proxy string) (*net.IPNet, error) {
 		return nil, errors.New(locale.T("ランナーを使う構成では、記録プロキシ（-proxy）を無効にできません"))
 	}
 	return sandbox, nil
+}
+
+// fileScopeRoots names where the file tools may read and write once commands run in the runner
+// (RFC 0004, 3c): the work folders the runner also sees, and, to read only, the skills, the
+// archives of noa and the files attached while drafting a task (their paths go into the task's
+// description). Everything else in the server's container stays out of reach.
+func fileScopeRoots(dataDir, skillDir string) (readWrite, readOnly []string) {
+	return []string{filepath.Join(dataDir, "tasks"), filepath.Join(dataDir, "sessions")},
+		[]string{skillDir, filepath.Join(dataDir, "noa"), filepath.Join(dataDir, "drafts")}
 }
 
 // runRunner is "artex runner": the process of the runner container. It runs the commands the
