@@ -10,6 +10,7 @@ import (
 	"io"
 	"io/fs"
 	"log"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -592,45 +593,10 @@ func writeTaskArchivePackage(path, payloadDir string, snapshot *pgdb.TaskArchive
 		return 0, 0, "", err
 	}
 	tarWriter := tar.NewWriter(encoder)
-	walkErr := filepath.WalkDir(payloadDir, func(current string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			return walkErr
-		}
-		relative, err := filepath.Rel(payloadDir, current)
-		if err != nil || relative == "." {
-			return err
-		}
-		info, err := entry.Info()
-		if err != nil {
-			return err
-		}
-		if info.Mode()&os.ModeSymlink != 0 {
-			// 归档格式端到端只支持普通文件与目录（解包端对其它类型直接报错），
-			// 无法还原符号链接。跳过而非整包失败：不读取链接目标(lstat，不越出目录树)，
-			// 也不写入 symlink 条目；链接指向树内时目标文件本身仍会被单独遍历归档。
-			log.Printf("[task-archive] 跳过符号链接（归档不支持，不影响其它文件）：%s", current)
-			return nil
-		}
-		header, err := tar.FileInfoHeader(info, "")
-		if err != nil {
-			return err
-		}
-		header.Name = filepath.ToSlash(relative)
-		if err := tarWriter.WriteHeader(header); err != nil {
-			return err
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		originalSize += info.Size()
-		input, err := os.Open(current)
-		if err != nil {
-			return err
-		}
-		_, copyErr := io.Copy(tarWriter, input)
-		closeErr := input.Close()
-		return errors.Join(copyErr, closeErr)
-	})
+	packer := &archivePacker{tw: tarWriter, maxName: archiveNameLimit(path)}
+	walkErr := packArchiveTree(packer, payloadDir) // task_archive_walk_*.go
+	packer.logSkipped()
+	originalSize = packer.size
 	if walkErr != nil {
 		_ = tarWriter.Close()
 		_ = encoder.Close()
@@ -663,6 +629,102 @@ func writeTaskArchivePackage(path, payloadDir string, snapshot *pgdb.TaskArchive
 	}
 	committed = true
 	return originalSize, compressedSize, checksum, nil
+}
+
+// archiveNameLimit is the longest packed path restore can extract. Restore joins it to a folder
+// .restore/<job>-<random> beside the package (task_archives.go), and Linux refuses paths of
+// PATH_MAX (4096) bytes or more. The walk itself, by descriptors, is not bound by that.
+func archiveNameLimit(archivePath string) int {
+	restoreDir := filepath.Join(filepath.Dir(archivePath), ".restore", fmt.Sprintf("%d-%d", int64(math.MaxInt64), uint64(math.MaxUint32)))
+	return 4095 - len(restoreDir) - 1
+}
+
+// archivePacker writes the payload's directories and regular files into the package. The walk
+// (packArchiveTree) decides what an entry is from the opened file, never from the listing: in the
+// runner setup (RFC 0004) a process left inside the moved workspace can swap a listed entry for
+// a link or a named pipe at any time.
+type archivePacker struct {
+	tw      *tar.Writer
+	maxName int // archiveNameLimit
+	size    int64
+	entries int // packed, as restore counts them
+	listed  int // every entry the walk looked at, skipped ones included
+	// skipped holds the first few skipped names, for one log line (logSkipped).
+	skipped      []string
+	skippedCount int
+}
+
+// list counts an entry the walk looks at, whatever becomes of it. The runner can fill folders
+// with entries that are skipped, or rename one folder in again and again, so the walk's own work
+// needs the bound that packing gets from admit.
+func (p *archivePacker) list() error {
+	p.listed++
+	if p.listed > maxArchiveFiles {
+		return errors.New("task archive workspace has more entries than an archive can hold")
+	}
+	return nil
+}
+
+// admit refuses an entry that restore would refuse (extractTaskArchivePackage), so that a
+// package that cannot be restored is never committed: the originals are deleted after it.
+func (p *archivePacker) admit(name string, size int64) error {
+	p.entries++
+	if p.entries > maxArchiveFiles || p.size+size > maxArchiveBytes {
+		return errors.New("task archive exceeds extraction safety limits")
+	}
+	if len(name) > p.maxName {
+		return fmt.Errorf("task archive path too long to restore (%d bytes): %.120s", len(name), name)
+	}
+	return nil
+}
+
+func (p *archivePacker) addDir(name string, info fs.FileInfo) error {
+	if err := p.admit(name, 0); err != nil {
+		return err
+	}
+	header, err := tar.FileInfoHeader(info, "")
+	if err != nil {
+		return err
+	}
+	header.Name = name
+	return p.tw.WriteHeader(header)
+}
+
+// addFile packs the opened regular file at the size info (its fstat) gives.
+func (p *archivePacker) addFile(name string, input *os.File, info fs.FileInfo) error {
+	if err := p.admit(name, info.Size()); err != nil {
+		return err
+	}
+	header, err := tar.FileInfoHeader(info, "")
+	if err != nil {
+		return err
+	}
+	header.Name = name
+	if err := p.tw.WriteHeader(header); err != nil {
+		return err
+	}
+	if _, err := io.CopyN(p.tw, input, info.Size()); err != nil {
+		return err
+	}
+	p.size += info.Size()
+	return nil
+}
+
+// skip notes an entry the package cannot hold. 归档格式端到端只支持普通文件与目录（解包端对
+// 其它类型直接报错），无法还原符号链接与特殊文件（命名管道等）。跳过而非整包失败：不读取
+// 链接目标，也不写入其条目。
+func (p *archivePacker) skip(name string) {
+	p.skippedCount++
+	if len(p.skipped) < 10 {
+		p.skipped = append(p.skipped, name)
+	}
+}
+
+// logSkipped writes one line for the skipped entries, which the runner can make plentiful.
+func (p *archivePacker) logSkipped() {
+	if len(p.skipped) > 0 {
+		log.Printf("[task-archive] 跳过符号链接或特殊文件（归档不支持，不影响其它文件）：%s 等，共 %d 个", strings.Join(p.skipped, "、"), p.skippedCount)
+	}
 }
 
 func extractTaskArchivePackage(path, expectedSHA, destination string) error {

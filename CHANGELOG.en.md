@@ -8,6 +8,13 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### Task archives no longer follow links or open named pipes in the workspace (RFC 0004)
+
+- **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a task archive could take in the server's files (such as `jwt.key`). This is fixed.** A runner process left inside the workspace could swap a file for a link while the archive was being built, and the server read the link's target; restoring the task then put that content where the runner can read it ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- A named pipe in the workspace no longer stalls archiving; like links, it is skipped and logged.
+- An archive that could not be restored (more than one million entries, more than 128 TiB in all, or a path too long once joined to the restore folder) now fails when it is made, and the task stays as it was. Before, an archive over the entry or size limit was made but could not be restored.
+- The archive format is unchanged. The fix also applies to the default (defense-only) build.
+
 ### The server no longer follows links the runner plants when it writes (RFC 0004)
 
 - **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a command in the runner could overwrite the server's files (the skills, the recorded traffic, the CA private key and the like). This is fixed.** The server followed links the runner had planted when it spilled large tool output into a work folder ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
