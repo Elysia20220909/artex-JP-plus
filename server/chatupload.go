@@ -90,10 +90,26 @@ func (s *Server) chatUpload(w http.ResponseWriter, r *http.Request) {
 		}
 		defer s.engine.decInflight(id)
 	}
-	dir := filepath.Join(s.m.dir, sub, id, "uploads")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	// In the runner setup the runner can write in tasks/ and sessions/ (RFC 0004): a link it
+	// planted must not lead these writes out of them.
+	base := filepath.Join(s.m.dir, sub)
+	if err := os.MkdirAll(base, 0o755); err != nil {
 		writeErr(w, 500, errChatUploadMkdir+err.Error())
 		return
+	}
+	root, err := os.OpenRoot(base)
+	if err != nil {
+		writeErr(w, 500, errChatUploadMkdir+err.Error())
+		return
+	}
+	defer root.Close()
+	dir := filepath.Join(id, "uploads")
+	if err := root.MkdirAll(dir, 0o755); err != nil {
+		writeErr(w, 500, errChatUploadMkdir+err.Error())
+		return
+	}
+	createNew := func(name string) (*os.File, error) {
+		return root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, maxChatUpload)
 	if err := r.ParseMultipartForm(32 << 20); err != nil {
@@ -111,29 +127,31 @@ func (s *Server) chatUpload(w http.ResponseWriter, r *http.Request) {
 		if name == "" || name == "." || name == ".." || strings.ContainsAny(name, `/\`) {
 			continue
 		}
-		dest := uniqueUploadPath(dir, name)
-		if err := saveUpload(hdr, dest, os.Create); err != nil {
+		dest := uniqueUploadPath(root, dir, name)
+		if err := saveUpload(hdr, dest, createNew); err != nil {
 			writeErr(w, 500, errChatUploadSaveFailed+err.Error())
 			return
 		}
-		base := filepath.Base(dest)
-		out = append(out, chatAttachment{Name: base, Path: "uploads/" + base, Size: hdr.Size, Abs: dest})
+		saved := filepath.Base(dest)
+		out = append(out, chatAttachment{Name: saved, Path: "uploads/" + saved, Size: hdr.Size, Abs: filepath.Join(base, dest)})
 	}
 	writeJSON(w, 200, map[string]any{"attachments": out})
 }
 
 // uniqueUploadPath returns dir/name, or dir/name-1, dir/name-2… when it already exists,
-// so re-uploading the same filename never clobbers a prior attachment.
-func uniqueUploadPath(dir, name string) string {
+// so re-uploading the same filename never clobbers a prior attachment. A link counts as
+// existing, wherever it points. Any other error ends the search: creating the file then
+// fails with it, instead of the search spinning on a folder swapped for a link.
+func uniqueUploadPath(root *os.Root, dir, name string) string {
 	dest := filepath.Join(dir, name)
-	if _, err := os.Stat(dest); os.IsNotExist(err) {
+	if _, err := root.Lstat(dest); err != nil {
 		return dest
 	}
 	ext := filepath.Ext(name)
 	stem := strings.TrimSuffix(name, ext)
 	for i := 1; ; i++ {
 		cand := filepath.Join(dir, fmt.Sprintf("%s-%d%s", stem, i, ext))
-		if _, err := os.Stat(cand); os.IsNotExist(err) {
+		if _, err := root.Lstat(cand); err != nil {
 			return cand
 		}
 	}
