@@ -307,7 +307,15 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 			}
 			return a.TaskTimeoutWrapupMaxTurns, true
 		}
-		wireAgentAugment(m.pg, s.skillDir, s.hostTools) // 可见 skills/MCP + 流量/编排 host 工具装配进 agent 工具集
+		// RFC 0004 の 3d：ランナーを使う構成でだけ、タスクのブラウザー MCP に認証情報を渡す。
+		var taskBrowser func(int64) (string, string)
+		if SandboxNet != nil {
+			taskBrowser = func(taskID int64) (string, string) {
+				id := strconv.FormatInt(taskID, 10)
+				return m.TaskProxyAddr(id), filepath.Join(m.dir, "tasks", id)
+			}
+		}
+		wireAgentAugment(m.pg, s.skillDir, s.hostTools, taskBrowser) // 可见 skills/MCP + 流量/编排 host 工具装配进 agent 工具集
 		domainReg := buildDomainReg(m.Assets())
 		wireTools(m.pg, domainReg) // 内置工具表：按 agent 过滤 + 覆盖描述/schema + 注入默认值
 		seedPrompts(m.pg)          // 内置 agent 默认提示词正文播种进 agent_prompts(仅空时)

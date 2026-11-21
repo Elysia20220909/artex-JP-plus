@@ -22,7 +22,9 @@ import (
 // hostTools, if set, returns runtime host tools (currently the traffic tools when
 // capture is on) to add to EVERY agent's base list — the DB tools table then
 // filters them per-agent binding. Empty/nil → no host tools this run (capture off).
-func wireAgentAugment(pg *db.DB, skillDir string, hostTools func() ([]actool.CoreTool, map[string][]string)) {
+// taskBrowser, set only with a command runner, gives a task's proxy address and folder: the
+// browser MCP of that task's runs gets the task's proxy credential (mcpForRun, RFC 0004 3d).
+func wireAgentAugment(pg *db.DB, skillDir string, hostTools func() ([]actool.CoreTool, map[string][]string), taskBrowser func(taskID int64) (proxy, dir string)) {
 	agent.ToolAugment = func(ctx context.Context, agentKey string) ([]actool.CoreTool, agent.DeferredInfo, func()) {
 		a, err := pg.GetAgentByKey(agentKey)
 		if err != nil || a == nil {
@@ -83,12 +85,14 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func() ([]actool.Cor
 				if !directVisible && !skillGated {
 					continue // neither directly visible nor referenced by a visible skill
 				}
-				cl, err := connectMCP(ctx, m)
+				run, removeRun := mcpForRun(ctx, m, taskBrowser)
+				cl, err := connectMCP(ctx, run)
 				if err != nil {
+					removeRun()
 					log.Printf("[mcp] %s 连接失败: %v", m.Name, err)
 					continue
 				}
-				closers = append(closers, cl)
+				closers = append(closers, cl, closeFunc(removeRun)) // the client first, then its files
 				ts, err := cl.Tools(ctx)
 				if err != nil {
 					log.Printf("[mcp] %s tools/list 失败: %v", m.Name, err)
@@ -178,6 +182,11 @@ func wireAgentAugment(pg *db.DB, skillDir string, hostTools func() ([]actool.Cor
 		return extra, def, cleanup
 	}
 }
+
+// closeFunc lets a cleanup run with the MCP clients' Close.
+type closeFunc func()
+
+func (f closeFunc) Close() error { f(); return nil }
 
 func idSet(ids []int64) map[int64]bool {
 	m := make(map[int64]bool, len(ids))
