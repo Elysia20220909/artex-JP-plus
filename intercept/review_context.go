@@ -51,6 +51,14 @@ func WithReviewWorkingDirectory(ctx context.Context, workingDir string) context.
 	return context.WithValue(ctx, reviewContextKey{}, env)
 }
 
+// WorkingDirFromContext returns the run's working directory bound by WithReviewContext or
+// WithReviewWorkingDirectory, or "" when none is bound. The file-tool scope (guard) resolves
+// relative paths against it, as the tools themselves do.
+func WorkingDirFromContext(ctx context.Context) string {
+	env, _ := ctx.Value(reviewContextKey{}).(reviewEnvironment)
+	return env.workingDir
+}
+
 func BuildReviewInput(ctx context.Context, tool string, arguments json.RawMessage) (ReviewInput, error) {
 	if !json.Valid(arguments) {
 		return ReviewInput{}, fmt.Errorf("工具参数不是有效 JSON")

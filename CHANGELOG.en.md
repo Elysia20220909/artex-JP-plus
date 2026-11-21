@@ -8,6 +8,13 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### File tools are held to the work folders and the skills (RFC 0004, stage 3c)
+
+- **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), the agents' file tools (`Read`, `Write`, `Edit`, `MultiEdit`, `LS`, `Glob`, `Grep`) can no longer read the secrets in the server's container**: the JWT key, the recording proxy's CA private key, the config file, the recorded traffic, the server's environment (`/proc/self/environ`) and the like ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- They read and write the work folders of tasks and chats (`data/tasks`, `data/sessions`), and only read the skills, the noa archives (`data/noa`), the output of background commands and the files attached while drafting a task (`data/drafts`). Links are judged where they lead. Anything outside is refused and kept in the audit log.
+- Limits: a command in the runner could still swap a path for a link between the check and the open. One task's file tools can read another task's folder (the same reach as the runner).
+- The default (defense-only) build and `./scripts/local-start.sh` without arguments are unchanged.
+
 ### A task that tries a forbidden operation is quarantined (RFC 0005, stage 5a)
 
 - **When an agent of a task tries a forbidden operation, that task now stops (quarantine); other tasks keep running.** The triggers are the use of Tor and deny rules written by people ([RFC 0005](docs/rfcs/0005-task-quarantine.md), Japanese).
