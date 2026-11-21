@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### The workspace page no longer follows links or opens named pipes the runner plants (RFC 0004)
+
+- **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), writing, uploading, creating folders and deleting from the workspace page could follow a link the runner had planted and reach other data (the recorded traffic, the CA private key and the like). This is fixed.** A path inside `tasks`, `sessions` or `.tools` is now resolved inside that folder only ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- Reading, downloading, listing and writing no longer hang on a named pipe, and uploading no longer pours the file into one and reports success; each returns an error.
+- The fix also applies to the default (defense-only) build: an operation inside a runner folder that goes through a link pointing outside that folder now fails.
+
 ### Task archives no longer follow links or open named pipes in the workspace (RFC 0004)
 
 - **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a task archive could take in the server's files (such as `jwt.key`). This is fixed.** A runner process left inside the workspace could swap a file for a link while the archive was being built, and the server read the link's target; restoring the task then put that content where the runner can read it ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
