@@ -8,6 +8,8 @@ import (
 	"net"
 	"path/filepath"
 
+	"github.com/Autumn-27/artex/agent"
+	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/runner"
 )
@@ -42,11 +44,26 @@ func sandboxConfig(runnerAddr, cidr, proxy string) (*net.IPNet, error) {
 
 // fileScopeRoots names where the file tools may read and write once commands run in the runner
 // (RFC 0004, 3c): the work folders the runner also sees, and, to read only, the skills, the
-// archives of noa and the files attached while drafting a task (their paths go into the task's
-// description). Everything else in the server's container stays out of reach.
+// archives of noa, the files attached while drafting a task (their paths go into the task's
+// description) and the spilled large tool output (the tool's result points there). Everything
+// else in the server's container stays out of reach.
 func fileScopeRoots(dataDir, skillDir string) (readWrite, readOnly []string) {
 	return []string{filepath.Join(dataDir, "tasks"), filepath.Join(dataDir, "sessions")},
-		[]string{skillDir, filepath.Join(dataDir, "noa"), filepath.Join(dataDir, "drafts")}
+		[]string{skillDir, filepath.Join(dataDir, "noa"), filepath.Join(dataDir, "drafts"), agent.CmdOutputRoot(dataDir)}
+}
+
+// settleRunnerPaths readies this process for commands that run in the runner; call it before any
+// agent can start. The file tools run here, not in the runner, so they are held to the folders the
+// runner sees (3c); large tool output, which this process writes, goes where the runner cannot
+// plant links (agent.CmdOutDir).
+func settleRunnerPaths(dataDir, skillDir string) error {
+	if err := guard.SetFileScope(fileScopeRoots(dataDir, skillDir)); err != nil {
+		return fmt.Errorf(locale.T("ファイルの道具の範囲を設定できません: %w"), err)
+	}
+	if err := agent.SetCmdOutputRoot(dataDir); err != nil {
+		return fmt.Errorf(locale.T("道具の出力の書き出し先を設定できません: %w"), err)
+	}
+	return nil
 }
 
 // runRunner is "artex runner": the process of the runner container. It runs the commands the

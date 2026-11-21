@@ -19,10 +19,13 @@ func TestTaskArchivePackageFilesRoundTrip(t *testing.T) {
 	taskFile := filepath.Join(dataDir, "tasks", taskID, "uploads", "evidence.txt")
 	transcriptFile := filepath.Join(dataDir, "transcripts", "exp73-worker-1.jsonl")
 	unrelatedTranscript := filepath.Join(dataDir, "transcripts", "exp74-worker-1.jsonl")
+	// ランナーを使う構成で、大きい道具の出力を書き出した先（RFC 0004）。タスクと一緒に移す。
+	spillFile := filepath.Join(dataDir, "cmd-output", "tasks", taskID, "i3", "output-1-1.txt")
 	for path, body := range map[string]string{
 		taskFile:            "task evidence",
 		transcriptFile:      "transcript",
 		unrelatedTranscript: "leave me hot",
+		spillFile:           "large output",
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -41,6 +44,9 @@ func TestTaskArchivePackageFilesRoundTrip(t *testing.T) {
 	}
 	if _, err := os.Stat(transcriptFile); !os.IsNotExist(err) {
 		t.Fatalf("task transcript still hot after staging: %v", err)
+	}
+	if _, err := os.Stat(spillFile); !os.IsNotExist(err) {
+		t.Fatalf("task tool output still hot after staging: %v", err)
 	}
 	if _, err := os.Stat(unrelatedTranscript); err != nil {
 		t.Fatalf("unrelated transcript was staged: %v", err)
@@ -83,7 +89,7 @@ func TestTaskArchivePackageFilesRoundTrip(t *testing.T) {
 	if err := installed.commit(); err != nil {
 		t.Fatal(err)
 	}
-	for path, want := range map[string]string{taskFile: "task evidence", transcriptFile: "transcript"} {
+	for path, want := range map[string]string{taskFile: "task evidence", transcriptFile: "transcript", spillFile: "large output"} {
 		got, err := os.ReadFile(path)
 		if err != nil || string(got) != want {
 			t.Fatalf("restored %s = %q, %v; want %q", path, got, err, want)

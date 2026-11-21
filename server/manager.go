@@ -1712,11 +1712,13 @@ type taskFileDeleteStage struct {
 func stageTaskFiles(dataDir, taskID string, explorationID int64) (*taskFileDeleteStage, error) {
 	stage := &taskFileDeleteStage{}
 	var targets []string
-	taskDir := filepath.Join(dataDir, "tasks", taskID)
-	if _, err := os.Lstat(taskDir); err == nil {
-		targets = append(targets, taskDir)
-	} else if !os.IsNotExist(err) {
-		return nil, err
+	// The task's spilled tool output lives outside its workspace in the runner setup (agent.CmdOutDir).
+	for _, dir := range []string{filepath.Join(dataDir, "tasks", taskID), filepath.Join(agent.CmdOutputRoot(dataDir), "tasks", taskID)} {
+		if _, err := os.Lstat(dir); err == nil {
+			targets = append(targets, dir)
+		} else if !os.IsNotExist(err) {
+			return nil, err
+		}
 	}
 
 	transcriptDir := filepath.Join(dataDir, "transcripts")

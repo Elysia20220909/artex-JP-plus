@@ -8,6 +8,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### The server no longer follows links the runner plants when it writes (RFC 0004)
+
+- **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a command in the runner could overwrite the server's files (the skills, the recorded traffic, the CA private key and the like). This is fixed.** The server followed links the runner had planted when it spilled large tool output into a work folder ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- Large tool output now goes to `data/cmd-output`, which the runner sees read-only. **If you run `docker compose` yourself, run `mkdir -p data/cmd-output` before starting.** `./scripts/local-start.sh` creates it.
+- Files attached in a chat are saved without following links that lead out of the work folder; next to a link of the same name, the file is saved under another name.
+- Deleting and archiving a task also handle that task's output in `data/cmd-output`.
+- In the default (defense-only) build, the only change is that saving attachments no longer follows links.
+
 ### The browser MCP reaches the network again, judged per task (RFC 0004, stage 3d)
 
 - **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a task's agents can use the browser MCP again**, toward the hosts the task's allow rules allow and nowhere else ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).

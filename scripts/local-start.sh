@@ -12,7 +12,7 @@ mkdir -p .local-runtime data
 # ARTEX_OFFENSIVE=1: the attack-simulation build. Agent commands run in a second container that
 # sees only these folders (RFC 0004). Made here so that they belong to this user, not to root.
 if [ "${ARTEX_OFFENSIVE:-}" = 1 ]; then
-  mkdir -p data/tasks data/sessions data/.tools data/runner-ca
+  mkdir -p data/tasks data/sessions data/.tools data/runner-ca data/cmd-output
 fi
 if [ ! -e .local-runtime/jwt.key ]; then
   od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > .local-runtime/jwt.key

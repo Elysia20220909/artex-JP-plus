@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Autumn-27/artex/agent"
 	pgdb "github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/locale"
 	"github.com/klauspost/compress/zstd"
@@ -102,6 +103,16 @@ func taskArchivePath(dataDir string, archiveID int64, taskID string) string {
 	return filepath.Join(taskArchiveRoot(dataDir), fmt.Sprintf("task-%s-%d.tar.zst", taskID, archiveID))
 }
 
+// taskArchiveDirs are the task's folders an archive carries, and where each sits in the package:
+// the workspace and, in the runner setup, the spilled tool output kept outside it (agent.CmdOutDir).
+// Packages made before the second existed simply lack it.
+func taskArchiveDirs(dataDir, taskID string) []archiveFileMove {
+	return []archiveFileMove{
+		{Source: filepath.Join(dataDir, "tasks", taskID), Relative: filepath.Join("files", "tasks", taskID)},
+		{Source: filepath.Join(agent.CmdOutputRoot(dataDir), "tasks", taskID), Relative: filepath.Join("files", "cmd-output", "tasks", taskID)},
+	}
+}
+
 func stageTaskArchiveFiles(dataDir string, archiveID int64, taskID string, explorationID int64) (*taskArchiveFileStage, error) {
 	root := filepath.Join(taskArchiveRoot(dataDir), ".staging", strconv.FormatInt(archiveID, 10))
 	stage := &taskArchiveFileStage{root: root, payload: filepath.Join(root, "payload")}
@@ -130,11 +141,12 @@ func stageTaskArchiveFiles(dataDir string, archiveID int64, taskID string, explo
 	}
 	stage.journal = archiveStageJournal{ArchiveID: archiveID, TaskID: taskID}
 	targets := []archiveFileMove{}
-	taskDir := filepath.Join(dataDir, "tasks", taskID)
-	if _, err := os.Lstat(taskDir); err == nil {
-		targets = append(targets, archiveFileMove{Source: taskDir, Relative: filepath.Join("files", "tasks", taskID)})
-	} else if !os.IsNotExist(err) {
-		return nil, err
+	for _, move := range taskArchiveDirs(dataDir, taskID) {
+		if _, err := os.Lstat(move.Source); err == nil {
+			targets = append(targets, move)
+		} else if !os.IsNotExist(err) {
+			return nil, err
+		}
 	}
 	transcriptDir := filepath.Join(dataDir, "transcripts")
 	entries, err := os.ReadDir(transcriptDir)
@@ -247,11 +259,13 @@ func installTaskArchiveFiles(dataDir, extractedDir, taskID string, archiveID int
 		return nil, fmt.Errorf("invalid restore task id %q", taskID)
 	}
 	sources := []restoredArchivePath{}
-	workspace := filepath.Join(extractedDir, "files", "tasks", taskID)
-	if _, err := os.Lstat(workspace); err == nil {
-		sources = append(sources, restoredArchivePath{Source: workspace, Destination: filepath.Join(dataDir, "tasks", taskID)})
-	} else if !os.IsNotExist(err) {
-		return nil, err
+	for _, dir := range taskArchiveDirs(dataDir, taskID) {
+		packed := filepath.Join(extractedDir, dir.Relative)
+		if _, err := os.Lstat(packed); err == nil {
+			sources = append(sources, restoredArchivePath{Source: packed, Destination: dir.Source})
+		} else if !os.IsNotExist(err) {
+			return nil, err
+		}
 	}
 	transcripts := filepath.Join(extractedDir, "files", "transcripts")
 	entries, err := os.ReadDir(transcripts)

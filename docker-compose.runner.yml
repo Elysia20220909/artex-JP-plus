@@ -38,13 +38,15 @@ services:
     entrypoint: ["/app/artex", "runner", "-listen", ":8790", "-proxy", "artex:8788", "-socks", "artex:8789"]
     command: []
     networks: [sandbox]
-    # 見せるのは、作業用のフォルダーと、読み取り専用の skills・CA の証明書（公開の側）だけ。
-    # data の全体、jwt.key、CA の秘密鍵、DB の接続情報は渡さない。
+    # 見せるのは、作業用のフォルダーと、読み取り専用の skills・CA の証明書（公開の側）・
+    # 大きい道具の出力の書き出し先だけ。data の全体、jwt.key、CA の秘密鍵、DB の接続情報は渡さない。
+    # cmd-output は artex が書く。読み取り専用にしないと、ランナーが置いたリンクを artex がたどる。
     volumes:
       - ./data/tasks:/app/data/tasks
       - ./data/sessions:/app/data/sessions
       - ./data/.tools:/app/data/.tools
       - ./data/runner-ca:/app/data/runner-ca:ro
+      - ./data/cmd-output:/app/data/cmd-output:ro
       - ./skills:/app/skills:ro
     restart: unless-stopped
 
