@@ -14,6 +14,58 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - This cannot be switched off by the gate's tool list or by an allow rule. A session that cannot ask for approval is refused. The approval record keeps the host that was deleted.
 - An unattended run (a scheduled trigger, for example) that calls this tool waits until it is approved or cancelled.
 
+### The workspace page no longer follows links or opens named pipes the runner plants (RFC 0004)
+
+- **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), writing, uploading, creating folders and deleting from the workspace page could follow a link the runner had planted and reach other data (the recorded traffic, the CA private key and the like). This is fixed.** A path inside `tasks`, `sessions` or `.tools` is now resolved inside that folder only ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- Reading, downloading, listing and writing no longer hang on a named pipe, and uploading no longer pours the file into one and reports success; each returns an error.
+- The fix also applies to the default (defense-only) build: an operation inside a runner folder that goes through a link pointing outside that folder now fails.
+
+### Task archives no longer follow links or open named pipes in the workspace (RFC 0004)
+
+- **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a task archive could take in the server's files (such as `jwt.key`). This is fixed.** A runner process left inside the workspace could swap a file for a link while the archive was being built, and the server read the link's target; restoring the task then put that content where the runner can read it ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- A named pipe in the workspace no longer stalls archiving; like links, it is skipped and logged.
+- An archive that could not be restored (more than one million entries, more than 128 TiB in all, or a path too long once joined to the restore folder) now fails when it is made, and the task stays as it was. Before, an archive over the entry or size limit was made but could not be restored.
+- The archive format is unchanged. The fix also applies to the default (defense-only) build.
+
+### The server no longer follows links the runner plants when it writes (RFC 0004)
+
+- **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a command in the runner could overwrite the server's files (the skills, the recorded traffic, the CA private key and the like). This is fixed.** The server followed links the runner had planted when it spilled large tool output into a work folder ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- Large tool output now goes to `data/cmd-output`, which the runner sees read-only. **If you run `docker compose` yourself, run `mkdir -p data/cmd-output` before starting.** `./scripts/local-start.sh` creates it.
+- Files attached in a chat are saved without following links that lead out of the work folder; next to a link of the same name, the file is saved under another name.
+- Deleting and archiving a task also handle that task's output in `data/cmd-output`.
+- In the default (defense-only) build, the only change is that saving attachments no longer follows links.
+
+### The browser MCP reaches the network again, judged per task (RFC 0004, stage 3d)
+
+- **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a task's agents can use the browser MCP again**, toward the hosts the task's allow rules allow and nowhere else ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- Each run's browser gets that task's proxy credential, in a temporary config file (0600) in the task's folder that is removed when the run ends.
+- The recording proxy now answers a request from the runner without a credential with 407 (asking for one) instead of 403. It is still refused.
+- Limits: the browser also sends the task's credential to a target site that asks with a 401 (only allowed targets are reached, and the credential does not let them into the recording proxy). The browser of a chat that belongs to no task cannot reach the network. Not yet tried with a real browser.
+- The default (defense-only) build and `./scripts/local-start.sh` without arguments are unchanged.
+
+### File tools are held to the work folders and the skills (RFC 0004, stage 3c)
+
+- **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), the agents' file tools (`Read`, `Write`, `Edit`, `MultiEdit`, `LS`, `Glob`, `Grep`) can no longer read the secrets in the server's container**: the JWT key, the recording proxy's CA private key, the config file, the recorded traffic, the server's environment (`/proc/self/environ`) and the like ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- They read and write the work folders of tasks and chats (`data/tasks`, `data/sessions`), and only read the skills, the noa archives (`data/noa`), the output of background commands and the files attached while drafting a task (`data/drafts`). Links are judged where they lead. Anything outside is refused and kept in the audit log.
+- Limits: a command in the runner could still swap a path for a link between the check and the open. One task's file tools can read another task's folder (the same reach as the runner).
+- The default (defense-only) build and `./scripts/local-start.sh` without arguments are unchanged.
+
+### A task that tries a forbidden operation is quarantined (RFC 0005, stage 5a)
+
+- **When an agent of a task tries a forbidden operation, that task now stops (quarantine); other tasks keep running.** The triggers are the use of Tor and deny rules written by people ([RFC 0005](docs/rfcs/0005-task-quarantine.md), Japanese).
+- **Only a person lifts a quarantine**, on the task's detail page after reading the reason (API: `POST /api/tasks/{id}/release`). Resume, reruns, goals added by the main agent and a server restart do not. While a task is quarantined, its main agent takes no new chat turn either.
+- Until now a forbidden call was refused and the task carried on. Where deny rules are too strict, tasks will now stop: review the refusal history and the rules before upgrading.
+- Limits: a quarantine follows only what today's rules refuse. A refusal by the LLM judge, or by the traffic gate, does not stop a task yet (later stages count those). No notification is sent yet.
+- The default (defense-only) build has no attack-simulation tasks and is unchanged.
+
+### TCP connections to allowed targets return, judged (RFC 0004, stage 3b)
+
+- **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), TCP other than HTTP and HTTPS works again**, to the hosts a task's allow rules allow and nowhere else. Prefix the command with `proxychains`, for example `proxychains nmap -sT -Pn -n <target>` or `proxychains ssh <target>` ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- The server now has a SOCKS5 gate next to the recording proxy. It requires a task credential and judges every destination the way the recording proxy does. It connects to nothing outside the allow rules, to no `.onion` name, and to none of the server's own addresses (loopback and the like).
+- Still unavailable after stage 3a: `ping`, UDP, SYN scans (`nmap -sS`), the browser MCP, and outbound traffic from chats that belong to no task.
+- Limits: what passes through the SOCKS5 gate is not recorded (where it connected and what it refused are in the server log). While a global egress proxy is set, the gate connects to nothing. `proxychains` does not work with statically linked tools, such as those written in Go.
+- The default (defense-only) build and `./scripts/local-start.sh` without arguments are unchanged.
+
 ### Egress firewall (nftables) rules and guide
 
 - **Added nftables rules that restrict outbound traffic from the ARTEX containers on the Docker host** (`deploy/nftables/artex-egress.nft`; guide in [docs/egress-firewall.md](docs/egress-firewall.md)). Anything but the allowed destinations is refused, including LAN devices, cloud metadata and the host's own services. This sits outside ARTEX's own checks, and ARTEX cannot change it.

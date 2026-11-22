@@ -13,6 +13,7 @@ import (
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/runner"
 	"github.com/Autumn-27/norma/agentcore"
 	"github.com/Autumn-27/norma/harness"
 	"github.com/Autumn-27/norma/llm"
@@ -255,6 +256,16 @@ func workerTrafficBlock(recording bool) string {
 	return "\n\n**流量工具**：\n- traffic_search / traffic_get / traffic_blob：回看响应、找已访问过的资源，**先查流量、不要重复 curl 同一 URL**。traffic_search **必须指定 host**、默认只回 3 条极轻量索引(id/method/url/status/resp_len，无响应内容)，需要更多显式调大 limit；可用 body_contains 在请求/响应正文里做全文搜索(至少 3 字符，支持子串和中文，如找密码/密钥/报错/内网地址)；要看某条原文用 traffic_get(id)，其中超大正文显示为 @blob sha256:<hash>，用 traffic_blob(hash) 分段取全文。"
 }
 
+// workerRunnerBlock tells the worker how its commands reach the network when they run in the
+// command runner (RFC 0004): the runner has no way out but the platform's proxies, so TCP other
+// than HTTP and HTTPS needs the proxychains wrapper of the image. Not stored, not editable.
+func workerRunnerBlock(inRunner bool) string {
+	if !inRunner {
+		return ""
+	}
+	return "\n\n**命令的网络出口**：命令在隔离的运行器里执行，只能经平台代理访问外部。HTTP/HTTPS 已自动走代理，无需处理。其它 TCP（nmap、ssh、nc 等）必须加 `proxychains` 前缀，例如 `proxychains nmap -sT -Pn -n <目标>`。只支持 TCP 连接（nmap 只能用 -sT），ping、UDP、SYN 扫描(-sS) 不可用。目标必须在本任务的允许规则内，否则连接被平台拒绝。"
+}
+
 // artifactSpec is 段 [C]: the code-owned, non-editable tail appended to every
 // pentest agent's prompt — intermediate artifacts must land in the shared work
 // dir, never /tmp. Guaranteed present regardless of how the DB body is edited.
@@ -283,15 +294,12 @@ func ensureRunDir(base string, taskID, intentID int64) string {
 	return dir
 }
 
-// cmdOutDir is the SDK large-tool-output spill dir under an agent's run dir.
-func cmdOutDir(dir string) string { return filepath.Join(dir, "cmd-output") }
-
 func workerSystem(proxyAddr, caCert, dataDir, runDir string) string {
 	body := renderSystem("worker", workerDefaultTmpl, WorkerVars{ProxyAddr: proxyAddr, DataDir: dataDir, Now: nowStr()})
 	// caCert is present only when the recording MITM is on, which is exactly when
 	// the traffic_* tools are registered — so it gates the traffic-tool note.
 	// Optional finding guidance is added for every role after tool resolution.
-	return body + workerTrafficBlock(caCert != "") + workerArtifactSpec(runDir) + langDirective()
+	return body + workerTrafficBlock(caCert != "") + workerRunnerBlock(runner.Installed) + workerArtifactSpec(runDir) + langDirective()
 }
 
 // renderIntentTask formats the claimed intent for the worker's launch USER message:
@@ -463,7 +471,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		Settlement: settle,
 		// large tool output spills to cmd-output/ with a head + pointer (SDK tool.Capture);
 		// full output preserved on disk. 截断上限用 SDK 默认(30000 字符)。
-		ToolOutputDir: cmdOutDir(runDir),
+		ToolOutputDir: CmdOutDir(runDir),
 		Compaction:    compactionConfig(w.compactionWindow()), // long tool-heavy runs stay within the window
 		Todos:         actool.NewTodoStore(),                  // 会话级临时待办（TodoWrite），纯规划用，退出即丢
 		NonStreaming:  w.nonStreaming(),                       // 该 profile 选非流式时走 Provider.Complete

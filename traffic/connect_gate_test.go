@@ -168,26 +168,76 @@ func TestProxyRefusesUntaggedTrafficFromSandbox(t *testing.T) {
 	tr.SetSandboxNet(sandbox)
 	tagged, _ := url.Parse(tr.TaskProxyAddr(3))
 	pw, _ := tagged.User.Password()
-	for _, c := range []struct {
-		name, from string
-		withTask   bool
-		want       bool
-	}{
-		{"sandbox without a credential", "172.31.255.3:40000", false, false},
-		{"sandbox with a task credential", "172.31.255.3:40000", true, true},
-		{"elsewhere without a credential (chat in the server, manual use)", "127.0.0.1:40000", false, true},
-		{"a source address that cannot be read", "not-an-address", false, false},
-	} {
-		req := httptest.NewRequest("GET", "http://example.test/", nil)
-		req.RemoteAddr = c.from
-		if c.withTask {
-			req.SetBasicAuth(tagged.User.Username(), pw)
-			req.Header.Set("Proxy-Authorization", req.Header.Get("Authorization"))
-			req.Header.Del("Authorization")
+	// RFC 0004 の 3d：認証情報のない sandbox からの接続には、403 ではなく 407 と
+	// Proxy-Authenticate で認証を求める。Chromium（ブラウザー MCP）は、求められるまで
+	// プロキシの認証情報を送らないためである。断ること自体は変わらない。
+	for _, method := range []string{"GET", "CONNECT"} {
+		for _, c := range []struct {
+			name, from string
+			withTask   bool
+			want       bool
+		}{
+			{"sandbox without a credential", "172.31.255.3:40000", false, false},
+			{"sandbox with a task credential", "172.31.255.3:40000", true, true},
+			{"elsewhere without a credential (chat in the server, manual use)", "127.0.0.1:40000", false, true},
+			{"a source address that cannot be read", "not-an-address", false, false},
+		} {
+			target := "http://example.test/"
+			if method == "CONNECT" {
+				target = "example.test:443"
+			}
+			req := httptest.NewRequest(method, target, nil)
+			req.RemoteAddr = c.from
+			if c.withTask {
+				req.SetBasicAuth(tagged.User.Username(), pw)
+				req.Header.Set("Proxy-Authorization", req.Header.Get("Authorization"))
+				req.Header.Del("Authorization")
+			}
+			rec := httptest.NewRecorder()
+			ok, _ := tr.authorize(rec, req)
+			if ok != c.want {
+				t.Errorf("%s %s: authorize = %v (status %d), want %v", method, c.name, ok, rec.Code, c.want)
+				continue
+			}
+			if ok {
+				continue
+			}
+			if rec.Code != http.StatusProxyAuthRequired || !strings.HasPrefix(rec.Header().Get("Proxy-Authenticate"), "Basic ") {
+				t.Errorf("%s %s: want 407 with a Basic challenge, got %d %q", method, c.name, rec.Code, rec.Header().Get("Proxy-Authenticate"))
+			}
+			if !strings.Contains(rec.Body.String(), "【ARTEX 平台管控·非目标防御】") {
+				t.Errorf("%s %s: the refusal must still read as a platform decision: %q", method, c.name, rec.Body.String())
+			}
 		}
+	}
+}
+
+// 認証情報が無効、または判定で断った接続は、403 のままにする。認証を求め直すと、
+// ブラウザーが同じ認証情報で何度も試すだけになるためである。
+func TestProxyDoesNotChallengeRefusedCredentials(t *testing.T) {
+	tr := &Traffic{addr: "127.0.0.1:8788", proxyKey: []byte("test-key")}
+	tr.SetConnectGate(func(_ int64, host string) error {
+		if host == "refused.test" {
+			return errors.New("不在任务的授权范围内")
+		}
+		return nil
+	})
+	_, sandbox, _ := net.ParseCIDR("172.31.255.0/24")
+	tr.SetSandboxNet(sandbox)
+	tagged, _ := url.Parse(tr.TaskProxyAddr(3))
+	pw, _ := tagged.User.Password()
+	for _, c := range []struct{ name, user, pass, target string }{
+		{"invalid credential", tagged.User.Username(), "wrong", "http://example.test/"},
+		{"host refused by the gate", tagged.User.Username(), pw, "http://refused.test/"},
+	} {
+		req := httptest.NewRequest("GET", c.target, nil)
+		req.RemoteAddr = "172.31.255.3:40000"
+		req.SetBasicAuth(c.user, c.pass)
+		req.Header.Set("Proxy-Authorization", req.Header.Get("Authorization"))
+		req.Header.Del("Authorization")
 		rec := httptest.NewRecorder()
-		if ok, _ := tr.authorize(rec, req); ok != c.want || (!ok && rec.Code != http.StatusForbidden) {
-			t.Errorf("%s: authorize = %v (status %d), want %v", c.name, ok, rec.Code, c.want)
+		if ok, _ := tr.authorize(rec, req); ok || rec.Code != http.StatusForbidden || rec.Header().Get("Proxy-Authenticate") != "" {
+			t.Errorf("%s: want 403 without a challenge, got ok=%v %d %q", c.name, ok, rec.Code, rec.Header().Get("Proxy-Authenticate"))
 		}
 	}
 }

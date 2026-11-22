@@ -14,6 +14,10 @@ import (
 // proxy is the only place where a command's traffic is judged.
 var SandboxNet *net.IPNet
 
+// SocksAddr is where the SOCKS5 gate listens for the runner's commands (RFC 0004, 3b), or ""
+// for none. Set it before NewManager.
+var SocksAddr string
+
 // SandboxGuard refuses every request that comes from the sandbox network: a command in the
 // runner has no reason to call the API, and must not reach it with a token it found.
 func SandboxGuard(next http.Handler, sandbox *net.IPNet) http.Handler {

@@ -25,6 +25,7 @@ func TestWorkspaceErrorConstantsLocalized(t *testing.T) {
 		"uploadDirMissing": errWsUploadDirMissing,
 		"uploadParse":      errWsUploadParse,
 		"noUploadFile":     errWsNoUploadFile,
+		"notRegularFile":   errWsNotRegularFile,
 	} {
 		assertKoreanError(t, label, msg)
 	}

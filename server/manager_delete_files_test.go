@@ -54,6 +54,7 @@ func TestDeleteTaskFilesRemovesOnlyOwnedWorkspaceAndTranscripts(t *testing.T) {
 		isDir bool
 	}{
 		{path: filepath.Join("tasks", "77"), isDir: true},
+		{path: filepath.Join("cmd-output", "tasks", "77"), isDir: true},
 		{path: filepath.Join("transcripts", "exp12-main.jsonl")},
 		{path: filepath.Join("transcripts", "exp12-planner.jsonl")},
 		{path: filepath.Join("transcripts", "exp12-worker-i9.jsonl")},
@@ -65,6 +66,8 @@ func TestDeleteTaskFilesRemovesOnlyOwnedWorkspaceAndTranscripts(t *testing.T) {
 		isDir bool
 	}{
 		{path: filepath.Join("tasks", "78"), isDir: true},
+		{path: filepath.Join("cmd-output", "tasks", "78"), isDir: true},
+		{path: filepath.Join("cmd-output", "sessions", "77"), isDir: true},
 		{path: filepath.Join("transcripts", "exp123-main.jsonl")},
 		{path: filepath.Join("transcripts", "exp123-main"), isDir: true},
 		{path: filepath.Join("transcripts", "exp1-main.jsonl")},
@@ -123,6 +126,7 @@ func TestStageTaskFilesRollbackRestoresWorkspaceAndTranscripts(t *testing.T) {
 	dataDir := t.TempDir()
 	paths := []string{
 		filepath.Join("tasks", "77", "notes.txt"),
+		filepath.Join("cmd-output", "tasks", "77", "i3", "output-1-1.txt"),
 		filepath.Join("transcripts", "exp12-main.jsonl"),
 		filepath.Join("transcripts", "exp12-worker-i9", "sidechain.jsonl"),
 	}

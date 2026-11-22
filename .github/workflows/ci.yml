@@ -64,6 +64,10 @@ jobs:
       - name: Build
         run: go build ./...
 
+      # traffic のテストが、イメージに入れる proxychains の包みを、本物の proxychains4 で動かす。
+      - name: Install proxychains
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends proxychains4
+
       - name: Test each package on its own database
         run: |
           failed=()

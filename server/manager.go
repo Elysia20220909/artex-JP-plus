@@ -6,12 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Autumn-27/artex/agent"
@@ -64,9 +66,12 @@ type Task struct {
 	DeadlineAt           int64                  `json:"deadline_at,omitempty"`
 	Store                *pgdb.ExplorationStore `json:"-"`
 	Guard                *guard.Guard           `json:"-"`
-	notify               chan struct{}
-	lifecycleMu          sync.RWMutex
-	llmMu                sync.RWMutex
+	// quarantined holds the reason while the task is quarantined (RFC 0005): an agent of
+	// the task tried a forbidden operation, and only a person lets the task run again.
+	quarantined atomic.Pointer[string]
+	notify      chan struct{}
+	lifecycleMu sync.RWMutex
+	llmMu       sync.RWMutex
 
 	// pendingTriggers accumulates the concrete changes (worker done / finding) that
 	// fired planning rounds since the last one consumed them. The debounce coalesces
@@ -224,6 +229,7 @@ type Manager struct {
 	traffic     *traffic.Traffic       // process-wide recording proxy (may be nil)
 	enrich      *enrich.Engine         // engine-side asset auto-completion (DNS/HTTP)
 	interceptor *intercept.Interceptor // user-configured tool-call interception rules
+	onForbidden func(t *Task, tool, reason string)
 
 	companyMu sync.Mutex // serializes task/company-scope commits with live handle registration
 	// taskStateMu preserves commit order between PostgreSQL lifecycle writes and
@@ -415,6 +421,16 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 			m.traffic = tr
 			tr.SetConnectGate(pg.Assets().CheckConnect) // task traffic may reach only what the task's allow rules allow
 			tr.SetSandboxNet(SandboxNet)
+			if SocksAddr != "" {
+				ln, err := net.Listen("tcp", SocksAddr)
+				if err != nil {
+					_ = tr.Close()
+					_ = pg.Close()
+					return nil, fmt.Errorf("SOCKS5 gate: %w", err)
+				}
+				log.Printf("[traffic] SOCKS5 gate on %s (task credential required)", SocksAddr)
+				go func() { log.Printf("[traffic] SOCKS5 gate stopped: %v", tr.ServeSOCKS(ln)) }()
+			}
 			go func() {
 				log.Printf("[traffic] recording proxy on %s (set HTTP_PROXY=%s + trust _ca CA)", proxyAddr, tr.ProxyAddr())
 				if err := tr.Start(); err != nil {
@@ -933,6 +949,28 @@ func taskFromPG(pt *pgdb.Task, store *pgdb.ExplorationStore, ic *intercept.Inter
 	}
 }
 
+// QuarantineReason reports whether the task is quarantined, and why.
+func (t *Task) QuarantineReason() (string, bool) {
+	if r := t.quarantined.Load(); r != nil {
+		return *r, true
+	}
+	return "", false
+}
+
+// SetOnForbidden registers what follows a forbidden call by an agent of a task (see
+// guard.SetOnForbidden). Set it before any task runs.
+func (m *Manager) SetOnForbidden(fn func(t *Task, tool, reason string)) { m.onForbidden = fn }
+
+// watch connects a new task handle's guard to SetOnForbidden.
+func (m *Manager) watch(t *Task) *Task {
+	t.Guard.SetOnForbidden(func(tool, reason string) {
+		if m.onForbidden != nil {
+			m.onForbidden(t, tool, reason)
+		}
+	})
+	return t
+}
+
 // UpdateTaskMetadata changes list-only task metadata without interrupting any
 // planner, main-agent, or worker call.
 func (m *Manager) UpdateTaskMetadata(taskID string, patch pgdb.TaskPatch) (*Task, error) {
@@ -980,7 +1018,7 @@ func (m *Manager) CreateTaskWithOptions(description, goal string, opts pgdb.Task
 	if err != nil {
 		return nil, err
 	}
-	t := taskFromPG(pt, m.pg.Exploration(pt.ExplorationID), m.interceptor)
+	t := m.watch(taskFromPG(pt, m.pg.Exploration(pt.ExplorationID), m.interceptor))
 	m.mu.Lock()
 	m.tasks[t.ID] = t
 	m.active = t.ID
@@ -1171,6 +1209,10 @@ func (m *Manager) LoadExisting() []*Task {
 		log.Printf("[manager] reload: %v", err)
 		return nil
 	}
+	quarantines, qerr := m.pg.TaskQuarantines()
+	if qerr != nil {
+		log.Printf("[manager] 隔離の記録を読めません。読み込むタスクをすべて隔離します: %v", qerr)
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var loaded []*Task
@@ -1179,7 +1221,13 @@ func (m *Manager) LoadExisting() []*Task {
 		if _, ok := m.tasks[id]; ok {
 			continue
 		}
-		t := taskFromPG(pt, m.pg.Exploration(pt.ExplorationID), m.interceptor)
+		t := m.watch(taskFromPG(pt, m.pg.Exploration(pt.ExplorationID), m.interceptor))
+		if reason, ok := quarantines[pt.ID]; ok {
+			t.quarantined.Store(&reason)
+		} else if qerr != nil { // which tasks are quarantined is unknown: none may run
+			unreadable := locale.T("隔離の記録を読めませんでした")
+			t.quarantined.Store(&unreadable)
+		}
 		m.tasks[id] = t
 		loaded = append(loaded, t)
 	}
@@ -1664,11 +1712,13 @@ type taskFileDeleteStage struct {
 func stageTaskFiles(dataDir, taskID string, explorationID int64) (*taskFileDeleteStage, error) {
 	stage := &taskFileDeleteStage{}
 	var targets []string
-	taskDir := filepath.Join(dataDir, "tasks", taskID)
-	if _, err := os.Lstat(taskDir); err == nil {
-		targets = append(targets, taskDir)
-	} else if !os.IsNotExist(err) {
-		return nil, err
+	// The task's spilled tool output lives outside its workspace in the runner setup (agent.CmdOutDir).
+	for _, dir := range []string{filepath.Join(dataDir, "tasks", taskID), filepath.Join(agent.CmdOutputRoot(dataDir), "tasks", taskID)} {
+		if _, err := os.Lstat(dir); err == nil {
+			targets = append(targets, dir)
+		} else if !os.IsNotExist(err) {
+			return nil, err
+		}
 	}
 
 	transcriptDir := filepath.Join(dataDir, "transcripts")

@@ -138,6 +138,12 @@ func run() int {
 		log.Printf("[config] %v", err)
 		return 1
 	}
+	// The SOCKS5 gate dials for the runner's commands. Without the runner's network named it
+	// could not tell the server's own side from a target, so it is not offered.
+	if server.SocksAddr = os.Getenv(socksAddrVar); server.SocksAddr != "" && server.SandboxNet == nil {
+		log.Printf(locale.T("[config] %s は、ランナーを使う構成（%s と %s）でだけ使えます"), socksAddrVar, runner.AddrVar, sandboxCIDRVar)
+		return 1
+	}
 	switch {
 	case runnerAddr != "" || (offensiveBuild && !hostExecBuild):
 		// An offensive build never runs a command next to the server: without a runner the
@@ -174,6 +180,12 @@ func run() int {
 		skillDir = abs
 	}
 	log.Printf(locale.T("[config] skill ディレクトリー: %s"), skillDir)
+	if runner.Installed {
+		if err := settleRunnerPaths(*dataDir, skillDir); err != nil {
+			log.Printf("[config] %v", err)
+			return 1
+		}
+	}
 	server.DefenseOnly = !offensiveBuild
 	if server.DefenseOnly {
 		log.Print(locale.T("[config] 防御専用のビルドです。攻撃シミュレーションは -tags offensive のビルドでだけ動きます"))

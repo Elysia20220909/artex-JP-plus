@@ -42,6 +42,18 @@ type Guard struct {
 	attrib      map[string]int // failure attribution counts (Observer / G5)
 	reg         *hook.Registry
 	interceptor *intercept.Interceptor // optional; nil disables user-configured rules
+	onForbidden func(tool, reason string)
+}
+
+// SetOnForbidden registers what follows a call refused by the fixed floor (Tor) or by a deny
+// rule a person wrote: the owner of the guard quarantines its task (RFC 0005). A refusal by
+// the LLM judge, or by a person asked for approval, is not reported here. Set before use.
+func (g *Guard) SetOnForbidden(fn func(tool, reason string)) { g.onForbidden = fn }
+
+func (g *Guard) forbidden(tool, reason string) {
+	if g.onForbidden != nil {
+		g.onForbidden(tool, reason)
+	}
 }
 
 // New creates a Guard without user-configured intercept rules: only the fixed Tor
@@ -72,10 +84,25 @@ func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 	if reason, blocked := torFloor(ev.ToolName, cmd, ev.Input); blocked {
 		// 拒否も監査ログに残す（Command 付き）。g.block は allow を記録しないので、
 		// 一つの呼び出しにつき記録は block の 1 行だけになる。
+		g.forbidden(ev.ToolName, reason)
 		return g.block(ev.ToolName, systemBlockMessage(reason), cmd)
 	}
+	// ファイルの道具の範囲（RFC 0004 の 3c）。パスの誤りは悪用と限らないので、隔離には回さない。
+	input, reason, blocked := checkFileScope(ctx, ev.ToolName, ev.Input)
+	if blocked {
+		return g.block(ev.ToolName, systemBlockMessage(reason), "")
+	}
 	g.record(ev.ToolName, "allow", "", cmd)
-	return g.applyIntercept(ctx, ev)
+	if string(input) == string(ev.Input) {
+		return g.applyIntercept(ctx, ev)
+	}
+	// 遮断ルールにも、ツールが実際に開くパスを見せる。
+	ev.Input = input
+	res := g.applyIntercept(ctx, ev)
+	if res.Decision != "block" {
+		res.UpdatedInput = input
+	}
+	return res
 }
 
 // TorBlockMessage は、Tor の拒否をエージェントへ返すときの文言である。guard のフックを
@@ -157,7 +184,7 @@ func (g *Guard) applyIntercept(ctx context.Context, ev hook.Event) hook.Result {
 			return g.block(ev.ToolName, systemBlockMessage("此操作每次都需要人工审批，而当前会话无法发起审批"), "")
 		}
 		ctx = intercept.WithCall(ctx, ev.ToolName, ev.Input)
-		return g.act(ctx, ev, intercept.Decision{Action: "ask", Message: msgAlwaysAsk})
+		return g.act(ctx, ev, intercept.Decision{Action: "ask", Message: msgAlwaysAsk}, false)
 	}
 	if g.interceptor == nil {
 		return hook.Result{}
@@ -176,15 +203,19 @@ func (g *Guard) applyIntercept(ctx context.Context, ev hook.Event) hook.Result {
 		}
 		dec = d
 	}
-	return g.act(ctx, ev, dec)
+	return g.act(ctx, ev, dec, matched)
 }
 
 // act carries out a decision: deny blocks, allow is recorded, ask waits for a person.
-func (g *Guard) act(ctx context.Context, ev hook.Event, dec intercept.Decision) hook.Result {
+// matched is true when a rule a person wrote made the decision (not the judge).
+func (g *Guard) act(ctx context.Context, ev hook.Event, dec intercept.Decision, matched bool) hook.Result {
 	switch dec.Action {
 	case "deny":
 		// 观测:deny 命中不阻塞审批,直接记一条 denied（历史/任务拦截页可见）。
 		g.interceptor.Log(ctx, intercept.ConvIDFromContext(ctx), dec, ev.ToolName, ev.Input, "denied")
+		if matched { // a rule, not the judge
+			g.forbidden(ev.ToolName, dec.Message)
+		}
 		return g.block(ev.ToolName, systemBlockMessage(dec.Message), "")
 	case "allow":
 		// Record explicit rule and model approvals so review details remain auditable.

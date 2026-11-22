@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"unicode/utf8"
 
 	"github.com/Autumn-27/artex/locale"
@@ -38,6 +40,7 @@ var (
 	errWsUploadDirMissing = locale.T("対象のディレクトリーが存在しません")
 	errWsUploadParse      = locale.T("アップロードの処理に失敗した、またはサイズの上限を超えました: ") // 後ろに err.Error() を連結する
 	errWsNoUploadFile     = locale.T("アップロードするファイルがありません(フォームフィールド file)")
+	errWsNotRegularFile   = locale.T("通常のファイルではありません")
 )
 
 // workspacePath accepts the UI's relative paths, including an optional leading
@@ -54,6 +57,71 @@ func (s *Server) openWorkspace(w http.ResponseWriter) *os.Root {
 		return nil
 	}
 	return root
+}
+
+// runnerWritableDirs are the folders of the data dir that the runner container mounts read-write
+// (docker-compose.runner.yml, RFC 0004). Its processes can plant links there.
+var runnerWritableDirs = []string{"tasks", "sessions", ".tools"}
+
+// workspaceRoot opens the root that rel is resolved in, and returns rel's path inside it. A path
+// into a runner folder is resolved inside that folder, so that a link planted there leads no
+// operation to the rest of the data dir (the recorded traffic, the CA key, the archives). Before
+// the folder exists, nothing can have been planted in it.
+func (s *Server) workspaceRoot(w http.ResponseWriter, rel string) (*os.Root, string) {
+	first, rest, _ := strings.Cut(rel, string(filepath.Separator))
+	if dir, ok := s.runnerFolder(first); ok {
+		if rest == "" {
+			rest = "."
+		}
+		root, err := os.OpenRoot(filepath.Join(s.m.dir, dir))
+		if err == nil {
+			return root, rest
+		}
+		if !os.IsNotExist(err) {
+			writeErr(w, 404, errWsPathNotFound)
+			return nil, ""
+		}
+	}
+	return s.openWorkspace(w), rel
+}
+
+// runnerFolder reports which runner folder the data dir's entry name is, by the folder itself
+// rather than its spelling: another case on a case-insensitive filesystem, a Windows short name
+// or a link in the data dir name the same folder.
+func (s *Server) runnerFolder(name string) (string, bool) {
+	fi, err := os.Stat(filepath.Join(s.m.dir, name))
+	if err != nil {
+		return "", false
+	}
+	for _, dir := range runnerWritableDirs {
+		if di, err := os.Stat(filepath.Join(s.m.dir, dir)); err == nil && os.SameFile(fi, di) {
+			return dir, true
+		}
+	}
+	return "", false
+}
+
+// openWorkspaceFile opens name to read without blocking on a named pipe the runner put there.
+// Callers check what was opened.
+func openWorkspaceFile(root *os.Root, name string) (*os.File, error) {
+	return root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+}
+
+// createWorkspaceFile creates or truncates name to write, and refuses anything but a regular
+// file: a named pipe would take the content (or, opened write-only, block the request).
+func createWorkspaceFile(root *os.Root, name string, perm os.FileMode) (*os.File, error) {
+	f, err := root.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NONBLOCK, perm)
+	if err != nil {
+		return nil, err
+	}
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		f.Close()
+		if err == nil {
+			err = errors.New(errWsNotRegularFile)
+		}
+		return nil, err
+	}
+	return f, nil
 }
 
 func workspaceDisplayPath(rel string) string {
@@ -78,12 +146,12 @@ func (s *Server) wsList(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, errWsIllegalPath)
 		return
 	}
-	root := s.openWorkspace(w)
+	root, inner := s.workspaceRoot(w, rel)
 	if root == nil {
 		return
 	}
 	defer root.Close()
-	f, err := root.Open(rel)
+	f, err := openWorkspaceFile(root, inner)
 	if err != nil {
 		writeErr(w, 404, errWsPathNotFound)
 		return
@@ -105,14 +173,13 @@ func (s *Server) wsList(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]wsEntry, 0, len(ents))
 	for _, e := range ents {
-		entryPath := filepath.Join(rel, e.Name())
-		info, err := root.Lstat(entryPath)
+		info, err := root.Lstat(filepath.Join(inner, e.Name()))
 		if err != nil {
 			continue
 		}
 		out = append(out, wsEntry{
 			Name:  e.Name(),
-			Path:  workspaceDisplayPath(entryPath),
+			Path:  workspaceDisplayPath(filepath.Join(rel, e.Name())),
 			Dir:   info.IsDir(),
 			Size:  info.Size(),
 			MTime: info.ModTime().UnixMilli(),
@@ -136,12 +203,12 @@ func (s *Server) wsRead(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, errWsIllegalPath)
 		return
 	}
-	root := s.openWorkspace(w)
+	root, inner := s.workspaceRoot(w, rel)
 	if root == nil {
 		return
 	}
 	defer root.Close()
-	f, err := root.Open(rel)
+	f, err := openWorkspaceFile(root, inner)
 	if err != nil {
 		writeErr(w, 404, errWsFileNotFound)
 		return
@@ -196,20 +263,26 @@ func (s *Server) wsWrite(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, errWsIllegalPath)
 		return
 	}
-	root := s.openWorkspace(w)
+	root, inner := s.workspaceRoot(w, rel)
 	if root == nil {
 		return
 	}
 	defer root.Close()
-	if fi, err := root.Stat(rel); err == nil && fi.IsDir() {
+	if fi, err := root.Stat(inner); err == nil && fi.IsDir() {
 		writeErr(w, 400, errWsTargetIsDir)
 		return
 	}
-	if err := root.MkdirAll(filepath.Dir(rel), 0o755); err != nil {
+	if err := root.MkdirAll(filepath.Dir(inner), 0o755); err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	if err := root.WriteFile(rel, []byte(req.Content), 0o644); err != nil {
+	f, err := createWorkspaceFile(root, inner, 0o644)
+	if err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	_, err = io.WriteString(f, req.Content)
+	if err := errors.Join(err, f.Close()); err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
@@ -230,12 +303,12 @@ func (s *Server) wsMkdir(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, errWsIllegalPath)
 		return
 	}
-	root := s.openWorkspace(w)
+	root, inner := s.workspaceRoot(w, rel)
 	if root == nil {
 		return
 	}
 	defer root.Close()
-	if err := root.MkdirAll(rel, 0o755); err != nil {
+	if err := root.MkdirAll(inner, 0o755); err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
@@ -254,16 +327,23 @@ func (s *Server) wsDelete(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, errWsCannotDeleteRoot)
 		return
 	}
-	root := s.openWorkspace(w)
+	root, inner := s.workspaceRoot(w, rel)
 	if root == nil {
 		return
 	}
+	if inner == "." {
+		// A runner folder itself: removed from the data dir, where the runner plants nothing.
+		root.Close()
+		if root, inner = s.openWorkspace(w), rel; root == nil {
+			return
+		}
+	}
 	defer root.Close()
-	if _, err := root.Lstat(rel); err != nil {
+	if _, err := root.Lstat(inner); err != nil {
 		writeErr(w, 404, errWsPathNotFound)
 		return
 	}
-	if err := root.RemoveAll(rel); err != nil {
+	if err := root.RemoveAll(inner); err != nil {
 		writeErr(w, 500, err.Error())
 		return
 	}
@@ -277,12 +357,12 @@ func (s *Server) wsDownload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, errWsIllegalPath)
 		return
 	}
-	root := s.openWorkspace(w)
+	root, inner := s.workspaceRoot(w, rel)
 	if root == nil {
 		return
 	}
 	defer root.Close()
-	f, err := root.Open(rel)
+	f, err := openWorkspaceFile(root, inner)
 	if err != nil {
 		writeErr(w, 404, errWsFileNotFound)
 		return
@@ -306,7 +386,7 @@ func (s *Server) wsUpload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, errWsIllegalPath)
 		return
 	}
-	root := s.openWorkspace(w)
+	root, dir := s.workspaceRoot(w, dir)
 	if root == nil {
 		return
 	}
@@ -334,7 +414,8 @@ func (s *Server) wsUpload(w http.ResponseWriter, r *http.Request) {
 		if !filepath.IsLocal(name) || strings.ContainsRune(name, 0) {
 			continue
 		}
-		if err := saveUpload(hdr, filepath.Join(dir, name), root.Create); err != nil {
+		create := func(dest string) (*os.File, error) { return createWorkspaceFile(root, dest, 0o666) }
+		if err := saveUpload(hdr, filepath.Join(dir, name), create); err != nil {
 			writeErr(w, 500, err.Error())
 			return
 		}

@@ -307,7 +307,15 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 			}
 			return a.TaskTimeoutWrapupMaxTurns, true
 		}
-		wireAgentAugment(m.pg, s.skillDir, s.hostTools) // 可见 skills/MCP + 流量/编排 host 工具装配进 agent 工具集
+		// RFC 0004 の 3d：ランナーを使う構成でだけ、タスクのブラウザー MCP に認証情報を渡す。
+		var taskBrowser func(int64) (string, string)
+		if SandboxNet != nil {
+			taskBrowser = func(taskID int64) (string, string) {
+				id := strconv.FormatInt(taskID, 10)
+				return m.TaskProxyAddr(id), filepath.Join(m.dir, "tasks", id)
+			}
+		}
+		wireAgentAugment(m.pg, s.skillDir, s.hostTools, taskBrowser) // 可见 skills/MCP + 流量/编排 host 工具装配进 agent 工具集
 		domainReg := buildDomainReg(m.Assets())
 		wireTools(m.pg, domainReg) // 内置工具表：按 agent 过滤 + 覆盖描述/schema + 注入默认值
 		seedPrompts(m.pg)          // 内置 agent 默认提示词正文播种进 agent_prompts(仅空时)
@@ -350,6 +358,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 	} else {
 		log.Printf("[engine] no LLM provider configured — engine idle until set via /api/llm or env")
 	}
+	m.SetOnForbidden(s.quarantineTask)
 	s.restoreTaskRuntimes()
 	go s.reconcileConcurrency()
 	s.startTaskArchiveWorker()
@@ -370,7 +379,9 @@ func (s *Server) restoreTaskRuntimes() {
 		if n, _ := t.Store.ResetRunningIntents(); n > 0 {
 			log.Printf("[engine] task %s 重置 %d 个残留 running 意图为 open", t.ID, n)
 		}
-		if lifecycle.Paused {
+		if _, quarantined := t.QuarantineReason(); quarantined {
+			s.engine.Pause(t.ID, agent.AbortQuarantined)
+		} else if lifecycle.Paused {
 			s.engine.Pause(t.ID, agent.AbortPausedOnReload)
 		}
 		// 任务级超时:为每个未终态、带 timeout 的任务起 deadline 协调器,独立于 planner/worker
@@ -828,6 +839,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/tasks/{id}/constraints/{cid}", s.editConstraint)    // 约束管理:修改约束
 	mux.HandleFunc("DELETE /api/tasks/{id}/constraints/{cid}", s.deleteConstraint) // 约束管理:删除约束
 	mux.HandleFunc("POST /api/tasks/{id}/control", s.control)
+	mux.HandleFunc("POST /api/tasks/{id}/release", s.releaseQuarantine) // RFC 0005: a person lifts a quarantine
 	mux.HandleFunc("PUT /api/tasks/{id}/llm", s.updateTaskLLMProfiles)
 	mux.HandleFunc("GET /api/tasks/{id}/llm/resolution", s.taskLLMResolutionHandler)
 	mux.HandleFunc("POST /api/tasks/{id}/intents/{iid}/control", s.controlIntent)
@@ -3814,6 +3826,13 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	if s.chatBusy[t.ID] {
 		s.chatMu.Unlock()
 		writeErr(w, 409, errMainAgentBusy)
+		return
+	}
+	// A pause leaves the main agent free to talk; a quarantine does not (RFC 0005). Checked
+	// under chatMu: quarantineTask cancels the running turn under the same lock.
+	if _, quarantined := t.QuarantineReason(); quarantined {
+		s.chatMu.Unlock()
+		writeErr(w, 409, errTaskQuarantined)
 		return
 	}
 	ctx, cancel := context.WithCancelCause(s.ctx)

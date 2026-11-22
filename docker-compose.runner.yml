@@ -20,6 +20,9 @@ services:
       ARTEX_RUNNER_ADDR: runner:8790
       # ここから来た通信は、記録プロキシではタスクの認証情報を求め、API ではすべて断る。
       ARTEX_SANDBOX_CIDR: ${ARTEX_SANDBOX_SUBNET:-172.31.255.0/24}
+      # HTTP と HTTPS 以外の TCP の出口（SOCKS5）。タスクの認証情報が要り、接続先は同じ判定にかかる。
+      # ホストには公開しない。コマンドは、イメージの proxychains から使う。
+      ARTEX_SOCKS_ADDR: ":8789"
     networks: [control, sandbox]
     depends_on:
       runner:
@@ -32,16 +35,18 @@ services:
     # artex と違い NET_RAW も付けない。外へ出られないので、ping は使えない。
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    entrypoint: ["/app/artex", "runner", "-listen", ":8790", "-proxy", "artex:8788"]
+    entrypoint: ["/app/artex", "runner", "-listen", ":8790", "-proxy", "artex:8788", "-socks", "artex:8789"]
     command: []
     networks: [sandbox]
-    # 見せるのは、作業用のフォルダーと、読み取り専用の skills・CA の証明書（公開の側）だけ。
-    # data の全体、jwt.key、CA の秘密鍵、DB の接続情報は渡さない。
+    # 見せるのは、作業用のフォルダーと、読み取り専用の skills・CA の証明書（公開の側）・
+    # 大きい道具の出力の書き出し先だけ。data の全体、jwt.key、CA の秘密鍵、DB の接続情報は渡さない。
+    # cmd-output は artex が書く。読み取り専用にしないと、ランナーが置いたリンクを artex がたどる。
     volumes:
       - ./data/tasks:/app/data/tasks
       - ./data/sessions:/app/data/sessions
       - ./data/.tools:/app/data/.tools
       - ./data/runner-ca:/app/data/runner-ca:ro
+      - ./data/cmd-output:/app/data/cmd-output:ro
       - ./skills:/app/skills:ro
     restart: unless-stopped
 

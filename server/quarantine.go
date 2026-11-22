@@ -1,0 +1,78 @@
+package server
+
+import (
+	"errors"
+	"log"
+	"net/http"
+	"strconv"
+
+	"github.com/Autumn-27/artex/agent"
+	"github.com/Autumn-27/artex/locale"
+)
+
+// Quarantine (RFC 0005, stage 5a). A task whose agent tried a forbidden operation stops, and
+// stays stopped until a person releases it. It is not the pause: agents, the admission queue
+// and reruns clear a pause, and none of them may clear this.
+
+var (
+	errTaskQuarantined    = locale.T("タスクは隔離中です。Agent が禁止された操作を試みたため、止めています。理由を確かめてから、隔離を解除してください")
+	errTaskNotQuarantined = locale.T("タスクは隔離されていません")
+)
+
+// quarantineTask stops t. It is what the task's guard calls for a forbidden call
+// (Manager.SetOnForbidden), from inside the agent's own run.
+func (s *Server) quarantineTask(t *Task, tool, reason string) {
+	if !t.quarantined.CompareAndSwap(nil, &reason) {
+		return // already quarantined; the first reason stays
+	}
+	// Stop the run first. From here the task cannot run again, whatever fails below.
+	s.engine.Pause(t.ID, agent.AbortQuarantined)
+	log.Printf(locale.T("[quarantine] タスク #%s を隔離しました（%s）: %s"), t.ID, tool, reason)
+	if id, err := strconv.ParseInt(t.ID, 10, 64); err != nil {
+		log.Printf("[quarantine] task %s: %v", t.ID, err)
+	} else if err := s.m.PG().SetTaskQuarantine(id, tool, reason); err != nil {
+		log.Printf(locale.T("[quarantine] タスク #%s の隔離を保存できません。再起動すると隔離が外れます: %v"), t.ID, err)
+	}
+	// The stored pause shows the task as stopped and frees its slot. A task that is already
+	// paused or finished needs neither.
+	if _, err := s.applyTaskControlWithCause(t, "pause", agent.AbortQuarantined); err != nil {
+		s.cancelTaskChat(t.ID, agent.AbortQuarantined)
+	}
+}
+
+// releaseTask lifts the quarantine and lets the task run again. Only a person's request
+// reaches it (releaseQuarantine); no agent tool does.
+func (s *Server) releaseTask(t *Task) error {
+	if _, ok := t.QuarantineReason(); !ok {
+		return errors.New(errTaskNotQuarantined)
+	}
+	id, err := strconv.ParseInt(t.ID, 10, 64)
+	if err != nil {
+		return err
+	}
+	if err := s.m.PG().ClearTaskQuarantine(id); err != nil {
+		return err // still quarantined: a release that is not stored would come back at restart
+	}
+	t.quarantined.Store(nil)
+	log.Printf(locale.T("[quarantine] タスク #%s の隔離を解除しました"), t.ID)
+	if _, err := s.applyTaskControl(t, "resume"); err != nil {
+		// Not paused in the database (the pause was never stored, or the task had finished):
+		// only the engine's own barrier is left to clear.
+		s.engine.Resume(t)
+	}
+	return nil
+}
+
+// releaseQuarantine is POST /api/tasks/{id}/release.
+func (s *Server) releaseQuarantine(w http.ResponseWriter, r *http.Request) {
+	t, ok := s.m.Task(r.PathValue("id"))
+	if !ok {
+		writeErr(w, 404, "task not found")
+		return
+	}
+	if err := s.releaseTask(t); err != nil {
+		writeErr(w, 409, err.Error())
+		return
+	}
+	writeJSON(w, 200, map[string]any{"id": t.ID, "ok": true, "status": s.resolvedTaskStatus(t)})
+}
