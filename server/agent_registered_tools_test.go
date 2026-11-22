@@ -258,3 +258,68 @@ func TestMCPProcessDoesNotReceiveServerSecrets(t *testing.T) {
 		t.Error("a variable set in the MCP server's own config was not passed")
 	}
 }
+
+// delete_assets_by_host は取り消せない。承認ゲートの対象の設定や「許可」のルールに関係なく、
+// 毎回、人の承認を待つ。承認の記録には、消すホストが残る。
+func TestDeleteAssetsByHostAlwaysWaitsForApproval(t *testing.T) {
+	s := registeredToolsFixture(t)
+	const tool, host = "delete_assets_by_host", "always-ask.example"
+
+	// いちばん通りやすい設定にする：この道具を承認ゲートの対象に入れ、すべてを許可するルールを置く。
+	before, err := s.m.interceptor.GetEnabledTools()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.m.interceptor.SetEnabledTools(append(append([]string{}, before...), tool)); err != nil {
+		t.Fatal(err)
+	}
+	rule, err := s.m.pg.CreateInterceptRule("test: allow every tool", "tool_name", "regex", ".*", "allow", "", 100000, true, false, 0, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		_ = s.m.pg.DeleteInterceptRule(rule.ID)
+		_ = s.m.interceptor.SetEnabledTools(before)
+		s.m.interceptor.Invalidate()
+	})
+	s.m.interceptor.Invalidate()
+
+	in := jsonOf(t, map[string]string{"host": host})
+	call := func(approve bool) bool {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		done := make(chan bool, 1)
+		go func() {
+			blocked, _, _ := s.chatGuard().Hooks().PreToolUse(ctx, tool, in)
+			done <- blocked
+		}()
+		for {
+			select {
+			case blocked := <-done:
+				t.Fatalf("the call returned (blocked=%v) without waiting for a person", blocked)
+			case <-time.After(50 * time.Millisecond):
+			}
+			rows, err := s.m.pg.ListPendingIntercepts()
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, p := range rows {
+				if p.ToolName != tool || !strings.Contains(string(p.ToolInput), host) {
+					continue
+				}
+				if err := s.m.interceptor.Decide(p.ID, approve); err != nil {
+					t.Fatal(err)
+				}
+				return <-done
+			}
+		}
+	}
+
+	if !call(false) {
+		t.Error("a person refused, but the call was not blocked")
+	}
+	if call(true) {
+		t.Error("a person approved, but the call was blocked")
+	}
+}

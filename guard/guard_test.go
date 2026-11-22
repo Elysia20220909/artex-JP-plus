@@ -3,6 +3,7 @@ package guard
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/Autumn-27/norma/hook"
@@ -125,5 +126,18 @@ func TestTorFloorAllowsOrdinaryWork(t *testing.T) {
 		if b, msg, _ := g.Hooks().PreToolUse(context.Background(), c.tool, raw); b {
 			t.Errorf("%s %v: want allow, got block (%s)", c.tool, c.input, msg)
 		}
+	}
+}
+
+// 取り消せない削除は、毎回、人が承認する。承認を聞く先（interceptor）が無いセッションでは、
+// 聞けないので断る。
+func TestAlwaysAskToolIsRefusedWithoutInterceptor(t *testing.T) {
+	g := New()
+	blocked, msg, _ := g.Hooks().PreToolUse(context.Background(), "delete_assets_by_host", []byte(`{"host":"example.com"}`))
+	if !blocked {
+		t.Fatal("delete_assets_by_host ran without anyone to approve it")
+	}
+	if !strings.Contains(msg, "平台") {
+		t.Errorf("the refusal does not say it comes from the platform: %q", msg)
 	}
 }

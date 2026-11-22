@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### The tool that deletes assets in bulk waits for a person every time
+
+- **The agent tool `delete_assets_by_host` now waits for a person's approval before every run.** It deletes the assets of a host from the inventory shared by all tasks, and cannot be undone. Until now it was outside the approval gate, so instructions mixed into text the agent read were enough to run it.
+- This cannot be switched off by the gate's tool list or by an allow rule. A session that cannot ask for approval is refused. The approval record keeps the host that was deleted.
+- An unattended run (a scheduled trigger, for example) that calls this tool waits until it is approved or cancelled.
+
 ### The workspace page no longer follows links or opens named pipes the runner plants (RFC 0004)
 
 - **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), writing, uploading, creating folders and deleting from the workspace page could follow a link the runner had planted and reach other data (the recorded traffic, the CA private key and the like). This is fixed.** A path inside `tasks`, `sessions` or `.tools` is now resolved inside that folder only ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).

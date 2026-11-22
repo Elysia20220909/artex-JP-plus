@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/intercept"
+	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/torpolicy"
 	"github.com/Autumn-27/norma/hook"
 )
@@ -164,9 +165,27 @@ func torFloor(tool, cmd string, input []byte) (string, bool) {
 	return "", false
 }
 
+// alwaysAsk は、毎回、人の承認を待つ道具である。Tor の拒否と同じ固定の床で、承認ゲートの
+// 対象の設定や「許可」のルールでは外せない。取り消せない操作を、エージェントが読んだ文章に
+// 混ざった指示だけで実行させないためである。
+var alwaysAsk = map[string]bool{
+	"delete_assets_by_host": true, // 全タスク共通の資産を、ホストごとまとめて消す
+}
+
+// msgAlwaysAsk は、承認の記録と承認のカードに出る理由である。
+var msgAlwaysAsk = locale.T("取り消せない操作のため、毎回、人の承認が必要です")
+
 // applyIntercept evaluates user-configured intercept rules against the tool call.
 // Both rules and the fallback judge receive the complete tool input.
 func (g *Guard) applyIntercept(ctx context.Context, ev hook.Event) hook.Result {
+	if alwaysAsk[ev.ToolName] {
+		if g.interceptor == nil {
+			// 意味: 「この操作は人の承認が要るが、このセッションからは承認を求められない」。
+			return g.block(ev.ToolName, systemBlockMessage("此操作每次都需要人工审批，而当前会话无法发起审批"), "")
+		}
+		ctx = intercept.WithCall(ctx, ev.ToolName, ev.Input)
+		return g.act(ctx, ev, intercept.Decision{Action: "ask", Message: msgAlwaysAsk}, false)
+	}
 	if g.interceptor == nil {
 		return hook.Result{}
 	}
@@ -184,6 +203,12 @@ func (g *Guard) applyIntercept(ctx context.Context, ev hook.Event) hook.Result {
 		}
 		dec = d
 	}
+	return g.act(ctx, ev, dec, matched)
+}
+
+// act carries out a decision: deny blocks, allow is recorded, ask waits for a person.
+// matched is true when a rule a person wrote made the decision (not the judge).
+func (g *Guard) act(ctx context.Context, ev hook.Event, dec intercept.Decision, matched bool) hook.Result {
 	switch dec.Action {
 	case "deny":
 		// 观测:deny 命中不阻塞审批,直接记一条 denied（历史/任务拦截页可见）。
