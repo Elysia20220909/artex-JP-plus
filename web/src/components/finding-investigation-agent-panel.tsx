@@ -614,7 +614,7 @@ export function FindingInvestigationAgentPanel({
                 </p>
                 {selectedEvidence.event.known_artex ? <Badge variant="secondary">{t("knownARTEX")}</Badge> : null}
                 <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-md bg-muted p-3 text-xs">
-                  {selectedEvidence.event.raw || t("noRaw")}
+                  {(selectedEvidence.event.raw ?? "") || t("noRaw")}
                 </pre>
                 {selectedEvidence.query ? (
                   <div className="space-y-2">

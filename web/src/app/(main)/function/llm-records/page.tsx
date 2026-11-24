@@ -144,7 +144,7 @@ export default function LLMRecordsPage() {
   // ツール schema を持たず、応答にも tool_use ブロックがない。
   const [rawView, setRawView] = React.useState(false);
 
-  const hasRaw = !!(detail?.raw_request || detail?.raw_response);
+  const hasRaw = !!detail?.raw_request || !!detail?.raw_response;
   // トグルはユーザーの選択を保つが、原文のない古い記録に切り替わったら、空画面ではなく自動でパースビューに戻す。
   const showRaw = rawView && hasRaw;
   // 原文リクエスト本文は JSON なので、pretty-print は配置だけを変え意味は変えない。原文レスポンスは SSE
@@ -534,7 +534,7 @@ export default function LLMRecordsPage() {
               <div className="flex min-h-0 min-w-0 flex-col">
                 <div className="flex items-center gap-2 border-b py-0.5 pr-1.5 pl-3 text-[11px] font-medium text-muted-foreground">
                   <span>Request{showRaw && ` · ${t("raw")}`}</span>
-                  <CopyButton text={reqText || ""} />
+                  <CopyButton text={reqText ?? ""} />
                 </div>
                 <div className="min-h-0 flex-1 overflow-auto">
                   {detailLoading ? (
@@ -544,7 +544,7 @@ export default function LLMRecordsPage() {
                     </div>
                   ) : (
                     <pre className="p-3 font-mono text-xs break-all whitespace-pre-wrap">
-                      {reqText || t("emptyContent")}
+                      {(reqText ?? "") || t("emptyContent")}
                     </pre>
                   )}
                 </div>
@@ -552,7 +552,7 @@ export default function LLMRecordsPage() {
               <div className="flex min-h-0 min-w-0 flex-col">
                 <div className="flex items-center gap-2 border-b py-0.5 pr-1.5 pl-3 text-[11px] font-medium text-muted-foreground">
                   <span>Response{showRaw && ` · ${t("raw")}(SSE)`}</span>
-                  <CopyButton text={respText || ""} />
+                  <CopyButton text={respText ?? ""} />
                 </div>
                 <div className="min-h-0 flex-1 overflow-auto">
                   {detailLoading ? (
@@ -567,7 +567,7 @@ export default function LLMRecordsPage() {
                         selected.status !== "ok" && "text-red-600 dark:text-red-400",
                       )}
                     >
-                      {respText || t("emptyContent")}
+                      {(respText ?? "") || t("emptyContent")}
                     </pre>
                   )}
                 </div>

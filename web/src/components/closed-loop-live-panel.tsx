@@ -372,7 +372,7 @@ export function ClosedLoopLivePanel() {
               </div>
               {finding && defense ? (
                 <div className="space-y-2 rounded-lg border bg-muted/30 p-4">
-                  <p className="font-medium text-sm">{finding.name || finding.vulnclass}</p>
+                  <p className="font-medium text-sm">{(finding.name ?? "") || finding.vulnclass}</p>
                   <p className="whitespace-pre-wrap text-muted-foreground text-sm">{finding.summary}</p>
                   <p className="break-all text-xs">
                     {t("targets")}: {(finding.assets ?? []).map((asset) => asset.label).join(", ") || t("unknown")}
