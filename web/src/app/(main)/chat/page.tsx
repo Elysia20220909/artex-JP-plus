@@ -121,7 +121,7 @@ function groupByAgent(conversations: Conversation[], agentByKey: Map<string, Age
     if (!group) {
       group = {
         key: conversation.agent_key,
-        name: agentByKey.get(conversation.agent_key)?.name || conversation.agent_key,
+        name: (agentByKey.get(conversation.agent_key)?.name ?? "") || conversation.agent_key,
         conversations: [],
         runningCount: 0,
       };

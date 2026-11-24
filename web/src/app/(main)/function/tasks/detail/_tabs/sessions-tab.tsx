@@ -1301,7 +1301,7 @@ export function SessionsTab({ taskId }: { taskId: string }) {
   const mainBusy = isMain && (sending || (!activeSettled && (mainChatRunning ?? recentLive(activeKey))));
   // 折叠态（手机端）标题栏要替代整张列表：显示当前会话名 + 其它会话的未读合计，
   // 否则收起后既不知道自己在看哪个会话，也看不到别处有新消息。
-  const activeDisplayTitle = (active.role === "worker" ? sessionMeta.get(active.id)?.title : "") || active.title;
+  const activeDisplayTitle = (active.role === "worker" ? (sessionMeta.get(active.id)?.title ?? "") : "") || active.title;
   const hiddenUnread = React.useMemo(
     () => Object.entries(store).reduce((sum, [key, s]) => (key === activeKey ? sum : sum + s.unread), 0),
     [store, activeKey],
@@ -1804,7 +1804,7 @@ export function SessionsTab({ taskId }: { taskId: string }) {
                       ? [resolutionLabel(activeResolution, t("resolution.unnamed")), activeResolution.model]
                           .filter(Boolean)
                           .join(" / ")
-                      : activeResolution.reason || t("resolution.noConfig")}
+                      : (activeResolution.reason ?? "") || t("resolution.noConfig")}
                   </TooltipContent>
                 </Tooltip>
               )}
