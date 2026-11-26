@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	pgdb "github.com/Autumn-27/artex/db"
@@ -258,5 +259,119 @@ func TestTaskArchivePackageRejectsTraversal(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(root), "escape.txt")); !os.IsNotExist(err) {
 		t.Fatalf("traversal wrote outside destination: %v", err)
+	}
+}
+
+// writeRestoreFile writes one file of an extracted package, or of the data directory, for the restore tests.
+func writeRestoreFile(t *testing.T, path, body string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The runner shares data/tasks across tasks (docker-compose.runner.yml), so a command can create an
+// archived task's workspace before the task is restored (#99). The restore moves it aside and goes on.
+func TestTaskArchiveRestoreMovesAsideOccupiedWorkspace(t *testing.T) {
+	dataDir := t.TempDir()
+	extracted := filepath.Join(dataDir, "archives", "tasks", ".restore", "11-test")
+	source := filepath.Join(extracted, "files", "tasks", "42", "evidence.txt")
+	writeRestoreFile(t, source, "evidence")
+	writeRestoreFile(t, filepath.Join(dataDir, "tasks", "42", "planted.txt"), "planted")
+
+	installed, err := installTaskArchiveFiles(dataDir, extracted, "42", 11)
+	if err != nil {
+		t.Fatalf("restore with an occupied workspace: %v", err)
+	}
+	workspace := filepath.Join(dataDir, "tasks", "42")
+	if got, err := os.ReadFile(filepath.Join(workspace, "evidence.txt")); err != nil || string(got) != "evidence" {
+		t.Fatalf("restored evidence=%q err=%v", got, err)
+	}
+	if _, err := os.Lstat(filepath.Join(workspace, "planted.txt")); !os.IsNotExist(err) {
+		t.Fatalf("planted file stayed in the restored workspace: %v", err)
+	}
+	displaced := installed.displaced
+	relative, err := filepath.Rel(taskArchiveDisplacedRoot(dataDir), displaced)
+	if displaced == "" || err != nil || relative == ".." || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
+		t.Fatalf("displaced=%q is not under %s (rel=%q err=%v)", displaced, taskArchiveDisplacedRoot(dataDir), relative, err)
+	}
+	if got, err := os.ReadFile(filepath.Join(displaced, "planted.txt")); err != nil || string(got) != "planted" {
+		t.Fatalf("moved-aside file=%q err=%v", got, err)
+	}
+
+	// A failed restore puts the task's files back, but not what was moved aside: putting it back
+	// would block the next attempt again.
+	if err := installed.rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(source); err != nil || string(got) != "evidence" {
+		t.Fatalf("rolled-back source=%q err=%v", got, err)
+	}
+	if _, err := os.Lstat(workspace); !os.IsNotExist(err) {
+		t.Fatalf("workspace after rollback: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(displaced, "planted.txt")); err != nil || string(got) != "planted" {
+		t.Fatalf("moved-aside file after rollback=%q err=%v", got, err)
+	}
+}
+
+// A symbolic link in the workspace's place is moved aside as a link. Where it points is left alone.
+func TestTaskArchiveRestoreMovesAsideWorkspaceLink(t *testing.T) {
+	dataDir := t.TempDir()
+	extracted := filepath.Join(dataDir, "archives", "tasks", ".restore", "12-test")
+	writeRestoreFile(t, filepath.Join(extracted, "files", "tasks", "42", "evidence.txt"), "evidence")
+	outside := filepath.Join(t.TempDir(), "outside")
+	writeRestoreFile(t, filepath.Join(outside, "secret.txt"), "secret")
+	workspace := filepath.Join(dataDir, "tasks", "42")
+	if err := os.MkdirAll(filepath.Dir(workspace), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, workspace); err != nil {
+		t.Skipf("symbolic links are not available: %v", err)
+	}
+
+	installed, err := installTaskArchiveFiles(dataDir, extracted, "42", 12)
+	if err != nil {
+		t.Fatalf("restore with a linked workspace: %v", err)
+	}
+	if info, err := os.Lstat(workspace); err != nil || !info.IsDir() {
+		t.Fatalf("restored workspace is not a plain folder: info=%v err=%v", info, err)
+	}
+	entries, err := os.ReadDir(outside)
+	if err != nil || len(entries) != 1 || entries[0].Name() != "secret.txt" {
+		t.Fatalf("link target changed: entries=%v err=%v", entries, err)
+	}
+	if target, err := os.Readlink(installed.displaced); err != nil || target != outside {
+		t.Fatalf("moved-aside link points to %q (err=%v), want %q", target, err, outside)
+	}
+}
+
+// Only the workspace is the runner's to write. Any other destination that exists still stops the restore,
+// before anything is moved aside.
+func TestTaskArchiveRestoreRefusesExistingTranscript(t *testing.T) {
+	dataDir := t.TempDir()
+	extracted := filepath.Join(dataDir, "archives", "tasks", ".restore", "13-test")
+	source := filepath.Join(extracted, "files", "tasks", "42", "evidence.txt")
+	writeRestoreFile(t, source, "evidence")
+	writeRestoreFile(t, filepath.Join(extracted, "files", "transcripts", "exp73-worker-1.jsonl"), "packed")
+	writeRestoreFile(t, filepath.Join(dataDir, "transcripts", "exp73-worker-1.jsonl"), "hot")
+	planted := filepath.Join(dataDir, "tasks", "42", "planted.txt")
+	writeRestoreFile(t, planted, "planted")
+
+	_, err := installTaskArchiveFiles(dataDir, extracted, "42", 13)
+	if err == nil || !strings.Contains(err.Error(), "restore destination already exists") {
+		t.Fatalf("restore over an existing transcript: err=%v", err)
+	}
+	if got, err := os.ReadFile(planted); err != nil || string(got) != "planted" {
+		t.Fatalf("workspace was moved aside before the refusal: %q err=%v", got, err)
+	}
+	if _, err := os.Lstat(taskArchiveDisplacedRoot(dataDir)); !os.IsNotExist(err) {
+		t.Fatalf("moved-aside folder exists after the refusal: %v", err)
+	}
+	if _, err := os.Stat(source); err != nil {
+		t.Fatalf("package file moved after the refusal: %v", err)
 	}
 }

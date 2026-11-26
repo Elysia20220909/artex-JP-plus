@@ -15,6 +15,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Autumn-27/artex/agent"
 	pgdb "github.com/Autumn-27/artex/db"
@@ -73,6 +74,8 @@ type restoredArchivePath struct {
 type taskArchiveRestoreFiles struct {
 	extracted string
 	moves     []restoredArchivePath
+	// displaced is where whatever sat in the task's workspace was moved aside to, or empty.
+	displaced string
 	done      bool
 }
 
@@ -98,6 +101,11 @@ func writeArchiveJournal(path string, value any) error {
 
 func taskArchiveRoot(dataDir string) string {
 	return filepath.Join(dataDir, "archives", "tasks")
+}
+
+// taskArchiveDisplacedRoot keeps what sat in an archived task's workspace when the task was restored.
+func taskArchiveDisplacedRoot(dataDir string) string {
+	return filepath.Join(taskArchiveRoot(dataDir), ".displaced")
 }
 
 func taskArchivePath(dataDir string, archiveID int64, taskID string) string {
@@ -278,12 +286,27 @@ func installTaskArchiveFiles(dataDir, extractedDir, taskID string, archiveID int
 			Source: filepath.Join(transcripts, entry.Name()), Destination: filepath.Join(dataDir, "transcripts", entry.Name()),
 		})
 	}
+	// The workspace is the one destination the runner can write; see moveAsideTaskWorkspace.
+	workspace := taskArchiveDirs(dataDir, taskID)[0].Source
+	workspaceOccupied := false
 	for _, move := range sources {
 		if _, err := os.Lstat(move.Destination); err == nil {
+			if move.Destination == workspace {
+				workspaceOccupied = true
+				continue
+			}
 			return nil, fmt.Errorf("restore destination already exists: %s", move.Destination)
 		} else if !os.IsNotExist(err) {
 			return nil, err
 		}
+	}
+	if workspaceOccupied {
+		displaced, err := moveAsideTaskWorkspace(dataDir, workspace, archiveID)
+		if err != nil {
+			return nil, err
+		}
+		log.Printf("[task-archive] restore of task %s moved aside what sat in its workspace: %s", taskID, displaced)
+		stage.displaced = displaced
 	}
 	stage.moves = sources
 	journal := archiveRestoreJournal{ArchiveID: archiveID, TaskID: numericTaskID, Moves: sources}
@@ -301,6 +324,27 @@ func installTaskArchiveFiles(dataDir, extractedDir, taskID string, archiveID int
 		}
 	}
 	return stage, nil
+}
+
+// moveAsideTaskWorkspace clears an archived task's workspace before the task is restored.
+// In the runner setup, data/tasks is shared by every task (docker-compose.runner.yml), so a
+// command can create another task's workspace while that task sits in an archive (#99).
+// Nothing there belongs to the task, since archiving moved its files out. It is moved, not
+// deleted, out of the runner's reach so a person can look at it. A symbolic link is moved as a
+// link. If the move fails (another file system, say), the restore stops as it did before.
+func moveAsideTaskWorkspace(dataDir, workspace string, archiveID int64) (string, error) {
+	root := filepath.Join(taskArchiveDisplacedRoot(dataDir), fmt.Sprintf("%d-%d", archiveID, time.Now().UnixNano()))
+	target := filepath.Join(root, "tasks", filepath.Base(workspace))
+	if err := os.MkdirAll(filepath.Dir(target), archiveDirMode); err != nil {
+		return "", err
+	}
+	if err := os.Rename(workspace, target); err != nil {
+		// Only the two folders made just above; never anything that was already there.
+		_ = os.Remove(filepath.Dir(target))
+		_ = os.Remove(root)
+		return "", fmt.Errorf("restore destination already exists and could not be moved aside: %s: %w", workspace, err)
+	}
+	return target, nil
 }
 
 func (s *taskArchiveRestoreFiles) rollback() error {
