@@ -352,6 +352,19 @@ func (s *Server) restoreTaskArchivePayload(job *pgdb.TaskArchive, snapshot *pgdb
 			log.Printf("[task-archive] persist restore warnings for task %d: %v", job.TaskID, err)
 		}
 	}
+	if files.displaced != "" {
+		where := files.displaced
+		if relative, err := filepath.Rel(s.m.dir, where); err == nil {
+			where = relative
+		}
+		if _, err := s.m.pg.Exploration(snapshot.ExplorationID).AppendActivity(pgdb.Activity{
+			Worker: "system", Kind: "system",
+			Summary: locale.T("復元の前に、タスクのワークスペースの場所にあったものを脇へ移しました。タスクのファイルではありません"),
+			Detail:  where,
+		}); err != nil {
+			log.Printf("[task-archive] persist moved-aside workspace for task %d: %v", job.TaskID, err)
+		}
+	}
 	databaseRestored = true
 	if err := files.commit(); err != nil {
 		return err

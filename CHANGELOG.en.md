@@ -8,6 +8,13 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### A task can be restored even if the runner created its workspace first
+
+- **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a runner command that created an archived task's workspace (`data/tasks/<id>`) made that task impossible to restore. This is fixed.** The runner shares `data/tasks` across all tasks. Until now the restore failed with "restore destination already exists" until an administrator deleted the folder.
+- Before restoring, whatever sits in the workspace's place is moved to `data/archives/tasks/.displaced/`. It is not deleted: it is kept out of the runner's reach so it can be inspected later. A link is moved as a link, and its target is left alone. The move is recorded in the server log and in the restored task's activity.
+- `.displaced` is not cleaned up automatically; an administrator can delete it once it is no longer needed.
+- If any other destination (transcripts, tool output) already exists, the restore is still refused as before.
+
 ### The tool that deletes assets in bulk waits for a person every time
 
 - **The agent tool `delete_assets_by_host` now waits for a person's approval before every run.** It deletes the assets of a host from the inventory shared by all tasks, and cannot be undone. Until now it was outside the approval gate, so instructions mixed into text the agent read were enough to run it.
