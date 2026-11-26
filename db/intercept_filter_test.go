@@ -139,3 +139,32 @@ func TestInterceptApprovalFilters(t *testing.T) {
 		}
 	}
 }
+
+// 毎回の承認（固定の決まり）は、ルールも LLM も通らない。出典を policy として残し、
+// 「出典不明」に混ぜない（#101）。
+func TestInterceptApprovalPolicySource(t *testing.T) {
+	d, err := Open(testDSN(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	scope := "approval-policy-" + t.Name()
+	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM intercept_pending WHERE task_id=$1`, scope) })
+	id, err := d.CreateInterceptPending(0, 0, scope, "test", "delete_assets_by_host", []byte(`{"host":"example.com"}`), "always ask", DecisionSourcePolicy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for source, want := range map[string][]int64{DecisionSourcePolicy: {id}, "unknown": nil} {
+		rows, total, err := d.ListTaskInterceptsPage(scope, 1, 20, InterceptApprovalFilter{DecisionSource: source})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []int64
+		for _, r := range rows {
+			got = append(got, r.ID)
+		}
+		if total != len(want) || !slices.Equal(got, want) {
+			t.Errorf("filter %s: total=%d rows=%v, want %v", source, total, got, want)
+		}
+	}
+}

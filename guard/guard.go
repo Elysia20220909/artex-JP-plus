@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/torpolicy"
@@ -184,7 +185,7 @@ func (g *Guard) applyIntercept(ctx context.Context, ev hook.Event) hook.Result {
 			return g.block(ev.ToolName, systemBlockMessage("此操作每次都需要人工审批，而当前会话无法发起审批"), "")
 		}
 		ctx = intercept.WithCall(ctx, ev.ToolName, ev.Input)
-		return g.act(ctx, ev, intercept.Decision{Action: "ask", Message: msgAlwaysAsk}, false)
+		return g.act(ctx, ev, intercept.Decision{Action: "ask", Message: msgAlwaysAsk, Source: db.DecisionSourcePolicy}, false)
 	}
 	if g.interceptor == nil {
 		return hook.Result{}

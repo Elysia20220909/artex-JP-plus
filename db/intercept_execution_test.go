@@ -18,7 +18,7 @@ func TestInterceptExecutionNavigation(t *testing.T) {
 		if !exact {
 			audit.Correlation = "ambiguous"
 		}
-		n, err := d.CreateInterceptPending(0, conv, task, "display-name-is-not-a-session-id", "Bash", []byte(`{"command":"pwd"}`), "review", audit)
+		n, err := d.CreateInterceptPending(0, conv, task, "display-name-is-not-a-session-id", "Bash", []byte(`{"command":"pwd"}`), "review", "", audit)
 		if err != nil {
 			t.Fatal(err)
 		}

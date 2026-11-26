@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"testing"
 
 	"github.com/Autumn-27/artex/db"
@@ -100,6 +101,16 @@ func TestInterceptFilterHTTP(t *testing.T) {
 		}
 		if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &body) != nil || body.Total != tc.total || len(body.Items) != tc.rows || body.Page != tc.page {
 			t.Fatalf("%s: %d %s", tc.query, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+// 毎回の承認の記録（出典 policy）も、承認の記録の画面で絞り込める（#101）。
+func TestInterceptFilterAcceptsEverySource(t *testing.T) {
+	for _, source := range []string{"model", "rule", db.DecisionSourcePolicy, "unknown"} {
+		filter, err := interceptFilterParams(url.Values{"decision_source": {source}})
+		if err != nil || filter.DecisionSource != source {
+			t.Errorf("decision_source=%s: filter=%+v err=%v", source, filter, err)
 		}
 	}
 }

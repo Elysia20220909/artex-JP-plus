@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### Always-ask approvals now say "an operation that always needs approval"
+
+- **The approval records showed every-time approvals of `delete_assets_by_host` as "the rule was not recorded or has been deleted", and the decision-source filter put them under "unknown source". This is fixed.** The approval comes from a fixed policy, not from a rule or the LLM judge, and its source was not recorded separately.
+- Such records now carry the new source `policy`, and the approval records show "an operation that always needs approval". The decision-source filter has a matching option, and the API's `decision_source` accepts `policy`.
+- Every-time approvals recorded before this change are not rewritten; they stay under "unknown source".
+
 ### A task can be restored even if the runner created its workspace first
 
 - **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a runner command that created an archived task's workspace (`data/tasks/<id>`) made that task impossible to restore. This is fixed.** The runner shares `data/tasks` across all tasks. Until now the restore failed with "restore destination already exists" until an administrator deleted the folder.

@@ -2462,7 +2462,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     const decisionSource = q.get("decision_source") || "";
     if (status && !["pending", "allowed", "denied", "timeout"].includes(status))
       throw new Error("正しくない承認状態です");
-    if (decisionSource && !["model", "rule", "unknown"].includes(decisionSource))
+    if (decisionSource && !["model", "rule", "policy", "unknown"].includes(decisionSource))
       throw new Error("正しくない判定の出典です");
     const filtered = mockInterceptHistory.filter((row) => {
       const source =

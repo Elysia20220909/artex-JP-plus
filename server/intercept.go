@@ -330,9 +330,9 @@ func interceptFilterParams(q url.Values) (db.InterceptApprovalFilter, error) {
 		return filter, errors.New(locale.T("status の値は pending, allowed, denied, timeout のいずれかにしてください"))
 	}
 	switch filter.DecisionSource {
-	case "", "model", "rule", "unknown":
+	case "", "model", "rule", db.DecisionSourcePolicy, "unknown":
 	default:
-		return filter, errors.New(locale.T("decision_source の値は model, rule, unknown のいずれかにしてください"))
+		return filter, errors.New(locale.T("decision_source の値は model, rule, policy, unknown のいずれかにしてください"))
 	}
 	return filter, nil
 }
