@@ -8,6 +8,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased] · Korean edition changes
 
+### A saved LLM API key is used only for the destination it was saved for
+
+- **A saved API key could be sent to a destination other than the one it was saved for. This is closed.** Until now, a request that left the API key empty and changed only the destination (the provider or the base URL) had the saved key filled in by the server. From a logged-in session, a key that the screen never shows could be sent to another host.
+- Four routes are covered: the connection test (`POST /api/llm/test`), the model list (`POST /api/llm/models`), saving the global configuration (`POST /api/llm`) and saving a profile (`POST /api/llm/profiles`).
+- A saved key is used only when the provider and the base URL are the same as when it was saved. A trailing `/` and a suffix such as `/chat/completions` count as the same destination.
+- **Behavior change:** to change the base URL or the provider of a saved configuration, enter the API key again. Without it, the message "宛先（プロバイダーまたは Base URL）が、API Key を保存したときと違います。API Key を入力し直してください" is shown: the connection test and the model list send no key, and a save is refused without changing anything. A save that changes only the model or the limits still works without entering the key.
+- A change to the proxy alone is handled as before.
+
 ### A task can be restored even if the runner created its workspace first
 
 - **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a runner command that created an archived task's workspace (`data/tasks/<id>`) made that task impossible to restore. This is fixed.** The runner shares `data/tasks` across all tasks. Until now the restore failed with "restore destination already exists" until an administrator deleted the folder.
