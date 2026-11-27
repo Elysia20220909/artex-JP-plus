@@ -328,6 +328,9 @@ type Decision struct {
 	TimeoutEnabled   bool
 	TimeoutSeconds   int
 	TimeoutAction    string // "deny" | "allow"
+	// Source は承認待ち（HandleAsk）の記録に残す出典である。空なら RuleID と Message から決める。
+	// ルールでも LLM でもない固定の決まりは db.DecisionSourcePolicy を入れる。
+	Source string
 }
 
 // --- LLM fallback judge ---
@@ -669,7 +672,7 @@ func (i *Interceptor) HandleAsk(ctx context.Context, convID int64, dec Decision,
 	taskEmit := taskEmitFromCtx(ctx)
 
 	audit := auditFor(ctx, dec, input, "pending")
-	pendingID, err := i.db.CreateInterceptPending(ruleID, convID, taskID, agentName, toolName, input, dec.Message, audit)
+	pendingID, err := i.db.CreateInterceptPending(ruleID, convID, taskID, agentName, toolName, input, dec.Message, dec.Source, audit)
 	if err != nil {
 		return false
 	}
