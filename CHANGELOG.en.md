@@ -8,6 +8,22 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### A saved LLM API key is used only for the destination it was saved for
+
+- **A saved API key could be sent to a destination other than the one it was saved for. This is closed.** Until now, a request that left the API key empty and changed only the destination (the provider or the base URL) had the saved key filled in by the server. From a logged-in session, a key that the screen never shows could be sent to another host.
+- Four routes are covered: the connection test (`POST /api/llm/test`), the model list (`POST /api/llm/models`), saving the global configuration (`POST /api/llm`) and saving a profile (`POST /api/llm/profiles`).
+- A saved key is used only when the provider and the base URL are the same as when it was saved. A trailing `/` and a suffix such as `/chat/completions` count as the same destination.
+- **Behavior change:** to change the base URL or the provider of a saved configuration, enter the API key again. Without it, the message "宛先（プロバイダーまたは Base URL）が、API Key を保存したときと違います。API Key を入力し直してください" is shown: the connection test and the model list send no key, and a save is refused without changing anything. A save that changes only the model or the limits still works without entering the key.
+- A change to the proxy alone is handled as before.
+
+### The spelling of `ARTEX_LLM_PROVIDER` can no longer send another provider's key
+
+- **When the `ARTEX_LLM_PROVIDER` environment variable did not match `openai` or `openai-responses` exactly, it was treated as Anthropic and `ANTHROPIC_API_KEY` was sent to the `ARTEX_LLM_BASE_URL` destination. This is fixed.** It happened with a value containing capitals such as `OpenAI`, a value with surrounding spaces, and an unsupported value such as `ollama`.
+- The value is now trimmed and lower-cased before it is compared, so `OpenAI` and ` openai ` mean `openai`.
+- An unknown value is no longer treated as Anthropic: the LLM counts as not configured and no key is sent. The startup log says the value was not recognized.
+- **Behavior change:** an environment that ran as Anthropic with an unsupported value, such as `ARTEX_LLM_PROVIDER=claude`, is now not configured. Change it to `anthropic` or unset the variable. The accepted values are `anthropic`, `openai` and `openai-responses`.
+- A configuration saved on the "LLM settings" page is not affected. A saved configuration takes precedence over the environment variables.
+
 ### A task can be restored even if the runner created its workspace first
 
 - **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a runner command that created an archived task's workspace (`data/tasks/<id>`) made that task impossible to restore. This is fixed.** The runner shares `data/tasks` across all tasks. Until now the restore failed with "restore destination already exists" until an administrator deleted the folder.

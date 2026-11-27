@@ -1421,7 +1421,8 @@ func (s *Server) getLLM(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// setLLM configures the LLM at runtime. A blank api_key keeps the existing key.
+// setLLM configures the LLM at runtime. A blank api_key keeps the existing key, but only
+// for the endpoint that key was saved for (see llm_endpoint.go).
 func (s *Server) setLLM(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Provider        string  `json:"provider"`
@@ -1450,9 +1451,16 @@ func (s *Server) setLLM(w http.ResponseWriter, r *http.Request) {
 		cfg.ContextWindowK = k
 	}
 	if cfg.APIKey == "" {
+		// keep existing key if not re-entered — 宛先が変わっていなければ。
 		s.cfgMu.Lock()
-		cfg.APIKey = s.llmCfg.APIKey // keep existing key if not re-entered
+		savedProvider, savedBaseURL, savedKey := s.llmCfg.Provider(), s.llmCfg.BaseURL, s.llmCfg.APIKey
 		s.cfgMu.Unlock()
+		var blocked bool
+		cfg.APIKey, blocked = savedKeyFor(req.Provider, req.BaseURL, savedProvider, savedBaseURL, savedKey)
+		if blocked {
+			writeErr(w, 400, errLLMKeyEndpointChanged)
+			return
+		}
 	}
 	if cfg.APIKey == "" {
 		writeErr(w, 400, "api_key required")
@@ -1515,10 +1523,12 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 	// API Key 解析优先级：表单输入 > 指定 profile 存的 key > 全局配置的 key。
 	// 已存 profile 的 key 不回传浏览器，所以测试已存配置时表单为空，需从 DB 取。
 	// 会话头名同理：表单未带时用已存 profile 的值兜底。
+	// 保存済みのキーは、保存したときと同じ宛先のテストにだけ使う（llm_endpoint.go）。
+	keyBlocked := false
 	if req.ProfileID != nil && (cfg.APIKey == "" || cfg.SessionHeaderKey == "") {
 		if p, err := s.m.pg.ProfileByID(*req.ProfileID); err == nil && p != nil {
 			if cfg.APIKey == "" {
-				cfg.APIKey = p.APIKey
+				cfg.APIKey, keyBlocked = savedKeyFor(req.Provider, req.BaseURL, p.Format, p.BaseURL, p.APIKey)
 			}
 			if cfg.SessionHeaderKey == "" {
 				cfg.SessionHeaderKey = p.SessionHeaderKey
@@ -1527,11 +1537,18 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 	}
 	if cfg.APIKey == "" {
 		s.cfgMu.Lock()
-		cfg.APIKey = s.llmCfg.APIKey
+		savedProvider, savedBaseURL, savedKey := s.llmCfg.Provider(), s.llmCfg.BaseURL, s.llmCfg.APIKey
 		s.cfgMu.Unlock()
+		var blocked bool
+		cfg.APIKey, blocked = savedKeyFor(req.Provider, req.BaseURL, savedProvider, savedBaseURL, savedKey)
+		keyBlocked = keyBlocked || blocked
 	}
 	if cfg.APIKey == "" {
-		writeJSON(w, 200, map[string]any{"ok": false, "error": errLLMTestNoAPIKey})
+		msg := errLLMTestNoAPIKey
+		if keyBlocked {
+			msg = errLLMKeyEndpointChanged
+		}
+		writeJSON(w, 200, map[string]any{"ok": false, "error": msg})
 		return
 	}
 	// 重试参数【不】带进连接测试:测试有 30s 硬超时,把配置的重试次数/长间隔叠上去
