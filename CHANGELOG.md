@@ -3,7 +3,7 @@
 
 日本語 · [English](CHANGELOG.en.md) · [中文（原文・上流）](CHANGELOG.zh.md)
 
-この文書は、ARTEX 韓国語版（このフォーク）が上流リポジトリに加えた変更を記録します。形式は [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) を参考にしています。
+この文書は、ARTEX 韓国語版（artex-ko）と、それを土台にした日本語版（このフォーク）が上流リポジトリに加えた変更を記録します。形式は [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) を参考にしています。
 
 上流 ARTEX プロジェクトの版ごとのリリース履歴（0.3.x 以下）と貢献者一覧は、原文の中国語のまま [`CHANGELOG.zh.md`](CHANGELOG.zh.md) に保存しています。上流の変更と照合しやすいよう、`README.zh.md` と同じ方式で原文を残します。各変更の詳細と根拠は、リポジトリのコミット履歴で確認できます。
 
