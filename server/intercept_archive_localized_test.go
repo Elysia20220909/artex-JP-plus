@@ -6,9 +6,11 @@ import (
 	"testing"
 )
 
-// assertKoreanError fails when msg is empty, still carries a CJK Han ideograph
-// (= untranslated Chinese), or carries no Hangul at all. Hangul and ASCII field
-// names/enums are allowed; only Han (unicode.Han) marks a leftover Chinese string.
+// assertKoreanError fails when msg is empty or is not Japanese by the shared
+// localetest rule: Japanese script (kana or kanji) present, no Hangul, and no
+// simplified-Chinese-only character. ASCII field names and enums are allowed.
+// The name is left over from the Korean edition and is shared by the other
+// server tests; the check itself is for Japanese.
 func assertKoreanError(t *testing.T, label, msg string) {
 	t.Helper()
 	if msg == "" {
@@ -19,8 +21,9 @@ func assertKoreanError(t *testing.T, label, msg string) {
 
 // TestInterceptArchiveErrorsLocalized guards the F3 first bundle: every
 // user-facing error response produced by the pure validators in intercept.go and
-// task_archives.go must be Korean (Hangul present, no Chinese Han). If anyone
-// reverts one of these literals to Chinese, this test fails.
+// task_archives.go must be Japanese (Japanese script present, no Hangul, no
+// simplified-Chinese-only character). If anyone reverts one of these literals to
+// Chinese or Korean, this test fails.
 func TestInterceptArchiveErrorsLocalized(t *testing.T) {
 	// intercept.go: interceptFilterParams — query-string validation.
 	if _, err := interceptFilterParams(url.Values{"status": {"bogus"}}); err == nil {
