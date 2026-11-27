@@ -113,23 +113,22 @@ function StatusBadge({ status }: { status: string }) {
   return <Badge variant={variant}>{t.has(`status.${status}`) ? t(`status.${status}`) : status}</Badge>;
 }
 
+// SourceBadge fits the column it sits in: a label that is too long is cut with an ellipsis, and the
+// tooltip keeps the full text. A plain Badge never shrinks, so it ran over the next column of the list.
+function SourceBadge({ icon, label }: { icon: React.ReactNode; label: string }) {
+  return (
+    <Badge variant="outline" className="max-w-full shrink [&>svg]:shrink-0" title={label}>
+      {icon}
+      <span className="truncate">{label}</span>
+    </Badge>
+  );
+}
+
 // MatchHeading names what decided the approval: the model, the fixed always-ask policy, or a rule.
 function MatchHeading({ row }: { row: InterceptApprovalRow }) {
   const t = useTranslations("approval");
-  if (source(row) === "model")
-    return (
-      <Badge variant="outline">
-        <BotIcon />
-        {t("modelDecision")}
-      </Badge>
-    );
-  if (source(row) === "policy")
-    return (
-      <Badge variant="outline">
-        <LockIcon />
-        {t("policyDecision")}
-      </Badge>
-    );
+  if (source(row) === "model") return <SourceBadge icon={<BotIcon />} label={t("modelDecision")} />;
+  if (source(row) === "policy") return <SourceBadge icon={<LockIcon />} label={t("policyDecision")} />;
   return <span className="truncate">{row.rule_name || t("ruleMissing")}</span>;
 }
 
