@@ -188,8 +188,8 @@ docker compose up -d     # start artex + postgres → http://localhost:8787
    documentation (`.md`), run `python3 -I scripts/check-doc-links.py` to confirm that in-repo
    link/image references and document anchor (`#heading`) links are not broken. Anchors are built
    from headings into slugs with the same rule as GitHub and matched, so if you change a heading's
-   text without also fixing the anchor links that pointed to it, it is caught here (this check is
-   not in CI yet; it will be added once the existing broken links are fixed). This check is also wired as the `docs` hook in
+   text without also fixing the anchor links that pointed to it, it is caught here (the `docs` job
+   in CI runs the same check on every push and pull request). This check is also wired as the `docs` hook in
    the repository root's [`.pre-commit-config.yaml`](.pre-commit-config.yaml), so if you run
    `pre-commit install` it runs automatically on every commit (it uses only the Python standard
    library and no network, so it finishes without Docker).
