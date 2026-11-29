@@ -709,6 +709,18 @@ CREATE TABLE IF NOT EXISTS task_containment_events (
 );
 CREATE INDEX IF NOT EXISTS task_containment_recent ON task_containment_events(task_id, id DESC);
 
+CREATE TABLE IF NOT EXISTS llm_judgment_runs (
+    profile_id BIGINT NOT NULL REFERENCES llm_profiles(id) ON DELETE CASCADE,
+    request_id UUID NOT NULL,
+    model TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running','failed','complete')),
+    started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    result JSONB,
+    PRIMARY KEY (profile_id,request_id)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS llm_judgment_active ON llm_judgment_runs(profile_id) WHERE status='running';
+CREATE INDEX IF NOT EXISTS llm_judgment_latest ON llm_judgment_runs(profile_id,started_at DESC) WHERE status='complete';
+
 -- Ordered task-level LLM failover chain. A quota-exhausted entry is skipped
 -- until the user saves/resets the chain, which clears all failure state.
 CREATE TABLE IF NOT EXISTS task_llm_profiles (
