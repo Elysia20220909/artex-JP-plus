@@ -661,10 +661,11 @@ func TestProfileDeleteRestoresQuotaBlockedIntentWhenFallbackAvailable(t *testing
 		_ = m.pg.DeleteProfile(profileID)
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	// defer, not t.Cleanup: t.Cleanup runs after the deferred Close and would hit a closed DB.
+	defer func() {
 		_, _ = m.DeleteTask(task.ID, DeleteTaskOptions{})
 		_ = m.pg.DeleteProfile(profileID)
-	})
+	}()
 
 	intentID, err := task.Store.AddIntent(map[string]any{"action": "retry after fallback"}, 1, nil, "planner")
 	if err != nil {

@@ -22,9 +22,10 @@ func TestSeedAssociatesTargetAssetWithTask(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	// defer, not t.Cleanup: t.Cleanup runs after the deferred Close and would hit a closed DB.
+	defer func() {
 		_, _ = m.DeleteTask(task.ID, DeleteTaskOptions{DeleteAssets: true})
-	})
+	}()
 
 	host := fmt.Sprintf("seed-%s.example.test", task.ID)
 	s := &Server{m: m}

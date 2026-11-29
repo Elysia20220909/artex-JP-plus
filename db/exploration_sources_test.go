@@ -16,7 +16,8 @@ func TestInheritedActivityReadsRequireTerminalIntent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = d.Exec(`DELETE FROM explorations WHERE id=$1`, expID) })
+	// defer, not t.Cleanup: t.Cleanup runs after the deferred Close and would hit a closed DB.
+	defer func() { _, _ = d.Exec(`DELETE FROM explorations WHERE id=$1`, expID) }()
 	store := d.Exploration(expID)
 	intentID, err := store.AddIntent(map[string]any{"summary": "source work"}, 1, nil, "planner")
 	if err != nil {
@@ -111,11 +112,11 @@ func TestExplorationDirectSourceReadView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	defer func() {
 		_ = d.DeleteTask(current.ID)
 		_ = d.DeleteTask(source.ID)
 		_ = d.DeleteTask(grand.ID)
-	})
+	}()
 
 	grandStore := d.Exploration(grand.ExplorationID)
 	sourceStore := d.Exploration(source.ExplorationID)
@@ -350,12 +351,12 @@ func TestTaskAssetContextUsesDirectSourceScopeAndAnchors(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	defer func() {
 		_ = d.DeleteTask(current.ID)
 		_ = d.DeleteTask(source.ID)
 		_ = d.DeleteTask(grand.ID)
 		_, _ = assets.DeleteByIDs([]int64{sourceTestedID, sourceUntestedID, sourceAnchoredOnlyID, grandID})
-	})
+	}()
 	if _, err := assets.AddAgentScope(source.ID, "root_domain", sourceTestedDomain, "test", "agent"); err != nil {
 		t.Fatal(err)
 	}

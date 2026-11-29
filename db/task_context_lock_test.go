@@ -37,11 +37,12 @@ func TestTaskLLMProfileMutationsLockTaskBeforeProfile(t *testing.T) {
 		_ = d.DeleteProfile(second)
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	// defer, not t.Cleanup: t.Cleanup runs after the deferred Close and would hit a closed DB.
+	defer func() {
 		_ = d.DeleteTask(task.ID)
 		_ = d.DeleteProfile(first)
 		_ = d.DeleteProfile(second)
-	})
+	}()
 
 	replaceDB, replacePID := openSingleConnectionTestDB(t, dsn)
 	replaceBlocker, err := d.Begin()
@@ -333,10 +334,10 @@ func TestCreateConversationAndDeleteProfileDoNotDeadlock(t *testing.T) {
 		t.Fatal(err)
 	}
 	title := fmt.Sprintf("conversation create race %d", suffix)
-	t.Cleanup(func() {
+	defer func() {
 		_, _ = d.Exec(`DELETE FROM conversations WHERE title=$1`, title)
 		_ = d.DeleteProfile(profileID)
-	})
+	}()
 
 	profileBlocker, err := d.Begin()
 	if err != nil {
@@ -417,10 +418,10 @@ func TestDeleteProfileRetriesReferenceCommittedAfterInitialScan(t *testing.T) {
 		_ = d.DeleteProfile(profileID)
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	defer func() {
 		_ = d.DeleteTask(task.ID)
 		_ = d.DeleteProfile(profileID)
-	})
+	}()
 
 	// Keep the new reference uncommitted while deletion takes its initial
 	// READ COMMITTED snapshot. The task is therefore absent from the first lock
