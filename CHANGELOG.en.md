@@ -8,6 +8,11 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### The Closed-loop page opens in the mock preview of the default build
+
+- **In the mock preview of the default (defense-only) build, the Closed-loop page showed "This page couldn't load".** The mock answered the list of evaluation records with an empty array, not the shape the page reads (`{ iterations: [] }`). In the build that includes attack simulation, the same page crashed when its "log rule evaluation" tab was opened.
+- The lists of evaluation records, improvement cycles and investigation cases now come back as empty data in the shape the pages read.
+
 ### Approval records: the note in the detail of an always-ask approval is corrected
 
 - **The detail of "an operation that always needs approval" said the record "may have been decided directly by a rule, hit an error before the model was called, or been created by an older version".** An approval required by the fixed policy is none of these. It now says that the model review was not run because the operation always needs approval, and that the fixed policy asked for a person's approval.
