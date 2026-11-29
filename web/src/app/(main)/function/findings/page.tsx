@@ -1138,7 +1138,7 @@ export default function FindingsPage() {
         <FindingRetestDialog
           key={retestFinding.finding_id}
           findingId={retestFinding.finding_id}
-          findingName={retestFinding.name || retestFinding.vulnclass || retestFinding.summary}
+          findingName={(retestFinding.name ?? "") || retestFinding.vulnclass || retestFinding.summary}
           onStarted={(retest) => {
             const findingId = retestFinding.finding_id;
             if (!findingId || retest.conversation_id == null || !["pending", "running"].includes(retest.status)) return;
@@ -1169,7 +1169,7 @@ export default function FindingsPage() {
             <DialogDescription className="break-words">
               {t("deepen.description", {
                 id: deepenFinding?.task_id ?? "",
-                name: deepenFinding?.name || deepenFinding?.vulnclass || deepenFinding?.summary || "",
+                name: (deepenFinding?.name ?? "") || (deepenFinding?.vulnclass ?? "") || (deepenFinding?.summary ?? "") || "",
               })}
             </DialogDescription>
           </DialogHeader>

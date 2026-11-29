@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### `web` dependencies updated
+
+- `postcss` is now 8.5.31 and `nanoid` 3.3.20 (both pinned through `overrides` in `package.json`).
+- `simple-icons` is now 16.36.0 and `@shadcn/react` 0.3.1.
+- Biome is now 2.6.3. A setting was renamed (`useSortedClasses` → `useTailwindSortedClasses`), so `biome.json` is updated and 14 files are adjusted to the new lint. Behavior is unchanged.
+
 ### Approval records: the note in the detail of an always-ask approval is corrected
 
 - **The detail of "an operation that always needs approval" said the record "may have been decided directly by a rule, hit an error before the model was called, or been created by an older version".** An approval required by the fixed policy is none of these. It now says that the model review was not run because the operation always needs approval, and that the fixed policy asked for a person's approval.
