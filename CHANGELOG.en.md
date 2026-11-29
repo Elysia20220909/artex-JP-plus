@@ -8,6 +8,11 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### README screenshots re-captured from the current Japanese UI
+
+- **The three "Screenshots" images in `README.md` and `README.en.md` (assessment status, findings, chat) are re-captured from the current Japanese UI.** They used to be captures of the former Korean UI, with a note saying they had not been re-rendered.
+- The new images are in `screenshots/ja/` and show the mock preview's demo data. The earlier images (`screenshots/ko/`) are kept but no longer used by the docs.
+
 ### Approval records: the note in the detail of an always-ask approval is corrected
 
 - **The detail of "an operation that always needs approval" said the record "may have been decided directly by a rule, hit an error before the model was called, or been created by an older version".** An approval required by the fixed policy is none of these. It now says that the model review was not run because the operation always needs approval, and that the fixed policy asked for a person's approval.
