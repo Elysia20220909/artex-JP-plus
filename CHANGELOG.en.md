@@ -8,6 +8,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### The Overview, attack-defense verification and notification pages open in the mock preview
+
+- **In the mock preview (`NEXT_PUBLIC_MOCK=1`), the Overview, attack-defense verification and notification pages showed "This page couldn't load". This is fixed.** The mock answered these three APIs with an empty object, and the pages crashed where they read nested values.
+- The mock now answers in the shape the pages read. The attack-simulation counts on the Overview come from the demo tasks, findings and assets. The defensive side (investigations, log connections, improvement cycles) has no demo data, so it shows zero.
+- The demo record of an every-time approval (`delete_assets_by_host`) now has its detail, so the heading of the first decision can be checked in the approval record's detail.
+- The unit tests under `web/src/lib` (14 tests) now run in the `web` job in CI. The test files existed, but CI did not run them.
+- `README.md` said the mock demo data was Korean. It is Japanese, and the note is corrected.
+
 ### `minimatch` moves to a version that fixes a denial-of-service problem
 
 - `web`: `minimatch` is now 11.0.9 (pinned through `overrides` in `package.json`). This fixes a problem where pattern expansion could grow until processing stalled (GHSA-g3hv-75wg-m249, severity: moderate).

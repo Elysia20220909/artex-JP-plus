@@ -114,6 +114,10 @@ jobs:
       - name: Lint
         run: npx --no-install biome lint .
 
+      # 画面を使わない単体テスト。Node の組み込みのテストランナーが、TypeScript をそのまま読み込む。
+      - name: Unit tests
+        run: node --test "src/**/*.test.mjs"
+
       - name: Build static export
         env:
           NEXT_TELEMETRY_DISABLED: "1"

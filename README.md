@@ -558,7 +558,7 @@ flowchart TB
 - バックエンド：`go run ./cmd/artex`（`-tags embedui` がなければ、フロントエンドを内蔵しません）
 - フロントエンド：`cd web && npm run dev`（`/api` をバックエンドへプロキシ、ホットリロード）
 - テスト：`go test ./...`
-- Mock のプレビュー（バックエンドなし）：`cd web && NEXT_PUBLIC_MOCK=1 npm run dev`（Mock のデモデータは韓国語です）
+- Mock のプレビュー（バックエンドなし）：`cd web && NEXT_PUBLIC_MOCK=1 npm run dev`（Mock のデモデータは日本語で、攻撃シミュレーション側だけです。調査・ログ接続・改善サイクルは空で表示します）
 
 そのほかの開発項目（手動の脆弱性再検証など）は、[`README.zh.md`](README.zh.md#开发) の「开发」（開発）の節を参照してください。
 
