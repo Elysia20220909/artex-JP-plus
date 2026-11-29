@@ -1,4 +1,5 @@
-# PR と main への push ごとに、Go と web の検査・テスト・ビルドと、文書のリンクの検査を行う。
+# PR と main への push ごとに、Go と web の検査・テスト・ビルド、文書のリンクの検査、
+# scripts/ と lab/ のテストを行う。
 # Go の統合テストはパッケージ同士が DB を共有すると干渉するため、
 # docs/local-development.md の手順どおりパッケージごとに新しい DB を作る。
 name: ci
@@ -134,8 +135,31 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Test the link checker
-        run: python3 -m unittest discover -s scripts/tests -p test_check_doc_links.py -v
-
       - name: Check links, images and anchors
         run: python3 -I scripts/check-doc-links.py
+
+  # scripts/ と lab/ の道具のテスト。Python と Node の標準ライブラリだけを使い、
+  # ネットワークにも Docker にも接続しない（待ち受けるのは 127.0.0.1 だけ）。
+  # 文書のリンクの検査のテスト（test_check_doc_links.py）も、ここで動く。
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test scripts (Python)
+        run: python3 -m unittest discover -s scripts/tests
+
+      - name: Test scripts (Node)
+        run: node --test scripts/practice-audit-proxy.test.mjs
+
+      - name: Test the Attack Range lab tools
+        run: python3 -m unittest discover -s lab/attack-range/tests
+
+      - name: Test the purple lab tools
+        run: |
+          python3 -m unittest discover -s lab/purple/tests
+          python3 -m unittest discover -s lab/purple/collector -p 'test_*.py'

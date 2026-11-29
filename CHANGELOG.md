@@ -9,6 +9,13 @@
 
 ## [Unreleased]
 
+### `scripts/` と `lab/` のテストを、CI が PR のたびに動かす
+
+- **CI に `scripts` ジョブを足しました。** `scripts/tests`（46 件）、`scripts/practice-audit-proxy.test.mjs`（11 件）、`lab/attack-range/tests`（103 件）、`lab/purple` のテスト（53 件）を動かします。
+- これまで CI で動いていたのは、このうち文書のリンクの検査のテスト 7 件だけでした。残りの 206 件は、テストのファイルはあっても、手で回さない限り動いていませんでした。
+- どのテストも、Python と Node の標準ライブラリだけを使い、ネットワークにも Docker にも接続しません。
+- `scripts/tests/test_practice_export_evidence.py` の 1 件は、Windows では通りません。書き出すファイルのモードが `0600` であることを確かめるテストで、Windows はこのモードを表せないためです。対象のスクリプトは Linux で動かす道具で、Linux では通ります。
+
 ### このフォークを「韓国語版」と書いていた文書と、テストの名前を直す
 
 - **`SECURITY.md` と `CONTRIBUTING.md` は、対象のコードを土台の韓国語版（`artex-ko`）と書き、Issue の入口もそのリポジトリを指していました。このリポジトリ（`artex-JP-plus`）に直しました。** 英語版（`SECURITY.en.md`・`CONTRIBUTING.en.md`）も同じです。
