@@ -22,6 +22,11 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # 型定義は、ビルドと実行に使う Node（22）と同じメジャーに合わせる。Node を上げるときに、一緒に上げる。
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
 
   - package-ecosystem: npm
     directory: /skills/api-recon/scripts
