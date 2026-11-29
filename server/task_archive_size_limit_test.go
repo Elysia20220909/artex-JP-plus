@@ -1,0 +1,131 @@
+package server
+
+import (
+	"archive/tar"
+	"bytes"
+	"errors"
+	"math"
+	"os"
+	"path/filepath"
+	"testing"
+
+	pgdb "github.com/Autumn-27/artex/db"
+)
+
+// #98：ランナーを使う構成（RFC 0004）では、ランナーが data/tasks/<id> に、ディスクをほとんど使わない
+// 大きな疎なファイルや、同じファイルへのハードリンクを置ける。アーカイブは、詰める内容を見かけの大きさ
+// （開いたファイルの fstat）で数えて上限（maxArchivePackBytes）に入れ、超えたらアーカイブ全体を断る。
+// 本物の上限（64 GiB）のファイルはテストで作れないので、上限を 1 MiB に下げて同じ道を通す。
+const testArchivePackLimit = int64(1 << 20)
+
+func testArchiveSnapshot() *pgdb.TaskArchiveSnapshot {
+	return &pgdb.TaskArchiveSnapshot{FormatVersion: pgdb.TaskArchiveFormatVersion, TaskID: 42}
+}
+
+// assertNoArchivePackage は、断ったアーカイブが、完成したパッケージも途中のファイル（.partial）も
+// 残していないことを確かめる。
+func assertNoArchivePackage(t *testing.T, archivePath string) {
+	t.Helper()
+	for _, path := range []string{archivePath, archivePath + ".partial"} {
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			t.Errorf("a refused archive left %s behind: %v", path, err)
+		}
+	}
+}
+
+// 作業用フォルダーの疎なファイル。中身を書かずに大きさだけを伸ばす（Linux では、ディスクを使わない）。
+// 上限を超えたら、アーカイブ全体を断り、移したファイルは元に戻せる（archiveTask と同じ流れ）。
+func TestTaskArchiveRefusesSparseFileOverLimit(t *testing.T) {
+	dataDir := t.TempDir()
+	taskID := "42"
+	workspace := filepath.Join(dataDir, "tasks", taskID)
+	if err := os.MkdirAll(workspace, archiveDirMode); err != nil {
+		t.Fatal(err)
+	}
+	sparse := filepath.Join(workspace, "sparse.bin")
+	file, err := os.Create(sparse)
+	if err != nil {
+		t.Fatal(err)
+	}
+	truncateErr := file.Truncate(testArchivePackLimit + 1)
+	if err := errors.Join(truncateErr, file.Close()); err != nil {
+		t.Fatal(err)
+	}
+
+	stage, err := stageTaskArchiveFiles(dataDir, 7, taskID, 73)
+	if err != nil {
+		t.Fatal(err)
+	}
+	archivePath := taskArchivePath(dataDir, 7, taskID)
+	_, _, _, err = writeTaskArchivePackageWithin(archivePath, stage.payload, testArchiveSnapshot(), testArchivePackLimit)
+	if err == nil {
+		t.Fatal("a sparse file over the limit was packed; it must fail the whole archive")
+	}
+	assertJapaneseError(t, "archive_pack_limit", err.Error())
+	assertNoArchivePackage(t, archivePath)
+
+	if err := stage.rollback(); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(sparse); err != nil || info.Size() != testArchivePackLimit+1 {
+		t.Fatalf("the workspace file was not put back after the refused archive: %v", err)
+	}
+}
+
+// 同じファイルへのハードリンク。名前ごとに中身を詰めるので、名前ごとに大きさを数える。
+// 二つの名前を合わせて上限を超えたら断り、合わせても収まるなら詰める。
+func TestTaskArchiveCountsEveryHardLinkName(t *testing.T) {
+	pack := func(t *testing.T, size int64) error {
+		t.Helper()
+		dir := t.TempDir()
+		payload := filepath.Join(dir, "payload")
+		if err := os.MkdirAll(payload, archiveDirMode); err != nil {
+			t.Fatal(err)
+		}
+		first := filepath.Join(payload, "a.bin")
+		if err := os.WriteFile(first, make([]byte, size), archiveFileMode); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Link(first, filepath.Join(payload, "b.bin")); err != nil {
+			t.Skipf("hard links unsupported on this platform: %v", err)
+		}
+		archivePath := filepath.Join(dir, "archive.tar.zst")
+		_, _, _, err := writeTaskArchivePackageWithin(archivePath, payload, testArchiveSnapshot(), testArchivePackLimit)
+		if err != nil {
+			assertNoArchivePackage(t, archivePath)
+		}
+		return err
+	}
+
+	if err := pack(t, testArchivePackLimit/2+1); err == nil {
+		t.Fatal("two names of one file were packed past the limit; a hard link must count again")
+	}
+	if err := pack(t, testArchivePackLimit/4); err != nil {
+		t.Fatalf("two names well under the limit were refused: %v", err)
+	}
+}
+
+// 上限ちょうどまでは詰め、1 バイトでも超えたら断る。合計に足すと int64 があふれる大きさ（XFS などでは、
+// 8 EiB 近い疎なファイルを作れる）でも、あふれて上限の確認をすり抜けない。
+func TestArchivePackerByteLimit(t *testing.T) {
+	newPacker := func(size int64) *archivePacker {
+		return &archivePacker{tw: tar.NewWriter(&bytes.Buffer{}), maxName: 4096, maxBytes: maxArchivePackBytes, size: size}
+	}
+	if err := newPacker(maxArchivePackBytes-10).admit("files/tasks/1/fits", 10); err != nil {
+		t.Errorf("a file that fills the limit exactly was refused: %v", err)
+	}
+	if err := newPacker(maxArchivePackBytes-10).admit("files/tasks/1/big", 11); err == nil {
+		t.Error("a file one byte past the limit was admitted")
+	}
+	if err := newPacker(1).admit("files/tasks/1/huge", math.MaxInt64); err == nil {
+		t.Error("a size that overflows the running total was admitted")
+	}
+}
+
+// 詰める側の上限は、復元が受け付ける大きさ（maxArchiveBytes）を超えない。超えると、詰めたあとで元を
+// 消してから、戻せないパッケージだけが残る。
+func TestArchivePackLimitFitsRestore(t *testing.T) {
+	if maxArchivePackBytes <= 0 || maxArchivePackBytes > maxArchiveBytes {
+		t.Errorf("maxArchivePackBytes = %d; want 0 < it <= maxArchiveBytes (%d)", maxArchivePackBytes, maxArchiveBytes)
+	}
+}

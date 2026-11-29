@@ -30,6 +30,14 @@ const (
 	maxArchiveBytes = int64(1 << 47) // 128 TiB safety ceiling for corrupt headers.
 )
 
+// maxArchivePackBytes is the most a new package may carry (#98). It counts the bytes packed: each
+// regular file at the size its fstat gives, so a sparse file counts at its apparent size and each
+// name of a hard-linked file counts again. In the runner setup (RFC 0004) the runner can write such
+// files into the workspace almost without using the disk; packing them past this would take hours,
+// and restoring them would write them out for real. Going over it fails the whole archive. Restore
+// keeps the far larger maxArchiveBytes, so packages made before this limit still restore.
+const maxArchivePackBytes = int64(64 << 30) // 64 GiB
+
 // errArchiveStagedAndOriginalCoexist は、アーカイブパッケージを削除しようと一時ファイルへ移す過程で
 // 元のファイルと削除用一時ファイル（.deleting-N）が同時に存在する矛盾状態をユーザーに知らせる。
 //
@@ -592,6 +600,12 @@ func stageTaskArchivePackageDelete(archivePath string, archiveID int64) (string,
 }
 
 func writeTaskArchivePackage(path, payloadDir string, snapshot *pgdb.TaskArchiveSnapshot) (originalSize, compressedSize int64, checksum string, err error) {
+	return writeTaskArchivePackageWithin(path, payloadDir, snapshot, maxArchivePackBytes)
+}
+
+// writeTaskArchivePackageWithin is writeTaskArchivePackage with the byte limit given, so that tests
+// can drive the real path with a small one. Production always passes maxArchivePackBytes.
+func writeTaskArchivePackageWithin(path, payloadDir string, snapshot *pgdb.TaskArchiveSnapshot, maxBytes int64) (originalSize, compressedSize int64, checksum string, err error) {
 	if snapshot == nil {
 		return 0, 0, "", errors.New("nil task archive snapshot")
 	}
@@ -637,7 +651,7 @@ func writeTaskArchivePackage(path, payloadDir string, snapshot *pgdb.TaskArchive
 		return 0, 0, "", err
 	}
 	tarWriter := tar.NewWriter(encoder)
-	packer := &archivePacker{tw: tarWriter, maxName: archiveNameLimit(path)}
+	packer := &archivePacker{tw: tarWriter, maxName: archiveNameLimit(path), maxBytes: maxBytes}
 	walkErr := packArchiveTree(packer, payloadDir) // task_archive_walk_*.go
 	packer.logSkipped()
 	originalSize = packer.size
@@ -688,11 +702,12 @@ func archiveNameLimit(archivePath string) int {
 // runner setup (RFC 0004) a process left inside the moved workspace can swap a listed entry for
 // a link or a named pipe at any time.
 type archivePacker struct {
-	tw      *tar.Writer
-	maxName int // archiveNameLimit
-	size    int64
-	entries int // packed, as restore counts them
-	listed  int // every entry the walk looked at, skipped ones included
+	tw       *tar.Writer
+	maxName  int   // archiveNameLimit
+	maxBytes int64 // maxArchivePackBytes; zero admits empty entries only
+	size     int64
+	entries  int // packed, as restore counts them
+	listed   int // every entry the walk looked at, skipped ones included
 	// skipped holds the first few skipped names, for one log line (logSkipped).
 	skipped      []string
 	skippedCount int
