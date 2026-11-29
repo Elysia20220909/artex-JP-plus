@@ -81,7 +81,7 @@ var errWorkControlConflict = errors.New("work control conflict")
 // 利用者にそのまま見せるタスク制御のエラー文言である。ControlWork の戻りエラーは
 // applyIntentControl（task_control.go）→ controlIntent（server.go:1236）→ writeErr 409 となり、
 // runDetachedIntent の戻りエラーは intent_intervention.go:147 → writeErr で利用者の画面に
-// 出る。どちらの経路もエージェントツール（actool）の入力に届かないので韓国語にする。反対に
+// 出る。どちらの経路もエージェントツール（actool）の入力に届かないので日本語にする。反対に
 // 同じファイルの SteerWork・KillWork（steer_work・kill_work ツールの結果）と transitionIntentState
 // （内部の状態遷移ログ）の文言は頭脳入力・ログなので、性能のドリフトを防ぐため原文を保つ
 // （各箇所のコメントを参照）。意図がもう paused 状態ではないという再開の衝突文言は task_control.go
@@ -669,7 +669,7 @@ func (e *Engine) Broadcaster() *Broadcaster { return e.bc }
 // 表示専用の活動要約（タスク単位・node_id なし）。ダッシュボードのトランスクリプトにだけ出る。どの
 // エージェントのコンテキストにも読み戻されない。フィードバック経路（planner.workerOutput・
 // get_worker_output ツール）は intent の範囲（node_id）で 'result'/'text' 活動だけを選ぶが、
-// これらの要約は node_id を付けない。だから韓国語にしても頭脳入力（BRIEF 境界 #1）には
+// これらの要約は node_id を付けない。だから日本語にしても頭脳入力（BRIEF 境界 #1）には
 // 触れない。書式引数（%d）は形を保つ。[[G132]]
 var (
 	goallessTaskDoneSummary = locale.T("すべての目標を達成し、直接投入した意図の実行も終わったため、タスクを終了します")

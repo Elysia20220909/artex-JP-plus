@@ -96,10 +96,13 @@ func (t *Traffic) authorize(res http.ResponseWriter, req *http.Request) (bool, e
 	if !ok {
 		return refuse("代理凭据无效")
 	}
-	if t.connectGate == nil {
+	if t.connectGate == nil && t.taskGate == nil {
 		return refuse("平台未配置连接校验，无法判定")
 	}
-	if err := t.connectGate(taskID, host); err != nil {
+	if err := t.checkTask(taskID, host, "http"); err != nil {
+		return refuse(err.Error())
+	}
+	if err := t.bindHTTP(taskID, req); err != nil {
 		return refuse(err.Error())
 	}
 	return true, nil

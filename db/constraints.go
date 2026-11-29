@@ -66,7 +66,7 @@ WHERE id=$3 AND exploration_id=$4`, kind, text, id, s.expID)
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("约束不存在")
+		return fmt.Errorf("制約が見つかりません")
 	}
 	return nil
 }
@@ -79,7 +79,7 @@ func (s *ExplorationStore) DeleteConstraint(id int64) error {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("约束不存在")
+		return fmt.Errorf("制約が見つかりません")
 	}
 	return nil
 }

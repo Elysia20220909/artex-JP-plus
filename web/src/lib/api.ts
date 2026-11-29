@@ -229,7 +229,10 @@ function interceptPageQuery(page: number, size: number, filter: InterceptApprova
   return query.toString();
 }
 
+type JudgmentRun = { model: string; result: { score: number; items: { situation: string; expected: string; reason: string; answer: string; correct: boolean }[] } };
 export const api = {
+  latestJudgment: (id: string) => get<{ run: JudgmentRun | null }>(`/llm/profiles/${id}/judgment`),
+  runJudgment: (id: string, key: string) => post<{ run: JudgmentRun }>(`/llm/profiles/${id}/judgment`, { request_id: key }),
   // 后端应用版本号（release 时由 ldflags 注入，默认 "dev"）。
   health: () => get<{ ok: boolean; service: string; version: string }>("/health"),
 
@@ -315,6 +318,7 @@ export const api = {
   deleteTask: (id: string, options: DeleteTaskOptions) => del<DeleteTaskResult>(`/tasks/${id}`, options),
   controlTask: (id: string, action: "pause" | "resume") =>
     post<{ id: string; paused: boolean; queued: boolean; status: string }>(`/tasks/${id}/control`, { action }),
+  taskContainment: (id: string) => get<{ stage: string; events: { id: number; time: string; kind: string; target: string; reason: string; stage: string }[] }>(`/tasks/${id}/containment`),
   releaseTask: (id: string) => post<{ id: string; ok: boolean; status: string }>(`/tasks/${id}/release`, {}),
   controlTasksBatch: (taskIds: string[], action: "pause" | "resume") =>
     post<{ items: BatchControlItem[] }>("/tasks/control/batch", { task_ids: taskIds, action }),

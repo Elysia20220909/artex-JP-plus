@@ -10,10 +10,10 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// User-facing side-question outputs are Korean. The agent-brain prompts
+// User-facing side-question outputs are Japanese. The agent-brain prompts
 // (request.go:instruction, context.go:summaryInstruction) stay in their
 // benchmarked Chinese; only text and errors shown to the user are localized
-// (BRIEF の現地化方針: 出力言語だけを韓国語にし、プロンプト本文は保存する).
+// (BRIEF の現地化方針: 出力言語だけを日本語にし、プロンプト本文は保存する).
 var (
 	errSideModelInterrupted = errors.New(locale.T("モデルの応答が中断されました。もう一度質問してください。"))
 	errSideNoAnswer         = errors.New(locale.T("モデルが回答を返しませんでした。"))

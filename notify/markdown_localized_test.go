@@ -26,25 +26,25 @@ func hanFreeItems(n int) []Item {
 }
 
 // TestMarkdownTitleLocalized は markdown 系チャネル（dingtalk・wecom）と件名を
-// 共有する feishu・html・telegram・webhook が一緒に使う markdownTitle が韓国語かを
+// 共有する feishu・html・telegram・webhook が一緒に使う markdownTitle が日本語かを
 // 検査する。一つでも中国語に戻ると、この五チャネルの件名がすべて混在する。
 func TestMarkdownTitleLocalized(t *testing.T) {
 	// 複数件（汇总）: 「脆弱性のまとめ · 全N件」
 	got := markdownTitle(Message{Batch: true, Items: hanFreeItems(3)})
-	assertKorean(t, "markdownTitle(batch)", got)
+	assertJapanese(t, "markdownTitle(batch)", got)
 	if !strings.Contains(got, locale.T("脆弱性のまとめ")) || !strings.Contains(got, locale.T("全3件")) {
 		t.Errorf("複数件のタイトルは『脆弱性のまとめ · 全3件』の形であるべきです。受け取った値 %q", got)
 	}
 	// 項目なし: 「脆弱性の通知」
 	empty := markdownTitle(Message{})
-	assertKorean(t, "markdownTitle(empty)", empty)
+	assertJapanese(t, "markdownTitle(empty)", empty)
 	if empty != locale.T("脆弱性の通知") {
 		t.Errorf("空メッセージのタイトルは『脆弱性の通知』であるべきです。受け取った値 %q", empty)
 	}
 }
 
 // TestMarkdownBatchIntroLocalized はダイジェスト前文（時間窓・件数・超過の案内）が
-// 韓国語かを検査する。項目データは漢字 0 なので、出力に漢字が見えれば前文の
+// 日本語かを検査する。項目データは漢字 0 なので、出力に漢字が見えれば前文の
 // 文言が中国語に回帰したことになる。
 func TestMarkdownBatchIntroLocalized(t *testing.T) {
 	items := hanFreeItems(3)
@@ -80,7 +80,7 @@ func TestMarkdownBatchIntroLocalized(t *testing.T) {
 }
 
 // TestWriteItemLabelsLocalized は単件詳細の描画（markdown の 3 チャネル共有経路）の
-// フィールドラベル（状態変更・種類・資産・概要）と詳細リンクが韓国語かを検査する。
+// フィールドラベル（状態変更・種類・資産・概要）と詳細リンクが日本語かを検査する。
 func TestWriteItemLabelsLocalized(t *testing.T) {
 	it := Item{
 		Name:       "login-flaw",
@@ -96,7 +96,7 @@ func TestWriteItemLabelsLocalized(t *testing.T) {
 	writeItem(&b, it, "", true)
 	got := b.String()
 
-	assertKorean(t, "writeItem(single)", got)
+	assertJapanese(t, "writeItem(single)", got)
 	for _, want := range []string{
 		locale.T("**状態変更**: 対応待ち → 修正済み"),
 		locale.T("**種類**: SQLi"),
@@ -111,7 +111,7 @@ func TestWriteItemLabelsLocalized(t *testing.T) {
 }
 
 // TestMarkdownBodyFooterLocalized は複数件本文の末尾にあるプラットフォーム入口リンクが
-// 韓国語かを検査する（HomeURL があるときだけ付く）。
+// 日本語かを検査する（HomeURL があるときだけ付く）。
 func TestMarkdownBodyFooterLocalized(t *testing.T) {
 	m := Message{Batch: true, HomeURL: "https://platform.example", Items: hanFreeItems(2)}
 	body, kept := markdownBody(m, 0)

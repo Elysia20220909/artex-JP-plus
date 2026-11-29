@@ -142,7 +142,7 @@ func FindingFilename(f *db.DBFinding) string {
 	return name + ".md"
 }
 
-// FindingsCSV は複数件の findings を CSV にレンダリングする（UTF-8 BOM 付き。Excel がハングルを
+// FindingsCSV は複数件の findings を CSV にレンダリングする（UTF-8 BOM 付き。Excel が日本語を
 // 正しく認識するように）。長い report/evidence の全文は入れず、要約向きのフィールドだけを入れる。
 // 全文が必要なら Markdown/JSON で書き出す。
 func FindingsCSV(fs []*db.DBFinding) []byte {

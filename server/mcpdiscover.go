@@ -30,7 +30,7 @@ type mcpClient interface {
 // writeErr(502, errMgmtToolDiscoverFail+err.Error()) で応答本文にそのまま載せる。
 // ほかの呼び出し元（assembly.go のエージェント組み立て・discoverEmptyMCPsOnStartup の起動時自動発見・
 // sync_scopesentry.go の同期・pgSaveMCP の追加直後の発見）はすべて log.Printf に残すか
-// 捨てるだけで、エージェントの頭脳入力ではない。だから韓国語にする。転送方式の enum
+// 捨てるだけで、エージェントの頭脳入力ではない。だから日本語にする。転送方式の enum
 // （stdio/http/sse）と URL はワイヤー識別子なので原文を維持し、UI の mcpPage（転送方式・コマンド・
 // リモート URL）と表記を合わせる。
 var (

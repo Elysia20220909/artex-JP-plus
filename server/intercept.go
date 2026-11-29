@@ -24,9 +24,9 @@ func (s *Server) chatGuard() *guard.Guard {
 	return guard.NewWithInterceptor(s.m.interceptor)
 }
 
-// 利用者に見える判定（judge）モデルのエラーメッセージ（韓国語）。このエラーは
+// 利用者に見える判定（judge）モデルのエラーメッセージ（日本語）。このエラーは
 // intercept.Judge が msgModelApprovalFailed で包み Decision.Message として出すので、
-// ラッパー（intercept パッケージ）と言語がずれないよう、一緒に韓国語のままにする。
+// ラッパー（intercept パッケージ）と言語がずれないよう、一緒に日本語のままにする。
 var (
 	errNoJudgeModel          = locale.T("使用できる判定モデルが設定されていません")
 	errJudgeModelUnavailable = locale.T("%d番の判定モデルプロファイルは使えません")
@@ -330,9 +330,9 @@ func interceptFilterParams(q url.Values) (db.InterceptApprovalFilter, error) {
 		return filter, errors.New(locale.T("status の値は pending, allowed, denied, timeout のいずれかにしてください"))
 	}
 	switch filter.DecisionSource {
-	case "", "model", "rule", "unknown":
+	case "", "model", "rule", db.DecisionSourcePolicy, "unknown":
 	default:
-		return filter, errors.New(locale.T("decision_source の値は model, rule, unknown のいずれかにしてください"))
+		return filter, errors.New(locale.T("decision_source の値は model, rule, policy, unknown のいずれかにしてください"))
 	}
 	return filter, nil
 }

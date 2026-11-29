@@ -754,10 +754,10 @@ func (s *Server) upgradeReporterTriggerMessage() {
 }
 
 // reporterAgentName・reporterAgentDescription は、シードされる reporter エージェントの表示専用
-// ラベルである（韓国語化）。エージェントの頭脳（段[A] agent.ReporterDefaultPrompt）とトリガー注入
+// ラベルである（日本語化）。エージェントの頭脳（段[A] agent.ReporterDefaultPrompt）とトリガー注入
 // メッセージ（reporterToolCallMessage）はモデル入力なので中国語原文を保持するが、この名前・説明は
 // `agentDTO` で system/agents UI にだけ描画され（server_mgmt.go）、どのプロンプト・エージェント選択にも
-// 入らない純粋な UI ラベルなので韓国語化する（BRIEF のユーザー露出成果物の韓国語化範囲）。トリガーは
+// 入らない純粋な UI ラベルなので日本語化する（BRIEF のユーザー露出成果物の日本語化範囲）。トリガーは
 // report_finding ツール呼び出しベース（OnToolCall・決定的）なので、reporter は key "reporter" で参照されるだけで
 // 表示名では選ばれない。回帰防御: reporter_seed_localized_test.go。[[F35]]
 var reporterAgentName = locale.T("レポート作成")

@@ -39,9 +39,9 @@ import (
 // Defaults to "dev" for local builds. Exposed to the frontend via GET /api/health.
 var BuildVersion = "dev"
 
-// ユーザーに見える writeErr 応答文言（韓国語）。エージェントに渡すプロンプト・ツール
+// ユーザーに見える writeErr 応答文言（日本語）。エージェントに渡すプロンプト・ツール
 // 説明・payload・ログは原文を保持し、HTTP ハンドラーが writeErr/fmt.Errorf で出す
-// 最終的なユーザー応答だけを韓国語のままにする。（F3b、訳語は完了ファイル・web i18n と同じ表記）
+// 最終的なユーザー応答だけを日本語のままにする。（F3b、訳語は完了ファイル・web i18n と同じ表記）
 var (
 	// 意図の制御・再実行 (controlIntent / rerunIntent / rerunBlocked)
 	errTaskDeletingIntentControl = locale.T("タスクを削除中のため、意図を制御できません")
@@ -79,7 +79,7 @@ var (
 	errMainAgentBusy          = locale.T("メインエージェントが前のメッセージを処理中です。しばらくしてから、もう一度お試しください")
 )
 
-// ユーザーに見えるが writeErr を通らない応答文言（韓国語）。writeJSON の error
+// ユーザーに見えるが writeErr を通らない応答文言（日本語）。writeJSON の error
 // フィールドやメソッドの return で画面にそのまま出るので、上のブロックと同じ性質で経路が違う。
 // nav の経路は web i18n ラベル（nav.system="システム", llmConfig="LLM 設定"）と同じ表記。(F34)
 var (
@@ -93,9 +93,9 @@ var (
 	errWebSearchProbeNoResults = locale.T("検索結果が0件です(リクエストが制限された、またはプロキシが接続されていない可能性があります)")
 )
 
-// ルールモードのチャット（LLM 未設定のとき人が直接操縦する fallbackChat）のユーザー応答（韓国語）。
+// ルールモードのチャット（LLM 未設定のとき人が直接操縦する fallbackChat）のユーザー応答（日本語）。
 // reply は writeJSON と対話ログの両方でユーザーにそのまま出る。入力トリガーのキーワードは
-// 既存の英語別名（intent/hint）と同じ方式で韓国語の別名（意図/ヒント）を追加で受ける —
+// 既存の英語別名（intent/hint）と同じ方式で日本語の別名（意図/ヒント）を追加で受ける —
 // 純粋な入力パースでありワイヤフォーマットではないので、中国語・英語のトリガーは維持したまま足すだけである。
 // 用語は web i18n・GLOSSARY と整合する: intent→意図, hint→ヒント, finding→脆弱性, planner→プランナー。(F34 d)
 var (
@@ -839,6 +839,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/tasks/{id}/constraints/{cid}", s.editConstraint)    // 约束管理:修改约束
 	mux.HandleFunc("DELETE /api/tasks/{id}/constraints/{cid}", s.deleteConstraint) // 约束管理:删除约束
 	mux.HandleFunc("POST /api/tasks/{id}/control", s.control)
+	mux.HandleFunc("GET /api/tasks/{id}/containment", s.taskContainment)
 	mux.HandleFunc("POST /api/tasks/{id}/release", s.releaseQuarantine) // RFC 0005: a person lifts a quarantine
 	mux.HandleFunc("PUT /api/tasks/{id}/llm", s.updateTaskLLMProfiles)
 	mux.HandleFunc("GET /api/tasks/{id}/llm/resolution", s.taskLLMResolutionHandler)
@@ -1012,6 +1013,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/visibility/skill/{name}", s.pgSkillVisibility)
 	mux.HandleFunc("POST /api/visibility/skill/toggle", s.pgToggleSkillVisibility)
 	// LLM 多 profile
+	mux.HandleFunc("GET /api/llm/profiles/{id}/judgment", s.profileJudgment)
+	mux.HandleFunc("POST /api/llm/profiles/{id}/judgment", s.profileJudgment)
 	mux.HandleFunc("GET /api/llm/profiles", s.pgListProfiles)
 	mux.HandleFunc("POST /api/llm/profiles", s.pgSaveProfile)
 	mux.HandleFunc("DELETE /api/llm/profiles/{id}", s.pgDeleteProfile)
@@ -1421,7 +1424,8 @@ func (s *Server) getLLM(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// setLLM configures the LLM at runtime. A blank api_key keeps the existing key.
+// setLLM configures the LLM at runtime. A blank api_key keeps the existing key, but only
+// for the endpoint that key was saved for (see llm_endpoint.go).
 func (s *Server) setLLM(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Provider        string  `json:"provider"`
@@ -1450,9 +1454,16 @@ func (s *Server) setLLM(w http.ResponseWriter, r *http.Request) {
 		cfg.ContextWindowK = k
 	}
 	if cfg.APIKey == "" {
+		// keep existing key if not re-entered — 宛先が変わっていなければ。
 		s.cfgMu.Lock()
-		cfg.APIKey = s.llmCfg.APIKey // keep existing key if not re-entered
+		savedProvider, savedBaseURL, savedKey := s.llmCfg.Provider(), s.llmCfg.BaseURL, s.llmCfg.APIKey
 		s.cfgMu.Unlock()
+		var blocked bool
+		cfg.APIKey, blocked = savedKeyFor(req.Provider, req.BaseURL, savedProvider, savedBaseURL, savedKey)
+		if blocked {
+			writeErr(w, 400, errLLMKeyEndpointChanged)
+			return
+		}
 	}
 	if cfg.APIKey == "" {
 		writeErr(w, 400, "api_key required")
@@ -1515,10 +1526,12 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 	// API Key 解析优先级：表单输入 > 指定 profile 存的 key > 全局配置的 key。
 	// 已存 profile 的 key 不回传浏览器，所以测试已存配置时表单为空，需从 DB 取。
 	// 会话头名同理：表单未带时用已存 profile 的值兜底。
+	// 保存済みのキーは、保存したときと同じ宛先のテストにだけ使う（llm_endpoint.go）。
+	keyBlocked := false
 	if req.ProfileID != nil && (cfg.APIKey == "" || cfg.SessionHeaderKey == "") {
 		if p, err := s.m.pg.ProfileByID(*req.ProfileID); err == nil && p != nil {
 			if cfg.APIKey == "" {
-				cfg.APIKey = p.APIKey
+				cfg.APIKey, keyBlocked = savedKeyFor(req.Provider, req.BaseURL, p.Format, p.BaseURL, p.APIKey)
 			}
 			if cfg.SessionHeaderKey == "" {
 				cfg.SessionHeaderKey = p.SessionHeaderKey
@@ -1527,11 +1540,18 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 	}
 	if cfg.APIKey == "" {
 		s.cfgMu.Lock()
-		cfg.APIKey = s.llmCfg.APIKey
+		savedProvider, savedBaseURL, savedKey := s.llmCfg.Provider(), s.llmCfg.BaseURL, s.llmCfg.APIKey
 		s.cfgMu.Unlock()
+		var blocked bool
+		cfg.APIKey, blocked = savedKeyFor(req.Provider, req.BaseURL, savedProvider, savedBaseURL, savedKey)
+		keyBlocked = keyBlocked || blocked
 	}
 	if cfg.APIKey == "" {
-		writeJSON(w, 200, map[string]any{"ok": false, "error": errLLMTestNoAPIKey})
+		msg := errLLMTestNoAPIKey
+		if keyBlocked {
+			msg = errLLMKeyEndpointChanged
+		}
+		writeJSON(w, 200, map[string]any{"ok": false, "error": msg})
 		return
 	}
 	// 重试参数【不】带进连接测试:测试有 30s 硬超时,把配置的重试次数/长间隔叠上去

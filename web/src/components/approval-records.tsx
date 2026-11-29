@@ -9,6 +9,7 @@ import {
   ChevronRightIcon,
   ClipboardListIcon,
   CopyIcon,
+  LockIcon,
   RefreshCwIcon,
   ShieldAlertIcon,
   XIcon,
@@ -112,19 +113,31 @@ function StatusBadge({ status }: { status: string }) {
   return <Badge variant={variant}>{t.has(`status.${status}`) ? t(`status.${status}`) : status}</Badge>;
 }
 
+// SourceBadge fits the column it sits in: a label that is too long is cut with an ellipsis, and the
+// tooltip keeps the full text. A plain Badge never shrinks, so it ran over the next column of the list.
+function SourceBadge({ icon, label }: { icon: React.ReactNode; label: string }) {
+  return (
+    <Badge variant="outline" className="max-w-full shrink [&>svg]:shrink-0" title={label}>
+      {icon}
+      <span className="truncate">{label}</span>
+    </Badge>
+  );
+}
+
+// MatchHeading names what decided the approval: the model, the fixed always-ask policy, or a rule.
+function MatchHeading({ row }: { row: InterceptApprovalRow }) {
+  const t = useTranslations("approval");
+  if (source(row) === "model") return <SourceBadge icon={<BotIcon />} label={t("modelDecision")} />;
+  if (source(row) === "policy") return <SourceBadge icon={<LockIcon />} label={t("policyDecision")} />;
+  return <span className="truncate">{row.rule_name || t("ruleMissing")}</span>;
+}
+
 function MatchCell({ row, showReason = true }: { row: InterceptApprovalRow; showReason?: boolean }) {
   const t = useTranslations("approval");
   const reason = row.reason?.replace(/^\[模型\]\s*/, "");
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      {source(row) === "model" ? (
-        <Badge variant="outline">
-          <BotIcon />
-          {t("modelDecision")}
-        </Badge>
-      ) : (
-        <span className="truncate">{row.rule_name || t("ruleMissing")}</span>
-      )}
+      <MatchHeading row={row} />
       {showReason ? (
         <p className="truncate text-muted-foreground text-xs" title={reason}>
           {reason || t("noReason")}
@@ -338,8 +351,14 @@ export function ApprovalDetail({
   if (audit && audit.correlation !== "exact" && audit.effective_action === "allow")
     execution = t("execution.notCorrelated");
   const command = typeof row.tool_input?.command === "string" ? row.tool_input.command : undefined;
-  let initialLabel = source(row) === "model" ? t("modelInitial") : t("ruleInitial");
+  let initialLabel = t("ruleInitial");
+  if (source(row) === "model") initialLabel = t("modelInitial");
+  if (source(row) === "policy") initialLabel = t("policyInitial");
   if (audit?.model_fallback) initialLabel = t("modelFallback");
+  // モデルのレビュー入力がない理由。固定の決まりによる承認は、モデルに渡していない。
+  let modelInputNote = t("noModelInputNote");
+  if (source(row) === "policy") modelInputNote = t("policyNoModelInputNote");
+  if (audit?.model_input_digest) modelInputNote = t("digestOnlyNote");
   const agentName = current.agent_name || current.conv_agent_key || t("agentFallback");
 
   return (
@@ -441,9 +460,7 @@ export function ApprovalDetail({
                 <ModelReviewContext input={audit.model_input} />
               ) : (
                 <Alert>
-                  <AlertDescription>
-                    {audit.model_input_digest ? t("digestOnlyNote") : t("noModelInputNote")}
-                  </AlertDescription>
+                  <AlertDescription>{modelInputNote}</AlertDescription>
                 </Alert>
               )}
               {audit.user_message || audit.context?.length ? (
@@ -510,13 +527,13 @@ export function ApprovalDetail({
               ) : null}
               <dl className="grid gap-2 text-muted-foreground text-xs [overflow-wrap:anywhere]">
                 <div>
-                  {t("toolCallId")}: {audit.tool_use_id || t("notRecorded")}
+                  {t("toolCallId")}: {(audit.tool_use_id ?? "") || t("notRecorded")}
                 </div>
                 <div>
                   {t("inputDigest")}: {audit.input_digest}
                 </div>
                 <div>
-                  {t("configDigest")}: {audit.config_digest || t("notRecorded")}
+                  {t("configDigest")}: {(audit.config_digest ?? "") || t("notRecorded")}
                 </div>
                 {audit.model_input_digest ? (
                   <div>
@@ -861,6 +878,7 @@ export function ApprovalRecords({ taskId }: { taskId?: string }) {
                 <SelectItem value="all">{t("filter.sourceAll")}</SelectItem>
                 <SelectItem value="model">{t("sourceOption.model")}</SelectItem>
                 <SelectItem value="rule">{t("sourceOption.rule")}</SelectItem>
+                <SelectItem value="policy">{t("sourceOption.policy")}</SelectItem>
                 <SelectItem value="unknown">{t("sourceOption.unknown")}</SelectItem>
               </SelectGroup>
             </SelectContent>

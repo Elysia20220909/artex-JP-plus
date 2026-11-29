@@ -12,7 +12,12 @@
    再現して作る。
 
 壊れた参照が一つでもあれば終了コード 1 で終わるので、CI のマージゲート
-（`.github/workflows/docs.yml`）と貢献者のローカル検証にそのまま使える。
+（`.github/workflows/ci.yml` の `docs` ジョブ）と貢献者のローカル検証にそのまま使える。
+
+PR テンプレート（`.github/PULL_REQUEST_TEMPLATE.md`）だけは、相対リンクの読み方が違う。
+テンプレートは PR の本文になり、GitHub は本文のリンクを `…/pull/<番号>` から解決する。
+そのためリポジトリ内のファイルを `../blob/<ブランチ>/<パス>` と書くので、この形のリンクは
+`<パス>` をリポジトリのルートから探す。
 
 検査対象でないもの:
 - 外部 URL（`http://`・`https://`・`mailto:`・`tel:`・`data:`）: ネットワークに依存して
@@ -47,8 +52,23 @@ ATX_HEADING = re.compile(r"^(#{1,6})\s+(.*?)\s*#*\s*$")
 MD_INLINE_LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 
 
+# PR の本文になる文書。GitHub は本文の相対リンクを `…/pull/<番号>` から解決するので、
+# リポジトリ内のファイルを `../blob/<ブランチ>/<パス>` と書く。
+PR_BODY_DOC = ".github/PULL_REQUEST_TEMPLATE.md"
+PR_BODY_BLOB = re.compile(r"\.\./blob/[^/]+/(.+)")
+
+
 def is_external(target: str) -> bool:
     return target.startswith(EXTERNAL_PREFIXES)
+
+
+def repo_path(md: str, file_part: str) -> str:
+    """文書 `md` の中のリンク `file_part` が指す、リポジトリのルートからのパスを返す。"""
+    if md == PR_BODY_DOC:
+        blob = PR_BODY_BLOB.fullmatch(file_part)
+        if blob:
+            return os.path.normpath(blob.group(1))
+    return os.path.normpath(os.path.join(os.path.dirname(md), file_part))
 
 
 def _is_word_char(ch: str) -> bool:
@@ -132,7 +152,6 @@ def main() -> int:
     for md in md_files:
         with open(os.path.join(root, md), encoding="utf-8", errors="ignore") as fh:
             lines = fh.readlines()
-        base_dir = os.path.dirname(md)
         in_fence = False
         for lineno, line in enumerate(lines, 1):
             stripped = line.lstrip()
@@ -161,16 +180,12 @@ def main() -> int:
                     target_md = None
                     if file_part:
                         checked_files += 1
-                        resolved = os.path.normpath(
-                            os.path.join(root, base_dir, file_part)
-                        )
-                        if not os.path.exists(resolved):
+                        linked = repo_path(md, file_part)
+                        if not os.path.exists(os.path.join(root, linked)):
                             broken_files.append((md, lineno, target))
                             continue
                         if file_part.endswith(".md"):
-                            target_md = os.path.normpath(
-                                os.path.join(base_dir, file_part)
-                            )
+                            target_md = linked
                     else:
                         target_md = md
 
@@ -200,4 +215,7 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    # 結果は UTF-8 で出す。Windows の既定（cp932 など）は「·」を表せず、出力をパイプへ
+    # つないだとき（pre-commit・リダイレクト）に、結果の表示で落ちていた。
+    sys.stdout.reconfigure(encoding="utf-8")
     sys.exit(main())

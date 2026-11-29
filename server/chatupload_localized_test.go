@@ -8,13 +8,13 @@ import (
 	"testing"
 )
 
-// chatupload.go のチャット添付アップロード API エラー応答を韓国語のまま保つ回帰防御テストである。
-// 韓国語の判定は F3a の assertKoreanError（ハングルを含む・中国語の漢字 0）、応答本文の取り出しは
+// chatupload.go のチャット添付アップロード API エラー応答を日本語のまま保つ回帰防御テストである。
+// 日本語の判定は F3a の assertJapaneseError（日本語の文字を含み、ハングルと簡体字だけの字は 0）、応答本文の取り出しは
 // task_categories テストの decodeErrorField を再利用する（同じ package server）。
 
-// TestChatUploadErrorConstantsLocalized は、応答定数 7 種がすべて韓国語であることを断言する。
+// TestChatUploadErrorConstantsLocalized は、応答定数 7 種がすべて日本語であることを断言する。
 // ...できませんでした: の三種類は後ろに err.Error() をつなぐ接頭定数なので末尾に ": " が付くが、
-// ハングルが入っていて中国語の漢字がなければ判定を通る。
+// 日本語の文字が入っていて、ハングルと簡体字だけの字がなければ判定を通る。
 func TestChatUploadErrorConstantsLocalized(t *testing.T) {
 	cases := map[string]string{
 		"scope_invalid": errChatUploadScopeInvalid,
@@ -26,7 +26,7 @@ func TestChatUploadErrorConstantsLocalized(t *testing.T) {
 		"save_failed":   errChatUploadSaveFailed,
 	}
 	for label, msg := range cases {
-		assertKoreanError(t, label, msg)
+		assertJapaneseError(t, label, msg)
 	}
 }
 
@@ -55,7 +55,7 @@ func TestChatUploadHandlerResponsesLocalized(t *testing.T) {
 		if got := decodeErrorField(t, rec.Body.Bytes()); got != errChatUploadScopeInvalid {
 			t.Fatalf("応答文言 = %q, 期待 = %q", got, errChatUploadScopeInvalid)
 		}
-		assertKoreanError(t, "scope-invalid", errChatUploadScopeInvalid)
+		assertJapaneseError(t, "scope-invalid", errChatUploadScopeInvalid)
 	})
 
 	t.Run("bad-id", func(t *testing.T) {
@@ -70,7 +70,7 @@ func TestChatUploadHandlerResponsesLocalized(t *testing.T) {
 		if got := decodeErrorField(t, rec.Body.Bytes()); got != errChatUploadBadID {
 			t.Fatalf("応答文言 = %q, 期待 = %q", got, errChatUploadBadID)
 		}
-		assertKoreanError(t, "bad-id", errChatUploadBadID)
+		assertJapaneseError(t, "bad-id", errChatUploadBadID)
 	})
 
 	t.Run("no-file", func(t *testing.T) {
@@ -86,7 +86,7 @@ func TestChatUploadHandlerResponsesLocalized(t *testing.T) {
 		if got := decodeErrorField(t, rec.Body.Bytes()); got != errChatUploadNoFile {
 			t.Fatalf("応答文言 = %q, 期待 = %q", got, errChatUploadNoFile)
 		}
-		assertKoreanError(t, "no-file", errChatUploadNoFile)
+		assertJapaneseError(t, "no-file", errChatUploadNoFile)
 	})
 
 	t.Run("task-deleting", func(t *testing.T) {
@@ -101,6 +101,6 @@ func TestChatUploadHandlerResponsesLocalized(t *testing.T) {
 		if got := decodeErrorField(t, rec.Body.Bytes()); got != errChatUploadTaskDeleting {
 			t.Fatalf("応答文言 = %q, 期待 = %q", got, errChatUploadTaskDeleting)
 		}
-		assertKoreanError(t, "task-deleting", errChatUploadTaskDeleting)
+		assertJapaneseError(t, "task-deleting", errChatUploadTaskDeleting)
 	})
 }

@@ -61,8 +61,8 @@ var (
 // 再検証（finding_retest）の終了理由。runConversationTurn が再検証の対話を封じるときに使い、
 // finding_retests.error 列に保存され、再検証パネル（finding-retest-panel）の item.error として
 // そのまま見える（利用者向け）。db/finding_retests.go の兄弟理由（結論未保存・サービス再起動）も
-// 同じ列・パネルなので、そのファイルで一緒に韓国語のままにする。終了状態の値（"failed"/"stopped"/
-// "completed"）は StatusLabel で韓国語ラベルに写されるセンチネルなので ASCII のままにする（F9）。
+// 同じ列・パネルなので、そのファイルで一緒に日本語のままにする。終了状態の値（"failed"/"stopped"/
+// "completed"）は StatusLabel で日本語ラベルに写されるセンチネルなので ASCII のままにする（F9）。
 var (
 	convRetestFailedToStart    = locale.T("再検証を開始できませんでした")
 	convRetestStatusReadFailed = locale.T("再検証の状態を読み取れませんでした。もう一度開始してください")
@@ -547,7 +547,7 @@ func (s *Server) conversationRunContext(id int64, busyKey string) (context.Conte
 // transcriptErrorSummary は、実行が失敗したときに活動トランスクリプトへ残すエラー要約を
 // 作る。label は失敗した主体を指し、チャットのターンは空文字、タスクのメインエージェントは
 // 「メインエージェント」を入れる。二つのトランスクリプトがどちらも「(…エラー: …)」の形で描かれるよう、一箇所に集める。
-// err の原文はそのまま残し、外側のラベルだけを韓国語にする（F9）。
+// err の原文はそのまま残し、外側のラベルだけを日本語にする（F9）。
 func transcriptErrorSummary(label, errMsg string) string {
 	if label != "" {
 		label += " "
@@ -764,12 +764,12 @@ func (s *Server) nextTriggerRun(agentKey string, cfg triggerBehavior) triggeredR
 // （kind="user"）でトランスクリプトに出る二重用途の文字列である。対象: `【任务 …】`（タスクのコンテキスト
 // ヘッダー）・`【本会话合并了…请一并处理】`（合併の案内）・`── 触发 N ──`（区切り線）。BRIEF 境界 #1
 // （エージェントの頭脳は翻訳しない — TSecBench ベンチマークの動作を保つ）に当たり、表示だけを
-// 韓国語に分けるには頭脳用とトランスクリプト用の二つの文字列を別々に運ぶよう構造を変える必要があり（F16 と同型）、
+// 日本語に分けるには頭脳用とトランスクリプト用の二つの文字列を別々に運ぶよう構造を変える必要があり（F16 と同型）、
 // 高リスク・低価値なので見送る。合併 run の conversation タイトル（`合并触发 · …`）は ca.Chat に
 // 入らない表示専用だが、その本文（上の保持対象）が中国語で固定されるので、タイトルだけ変えると
-// 一つの対話でタイトル=韓国語・本文=中国語と混ざる（F7・F8・F12 の混在禁止）。価値も低いので一緒に保つ。
+// 一つの対話でタイトル=日本語・本文=中国語と混ざる（F7・F8・F12 の混在禁止）。価値も低いので一緒に保つ。
 // 回帰ガード: trigger_merge_test.go が `【任务 #`・`── 触发 `・`共 N 个任务`・`【本会话合并了`・
-// `（目标：` のフレーミングをピンする（誤って韓国語化すると FAIL）。
+// `（目标：` のフレーミングをピンする（誤って日本語化すると FAIL）。
 //
 // taskContextHeader renders a task's description/goal once. Same-task fires share
 // this block, so the scheduler no longer repeats it per event (a long task goal

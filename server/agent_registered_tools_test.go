@@ -260,7 +260,7 @@ func TestMCPProcessDoesNotReceiveServerSecrets(t *testing.T) {
 }
 
 // delete_assets_by_host は取り消せない。承認ゲートの対象の設定や「許可」のルールに関係なく、
-// 毎回、人の承認を待つ。承認の記録には、消すホストが残る。
+// 毎回、人の承認を待つ。承認の記録には、消すホストと、出典が固定の決まり（policy）であることが残る。
 func TestDeleteAssetsByHostAlwaysWaitsForApproval(t *testing.T) {
 	s := registeredToolsFixture(t)
 	const tool, host = "delete_assets_by_host", "always-ask.example"
@@ -307,6 +307,10 @@ func TestDeleteAssetsByHostAlwaysWaitsForApproval(t *testing.T) {
 			for _, p := range rows {
 				if p.ToolName != tool || !strings.Contains(string(p.ToolInput), host) {
 					continue
+				}
+				// 出典が分からないと、承認の記録で「ルールが削除された」ように見える（#101）。
+				if p.DecisionSource != db.DecisionSourcePolicy {
+					t.Errorf("decision_source = %q, want %q", p.DecisionSource, db.DecisionSourcePolicy)
 				}
 				if err := s.m.interceptor.Decide(p.ID, approve); err != nil {
 					t.Fatal(err)

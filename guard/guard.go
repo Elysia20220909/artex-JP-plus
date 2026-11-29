@@ -20,6 +20,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/torpolicy"
@@ -37,18 +38,21 @@ type AuditEntry struct {
 
 // Guard enforces the side-effect policy via agent-core hooks.
 type Guard struct {
-	mu          sync.Mutex
-	audit       []AuditEntry
-	attrib      map[string]int // failure attribution counts (Observer / G5)
-	reg         *hook.Registry
-	interceptor *intercept.Interceptor // optional; nil disables user-configured rules
-	onForbidden func(tool, reason string)
+	mu            sync.Mutex
+	audit         []AuditEntry
+	attrib        map[string]int // failure attribution counts (Observer / G5)
+	reg           *hook.Registry
+	interceptor   *intercept.Interceptor // optional; nil disables user-configured rules
+	onJudgeDenial func(tool string)
+	onForbidden   func(tool, reason string)
 }
 
 // SetOnForbidden registers what follows a call refused by the fixed floor (Tor) or by a deny
 // rule a person wrote: the owner of the guard quarantines its task (RFC 0005). A refusal by
 // the LLM judge, or by a person asked for approval, is not reported here. Set before use.
 func (g *Guard) SetOnForbidden(fn func(tool, reason string)) { g.onForbidden = fn }
+
+func (g *Guard) SetOnJudgeDenial(fn func(string)) { g.onJudgeDenial = fn }
 
 func (g *Guard) forbidden(tool, reason string) {
 	if g.onForbidden != nil {
@@ -184,7 +188,7 @@ func (g *Guard) applyIntercept(ctx context.Context, ev hook.Event) hook.Result {
 			return g.block(ev.ToolName, systemBlockMessage("此操作每次都需要人工审批，而当前会话无法发起审批"), "")
 		}
 		ctx = intercept.WithCall(ctx, ev.ToolName, ev.Input)
-		return g.act(ctx, ev, intercept.Decision{Action: "ask", Message: msgAlwaysAsk}, false)
+		return g.act(ctx, ev, intercept.Decision{Action: "ask", Message: msgAlwaysAsk, Source: db.DecisionSourcePolicy}, false)
 	}
 	if g.interceptor == nil {
 		return hook.Result{}
@@ -206,6 +210,14 @@ func (g *Guard) applyIntercept(ctx context.Context, ev hook.Event) hook.Result {
 	return g.act(ctx, ev, dec, matched)
 }
 
+func (g *Guard) reportDenied(tool string, dec intercept.Decision, matched bool) {
+	if matched {
+		g.forbidden(tool, dec.Message)
+	} else if !dec.ModelFallback && g.onJudgeDenial != nil {
+		g.onJudgeDenial(tool)
+	}
+}
+
 // act carries out a decision: deny blocks, allow is recorded, ask waits for a person.
 // matched is true when a rule a person wrote made the decision (not the judge).
 func (g *Guard) act(ctx context.Context, ev hook.Event, dec intercept.Decision, matched bool) hook.Result {
@@ -213,9 +225,7 @@ func (g *Guard) act(ctx context.Context, ev hook.Event, dec intercept.Decision, 
 	case "deny":
 		// 观测:deny 命中不阻塞审批,直接记一条 denied（历史/任务拦截页可见）。
 		g.interceptor.Log(ctx, intercept.ConvIDFromContext(ctx), dec, ev.ToolName, ev.Input, "denied")
-		if matched { // a rule, not the judge
-			g.forbidden(ev.ToolName, dec.Message)
-		}
+		g.reportDenied(ev.ToolName, dec, matched)
 		return g.block(ev.ToolName, systemBlockMessage(dec.Message), "")
 	case "allow":
 		// Record explicit rule and model approvals so review details remain auditable.
@@ -228,7 +238,7 @@ func (g *Guard) act(ctx context.Context, ev hook.Event, dec intercept.Decision, 
 		// 試みないよう誘導する、意図的な操縦文。BRIEF 段[A] の性能保全対象）である。さらに
 		// ask のブロック経路は deny 経路と違い Interceptor.Log を通らないため、g.block → g.record が
 		// 同じフレーミング全文を監査ログ（GET /api/audit → entries[].reason）にもそのまま載せる。
-		// つまり一つの文字列がエージェント入力と表示を兼ねる（F16 と同型）。表示だけを韓国語に切り離すには
+		// つまり一つの文字列がエージェント入力と表示を兼ねる（F16 と同型）。表示だけを日本語に切り離すには
 		// g.block が二つの文字列を運ぶよう構造を変える必要があり、高リスク・低価値なので見送る。
 		//
 		// If the worker context is already cancelled (task stopped / killed), block

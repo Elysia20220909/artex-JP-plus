@@ -30,7 +30,7 @@ var (
 	errChatMentionNotFoundFmt = locale.T("引用した %s #%d のレコードが存在しない、または種類が一致しません。削除してから、もう一度選択してください")
 )
 
-// chatMentionKindLabel: 利用者に見えるエラーだけで使う、表示専用の韓国語ラベル。
+// chatMentionKindLabel: 利用者に見えるエラーだけで使う、表示専用の日本語ラベル。
 // UI の `mentionTextarea.kind.*` と同じ用語を使う。ワイヤートークン（chatMentionPattern・
 // chatMentionKinds）とエージェント入力（ref.Name、composeChatMentionMessage の中）は
 // 中国語ラベルをそのまま保つ。フロントのメンションチップ表示 i18n（F30）とは別件である。
@@ -135,7 +135,7 @@ func composeChatMentionMessage(pg *db.DB, message string) (string, error) {
 			return "", err
 		}
 		if data == nil {
-			// ワイヤーラベル（ref.Name、中国語）は保ち、表示は韓国語ラベルにする。
+			// ワイヤーラベル（ref.Name、中国語）は保ち、表示は日本語ラベルにする。
 			label := chatMentionKindLabel[ref.Kind]
 			if label == "" {
 				label = ref.Name

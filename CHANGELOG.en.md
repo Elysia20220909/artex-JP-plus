@@ -2,11 +2,114 @@
 
 English · [中文 (upstream original)](CHANGELOG.zh.md)
 
-This document records the changes that the ARTEX Korean edition (this fork) adds on top of the upstream repository. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+This document records the changes that the ARTEX Korean edition (artex-ko) and the Japanese edition built on it (this fork) add on top of the upstream repository. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 The upstream ARTEX project's per-version release history (0.3.x and earlier) and contributor list are preserved verbatim in Chinese in [`CHANGELOG.zh.md`](CHANGELOG.zh.md). As with `README.zh.md`, the original text is kept unchanged so that it stays easy to compare against upstream changes. The detailed content and rationale for each change can be found in the repository's commit history.
 
-## [Unreleased] · Korean edition changes
+## [Unreleased]
+
+### Chinese error messages that only the UI shows are now Japanese
+
+- **Twenty-three error messages that appear only in UI responses, and never reach the agents, are now Japanese.** They are the "not found" and "invalid input" messages for goals, constraints, notification channels, notification deliveries, side questions, approval execution records, the @-mention search, editing an evidence role, the global proxy setting, the LLM connection test and the approval reason.
+- Messages that go back to the agents as tool results (scope parsing, the asset DSL, traffic evidence, retests and so on) stay in the original language. This keeps the agents' judgment unchanged, as before.
+- The approval reason used to mix Japanese and Chinese, for example "レビューの文脈が不完全なため、人による確認が必要です: 工具参数不是有效 JSON". The trailing part is now Japanese as well.
+
+### Major updates of `web` dependencies, and a corrected `minimatch` pin
+
+- `@hookform/resolvers` is now 6.0.2, `@tanstack/react-table` 9.3.1 and `lint-staged` 17.6.0. Nothing under `web/src` imports the first two. `lint-staged` 17 needs Node 22.22.1 or later (this matters only for development setups that use the pre-commit hook).
+- **The `minimatch` pin moves from 11.0.9 to 11.0.8.** When 11.0.9 was added it had been published for 12 days. This repository does not take versions published less than 14 days ago (`.github/dependabot.yml`). 11.0.8 also contains the fix for the denial-of-service problem (GHSA-g3hv-75wg-m249).
+- The transitive dependencies that come in with these updates are also limited to versions published at least 14 days ago (`tinyexec` 1.3.1, `@tanstack/store` 0.11.2 and others).
+- Dependabot no longer proposes major updates of `@types/node`. The type definitions follow the major version of the Node in use (22).
+
+### README screenshots re-captured from the current Japanese UI
+
+- **The three "Screenshots" images in `README.md` and `README.en.md` (assessment status, findings, chat) are re-captured from the current Japanese UI.** They used to be captures of the former Korean UI, with a note saying they had not been re-rendered.
+- The new images are in `screenshots/ja/` and show the mock preview's demo data. The earlier images (`screenshots/ko/`) are kept but no longer used by the docs.
+### The Closed-loop page opens in the mock preview of the default build
+
+- **In the mock preview of the default (defense-only) build, the Closed-loop page showed "This page couldn't load".** The mock answered the list of evaluation records with an empty array, not the shape the page reads (`{ iterations: [] }`). In the build that includes attack simulation, the same page crashed when its "log rule evaluation" tab was opened.
+- The lists of evaluation records, improvement cycles and investigation cases now come back as empty data in the shape the pages read.
+### `web` dependencies updated
+
+- `postcss` is now 8.5.31 and `nanoid` 3.3.20 (both pinned through `overrides` in `package.json`).
+- `simple-icons` is now 16.36.0 and `@shadcn/react` 0.3.1.
+- Biome is now 2.6.3. A setting was renamed (`useSortedClasses` → `useTailwindSortedClasses`), so `biome.json` is updated and 14 files are adjusted to the new lint. Behavior is unchanged.
+
+### Approval records: the note in the detail of an always-ask approval is corrected
+
+- **The detail of "an operation that always needs approval" said the record "may have been decided directly by a rule, hit an error before the model was called, or been created by an older version".** An approval required by the fixed policy is none of these. It now says that the model review was not run because the operation always needs approval, and that the fixed policy asked for a person's approval.
+- The note on records decided by a rule or by the model is unchanged.
+
+### Instructions for coding agents
+
+- **`AGENTS.md` (read by Codex) and `CLAUDE.md` (read by Claude Code) are added.** They hold the design and testing policy for coding agents that change this repository. `AGENTS.md` is the source, and `CLAUDE.md` is a copy of the same text.
+- They are separate from the reasoning prompts of the product's own agents (`agent/`). The existing `CONTRIBUTING.md`, `SECURITY.md`, `MAINTAINING.md` and `docs/whitehat-policy.md` are unchanged and take precedence where they differ.
+
+### CI runs the `scripts/` and `lab/` tests on every pull request
+
+- **CI has a new `scripts` job.** It runs `scripts/tests` (46 tests), `scripts/practice-audit-proxy.test.mjs` (11 tests), `lab/attack-range/tests` (103 tests) and the `lab/purple` tests (53 tests).
+- Until now CI ran only seven of them, the tests for the documentation link check. The other 206 existed as test files but ran only when someone started them by hand.
+- All of them use only the Python and Node standard libraries and connect to neither the network nor Docker.
+- One test in `scripts/tests/test_practice_export_evidence.py` does not pass on Windows. It checks that an exported file has mode `0600`, which Windows cannot represent. The script under test is a Linux tool, and the test passes on Linux.
+
+### Documents and test names that called this fork the "Korean edition" are corrected
+
+- **`SECURITY.md` and `CONTRIBUTING.md` named the base Korean edition (`artex-ko`) as the code they cover, and the issue link pointed at that repository. They now name this repository (`artex-JP-plus`).** The English versions (`SECURITY.en.md`, `CONTRIBUTING.en.md`) are corrected in the same way.
+- Section 8.1 of `MAINTAINING.md` said `origin` was `jiwoochris/artex-ko`. The example commands for checking CI now point at this repository as well.
+- The documents that `README.md` labelled "Korean" (the usage guide, the evidence pages, the design document) are all Japanese, and the labels are corrected. Under "Upstream project", the "Korean edition README" entry pointed at the Japanese `README.md` itself; it now links to the base Korean edition's repository.
+- `README.en.md` introduced this edition as the "Korean Edition", told readers to clone the base Korean edition's repository, and showed that repository's CI badges. It now describes the Japanese edition and the `./scripts/local-start.sh` path, and the badges are removed.
+- The Go test helpers (`assertKoreanError` and three others) and one test are renamed to `…Japanese…`. Comments that said "Korean" or "Hangul present" now match the actual rule (Japanese script present, no Hangul, no simplified-Chinese-only character). The rule itself and the number of tests are unchanged.
+- Places that correctly refer to the base Korean edition (the project's origin, the screenshots from that time, past changelog entries) are left as they are.
+
+### The Overview, attack-defense verification and notification pages open in the mock preview
+
+- **In the mock preview (`NEXT_PUBLIC_MOCK=1`), the Overview, attack-defense verification and notification pages showed "This page couldn't load". This is fixed.** The mock answered these three APIs with an empty object, and the pages crashed where they read nested values.
+- The mock now answers in the shape the pages read. The attack-simulation counts on the Overview come from the demo tasks, findings and assets. The defensive side (investigations, log connections, improvement cycles) has no demo data, so it shows zero.
+- The demo record of an every-time approval (`delete_assets_by_host`) now has its detail, so the heading of the first decision can be checked in the approval record's detail.
+- The unit tests under `web/src/lib` (14 tests) now run in the `web` job in CI. The test files existed, but CI did not run them.
+- `README.md` said the mock demo data was Korean. It is Japanese, and the note is corrected.
+
+### `minimatch` moves to a version that fixes a denial-of-service problem
+
+- `web`: `minimatch` is now 11.0.9 (pinned through `overrides` in `package.json`). This fixes a problem where pattern expansion could grow until processing stalled (GHSA-g3hv-75wg-m249, severity: moderate).
+- The application code does not use `minimatch`. It comes in through `ts-morph`, which the `shadcn` CLI uses.
+- `ts-morph` (`@ts-morph/common` 0.27.0) asks for the 10.x range, and the fix lies outside it. `ts-morph` only calls `minimatch(path, pattern)`, and we confirmed that 11.0.9 returns the same results. This is the item that "Vulnerable dependencies updated" below listed as left as is.
+
+### CI stops broken documentation links on every pull request
+
+- **The check for repository-internal links, images and anchors in the documentation ([`scripts/check-doc-links.py`](scripts/check-doc-links.py)) now runs as the `docs` job in CI.** Until now it ran only as a pre-commit hook, so a change made without the hook installed could merge unchecked.
+- The eight broken references that remained were fixed first. Six of them pointed at workflows this repository does not have (`web.yml`, `docs.yml`, `external-links.yml`) from the "Repository hardening" notes below, which are rewritten to match what exists. The external-link check is a script run by hand, not a weekly automatic run.
+- The other two were links in the pull request template, which open correctly on GitHub's pull request page. Links in a pull request body resolve from `…/pull/<number>`, so the template writes `../blob/main/<path>`, and the check could not read that form. The check is fixed, and it confirms that the file such a link points at exists.
+- On Windows with a Japanese locale the check crashed while printing its result (the output was cp932, which cannot encode "·"). It now writes its result as UTF-8.
+
+### Always-ask approvals now say "an operation that always needs approval"
+
+- **The approval records showed every-time approvals of `delete_assets_by_host` as "the rule was not recorded or has been deleted", and the decision-source filter put them under "unknown source". This is fixed.** The approval comes from a fixed policy, not from a rule or the LLM judge, and its source was not recorded separately.
+- Such records now carry the new source `policy`, and the approval records show "an operation that always needs approval". The decision-source filter has a matching option, and the API's `decision_source` accepts `policy`.
+- Every-time approvals recorded before this change are not rewritten; they stay under "unknown source".
+
+### A saved LLM API key is used only for the destination it was saved for
+
+- **A saved API key could be sent to a destination other than the one it was saved for. This is closed.** Until now, a request that left the API key empty and changed only the destination (the provider or the base URL) had the saved key filled in by the server. From a logged-in session, a key that the screen never shows could be sent to another host.
+- Four routes are covered: the connection test (`POST /api/llm/test`), the model list (`POST /api/llm/models`), saving the global configuration (`POST /api/llm`) and saving a profile (`POST /api/llm/profiles`).
+- A saved key is used only when the provider and the base URL are the same as when it was saved. A trailing `/` and a suffix such as `/chat/completions` count as the same destination.
+- **Behavior change:** to change the base URL or the provider of a saved configuration, enter the API key again. Without it, the message "宛先（プロバイダーまたは Base URL）が、API Key を保存したときと違います。API Key を入力し直してください" is shown: the connection test and the model list send no key, and a save is refused without changing anything. A save that changes only the model or the limits still works without entering the key.
+- A change to the proxy alone is handled as before.
+
+### The spelling of `ARTEX_LLM_PROVIDER` can no longer send another provider's key
+
+- **When the `ARTEX_LLM_PROVIDER` environment variable did not match `openai` or `openai-responses` exactly, it was treated as Anthropic and `ANTHROPIC_API_KEY` was sent to the `ARTEX_LLM_BASE_URL` destination. This is fixed.** It happened with a value containing capitals such as `OpenAI`, a value with surrounding spaces, and an unsupported value such as `ollama`.
+- The value is now trimmed and lower-cased before it is compared, so `OpenAI` and ` openai ` mean `openai`.
+- An unknown value is no longer treated as Anthropic: the LLM counts as not configured and no key is sent. The startup log says the value was not recognized.
+- **Behavior change:** an environment that ran as Anthropic with an unsupported value, such as `ARTEX_LLM_PROVIDER=claude`, is now not configured. Change it to `anthropic` or unset the variable. The accepted values are `anthropic`, `openai` and `openai-responses`.
+- A configuration saved on the "LLM settings" page is not affected. A saved configuration takes precedence over the environment variables.
+
+### A task can be restored even if the runner created its workspace first
+
+- **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a runner command that created an archived task's workspace (`data/tasks/<id>`) made that task impossible to restore. This is fixed.** The runner shares `data/tasks` across all tasks. Until now the restore failed with "restore destination already exists" until an administrator deleted the folder.
+- Before restoring, whatever sits in the workspace's place is moved to `data/archives/tasks/.displaced/`. It is not deleted: it is kept out of the runner's reach so it can be inspected later. A link is moved as a link, and its target is left alone. The move is recorded in the server log and in the restored task's activity.
+- `.displaced` is not cleaned up automatically; an administrator can delete it once it is no longer needed.
+- If any other destination (transcripts, tool output) already exists, the restore is still refused as before.
 
 ### The tool that deletes assets in bulk waits for a person every time
 
@@ -265,8 +368,8 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - **Added security and misuse warnings and legal notices.** The original fork added, at the top of the README, the scope of use, notices under Korea's Act on Promotion of Information and Communications Network Utilization and Information Protection and that country's Personal Information Protection Act, and a misuse-prohibition warning. This Japanese edition states, in their place, the Act on Prohibition of Unauthorized Computer Access, Penal Code Article 234-2, and the Act on the Protection of Personal Information.
 - **Replaced the screen preview with Korean UI screenshots.**
 - **Set up a maintainer runbook and a contributing guide.** Added a runbook ([`MAINTAINING.en.md`](MAINTAINING.en.md)) for preventing upstream-sync and translation drift, and a detection-rule contribution contract ([`CONTRIBUTING.en.md`](CONTRIBUTING.en.md)). The runbook also documents the release pipeline's build assumptions and how to verify them locally without a tag.
-- **Added push/PR merge-gate CI.** The upstream repository ran CI only on tag releases, but this fork runs — on every push and pull request — a Go build, static analysis (`go vet`), and unit tests ([`ci.yml`](.github/workflows/ci.yml)); a Korean UI static build ([`web.yml`](.github/workflows/web.yml)); and integrity checks for the documentation's repository-internal links and image references ([`docs.yml`](.github/workflows/docs.yml)), catching regressions introduced during localization before they merge. Integration tests that require a database are verified alongside a PostgreSQL service isolated per package. The documentation link check runs as a deterministic script ([`scripts/check-doc-links.py`](scripts/check-doc-links.py)) that does not depend on an external network, so the many relative links the multilingual documents point at one another — and the screen-preview images — cannot merge while broken. Documentation anchor (`#heading`) links are also checked against headings using the same slug rules as GitHub, catching table-of-contents and cross-reference links that silently break when heading text changes. The detection-rule suite is handled by the merge gate described in the "Defense and detection resources" section above.
-- **Periodically checks external-link liveness.** External links the documents point at — the defense guide's incident-reporting channels and standards references — depend on remote server state and are flaky, so they are kept out of the merge gate; instead a non-blocking workflow ([`external-links`](.github/workflows/external-links.yml)) runs a browser-User-Agent, GET, redirect-following check ([`scripts/check-external-links.py`](scripts/check-external-links.py)) every Monday and on manual dispatch. A host that is alive but blocks the check method (bot protection, rate limiting) and upstream-inherited dead links we cannot fix (an allowlist) are not counted as failures, so it turns red only when an external link our documents curate newly breaks.
+- **Added push/PR merge-gate CI.** The upstream repository ran CI only on tag releases, but this fork runs — on every push and pull request — a Go build, static analysis (`go vet`), unit tests, a static build of the UI, and integrity checks for the documentation's repository-internal links and image references (all of them jobs in [`ci.yml`](.github/workflows/ci.yml)), catching regressions introduced during localization before they merge. Integration tests that require a database are verified alongside a PostgreSQL service isolated per package. The documentation link check runs as a deterministic script ([`scripts/check-doc-links.py`](scripts/check-doc-links.py)) that does not depend on an external network, so the many relative links the multilingual documents point at one another — and the screen-preview images — cannot merge while broken. Documentation anchor (`#heading`) links are also checked against headings using the same slug rules as GitHub, catching table-of-contents and cross-reference links that silently break when heading text changes. The detection-rule suite is handled by the merge gate described in the "Defense and detection resources" section above.
+- **A script checks external-link liveness.** External links the documents point at — the defense guide's incident-reporting channels and standards references — depend on remote server state and are flaky, so they are kept out of the merge gate; instead a browser-User-Agent, GET, redirect-following check ([`scripts/check-external-links.py`](scripts/check-external-links.py)) is run by hand at release time and on periodic reviews (see section 8.2 of [`MAINTAINING.en.md`](MAINTAINING.en.md)). This fork has no weekly automatic run. A host that is alive but blocks the check method (bot protection, rate limiting) and upstream-inherited dead links we cannot fix (an allowlist) are not counted as failures, so it reports a failure only when an external link our documents curate newly breaks.
 - **Established contribution and governance infrastructure.** Added bug, feature, and translation issue templates ([`.github/ISSUE_TEMPLATE/`](.github/ISSUE_TEMPLATE/)) and a pull-request template ([`PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md)), a security-vulnerability reporting policy ([`SECURITY.en.md`](SECURITY.en.md)), and a code of conduct ([`CODE_OF_CONDUCT.en.md`](CODE_OF_CONDUCT.en.md)), so that external contributors submit issues, PRs, and security reports in a consistent format.
 - **Completed an English documentation layer for overseas contributors.** This repository is Korean-first, but English versions of the core documents are provided so that contributors, security researchers, and defenders who do not read Korean can reach the same information. In addition to the English `README.en.md` and the defense guide ([`docs/defense-en.md`](docs/defense-en.md)), there are English versions of the changelog ([`CHANGELOG.en.md`](CHANGELOG.en.md)), the security reporting policy ([`SECURITY.en.md`](SECURITY.en.md)), the code of conduct ([`CODE_OF_CONDUCT.en.md`](CODE_OF_CONDUCT.en.md)), the contributing guide ([`CONTRIBUTING.en.md`](CONTRIBUTING.en.md)), the maintainer runbook ([`MAINTAINING.en.md`](MAINTAINING.en.md)), the traffic-evidence design document ([`docs/finding-traffic-evidence-en.md`](docs/finding-traffic-evidence-en.md)), and the bug, feature, and translation issue templates. The Korean and English versions link to each other in their headers, so you can move to the other language from whichever one you arrive at. (The pull-request template is currently Korean-only.)
 

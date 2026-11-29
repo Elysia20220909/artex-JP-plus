@@ -28,7 +28,7 @@ import (
 	"github.com/Autumn-27/artex/locale"
 )
 
-// ユーザーに見えるインターセプトの判定・承認メッセージ（韓国語）。judge の判定結果とルールメッセージは
+// ユーザーに見えるインターセプトの判定・承認メッセージ（日本語）。judge の判定結果とルールメッセージは
 // 承認記録（reason）・アクティビティストリーム・409 応答に表示される。性能に影響するエージェントの頭脳
 // （判定プロンプト本文）は翻訳せず、[模型] センチネル（decision_source の分類用 · UI では
 // 表示前に除去 · db の SQL LIKE・HasPrefix の消費箇所と結合）も原文のまま残す。
@@ -328,6 +328,9 @@ type Decision struct {
 	TimeoutEnabled   bool
 	TimeoutSeconds   int
 	TimeoutAction    string // "deny" | "allow"
+	// Source は承認待ち（HandleAsk）の記録に残す出典である。空なら RuleID と Message から決める。
+	// ルールでも LLM でもない固定の決まりは db.DecisionSourcePolicy を入れる。
+	Source string
 }
 
 // --- LLM fallback judge ---
@@ -669,7 +672,7 @@ func (i *Interceptor) HandleAsk(ctx context.Context, convID int64, dec Decision,
 	taskEmit := taskEmitFromCtx(ctx)
 
 	audit := auditFor(ctx, dec, input, "pending")
-	pendingID, err := i.db.CreateInterceptPending(ruleID, convID, taskID, agentName, toolName, input, dec.Message, audit)
+	pendingID, err := i.db.CreateInterceptPending(ruleID, convID, taskID, agentName, toolName, input, dec.Message, dec.Source, audit)
 	if err != nil {
 		return false
 	}

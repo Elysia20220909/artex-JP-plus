@@ -17,7 +17,7 @@ const (
 )
 
 // タスクメタデータの更新 API がユーザーに返すエラー応答文言。JSON フィールド名
-// （name・pinned）は原文のままにし、人が読むメッセージだけを韓国語のままにする。
+// （name・pinned）は原文のままにし、人が読むメッセージだけを日本語のままにする。
 var (
 	errTaskMetaRequestTooLarge = locale.T("リクエスト本文が大きすぎます")
 	errTaskMetaNoFields        = locale.T("name または pinned のどちらかを必ず指定してください")

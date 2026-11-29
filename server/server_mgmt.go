@@ -65,7 +65,7 @@ func validSkillName(name string) bool {
 // lowercase letters / digits / underscores.
 var reAgentKey = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
-// F3b: ユーザー（管理コンソール UI）に writeErr/writeJSON で出る応答文言だけを韓国語にまとめる。
+// F3b: ユーザー（管理コンソール UI）に writeErr/writeJSON で出る応答文言だけを日本語にまとめる。
 // 頭脳の 段[A]・エージェントのツール説明・ログ（log.Printf）・コードコメントは BRIEF の方針どおり原文を保持し、
 // 識別子・フィールド名（key・llm_profile_id・file・SKILL.md・name）・enum・%s/%d・err.Error() も原文のままにする。
 var (
@@ -1876,6 +1876,22 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	p := body.LLMProfile
 	p.APIKey = body.APIKey
 	p.Streaming = body.Streaming == nil || *body.Streaming
+	// キーを空にした更新は、保存済みのキーを残す。宛先（プロバイダーと Base URL）まで
+	// 変える更新でキーを残すと、次の呼び出しでキーが新しい宛先へ送られるので断る
+	// （llm_endpoint.go）。保存済みの行を読めないときも、確かめられないので保存しない。
+	if p.ID != 0 && p.APIKey == "" {
+		stored, err := pg.ProfileByID(p.ID)
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		if stored != nil {
+			if _, blocked := savedKeyFor(p.Format, p.BaseURL, stored.Format, stored.BaseURL, stored.APIKey); blocked {
+				writeErr(w, 400, errLLMKeyEndpointChanged)
+				return
+			}
+		}
+	}
 	// 输出上限:负数无意义,归零(= 不发送该字段)。字段名开关只有 Chat Completions
 	// 用得上——anthropic 与 openai-responses 各自定死了字段名,存下来只会误导后续读者,
 	// 故非 openai 格式一律清空。未知取值同样清空,避免把 DB CHECK 的报错甩给用户。
@@ -2055,15 +2071,21 @@ func (s *Server) pgListModels(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, err.Error())
 		return
 	}
-	// Resolve API key: form input > profile stored key.
+	// Resolve API key: form input > profile stored key. 保存済みのキーは、保存した
+	// ときと同じ宛先にだけ使う（llm_endpoint.go）。
 	apiKey := strings.TrimSpace(req.APIKey)
+	keyBlocked := false
 	if apiKey == "" && req.ProfileID != nil {
 		if p, err := s.m.pg.ProfileByID(*req.ProfileID); err == nil && p != nil {
-			apiKey = p.APIKey
+			apiKey, keyBlocked = savedKeyFor(req.Provider, req.BaseURL, p.Format, p.BaseURL, p.APIKey)
 		}
 	}
 	if apiKey == "" {
-		writeJSON(w, 200, map[string]any{"ok": false, "error": errMgmtNoAPIKey})
+		msg := errMgmtNoAPIKey
+		if keyBlocked {
+			msg = errLLMKeyEndpointChanged
+		}
+		writeJSON(w, 200, map[string]any{"ok": false, "error": msg})
 		return
 	}
 

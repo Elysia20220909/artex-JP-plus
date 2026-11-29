@@ -85,18 +85,18 @@ func TestRenderSystemOverrideAndFallback(t *testing.T) {
 }
 
 // TestLangDirectiveAppendedToUserFacingRoles pins the artex-ko localization tail:
-// every user-facing role's system prompt must end with the code-owned Korean
+// every user-facing role's system prompt must end with the code-owned Japanese
 // output-language directive, and a DB-edited body must NOT be able to drop it.
 func TestLangDirectiveAppendedToUserFacingRoles(t *testing.T) {
 	t.Cleanup(func() { PromptOverride = nil })
 
-	// The directive forces Korean OUTPUT and preserves raw technical strings; both
-	// signals must be present. 韓国語マーカー + verbatim-preservation clause.
-	// ko は「韓国語」、ja は「日本語」（指示文の中では「日语（日本語）」）が出力言語の標識だ。
+	// The directive forces Japanese OUTPUT and preserves raw technical strings; both
+	// signals must be present. 日本語マーカー + verbatim-preservation clause.
+	// 出力言語の標識は「日本語」（指示文の中では「日语（日本語）」）だ。
 	langName := locale.T("日本語")
 	dir := langDirective()
 	if !strings.Contains(dir, langName) {
-		t.Fatalf("langDirective must force Korean output, got %q", dir)
+		t.Fatalf("langDirective must force Japanese output, got %q", dir)
 	}
 	if !strings.Contains(dir, "payload") || !strings.Contains(dir, "原样逐字保留") {
 		t.Fatalf("langDirective must keep commands/payloads verbatim, got %q", dir)
@@ -118,7 +118,7 @@ func TestLangDirectiveAppendedToUserFacingRoles(t *testing.T) {
 
 	// Even with a DB body that is pure non-directive text, the code-owned tail is
 	// still appended for each user-facing builder — identical guarantee to the
-	// artifact tail. A custom body can never translate away the Korean mandate.
+	// artifact tail. A custom body can never translate away the Japanese mandate.
 	PromptOverride = func(string) (string, bool) { return "BODY-ONLY", true }
 	cases := map[string]string{
 		"worker":    workerSystem("", "", "/data", "/data"),
@@ -127,7 +127,7 @@ func TestLangDirectiveAppendedToUserFacingRoles(t *testing.T) {
 		"chat":      chatSystem("chat", "/data", "/data"),
 		// goals is user-facing too: set_goals/set_constraints persist goal and
 		// constraint nodes shown in the UI graph/plan tab. withScope=true exercises
-		// the longer assembly (body + scope tail), so the Korean tail must still land
+		// the longer assembly (body + scope tail), so the Japanese tail must still land
 		// last — after both the body and the code-owned scope tail.
 		"goals": goalsSystem("/data", true),
 	}

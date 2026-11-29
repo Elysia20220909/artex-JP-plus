@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import { ArchiveIcon, ArrowLeftIcon, BrainIcon, CheckIcon, CircleAlertIcon, PauseIcon, PlayIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { TaskContainment } from "./containment";
 import { toast } from "sonner";
 
 import { StatusBadge } from "@/components/status-badge";
@@ -371,8 +372,8 @@ function TaskDetailInner() {
               <ArrowLeftIcon />
             </Link>
           </Button>
-          <h1 className="min-w-0 flex-1 truncate text-sm font-semibold" title={task.name || task.description}>
-            {task.name || task.description}
+          <h1 className="min-w-0 flex-1 truncate text-sm font-semibold" title={(task.name ?? "") || task.description}>
+            {(task.name ?? "") || task.description}
           </h1>
           <code className="hidden rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground sm:inline">
             {task.id}
@@ -438,6 +439,7 @@ function TaskDetailInner() {
             {t("control.quarantined", { reason: task.quarantine_reason ?? "" })}
           </p>
         )}
+        <TaskContainment id={task.id} />
         {/* Tabs */}
         <div className="no-scrollbar min-w-0 overflow-x-auto">
           <TabsList variant="default" className="min-w-max">

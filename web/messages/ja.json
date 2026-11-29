@@ -816,6 +816,7 @@
     "sourceOption": {
       "model": "モデルによる判定",
       "rule": "ルールによる判定",
+      "policy": "常に承認が必要な操作",
       "unknown": "出典不明"
     },
     "pendingSection": "対応待ち（{count}）",
@@ -848,6 +849,7 @@
     "locateSourceAria": "承認 #{id} の出典へ移動：{label}",
     "locateFailed": "該当する実行に移動できません",
     "modelDecision": "モデルによる判定",
+    "policyDecision": "常に承認が必要な操作",
     "ruleMissing": "ルールが記録されていないか、削除されています",
     "noReason": "理由は記録されていません",
     "copied": "コピーしました",
@@ -867,6 +869,7 @@
     "viewContextAndResult": "コンテキストと実行結果を見る",
     "digestOnlyNote": "この記録はレビュー入力の指紋のみを保存し、入力の原文は保存していないため、当時モデルに渡したコンテキストを復元できません。レビュー時にコンテキストがなかったという意味ではなく、新しく生成されるモデルの判定は入力のスナップショットを保存します。",
     "noModelInputNote": "この記録にはモデルのレビュー入力が保存されていません。ルールが直接判定したか、モデル呼び出しの前にエラーが起きたか、旧バージョンで作られた記録の可能性があります。",
+    "policyNoModelInputNote": "常に承認が必要な操作のため、モデルのレビューは行っていません。固定の決まりが、人の承認を求めました。",
     "viewAuditFragmentNotSent": "対話監査の一部を見る（モデルには送信していません）",
     "viewAuditFragment": "対話監査の一部を見る",
     "auditCurrentTurn": "対話の現在のターンの入力（監査の一部）",
@@ -902,6 +905,7 @@
     "approvalModelProfile": "承認モデルの設定",
     "modelInitial": "モデルの一次判定",
     "ruleInitial": "ルールの一次判定",
+    "policyInitial": "固定の決まりの一次判定",
     "modelFallback": "モデルエラー時のフォールバック",
     "action": {
       "allow": "許可",

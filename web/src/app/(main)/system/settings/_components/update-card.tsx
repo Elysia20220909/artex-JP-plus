@@ -146,7 +146,7 @@ export function UpdateCard() {
         if (p.phase === "failed") {
           close();
           setBusy(false);
-          toast.error(t("update.toast.updateFailed", { error: p.error || p.message }));
+          toast.error(t("update.toast.updateFailed", { error: (p.error ?? "") || p.message }));
           return;
         }
         // An idle snapshot after acceptance means the old process exited

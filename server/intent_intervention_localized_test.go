@@ -8,10 +8,10 @@ import (
 	"testing"
 )
 
-// intent_intervention.go の Worker 介入 API エラー応答を韓国語のまま保つ回帰防御
-// テストである。韓国語の判定は F3a が作った assertKoreanError（ハングルを含む・中国語の漢字 0）を再利用する。
+// intent_intervention.go の Worker 介入 API エラー応答を日本語のまま保つ回帰防御
+// テストである。日本語の判定は F3a が作った assertJapaneseError（日本語の文字を含み、ハングルと簡体字だけの字は 0）を再利用する。
 
-// TestIntentInterventionErrorConstantsLocalized は、応答定数 11 種がすべて韓国語であることを断言する。
+// TestIntentInterventionErrorConstantsLocalized は、応答定数 11 種がすべて日本語であることを断言する。
 // ライフサイクルと意図の状態の経路は s.engine・Store の設定が必要で、DB のないこのホストでは最後まで進め
 // ないので、その文言は定数そのものを断言する（conversations.go の先例）。入力検証の経路 4 種は
 // 下の HTTP テストが応答本文まで確認する。
@@ -33,7 +33,7 @@ func TestIntentInterventionErrorConstantsLocalized(t *testing.T) {
 		{"not_paused", errIntentNotPaused},
 	}
 	for _, c := range cases {
-		assertKoreanError(t, c.name, c.msg)
+		assertJapaneseError(t, c.name, c.msg)
 	}
 }
 
@@ -84,7 +84,7 @@ func TestSendWorkerMessageInputValidationLocalized(t *testing.T) {
 			if got := errBody(t, rec); got != c.want {
 				t.Fatalf("応答文言 = %q, 期待 = %q", got, c.want)
 			}
-			assertKoreanError(t, c.name, errBody(t, rec))
+			assertJapaneseError(t, c.name, errBody(t, rec))
 		})
 	}
 }

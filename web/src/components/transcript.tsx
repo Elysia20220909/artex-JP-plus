@@ -75,6 +75,7 @@ function useInView(rootMargin = "400px"): [React.RefObject<HTMLDivElement | null
 // a run of consecutive conversational steps (text/thinking/result) from the same
 // agent is one "message".
 type Group =
+  | { type: "quarantine"; key: number; summary: string }
   | { type: "user"; key: number; step: Activity; intent?: boolean }
   | { type: "answer"; key: number; step: Activity }
   | { type: "round"; key: number; label: string }
@@ -103,6 +104,10 @@ function groupSteps(steps: Activity[], chat: boolean): Group[] {
     }
     // In a chat (main agent) the assistant's text/result IS the answer — render it
     // full (markdown), never collapsed. thinking still folds into a compact block.
+    if (s.kind === "task_quarantined") {
+      out.push({ type: "quarantine", key: s.seq, summary: s.summary });
+      continue;
+    }
     if (s.kind === "result" || (chat && s.kind === "text")) {
       out.push({ type: "answer", key: s.seq, step: s });
       continue;
@@ -260,7 +265,7 @@ function InterceptCard({ step, getDetail }: { step: Activity; getDetail: (seq: n
   const inputStr = detail?.input ? JSON.stringify(detail.input).slice(0, 200) : null;
 
   const row = pending
-    ? { ...pending, status: decided || pending.status, conv_title: "", conv_agent_key: "", rule_name: "" }
+    ? { ...pending, status: decided ?? pending.status, conv_title: "", conv_agent_key: "", rule_name: "" }
     : null;
 
   return (
@@ -382,7 +387,7 @@ function ToolBlock({
   // effect below re-fetches — so the output shows up instead of being cached out.
   const loadedKey = React.useRef<string | null>(null);
   const { use, result } = group;
-  const toolName = use?.tool || result?.tool || t("tool.name");
+  const toolName = (use?.tool ?? "") || (result?.tool ?? "") || t("tool.name");
   const ToolIcon = toolName === "Bash" ? Terminal : Wrench;
   const running = !result;
   const ok = !!result && !result.is_error;
@@ -725,6 +730,8 @@ function ExecView({
             {g.label || t("newRound")}
             <span className="h-px flex-1 bg-border" />
           </div>
+        ) : g.type === "quarantine" ? (
+          <p role="status" key={"q" + g.key} className="my-2 text-sm text-destructive">{g.summary}</p>
         ) : g.type === "user" ? (
           <UserRow key={"u" + g.key} step={g.step} intent={g.intent} getDetail={getDetail} />
         ) : g.type === "answer" ? (

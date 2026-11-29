@@ -137,13 +137,17 @@ func compactionConfig(windowTokens int) *compaction.Config {
 
 // FromEnv resolves the LLM provider config:
 //
-//	ARTEX_LLM_PROVIDER = anthropic|openai (default: inferred from keys)
+//	ARTEX_LLM_PROVIDER = anthropic|openai|openai-responses (default: inferred from keys)
 //	ARTEX_LLM_MODEL    = model id        (default: per provider)
 //	ARTEX_LLM_BASE_URL = endpoint        (optional)
 //	ARTEX_LLM_PROXY    = proxy URL        (optional; http/https/socks5)
 //	ANTHROPIC_API_KEY / OPENAI_API_KEY         = credentials
+//
+// ARTEX_LLM_PROVIDER は、前後の空白を取り、小文字にそろえてから比べる。知らない値は
+// Anthropic に倒さず、設定なしにする。倒すと、ANTHROPIC_API_KEY が ARTEX_LLM_BASE_URL の
+// 宛先（別のプロバイダーの互換エンドポイントなど）へ送られてしまう。
 func FromEnv() (Config, bool) {
-	prov := os.Getenv("ARTEX_LLM_PROVIDER")
+	prov := strings.ToLower(strings.TrimSpace(os.Getenv("ARTEX_LLM_PROVIDER")))
 	anthKey := os.Getenv("ANTHROPIC_API_KEY")
 	oaiKey := os.Getenv("OPENAI_API_KEY")
 
@@ -156,6 +160,13 @@ func FromEnv() (Config, bool) {
 		default:
 			return Config{}, false
 		}
+	}
+
+	switch prov {
+	case "anthropic", "openai", "openai-responses":
+	default:
+		log.Printf("[engine] ARTEX_LLM_PROVIDER=%q is not a known provider (anthropic, openai, openai-responses); no API key is used", prov)
+		return Config{}, false
 	}
 
 	c := Config{
@@ -178,7 +189,7 @@ func FromEnv() (Config, bool) {
 		if c.Model == "" {
 			c.Model = "gpt-5"
 		}
-	default:
+	case "anthropic":
 		c.Format = llm.FormatAnthropic
 		c.APIKey = anthKey
 		if c.Model == "" {
@@ -495,7 +506,7 @@ func TestConnection(ctx context.Context, c Config) (time.Duration, string, error
 	// 测试却报成功——正是本项要消除的落差。没有可见正文一律判失败。
 	reply = strings.TrimSpace(reply)
 	if reply == "" {
-		return lat, "", fmt.Errorf("模型无回复内容（请求已通，但未返回任何文本）")
+		return lat, "", fmt.Errorf("モデルから返信内容がありません（リクエストは通りましたが、テキストが返りませんでした）")
 	}
 	return lat, reply, nil
 }

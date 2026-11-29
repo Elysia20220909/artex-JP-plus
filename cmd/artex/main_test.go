@@ -33,7 +33,7 @@ func TestShutdownContextPreservesNamedCause(t *testing.T) {
 }
 
 // TestPrintBannerLocalized verifies that the startup banner printed to stdout is
-// Korean and carries no leftover CJK Han characters. This is the first thing a
+// Japanese and carries no leftover CJK Han characters. This is the first thing a
 // user sees when running ARTEX, so it must not stay in Chinese (backlog F11).
 // The "[config] ..." log lines in run() are intentionally out of scope — they
 // are logs, which the localization brief ranks lowest (backlog Z2).
