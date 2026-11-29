@@ -1018,7 +1018,8 @@ func TestQueryDSLInScopeMembership(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = d.DeleteTask(task.ID); _ = d.DeleteTask(src.ID) })
+	// defer, not t.Cleanup: t.Cleanup runs after the deferred Close and would hit a closed DB.
+	defer func() { _ = d.DeleteTask(task.ID); _ = d.DeleteTask(src.ID) }()
 	// task ← src is a direct source relation.
 	if _, err := d.Exec(`INSERT INTO task_relations(task_id, source_task_id) VALUES ($1,$2)`, task.ID, src.ID); err != nil {
 		t.Fatal(err)
@@ -1076,9 +1077,9 @@ func TestQueryDSLInScopeMembership(t *testing.T) {
 			inScopeIDs = append(inScopeIDs, id)
 		}
 	}
-	t.Cleanup(func() {
+	defer func() {
 		_, _ = d.Exec(`DELETE FROM assets WHERE id=ANY($1::bigint[]) OR id=ANY($2::bigint[])`, inScopeIDs, outIDs)
-	})
+	}()
 
 	got, err := assets.QueryDSLInScope(marker, "", task.ID, 50, 0)
 	if err != nil {

@@ -23,10 +23,11 @@ func TestConversationPinOrderingAndPatch(t *testing.T) {
 		_ = d.DeleteConversation(first.ID)
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	// defer, not t.Cleanup: t.Cleanup runs after the deferred Close and would hit a closed DB.
+	defer func() {
 		_ = d.DeleteConversation(first.ID)
 		_ = d.DeleteConversation(second.ID)
-	})
+	}()
 
 	pinned := true
 	first, err = d.UpdateConversation(first.ID, ConversationPatch{Pinned: &pinned})

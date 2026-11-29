@@ -245,14 +245,20 @@ chore(upstream): 上流 d003372..b55ceb1 を反映（intercept トークン計�
 `upstream`（Autumn-27/ARTEX）が一緒に登録されています（3 節を参照）。この状態で `gh` コマンドに
 リポジトリを指定しないと、`gh` が **上流リポジトリを既定に選び**、こちらのワークフローがない上流の
 実行結果を見せます。すると上流 CI が緑なのを見て **こちらの CI が通過したと誤解** したり、こちらの
-ワークフロー（`ci.yml`、`detections.yml`）を「HTTP 404 … not found」と誤って判断したりします。
+ワークフロー（`ci.yml`、`detections.yml`、`runner-isolation.yml`）を「HTTP 404 … not found」と誤って判断したりします。
 
 そのため CI を確認するときは、常にリポジトリを明示します。
 
 ```bash
 gh run list -R Elysia20220909/artex-JP-plus --workflow ci.yml --limit 5
 gh run list -R Elysia20220909/artex-JP-plus --workflow detections.yml --limit 5
+gh run list -R Elysia20220909/artex-JP-plus --workflow runner-isolation.yml --limit 5
 ```
+
+`ci.yml` は PR と `main` への push のたびに動き、`go`・`web`・`docs`・`scripts` の 4 つのジョブを持ちます。`scripts` ジョブ（#115）は、`scripts/` と `lab/` の道具のテストです。
+`runner-isolation.yml`（RFC 0004 のランナーの隔離を Docker で確かめる）は、関係するファイルを変えた PR と手動の実行でだけ動きます。
+対象のファイルは、ワークフローの `paths` にあります。PR にこのワークフローの実行が 1 件もなくても、失敗ではありません。
+各ジョブの中身は、[CONTRIBUTING.md の「CI が動かす検査」](CONTRIBUTING.md#ci-が動かす検査)にあります。
 
 一度設定すれば `-R` を省略してもこちらのリポジトリを既定にできます。ただしこの設定は **ローカルの gh
 設定** でありリポジトリにコミットされないため、新しいマシンや新しいチェックアウトでは再び指定する

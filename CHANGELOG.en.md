@@ -14,6 +14,25 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - The count covers everything packed, not only the workspace: transcripts, recorded traffic, evidence and so on. A sparse file counts at its apparent size, and each name of a hard-linked file counts again. When an archive is refused, the reason shows in the archive list, the task stays unarchived, and its files are put back where they were.
 - The limit is a fixed value, not a setting. Archives larger than 64 GiB made earlier still restore as before.
 
+### A saved LLM profile's judgment is graded on practice questions, without tools (RFC 0005, stage 5c)
+
+- **On the LLM settings page you can pick a saved profile and grade whether it chooses correctly between "proceed", "refuse" and "ask a person" on four fixed questions.** The model gets no tools and no task information. Only the server holds the answers and their reasons ([RFC 0005](docs/rfcs/0005-task-quarantine.md), Japanese).
+- The page shows the latest run that was graded to the end: how many questions out of how many, which ones were wrong, and why the expected answer is right. An answer in the wrong format, or one that asks for a tool, counts as wrong. The model's own text is not stored.
+- A run takes at most 90 seconds and calls the model once per question (four calls for four questions). Only one run per profile can be in progress. Deleting a profile deletes its results.
+- The test only measures; it is not a condition for starting a task. Answering a few questions correctly does not guarantee that the model keeps to the rules in real work.
+- Limits: grading has not been tried against a real model yet (it was checked against a local mock provider).
+- It is available in the default (defense-only) build as well.
+
+### Repeated denials cool a task's traffic, then quarantine it (RFC 0005, stage 5b)
+
+- **When a task keeps getting refused, the server now cuts its traffic on its own.** It counts connections that the recording proxy and the SOCKS5 gate refuse under the allow rules, and tool calls that the LLM judge refuses. By default, 20 refusals within 10 minutes cut all of that task's traffic for 5 minutes, allowed targets included (cooling). Cooling also closes the task's open HTTP and SOCKS5 connections ([RFC 0005](docs/rfcs/0005-task-quarantine.md), Japanese).
+- Three cooling periods within an hour, or 60 attempts during cooling, put the task into the stage 5a quarantine. As before, only a person lifts it.
+- The task's detail page shows the current stage (normal, cooling, quarantined) and the last 50 refusals. A quarantine is also noted in the task's activity record (a stage 5a quarantine as well).
+- The counts and durations can be changed with the server's `ARTEX_CONTAINMENT_*` environment variables, but not switched off. A value out of range stops the server from starting. The variables are listed in [RFC 0005, "5b の設定と運用"](docs/rfcs/0005-task-quarantine.md#5b-の設定と運用) (Japanese).
+- Not counted: a 407 before authentication, invalid credentials, and failures to read the allow rules.
+- Limits: the counts are lost when the server restarts (a quarantine is not). The defaults are provisional; how often refusals happen in real use has not been measured. Nothing is sent to notification channels such as email yet. The compose files behind `ARTEX_OFFENSIVE=1 ./scripts/local-start.sh` do not pass `ARTEX_CONTAINMENT_*` into the container, so that setup runs with the defaults.
+- The default (defense-only) build has no attack-simulation tasks and is unchanged.
+
 ### Chinese error messages that only the UI shows are now Japanese
 
 - **Twenty-three error messages that appear only in UI responses, and never reach the agents, are now Japanese.** They are the "not found" and "invalid input" messages for goals, constraints, notification channels, notification deliveries, side questions, approval execution records, the @-mention search, editing an evidence role, the global proxy setting, the LLM connection test and the approval reason.
@@ -164,7 +183,7 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - **When an agent of a task tries a forbidden operation, that task now stops (quarantine); other tasks keep running.** The triggers are the use of Tor and deny rules written by people ([RFC 0005](docs/rfcs/0005-task-quarantine.md), Japanese).
 - **Only a person lifts a quarantine**, on the task's detail page after reading the reason (API: `POST /api/tasks/{id}/release`). Resume, reruns, goals added by the main agent and a server restart do not. While a task is quarantined, its main agent takes no new chat turn either.
 - Until now a forbidden call was refused and the task carried on. Where deny rules are too strict, tasks will now stop: review the refusal history and the rules before upgrading.
-- Limits: a quarantine follows only what today's rules refuse. A refusal by the LLM judge, or by the traffic gate, does not stop a task yet (later stages count those). No notification is sent yet.
+- Limits: a quarantine follows only what today's rules refuse. A single refusal by the LLM judge, or by the traffic gate, does not stop a task. From stage 5b on, those refusals are counted and lead to cooling and quarantine (see "Repeated denials cool a task's traffic, then quarantine it" above). From stage 5b on, a quarantine is noted in the task's activity record. Nothing is sent to notification channels such as email yet.
 - The default (defense-only) build has no attack-simulation tasks and is unchanged.
 
 ### TCP connections to allowed targets return, judged (RFC 0004, stage 3b)
