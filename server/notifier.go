@@ -77,7 +77,7 @@ var notifyBackoff = []time.Duration{
 
 // 配信の失敗・遅延の理由。notification_deliveries.last_error に保存され、
 // notify_api.go の配信履歴応答を経て、通知ページの「送信記録」表（delivery-list.tsx）に
-// そのまま表示される。したがってユーザーに見える文言なので韓国語のままにする（診断ログ log.Printf は原文保持、Z2）。
+// そのまま表示される。したがってユーザーに見える文言なので日本語のままにする（診断ログ log.Printf は原文保持、Z2）。
 var (
 	errDeliveryChannelKindUnregistered = locale.T("登録されていないチャンネルの種類です: %q")
 	errDeliverySnapshotUnrenderable    = locale.T("イベントのスナップショットを解釈できず、この脆弱性をメッセージにできませんでした")

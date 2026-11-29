@@ -10,12 +10,12 @@ import (
 )
 
 // customtool.go のユーザー定義ツール CRUD・試験実行エンドポイントが writeErr で返す
-// 検証エラー応答を韓国語のまま保つ回帰防御テストである。韓国語の判定は F3a の
-// assertKoreanError（ハングルを含む・中国語の漢字 0）、応答本文の取り出しは task_categories テストの
+// 検証エラー応答を日本語のまま保つ回帰防御テストである。日本語の判定は F3a の
+// assertJapaneseError（日本語の文字を含み、ハングルと簡体字だけの字は 0）、応答本文の取り出しは task_categories テストの
 // decodeErrorField を再利用する（同じ package server）。エージェントが読む actool.Errorf のツール
 // 結果とツールスキーマの description は頭脳境界なので翻訳対象ではなく、このテストも触らない。
 
-// TestCustomToolErrorConstantsLocalized は、writeErr で出る定数 8 種がすべて韓国語であることを
+// TestCustomToolErrorConstantsLocalized は、writeErr で出る定数 8 種がすべて日本語であることを
 // 断言する。このうち二つ（errCustomToolKeyExists・errCustomToolEditCustomOnly）は、ハンドラーが先に
 // pg.GetTool（DB）を通らないと届かないので、下の実際の HTTP テストでは届かない。定数の断言で
 // ピンし、「どの分岐でこの定数が使われるか」はコード経路の追跡で確認した
@@ -31,7 +31,7 @@ func TestCustomToolErrorConstantsLocalized(t *testing.T) {
 		{"shellNoExec", errCustomToolShellNoExec},
 		{"unknownKindPrefix", errCustomToolUnknownKindPrefix},
 	} {
-		assertKoreanError(t, "customtool."+c.name, c.msg)
+		assertJapaneseError(t, "customtool."+c.name, c.msg)
 	}
 }
 
@@ -44,7 +44,7 @@ func newCustomToolServer() *Server {
 }
 
 // TestCustomToolCreateValidationLocalized は pgCreateCustomTool の入力検証 3 経路を
-// 実際の HTTP で動かし、応答本文が韓国語であることを確認する。三つの経路はすべて pg.GetTool（68 行）の前に
+// 実際の HTTP で動かし、応答本文が日本語であることを確認する。三つの経路はすべて pg.GetTool（68 行）の前に
 // 返る。
 func TestCustomToolCreateValidationLocalized(t *testing.T) {
 	cases := []struct {
@@ -67,13 +67,13 @@ func TestCustomToolCreateValidationLocalized(t *testing.T) {
 			if got != c.want {
 				t.Fatalf("応答本文が一致しません: got %q want %q", got, c.want)
 			}
-			assertKoreanError(t, "customtool.create."+c.name, got)
+			assertJapaneseError(t, "customtool.create."+c.name, got)
 		})
 	}
 }
 
 // TestCustomToolTestRunValidationLocalized は pgTestCustomTool の入力検証 3 経路を
-// 実際の HTTP で動かし、応答本文が韓国語であることを確認する。三つとも DB 呼び出しがない。
+// 実際の HTTP で動かし、応答本文が日本語であることを確認する。三つとも DB 呼び出しがない。
 func TestCustomToolTestRunValidationLocalized(t *testing.T) {
 	cases := []struct {
 		name, body, want string
@@ -96,7 +96,7 @@ func TestCustomToolTestRunValidationLocalized(t *testing.T) {
 				t.Fatalf("応答本文が一致しません: got %q want %q", got, c.want)
 			}
 			// unknown-kind は後ろに req.Kind（"bogus"）のラテン文字の尾が付くので、漢字 0 だけを確認する。
-			assertKoreanError(t, "customtool.test."+c.name, errCustomToolUnknownKindPrefix)
+			assertJapaneseError(t, "customtool.test."+c.name, errCustomToolUnknownKindPrefix)
 		})
 	}
 }

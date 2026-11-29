@@ -9,10 +9,10 @@ import (
 	"testing"
 )
 
-// task_metadata.go のタスクメタデータ更新 API のエラー応答を韓国語のまま維持する回帰防御
-// テストである。韓国語判定は F3a が作った assertKoreanError（ハングルを含み、中国語の漢字は 0）を再利用する。
+// task_metadata.go のタスクメタデータ更新 API のエラー応答を日本語のまま維持する回帰防御
+// テストである。日本語判定は F3a が作った assertJapaneseError（日本語の文字を含み、ハングルと簡体字だけの字は 0）を再利用する。
 
-// TestTaskMetadataErrorConstantsLocalized は、応答定数 4 種がすべて韓国語であることを断言する。
+// TestTaskMetadataErrorConstantsLocalized は、応答定数 4 種がすべて日本語であることを断言する。
 // どれか 1 つでも中国語に戻すと、このテストは失敗する。
 func TestTaskMetadataErrorConstantsLocalized(t *testing.T) {
 	cases := map[string]string{
@@ -22,7 +22,7 @@ func TestTaskMetadataErrorConstantsLocalized(t *testing.T) {
 		"errTaskMetaNameTooLongFmt":  fmt.Sprintf(errTaskMetaNameTooLongFmt, maxTaskNameRunes),
 	}
 	for label, msg := range cases {
-		assertKoreanError(t, label, msg)
+		assertJapaneseError(t, label, msg)
 	}
 }
 
@@ -73,7 +73,7 @@ func TestUpdateTaskMetadataResponsesLocalized(t *testing.T) {
 			if got := errBody(t, rec); got != c.want {
 				t.Fatalf("応答文言 = %q, 期待 = %q", got, c.want)
 			}
-			assertKoreanError(t, c.name, errBody(t, rec))
+			assertJapaneseError(t, c.name, errBody(t, rec))
 		})
 	}
 }

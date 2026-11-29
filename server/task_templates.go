@@ -16,7 +16,7 @@ import (
 const maxTaskTemplateRequestBytes = 512 << 10
 
 // タスクテンプレート API がユーザーに返す応答文言。識別子、JSON フィールド名、リクエスト本文の
-// キーは原文のままにし、人が読むメッセージだけを韓国語のままにする。
+// キーは原文のままにし、人が読むメッセージだけを日本語のままにする。
 var (
 	errTaskTemplateRequestTooLarge = locale.T("リクエスト本文が大きすぎます")
 	errTaskTemplateNameConflict    = locale.T("すでに存在するテンプレート名です")

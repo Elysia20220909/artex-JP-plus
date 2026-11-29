@@ -2,9 +2,9 @@ package server
 
 import "testing"
 
-// goals.go のタスク再開（admitPausedTask）の事前条件チェックのエラー文言を韓国語のまま保つ
-// 回帰防御テストである。韓国語の判定は F3a が作った assertKoreanError（ハングルを含む・中国語の
-// 漢字 0）を再利用する。二つの文言を返す admitTaskWhen（requirePaused=true）経路は
+// goals.go のタスク再開（admitPausedTask）の事前条件チェックのエラー文言を日本語のまま保つ
+// 回帰防御テストである。日本語の判定は F3a が作った assertJapaneseError（日本語の文字を含み、
+// ハングルと簡体字だけの字は 0）を再利用する。二つの文言を返す admitTaskWhen（requirePaused=true）経路は
 // s.concMu のロックのあと s.m.Task()・s.engine.IsDeleting()・beginTaskOperation() のエンジンゲートを
 // 通るので、DB・エンジンのないこのホストでは最後まで動かせず、定数そのものをピンする
 // （finding_retests・finding_traffic のゲート後の経路と同じやり方）。誰かがこのリテラルを
@@ -21,6 +21,6 @@ func TestGoalResumeErrorsLocalized(t *testing.T) {
 		{"resume_terminal", errGoalResumeTerminal},
 		{"resume_not_paused", errGoalResumeNotPaused},
 	} {
-		assertKoreanError(t, c.label, c.msg)
+		assertJapaneseError(t, c.label, c.msg)
 	}
 }

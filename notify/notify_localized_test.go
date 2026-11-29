@@ -11,27 +11,17 @@ import (
 // 翻訳したラベルが中国語に戻ると（回帰）、この判定が捉える。
 func hasHan(s string) bool { return localetest.ChineseLeak(s) }
 
-// hasHangul は文字列にハングル音節が一つでもあれば true を返す。
-func hasHangul(s string) bool {
-	for _, r := range s {
-		if r >= 0xAC00 && r <= 0xD7A3 {
-			return true
-		}
-	}
-	return false
-}
-
-// assertKorean はラベルがハングルを含み、中国語の漢字がないことを断定する。
-func assertKorean(t *testing.T, where, got string) {
+// assertJapanese はラベルが日本語の文字を含み、ハングルと簡体字だけの字がないことを断定する。
+func assertJapanese(t *testing.T, where, got string) {
 	t.Helper()
 	localetest.Assert(t, where, got)
 }
 
-// TestSeverityLabelLocalized はすべての深刻度 enum が韓国語ラベルになるかを検査する。
+// TestSeverityLabelLocalized はすべての深刻度 enum が日本語ラベルになるかを検査する。
 // ラベルはすべての通知チャネル（telegram・email・html・markdown・webhook・feishu・dingtalk・wecom）が
 // 共有するので、一つでも中国語に戻ると全チャネルのメッセージが混在する。
 func TestSeverityLabelLocalized(t *testing.T) {
-	// 中国語ラベル（严重/高危/中危/低危）→ 韓国語の四段階。ja は緊急/高/中/低。UI status.severity と揃える。
+	// 中国語ラベル（严重/高危/中危/低危）→ 日本語の四段階（緊急/高/中/低）。UI status.severity と揃える。
 	want := map[string]string{
 		"critical": locale.T("緊急"),
 		"high":     locale.T("高"),
@@ -40,7 +30,7 @@ func TestSeverityLabelLocalized(t *testing.T) {
 	}
 	for sev, label := range want {
 		got := SeverityLabel(sev)
-		assertKorean(t, "SeverityLabel("+sev+")", got)
+		assertJapanese(t, "SeverityLabel("+sev+")", got)
 		if !strings.Contains(got, label) {
 			t.Errorf("SeverityLabel(%q)=%q, %q を含むべきです", sev, got, label)
 		}
@@ -51,7 +41,7 @@ func TestSeverityLabelLocalized(t *testing.T) {
 	}
 }
 
-// TestStatusLabelLocalized は対応状態 9 種がすべて韓国語になるかを検査する。
+// TestStatusLabelLocalized は対応状態 9 種がすべて日本語になるかを検査する。
 // UI status.finding 名前空間（B4a）と同じ表記でなければ、状態変更の通知と画面が食い違う。
 func TestStatusLabelLocalized(t *testing.T) {
 	want := map[string]string{
@@ -67,7 +57,7 @@ func TestStatusLabelLocalized(t *testing.T) {
 	}
 	for status, label := range want {
 		got := StatusLabel(status)
-		assertKorean(t, "StatusLabel("+status+")", got)
+		assertJapanese(t, "StatusLabel("+status+")", got)
 		if got != label {
 			t.Errorf("StatusLabel(%q)=%q, %q を期待しました", status, got, label)
 		}
@@ -79,10 +69,10 @@ func TestStatusLabelLocalized(t *testing.T) {
 }
 
 // TestItemTitlePlaceholderLocalized は名前・種類がともに空の項目の代替題名が
-// 韓国語のプレースホルダ（名前のない脆弱性）かを検査する。空の題名は決して出さない。
+// 日本語のプレースホルダ（名前のない脆弱性）かを検査する。空の題名は決して出さない。
 func TestItemTitlePlaceholderLocalized(t *testing.T) {
 	got := Item{}.Title()
-	assertKorean(t, "Item{}.Title()", got)
+	assertJapanese(t, "Item{}.Title()", got)
 	// 名前があればその名前を、種類だけあれば種類を優先する（代替ロジックが回帰していないことの確認）。
 	if n := (Item{Name: "ログイン SQLi"}).Title(); n != "ログイン SQLi" {
 		t.Errorf("名前を優先するロジックが壊れています。受け取った値 %q", n)
@@ -92,14 +82,14 @@ func TestItemTitlePlaceholderLocalized(t *testing.T) {
 	}
 }
 
-// TestAssetLineLocalized は資産列挙の区切り・総数表記が韓国語/ASCII かを検査する。
+// TestAssetLineLocalized は資産列挙の区切り・総数表記が日本語/ASCII かを検査する。
 // 中国語の句読点（、）·等·个 が戻ると、通知本文に混在が生じる。
 func TestAssetLineLocalized(t *testing.T) {
 	// 上限以下: すべて列挙し、区切りは ASCII のカンマ。
 	if got := assetLine([]string{"a.example.com", "b.example.com"}, 3); got != "a.example.com, b.example.com" {
 		t.Errorf("区切りは ASCII のカンマであるべきです。受け取った値 %q", got)
 	}
-	// 上限超過: 先頭 limit 件 + 韓国語の「ほか N件」（N は全体の件数）。
+	// 上限超過: 先頭 limit 件 + 日本語の「ほか N件」（N は全体の件数）。
 	got := assetLine([]string{"a", "b", "c", "d", "e"}, 2)
 	if hasHan(got) {
 		t.Errorf("資産の列挙に簡体字が残っています: %q", got)

@@ -25,7 +25,7 @@ import (
 )
 
 // User-facing side-question (ちょっと質問) messages surfaced through the HTTP API and
-// the exchange status, localized to Korean (BRIEF のローカライズ方針). "Worker" and
+// the exchange status, localized to Japanese (BRIEF のローカライズ方針). "Worker" and
 // "メインエージェント"/"メイン対話" match the UI terms; "[btw]" log lines stay as-is.
 var (
 	sideErrCtxNotSaved        = locale.T("ちょっと質問のコンテキストがまだ保存されていません。もう一度お試しください。")

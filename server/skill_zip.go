@@ -20,7 +20,7 @@ import (
 // 方式に出会うと "zip: unsupported compression algorithm" を返す。圧縮プログラムは
 // 既定でない設定で別の方式をよく使うので（7-Zip の bzip2、WinZip の zstd）、ここで
 // 純粋な Go で展開できる 2 つを補う。本当に展開できない場合（Deflate64 / LZMA /
-// XZ / PPMd / 暗号化ファイル）は、展開する前に韓国語の案内を出し、下位のエラーをそのまま
+// XZ / PPMd / 暗号化ファイル）は、展開する前に日本語の案内を出し、下位のエラーをそのまま
 // ユーザーに渡さない。
 const (
 	zipMethodStore     = 0

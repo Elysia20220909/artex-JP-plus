@@ -11,7 +11,7 @@ import (
 )
 
 // goals_api.go が利用者へ返すエラー応答の文言。コマンドとリクエストのフィールド名（text・vulnclass・
-// gid）と enum は原文のままにし、人が読むメッセージだけを韓国語にする。英語の writeErr
+// gid）と enum は原文のままにし、人が読むメッセージだけを日本語にする。英語の writeErr
 // （task not found・invalid JSON・bad goal id）は F3b の中国語専用の範囲なので保つ。
 var (
 	errGoalTaskDeletingAdd    = locale.T("タスクを削除中のため、目標を追加できません")

@@ -9,7 +9,7 @@ import (
 )
 
 // TestChatMentionErrorsLocalized guards F3b chat_mentions.go: every user-facing
-// @メンション（引用） error response must be Korean (Hangul present, no Chinese Han). The
+// @メンション（引用） error response must be Japanese (Japanese script present, no Hangul, no simplified-Chinese-only character). The
 // wire token labels (chatMentionPattern·chatMentionKinds), the agent-input
 // snapshot header, and the truncation markers fed into that snapshot stay in the
 // original language by design and are intentionally not checked here.
@@ -22,14 +22,14 @@ func TestChatMentionErrorsLocalized(t *testing.T) {
 		"dataUnavail": errChatMentionDataUnavail,
 		"tooLarge":    errChatMentionTooLarge,
 	} {
-		assertKoreanError(t, label, msg)
+		assertJapaneseError(t, label, msg)
 	}
 
 	// parseChatMentions — a non-positive id inside a valid wire token.
 	if _, err := parseChatMentions("@[漏洞#0]"); err == nil {
 		t.Fatal("不正な引用 ID が通ってはいけません")
 	} else {
-		assertKoreanError(t, "parse.badID", err.Error())
+		assertJapaneseError(t, "parse.badID", err.Error())
 	}
 
 	// parseChatMentions — exceeding the per-message mention cap (11 distinct ids).
@@ -40,14 +40,14 @@ func TestChatMentionErrorsLocalized(t *testing.T) {
 	if _, err := parseChatMentions(b.String()); err == nil {
 		t.Fatal("引用の上限超過が通ってはいけません")
 	} else {
-		assertKoreanError(t, "parse.tooMany", err.Error())
+		assertJapaneseError(t, "parse.tooMany", err.Error())
 	}
 
 	// composeChatMentionMessage — a mention is present but the database is nil.
 	if _, err := composeChatMentionMessage(nil, "@[漏洞#1]"); err == nil {
 		t.Fatal("DB なしで引用の解決が通ってはいけません")
 	} else {
-		assertKoreanError(t, "compose.dataUnavail", err.Error())
+		assertJapaneseError(t, "compose.dataUnavail", err.Error())
 	}
 
 	// searchChatMentions — invalid kind and over-long query are rejected before
@@ -58,15 +58,15 @@ func TestChatMentionErrorsLocalized(t *testing.T) {
 		if w.Code != 400 {
 			t.Fatalf("検証失敗(400)を期待しましたが %d が返されました (%s)", w.Code, q)
 		}
-		assertKoreanError(t, "search."+q, decodeErrorField(t, w.Body.Bytes()))
+		assertJapaneseError(t, "search."+q, decodeErrorField(t, w.Body.Bytes()))
 	}
 
 	// The display label map mirrors the UI mention kinds, and the not-found
-	// template resolves to a fully Korean message for a known kind.
+	// template resolves to a fully Japanese message for a known kind.
 	for _, kind := range []string{"finding", "asset", "company", "endpoint", "ip", "app", "root_domain", "subdomain", "service"} {
 		if chatMentionKindLabel[kind] == "" {
 			t.Fatalf("種類ラベルが欠けています: %s", kind)
 		}
 	}
-	assertKoreanError(t, "notFound", fmt.Sprintf(errChatMentionNotFoundFmt, chatMentionKindLabel["finding"], 7))
+	assertJapaneseError(t, "notFound", fmt.Sprintf(errChatMentionNotFoundFmt, chatMentionKindLabel["finding"], 7))
 }

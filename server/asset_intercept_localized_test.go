@@ -3,10 +3,10 @@ package server
 import "testing"
 
 // asset_intercept.go・task_intercept.go の横取りルール検証器が返す、利用者に見える
-// エラー文言を韓国語のまま保つ回帰防御テストである。二つの検証器
+// エラー文言を日本語のまま保つ回帰防御テストである。二つの検証器
 // （validateAssetInterceptRuleReq・validateTaskInterceptRuleReq）は DB を使わない純粋
 // 関数なので、定数のピンに加えて実際のエラー経路を直接呼び、返る文言まで検証する。
-// 韓国語の判定は F3a が作った assertKoreanError（ハングルを含む・中国語の漢字 0）を再利用する。
+// 日本語の判定は F3a が作った assertJapaneseError（日本語の文字を含み、ハングルと簡体字だけの字は 0）を再利用する。
 // フィールド名と列挙値（pattern・exact_ip・cidr・kind・action・block・allow）はワイヤー識別子なので ASCII の
 // まま残り、漢字判定には掛からない。誰かが周りの説明を中国語に戻すと失敗する。
 func TestAssetInterceptErrorsLocalized(t *testing.T) {
@@ -18,7 +18,7 @@ func TestAssetInterceptErrorsLocalized(t *testing.T) {
 		{"bad_kind", errAssetInterceptInvalidKindFmt},
 		{"bad_action", errTaskInterceptInvalidAction},
 	} {
-		assertKoreanError(t, c.label, c.msg)
+		assertJapaneseError(t, c.label, c.msg)
 	}
 
 	// 実際の経路: validateAssetInterceptRuleReq の四つの拒否分岐
@@ -36,7 +36,7 @@ func TestAssetInterceptErrorsLocalized(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s: エラーがありません(検証を通過しました)", c.label)
 		}
-		assertKoreanError(t, c.label, err.Error())
+		assertJapaneseError(t, c.label, err.Error())
 	}
 
 	// 有効な入力は拒否されない
@@ -50,7 +50,7 @@ func TestAssetInterceptErrorsLocalized(t *testing.T) {
 	if err := validateTaskInterceptRuleReq(&badAction); err == nil {
 		t.Fatalf("bad_action_path: エラーがありません(検証を通過しました)")
 	} else {
-		assertKoreanError(t, "bad_action_path", err.Error())
+		assertJapaneseError(t, "bad_action_path", err.Error())
 	}
 
 	// action が空なら block を既定値として正規化され、通る

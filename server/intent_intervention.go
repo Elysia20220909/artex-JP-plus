@@ -14,7 +14,7 @@ import (
 const maxWorkerMessageBytes = 64 << 10
 
 // Worker 介入（人が書いたメッセージを一時停止中の Worker 意図へ注入する）API の、利用者に見える
-// エラー応答の文言である。韓国語 UI でトーストにそのまま出るので韓国語のままにする。Worker は
+// エラー応答の文言である。日本語 UI でトーストにそのまま出るので日本語のままにする。Worker は
 // エンジンの役割名なのでローマ字を維持し（用語集）、request_id はリクエストのフィールド名なので原文を保つ。
 var (
 	errIntentRequestTooLarge   = locale.T("リクエスト本文が大きすぎます")

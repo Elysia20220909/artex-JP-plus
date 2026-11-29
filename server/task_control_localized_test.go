@@ -12,11 +12,11 @@ import (
 	"github.com/Autumn-27/artex/db"
 )
 
-// task_control.go のタスク・意図の制御 API エラー応答を韓国語のまま維持する回帰防御テストである。
-// 韓国語判定は F3a の assertKoreanError（ハングルを含み、中国語の漢字は 0）を、応答本文の抽出は
+// task_control.go のタスク・意図の制御 API エラー応答を日本語のまま維持する回帰防御テストである。
+// 日本語判定は F3a の assertJapaneseError（日本語の文字を含み、ハングルと簡体字だけの字は 0）を、応答本文の抽出は
 // task_categories テストの decodeErrorField を再利用する（同じ package server）。
 
-// TestTaskControlErrorConstantsLocalized は、制御応答の定数 10 種がすべて韓国語であることを
+// TestTaskControlErrorConstantsLocalized は、制御応答の定数 10 種がすべて日本語であることを
 // 断言する。意図の制御経路（applyIntentControl）は最初の行で t.Store.GetNode（DB）を通らなければ
 // 到達しないので、DB のないこのホストでは最後まで駆動できず、その 6 種は定数そのものを断言する
 // （intent_intervention・goals_api の先例）。タスク制御・バッチ経路は、下の 2 つのテストが実際の
@@ -35,7 +35,7 @@ func TestTaskControlErrorConstantsLocalized(t *testing.T) {
 		"intent_reason_required": errIntentCtrlReasonRequired,
 	}
 	for label, msg := range cases {
-		assertKoreanError(t, label, msg)
+		assertJapaneseError(t, label, msg)
 	}
 }
 
@@ -83,7 +83,7 @@ func TestTaskControlApplyResponsesLocalized(t *testing.T) {
 			if err.Error() != c.want {
 				t.Fatalf("返されたエラー = %q, 期待 = %q", err.Error(), c.want)
 			}
-			assertKoreanError(t, c.name, err.Error())
+			assertJapaneseError(t, c.name, err.Error())
 		})
 	}
 }
@@ -111,7 +111,7 @@ func TestControlTasksBatchResponsesLocalized(t *testing.T) {
 		if !strings.Contains(got, "100") {
 			t.Fatalf("上限 100 が文言に反映されていません: %q", got)
 		}
-		assertKoreanError(t, "size-error", got)
+		assertJapaneseError(t, "size-error", got)
 	})
 
 	t.Run("item-error-surfaces", func(t *testing.T) {
@@ -140,11 +140,11 @@ func TestControlTasksBatchResponsesLocalized(t *testing.T) {
 		if out.Items[0].OK || out.Items[0].Error != errTaskCtrlTerminalPause {
 			t.Fatalf("items[0] = %+v, error の期待 = %q", out.Items[0], errTaskCtrlTerminalPause)
 		}
-		assertKoreanError(t, "item-error", out.Items[0].Error)
+		assertJapaneseError(t, "item-error", out.Items[0].Error)
 	})
 }
 
-// TestIntentStateConflictWrapsSentinel は、意図の状態衝突の文言が韓国語でありながら %w で
+// TestIntentStateConflictWrapsSentinel は、意図の状態衝突の文言が日本語でありながら %w で
 // db.ErrIntentStateConflict をそのまま包み、errors.Is の識別が壊れないことを確認する。
 // enum 値 paused は原文のまま保持されなければならない。
 func TestIntentStateConflictWrapsSentinel(t *testing.T) {
@@ -155,5 +155,5 @@ func TestIntentStateConflictWrapsSentinel(t *testing.T) {
 	if !strings.Contains(err.Error(), "paused") {
 		t.Fatalf("enum paused が文言に残っていません: %q", err.Error())
 	}
-	assertKoreanError(t, "state-conflict", err.Error())
+	assertJapaneseError(t, "state-conflict", err.Error())
 }

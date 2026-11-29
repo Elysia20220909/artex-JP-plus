@@ -65,7 +65,7 @@ func validSkillName(name string) bool {
 // lowercase letters / digits / underscores.
 var reAgentKey = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 
-// F3b: ユーザー（管理コンソール UI）に writeErr/writeJSON で出る応答文言だけを韓国語にまとめる。
+// F3b: ユーザー（管理コンソール UI）に writeErr/writeJSON で出る応答文言だけを日本語にまとめる。
 // 頭脳の 段[A]・エージェントのツール説明・ログ（log.Printf）・コードコメントは BRIEF の方針どおり原文を保持し、
 // 識別子・フィールド名（key・llm_profile_id・file・SKILL.md・name）・enum・%s/%d・err.Error() も原文のままにする。
 var (

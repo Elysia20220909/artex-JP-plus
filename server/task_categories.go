@@ -16,7 +16,7 @@ import (
 const maxTaskCategoryRequestBytes = 16 << 10
 
 // タスク分類 API がユーザーに返すエラー応答文言。コマンド・フィールド名（task_ids・
-// category_id・id）・enum は原文のままにし、人が読むメッセージだけを韓国語のままにする。
+// category_id・id）・enum は原文のままにし、人が読むメッセージだけを日本語のままにする。
 var (
 	errTaskCatRequestTooLarge = locale.T("リクエスト本文が大きすぎます")
 	errTaskCatNameEmpty       = locale.T("分類名は空にできません")
