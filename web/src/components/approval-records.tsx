@@ -355,6 +355,10 @@ export function ApprovalDetail({
   if (source(row) === "model") initialLabel = t("modelInitial");
   if (source(row) === "policy") initialLabel = t("policyInitial");
   if (audit?.model_fallback) initialLabel = t("modelFallback");
+  // モデルのレビュー入力がない理由。固定の決まりによる承認は、モデルに渡していない。
+  let modelInputNote = t("noModelInputNote");
+  if (source(row) === "policy") modelInputNote = t("policyNoModelInputNote");
+  if (audit?.model_input_digest) modelInputNote = t("digestOnlyNote");
   const agentName = current.agent_name || current.conv_agent_key || t("agentFallback");
 
   return (
@@ -456,9 +460,7 @@ export function ApprovalDetail({
                 <ModelReviewContext input={audit.model_input} />
               ) : (
                 <Alert>
-                  <AlertDescription>
-                    {audit.model_input_digest ? t("digestOnlyNote") : t("noModelInputNote")}
-                  </AlertDescription>
+                  <AlertDescription>{modelInputNote}</AlertDescription>
                 </Alert>
               )}
               {audit.user_message || audit.context?.length ? (
