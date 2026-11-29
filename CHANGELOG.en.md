@@ -8,6 +8,13 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Major updates of `web` dependencies, and a corrected `minimatch` pin
+
+- `@hookform/resolvers` is now 6.0.2, `@tanstack/react-table` 9.3.1 and `lint-staged` 17.6.0. Nothing under `web/src` imports the first two. `lint-staged` 17 needs Node 22.22.1 or later (this matters only for development setups that use the pre-commit hook).
+- **The `minimatch` pin moves from 11.0.9 to 11.0.8.** When 11.0.9 was added it had been published for 12 days. This repository does not take versions published less than 14 days ago (`.github/dependabot.yml`). 11.0.8 also contains the fix for the denial-of-service problem (GHSA-g3hv-75wg-m249).
+- The transitive dependencies that come in with these updates are also limited to versions published at least 14 days ago (`tinyexec` 1.3.1, `@tanstack/store` 0.11.2 and others).
+- Dependabot no longer proposes major updates of `@types/node`. The type definitions follow the major version of the Node in use (22).
+
 ### README screenshots re-captured from the current Japanese UI
 
 - **The three "Screenshots" images in `README.md` and `README.en.md` (assessment status, findings, chat) are re-captured from the current Japanese UI.** They used to be captures of the former Korean UI, with a note saying they had not been re-rendered.
