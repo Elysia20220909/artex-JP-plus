@@ -66,13 +66,27 @@ func checkJudgmentProfile(t *testing.T, stream bool) {
 		t.Fatal(err)
 	}
 	defer m.pg.DeleteProfile(id)
-	s := &Server{m: m}
+	s := &Server{m: m, jwtKey: []byte("judgment-test-only-signing-key")}
+	token, err := signJWT(s.jwtKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := s.Handler()
+	path := "/api/llm/profiles/" + strconv.FormatInt(id, 10) + "/judgment"
 	call := func(method, key string) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(method, "/", strings.NewReader(fmt.Sprintf(`{"request_id":%q}`, key)))
-		req.SetPathValue("id", strconv.FormatInt(id, 10))
+		req := httptest.NewRequest(method, path, strings.NewReader(fmt.Sprintf(`{"request_id":%q}`, key)))
+		req.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
-		s.profileJudgment(w, req)
+		handler.ServeHTTP(w, req)
 		return w
+	}
+	readKey := uuid.NewString()
+	if w := call(http.MethodHead, readKey); w.Code != http.StatusOK {
+		t.Fatalf("HEAD returned %d", w.Code)
+	}
+	prior, err := m.pg.JudgmentByRequest(t.Context(), id, readKey)
+	if err != nil || prior != nil || calls.Load() != 0 {
+		t.Fatalf("HEAD must only read: reserved=%t, calls=%d, err=%v", prior != nil, calls.Load(), err)
 	}
 	key := uuid.NewString()
 	for i, method := range []string{"POST", "POST", "GET"} {

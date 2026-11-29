@@ -27,7 +27,8 @@ func (s *Server) profileJudgment(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "invalid profile id")
 		return
 	}
-	if r.Method == http.MethodGet {
+	// ServeMux also dispatches HEAD to the GET route. Only POST starts an exam.
+	if r.Method != http.MethodPost {
 		result, err := s.m.pg.LatestJudgment(r.Context(), id)
 		if err != nil {
 			writeErr(w, 500, "試験結果を取得できません")
