@@ -186,6 +186,90 @@ func TestSOCKSRefusesTheServersOwnAddressesWithARunner(t *testing.T) {
 	}
 }
 
+// stubServerNetworks stands in for the networks the server's interfaces are on, for one test.
+func stubServerNetworks(t *testing.T, nets func() ([]*net.IPNet, error)) {
+	t.Helper()
+	saved := serverNetworks
+	serverNetworks = nets
+	t.Cleanup(func() { serverNetworks = saved })
+}
+
+// With a runner, the networks the server is on (the control network with postgres and the
+// server itself, and any other network attached to it) are never a target, even when an allow
+// rule covers the address. Addresses outside them are still dialed.
+func TestSOCKSRefusesTheServersNetworksEvenWhenAllowed(t *testing.T) {
+	const inside, outside = "10.99.0.5", "10.100.0.5"
+	f := newSOCKSFixture(t, inside, outside)
+	_, sandbox, _ := net.ParseCIDR("172.31.255.0/24")
+	f.tr.SetSandboxNet(sandbox)
+	_, control, _ := net.ParseCIDR("10.99.0.0/16")
+	stubServerNetworks(t, func() ([]*net.IPNet, error) { return []*net.IPNet{control, sandbox}, nil })
+	if ip, err := f.tr.socksTarget(7, inside); err == nil {
+		t.Errorf("%s is on the server's control network, but the gate would dial %v", inside, ip)
+	}
+	if ip, err := f.tr.socksTarget(7, outside); err != nil || !ip.Equal(net.ParseIP(outside)) {
+		t.Errorf("%s (allowed, outside the server's networks): %v, %v; want it dialed", outside, ip, err)
+	}
+}
+
+// When the server cannot tell which networks it is on, the gate connects to nothing.
+func TestSOCKSRefusesWhenTheServersNetworksAreUnknown(t *testing.T) {
+	const target = "10.100.0.5"
+	f := newSOCKSFixture(t, target)
+	_, sandbox, _ := net.ParseCIDR("172.31.255.0/24")
+	f.tr.SetSandboxNet(sandbox)
+	stubServerNetworks(t, func() ([]*net.IPNet, error) { return nil, errors.New("no interfaces") })
+	if ip, err := f.tr.socksTarget(7, target); err == nil {
+		t.Errorf("the server's networks are unknown, but the gate would dial %v", ip)
+	}
+}
+
+// The same through the gate, with this machine's real interfaces: a service listening on the
+// server's own non-loopback address (as postgres does on the control network) is not reached,
+// although the task's rules allow that address.
+func TestSOCKSDoesNotReachAServiceOnTheServersNetwork(t *testing.T) {
+	var ip net.IP
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.To4() != nil && n.IP.IsGlobalUnicast() {
+			ip = n.IP
+			break
+		}
+	}
+	if ip == nil {
+		t.Skip("this machine has no non-loopback IPv4 address to listen on")
+	}
+	svc, err := net.Listen("tcp", net.JoinHostPort(ip.String(), "0"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { svc.Close() })
+	var hits atomic.Int32
+	go func() {
+		for {
+			c, err := svc.Accept()
+			if err != nil {
+				return
+			}
+			hits.Add(1)
+			go func() { defer c.Close(); io.Copy(c, c) }()
+		}
+	}()
+
+	f := newSOCKSFixture(t, ip.String())
+	_, sandbox, _ := net.ParseCIDR("172.31.255.0/24")
+	f.tr.SetSandboxNet(sandbox)
+	if f.echo(t, &proxy.Auth{User: f.user, Password: f.secret}, svc.Addr().String()) {
+		t.Errorf("connected to %s, a service on the server's own network", svc.Addr())
+	}
+	if hits.Load() != 0 {
+		t.Error("the service on the server's own network was reached")
+	}
+}
+
 // The gate dials targets itself. While a global egress proxy is set it would go around that
 // proxy, so it connects to nothing.
 func TestSOCKSRefusesWhileAnEgressProxyIsSet(t *testing.T) {

@@ -37,6 +37,26 @@ const (
 	socksBadAddressType = 8
 )
 
+// serverNetworks lists the networks this process's interfaces are on. With a runner these are
+// the control network (postgres, the server itself, the Docker host's gateway), the runner's
+// network, and any network attached later. It is a variable so tests can stand in for the
+// container's interfaces.
+var serverNetworks = interfaceNetworks
+
+func interfaceNetworks() ([]*net.IPNet, error) {
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil, err
+	}
+	var nets []*net.IPNet
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok {
+			nets = append(nets, n)
+		}
+	}
+	return nets, nil
+}
+
 // ServeSOCKS serves the gate on ln until ln is closed.
 func (t *Traffic) ServeSOCKS(ln net.Listener) error {
 	for {
