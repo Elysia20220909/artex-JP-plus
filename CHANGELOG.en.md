@@ -8,6 +8,11 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Instructions for coding agents
+
+- **`AGENTS.md` (read by Codex) and `CLAUDE.md` (read by Claude Code) are added.** They hold the design and testing policy for coding agents that change this repository. `AGENTS.md` is the source, and `CLAUDE.md` is a copy of the same text.
+- They are separate from the reasoning prompts of the product's own agents (`agent/`). The existing `CONTRIBUTING.md`, `SECURITY.md`, `MAINTAINING.md` and `docs/whitehat-policy.md` are unchanged and take precedence where they differ.
+
 ### CI runs the `scripts/` and `lab/` tests on every pull request
 
 - **CI has a new `scripts` job.** It runs `scripts/tests` (46 tests), `scripts/practice-audit-proxy.test.mjs` (11 tests), `lab/attack-range/tests` (103 tests) and the `lab/purple` tests (53 tests).
