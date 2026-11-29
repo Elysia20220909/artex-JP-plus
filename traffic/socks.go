@@ -22,6 +22,10 @@ import (
 // connected without one. What passes is logged, not recorded: the traffic store holds HTTP
 // exchanges.
 
+type pendingDial struct{ cancel context.CancelFunc }
+
+func (d *pendingDial) Close() error { d.cancel(); return nil }
+
 const socksTimeout = 10 * time.Second // for the handshake, and for reaching the target
 
 // SOCKS5 reply codes (RFC 1928, section 6).
@@ -118,12 +122,34 @@ func (t *Traffic) serveSOCKS(c net.Conn) {
 		return
 	}
 	// The address that was judged is the one dialed: the name is not resolved a second time.
-	up, err := net.DialTimeout("tcp", net.JoinHostPort(ip.String(), port), socksTimeout)
+	ctx, cancel := context.WithTimeout(context.Background(), socksTimeout)
+	defer cancel()
+	if t.containment != nil {
+		dial := &pendingDial{cancel}
+		if err := t.containment.Admit(taskID, dial); err != nil {
+			reply(socksNotAllowed)
+			return
+		}
+		defer t.containment.Forget(dial)
+	}
+	up, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(ip.String(), port))
 	if err != nil {
 		reply(socksRefused)
 		return
 	}
 	defer up.Close()
+	if t.containment != nil {
+		if err := t.containment.Admit(taskID, c); err != nil {
+			reply(socksNotAllowed)
+			return
+		}
+		defer t.containment.Forget(c)
+		if err := t.containment.Admit(taskID, up); err != nil {
+			reply(socksNotAllowed)
+			return
+		}
+		defer t.containment.Forget(up)
+	}
 	log.Printf("[traffic] SOCKS5: タスク %d を %s（%s）へつなぎました", taskID, net.JoinHostPort(host, port), ip)
 	reply(socksOK)
 	c.SetDeadline(time.Time{})
@@ -136,10 +162,10 @@ func (t *Traffic) socksTarget(taskID int64, host string) (net.IP, error) {
 	if torpolicy.HostIsOnion(host) {
 		return nil, errors.New("Tor の隠しサービス（.onion）にはつなぎません")
 	}
-	if t.connectGate == nil {
+	if t.connectGate == nil && t.taskGate == nil {
 		return nil, errors.New("接続先を判定する仕組みが設定されていません")
 	}
-	if err := t.connectGate(taskID, host); err != nil {
+	if err := t.checkTask(taskID, host, "socks5"); err != nil {
 		return nil, err
 	}
 	// shortcut: no dialing through the global egress proxy; while one is set nothing is

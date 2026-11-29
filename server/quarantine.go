@@ -7,6 +7,7 @@ import (
 	"strconv"
 
 	"github.com/Autumn-27/artex/agent"
+	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/locale"
 )
 
@@ -22,8 +23,15 @@ var (
 // quarantineTask stops t. It is what the task's guard calls for a forbidden call
 // (Manager.SetOnForbidden), from inside the agent's own run.
 func (s *Server) quarantineTask(t *Task, tool, reason string) {
+	t.quarantineMu.Lock()
+	defer t.quarantineMu.Unlock()
 	if !t.quarantined.CompareAndSwap(nil, &reason) {
 		return // already quarantined; the first reason stays
+	}
+	if s.m.containment != nil {
+		if id, err := strconv.ParseInt(t.ID, 10, 64); err == nil {
+			s.m.containment.Hold(id)
+		}
 	}
 	// Stop the run first. From here the task cannot run again, whatever fails below.
 	s.engine.Pause(t.ID, agent.AbortQuarantined)
@@ -33,6 +41,10 @@ func (s *Server) quarantineTask(t *Task, tool, reason string) {
 	} else if err := s.m.PG().SetTaskQuarantine(id, tool, reason); err != nil {
 		log.Printf(locale.T("[quarantine] タスク #%s の隔離を保存できません。再起動すると隔離が外れます: %v"), t.ID, err)
 	}
+	if id, err := strconv.ParseInt(t.ID, 10, 64); err == nil && s.m.containment != nil {
+		s.m.recordContainment(id, "quarantine", tool, "タスクを隔離しました", "quarantined")
+	}
+	s.engine.emitActivity(t, db.Activity{Kind: "task_quarantined", Summary: "タスクを隔離しました", Tool: tool})
 	// The stored pause shows the task as stopped and frees its slot. A task that is already
 	// paused or finished needs neither.
 	if _, err := s.applyTaskControlWithCause(t, "pause", agent.AbortQuarantined); err != nil {
@@ -43,6 +55,8 @@ func (s *Server) quarantineTask(t *Task, tool, reason string) {
 // releaseTask lifts the quarantine and lets the task run again. Only a person's request
 // reaches it (releaseQuarantine); no agent tool does.
 func (s *Server) releaseTask(t *Task) error {
+	t.quarantineMu.Lock()
+	defer t.quarantineMu.Unlock()
 	if _, ok := t.QuarantineReason(); !ok {
 		return errors.New(errTaskNotQuarantined)
 	}
@@ -52,6 +66,9 @@ func (s *Server) releaseTask(t *Task) error {
 	}
 	if err := s.m.PG().ClearTaskQuarantine(id); err != nil {
 		return err // still quarantined: a release that is not stored would come back at restart
+	}
+	if s.m.containment != nil {
+		s.m.containment.Release(id)
 	}
 	t.quarantined.Store(nil)
 	log.Printf(locale.T("[quarantine] タスク #%s の隔離を解除しました"), t.ID)

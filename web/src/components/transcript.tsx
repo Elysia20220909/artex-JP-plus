@@ -75,6 +75,7 @@ function useInView(rootMargin = "400px"): [React.RefObject<HTMLDivElement | null
 // a run of consecutive conversational steps (text/thinking/result) from the same
 // agent is one "message".
 type Group =
+  | { type: "quarantine"; key: number; summary: string }
   | { type: "user"; key: number; step: Activity; intent?: boolean }
   | { type: "answer"; key: number; step: Activity }
   | { type: "round"; key: number; label: string }
@@ -103,6 +104,10 @@ function groupSteps(steps: Activity[], chat: boolean): Group[] {
     }
     // In a chat (main agent) the assistant's text/result IS the answer — render it
     // full (markdown), never collapsed. thinking still folds into a compact block.
+    if (s.kind === "task_quarantined") {
+      out.push({ type: "quarantine", key: s.seq, summary: s.summary });
+      continue;
+    }
     if (s.kind === "result" || (chat && s.kind === "text")) {
       out.push({ type: "answer", key: s.seq, step: s });
       continue;
@@ -725,6 +730,8 @@ function ExecView({
             {g.label || t("newRound")}
             <span className="h-px flex-1 bg-border" />
           </div>
+        ) : g.type === "quarantine" ? (
+          <p role="status" key={"q" + g.key} className="my-2 text-sm text-destructive">{g.summary}</p>
         ) : g.type === "user" ? (
           <UserRow key={"u" + g.key} step={g.step} intent={g.intent} getDetail={getDetail} />
         ) : g.type === "answer" ? (

@@ -281,7 +281,7 @@ func (s *AssetStore) CheckConnect(taskID int64, host string) error {
 		return err
 	}
 	if d := EvaluateConnectGate(blockRules, allowRules, owned, host); !d.Allowed {
-		return errors.New(d.Reason)
+		return &ScopeDenial{Reason: d.Reason}
 	}
 	return nil
 }

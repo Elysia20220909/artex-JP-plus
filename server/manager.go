@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/agent"
+	"github.com/Autumn-27/artex/containment"
 	pgdb "github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/enrich"
 	"github.com/Autumn-27/artex/guard"
@@ -31,6 +32,7 @@ import (
 // sharing the process-wide asset store. ID is the PG task id as a string; ExpID
 // is the exploration the task owns.
 type Task struct {
+	quarantineMu sync.Mutex
 	ID           string `json:"id"`
 	ExpID        int64  `json:"exploration_id"`
 	Name         string `json:"name"` // 可选任务名称;空=未命名
@@ -229,6 +231,8 @@ type Manager struct {
 	traffic     *traffic.Traffic       // process-wide recording proxy (may be nil)
 	enrich      *enrich.Engine         // engine-side asset auto-completion (DNS/HTTP)
 	interceptor *intercept.Interceptor // user-configured tool-call interception rules
+	containment *containment.Policy
+	forbiddenMu sync.RWMutex
 	onForbidden func(t *Task, tool, reason string)
 
 	companyMu sync.Mutex // serializes task/company-scope commits with live handle registration
@@ -390,6 +394,14 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 		log.Printf("[llmusage] create table: %v", err)
 	}
 	m := &Manager{dir: dir, pg: pg, assets: pg.Assets(), tasks: map[string]*Task{}, interceptor: intercept.New(pg)}
+	if !DefenseOnly {
+		limits, err := containment.FromEnv(os.Getenv)
+		if err != nil {
+			pg.Close()
+			return nil, err
+		}
+		m.containment = containment.New(limits, time.Now)
+	}
 	if proxyAddr != "" {
 		tr, err := traffic.Open(filepath.Join(dir, "traffic"), proxyAddr)
 		if err != nil {
@@ -420,6 +432,9 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 		if tr != nil {
 			m.traffic = tr
 			tr.SetConnectGate(pg.Assets().CheckConnect) // task traffic may reach only what the task's allow rules allow
+			if m.containment != nil {
+				tr.SetContainment(m.containment, m.checkTaskEgress)
+			}
 			tr.SetSandboxNet(SandboxNet)
 			if SocksAddr != "" {
 				ln, err := net.Listen("tcp", SocksAddr)
@@ -959,14 +974,24 @@ func (t *Task) QuarantineReason() (string, bool) {
 
 // SetOnForbidden registers what follows a forbidden call by an agent of a task (see
 // guard.SetOnForbidden). Set it before any task runs.
-func (m *Manager) SetOnForbidden(fn func(t *Task, tool, reason string)) { m.onForbidden = fn }
+func (m *Manager) SetOnForbidden(fn func(t *Task, tool, reason string)) {
+	m.forbiddenMu.Lock()
+	m.onForbidden = fn
+	m.forbiddenMu.Unlock()
+}
 
 // watch connects a new task handle's guard to SetOnForbidden.
 func (m *Manager) watch(t *Task) *Task {
+	if m.containment != nil {
+		t.Guard.SetOnJudgeDenial(func(tool string) {
+			id, err := strconv.ParseInt(t.ID, 10, 64)
+			if err == nil {
+				m.noteDenial(id, "guard", tool, "モデル判定による拒否")
+			}
+		})
+	}
 	t.Guard.SetOnForbidden(func(tool, reason string) {
-		if m.onForbidden != nil {
-			m.onForbidden(t, tool, reason)
-		}
+		m.notifyForbidden(t, tool, reason)
 	})
 	return t
 }

@@ -701,6 +701,14 @@ CREATE TABLE IF NOT EXISTS task_quarantines (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE IF NOT EXISTS task_containment_events (
+    id BIGSERIAL PRIMARY KEY,
+    task_id BIGINT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    kind TEXT NOT NULL, target TEXT NOT NULL, reason TEXT NOT NULL, stage TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS task_containment_recent ON task_containment_events(task_id, id DESC);
+
 -- Ordered task-level LLM failover chain. A quota-exhausted entry is skipped
 -- until the user saves/resets the chain, which clears all failure state.
 CREATE TABLE IF NOT EXISTS task_llm_profiles (
