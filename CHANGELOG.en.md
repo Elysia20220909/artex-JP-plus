@@ -15,6 +15,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - The transitive dependencies that come in with these updates are also limited to versions published at least 14 days ago (`tinyexec` 1.3.1, `@tanstack/store` 0.11.2 and others).
 - Dependabot no longer proposes major updates of `@types/node`. The type definitions follow the major version of the Node in use (22).
 
+### The Closed-loop page opens in the mock preview of the default build
+
+- **In the mock preview of the default (defense-only) build, the Closed-loop page showed "This page couldn't load".** The mock answered the list of evaluation records with an empty array, not the shape the page reads (`{ iterations: [] }`). In the build that includes attack simulation, the same page crashed when its "log rule evaluation" tab was opened.
+- The lists of evaluation records, improvement cycles and investigation cases now come back as empty data in the shape the pages read.
 ### `web` dependencies updated
 
 - `postcss` is now 8.5.31 and `nanoid` 3.3.20 (both pinned through `overrides` in `package.json`).
