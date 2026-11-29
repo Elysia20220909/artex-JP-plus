@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 
 import { ArchiveIcon, ArrowLeftIcon, BrainIcon, CheckIcon, CircleAlertIcon, PauseIcon, PlayIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { TaskContainment } from "./containment";
 import { toast } from "sonner";
 
 import { StatusBadge } from "@/components/status-badge";
@@ -438,6 +439,7 @@ function TaskDetailInner() {
             {t("control.quarantined", { reason: task.quarantine_reason ?? "" })}
           </p>
         )}
+        <TaskContainment id={task.id} />
         {/* Tabs */}
         <div className="no-scrollbar min-w-0 overflow-x-auto">
           <TabsList variant="default" className="min-w-max">

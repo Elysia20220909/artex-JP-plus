@@ -38,18 +38,21 @@ type AuditEntry struct {
 
 // Guard enforces the side-effect policy via agent-core hooks.
 type Guard struct {
-	mu          sync.Mutex
-	audit       []AuditEntry
-	attrib      map[string]int // failure attribution counts (Observer / G5)
-	reg         *hook.Registry
-	interceptor *intercept.Interceptor // optional; nil disables user-configured rules
-	onForbidden func(tool, reason string)
+	mu            sync.Mutex
+	audit         []AuditEntry
+	attrib        map[string]int // failure attribution counts (Observer / G5)
+	reg           *hook.Registry
+	interceptor   *intercept.Interceptor // optional; nil disables user-configured rules
+	onJudgeDenial func(tool string)
+	onForbidden   func(tool, reason string)
 }
 
 // SetOnForbidden registers what follows a call refused by the fixed floor (Tor) or by a deny
 // rule a person wrote: the owner of the guard quarantines its task (RFC 0005). A refusal by
 // the LLM judge, or by a person asked for approval, is not reported here. Set before use.
 func (g *Guard) SetOnForbidden(fn func(tool, reason string)) { g.onForbidden = fn }
+
+func (g *Guard) SetOnJudgeDenial(fn func(string)) { g.onJudgeDenial = fn }
 
 func (g *Guard) forbidden(tool, reason string) {
 	if g.onForbidden != nil {
@@ -216,6 +219,8 @@ func (g *Guard) act(ctx context.Context, ev hook.Event, dec intercept.Decision, 
 		g.interceptor.Log(ctx, intercept.ConvIDFromContext(ctx), dec, ev.ToolName, ev.Input, "denied")
 		if matched { // a rule, not the judge
 			g.forbidden(ev.ToolName, dec.Message)
+		} else if g.onJudgeDenial != nil {
+			g.onJudgeDenial(ev.ToolName)
 		}
 		return g.block(ev.ToolName, systemBlockMessage(dec.Message), "")
 	case "allow":
