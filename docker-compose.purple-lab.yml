@@ -41,7 +41,7 @@ services:
     restart: unless-stopped
 
   splunk:
-    image: splunk/splunk:10.4.3@sha256:cc3a3efe2509fa31f67d4aa20dde7118886babf9a0930f197ef996d513c44834
+    image: splunk/splunk:10.6.1.1@sha256:2a7cf9d2e8a2226773a9fac95b5e0e2cc8752496abfb134a21bdf8f67c9ee44d
     platform: linux/amd64
     hostname: purple-lab-splunk
     environment:
