@@ -102,7 +102,7 @@ func (t *Traffic) authorize(res http.ResponseWriter, req *http.Request) (bool, e
 	if err := t.checkTask(taskID, host, "http"); err != nil {
 		return refuse(err.Error())
 	}
-	if err := t.bindHTTP(taskID, req.RemoteAddr); err != nil {
+	if err := t.bindHTTP(taskID, req); err != nil {
 		return refuse(err.Error())
 	}
 	return true, nil

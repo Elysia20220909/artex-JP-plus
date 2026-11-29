@@ -210,6 +210,14 @@ func (g *Guard) applyIntercept(ctx context.Context, ev hook.Event) hook.Result {
 	return g.act(ctx, ev, dec, matched)
 }
 
+func (g *Guard) reportDenied(tool string, dec intercept.Decision, matched bool) {
+	if matched {
+		g.forbidden(tool, dec.Message)
+	} else if !dec.ModelFallback && g.onJudgeDenial != nil {
+		g.onJudgeDenial(tool)
+	}
+}
+
 // act carries out a decision: deny blocks, allow is recorded, ask waits for a person.
 // matched is true when a rule a person wrote made the decision (not the judge).
 func (g *Guard) act(ctx context.Context, ev hook.Event, dec intercept.Decision, matched bool) hook.Result {
@@ -217,11 +225,7 @@ func (g *Guard) act(ctx context.Context, ev hook.Event, dec intercept.Decision, 
 	case "deny":
 		// 观测:deny 命中不阻塞审批,直接记一条 denied（历史/任务拦截页可见）。
 		g.interceptor.Log(ctx, intercept.ConvIDFromContext(ctx), dec, ev.ToolName, ev.Input, "denied")
-		if matched { // a rule, not the judge
-			g.forbidden(ev.ToolName, dec.Message)
-		} else if g.onJudgeDenial != nil {
-			g.onJudgeDenial(ev.ToolName)
-		}
+		g.reportDenied(ev.ToolName, dec, matched)
 		return g.block(ev.ToolName, systemBlockMessage(dec.Message), "")
 	case "allow":
 		// Record explicit rule and model approvals so review details remain auditable.

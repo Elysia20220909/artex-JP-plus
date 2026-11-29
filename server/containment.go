@@ -6,16 +6,43 @@ import (
 	"github.com/Autumn-27/artex/db"
 	"log"
 	"net/http"
+	"net/netip"
 	"strconv"
+	"strings"
 )
 
+func auditTarget(kind, target string) string {
+	if kind != "http" && kind != "socks5" {
+		return target
+	}
+	if ip, err := netip.ParseAddr(target); err == nil && ip.Zone() == "" {
+		return ip.String()
+	}
+	if len(target) > 253 {
+		return "(invalid)"
+	}
+	for _, label := range strings.Split(strings.TrimSuffix(target, "."), ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return "(invalid)"
+		}
+		for _, r := range label {
+			if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '-') {
+				return "(invalid)"
+			}
+		}
+	}
+	return target
+}
+
 func (m *Manager) recordContainment(id int64, kind, target, reason string, stage containment.Stage) {
-	if err := m.pg.RecordContainment(id, kind, target, reason, string(stage)); err != nil {
+	if err := m.pg.RecordContainment(id, kind, auditTarget(kind, target), reason, string(stage)); err != nil {
 		log.Printf("[containment] task %d audit write failed: %v", id, err)
 	}
 }
 func (m *Manager) noteDenial(id int64, kind, target, reason string) {
-	stage := m.containment.Deny(id)
+	m.afterDenial(id, kind, target, reason, m.containment.Deny(id))
+}
+func (m *Manager) afterDenial(id int64, kind, target, reason string, stage containment.Stage) {
 	if stage == containment.Quarantined {
 		if t, ok := m.Task(strconv.FormatInt(id, 10)); ok {
 			m.notifyForbidden(t, "containment", "拒否された操作が繰り返されました")
@@ -31,9 +58,9 @@ func (m *Manager) checkTaskEgress(id int64, host, kind string) error {
 	if _, held := t.QuarantineReason(); held {
 		return containment.ErrQuarantined
 	}
-	if err := m.containment.Admit(id, nil); err != nil {
+	if stage, err := m.containment.CheckCooling(id); err != nil {
 		if errors.Is(err, containment.ErrCooling) {
-			m.noteDenial(id, kind, host, "冷却中の接続")
+			m.afterDenial(id, kind, host, "冷却中の接続", stage)
 		}
 		return err
 	}

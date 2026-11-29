@@ -47,6 +47,21 @@ func TestCoolingAndIsolation(t *testing.T) {
 	}
 }
 
+func TestReleasedOrExpiredRequestDoesNotCreateHistory(t *testing.T) {
+	now := time.Unix(100, 0)
+	p := New(Limits{time.Minute, 1, time.Minute, time.Hour, 3, 1}, func() time.Time { return now })
+	p.Deny(7)
+	now = now.Add(time.Minute)
+	if stage, err := p.CheckCooling(7); err != nil || stage != "" {
+		t.Fatal(stage, err)
+	}
+	p.Deny(7)
+	p.Release(7)
+	if stage, err := p.CheckCooling(7); err != nil || stage != "" {
+		t.Fatal(stage, err)
+	}
+}
+
 func TestSlidingWindowAndCoolingAttempts(t *testing.T) {
 	now := time.Unix(100, 0)
 	p := New(Limits{time.Minute, 2, time.Minute, time.Hour, 3, 2}, func() time.Time { return now })

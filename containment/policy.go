@@ -122,6 +122,31 @@ func (p *Policy) Deny(id int64) Stage {
 	p.mu.Lock()
 	now := p.now()
 	h := p.historyLocked(id, now)
+	return p.denyLocked(id, h, now)
+}
+
+// CheckCooling counts an attempted connection in the same epoch that rejected it.
+func (p *Policy) CheckCooling(id int64) (Stage, error) {
+	p.mu.Lock()
+	now := p.now()
+	h := p.tasks[id]
+	if h == nil {
+		p.mu.Unlock()
+		return "", nil
+	}
+	if h.isolated {
+		p.mu.Unlock()
+		return "", ErrQuarantined
+	}
+	if !now.Before(h.until) {
+		p.mu.Unlock()
+		return "", nil
+	}
+	return p.denyLocked(id, h, now), ErrCooling
+}
+
+// Called with mu held. Unlock before closing sockets or calling into the proxy.
+func (p *Policy) denyLocked(id int64, h *history, now time.Time) Stage {
 	var stage Stage
 	switch {
 	case h.isolated:
