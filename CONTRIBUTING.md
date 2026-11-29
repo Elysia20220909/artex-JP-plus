@@ -172,6 +172,16 @@ cp .env.example .env     # POSTGRES_PASSWORD を設定
 docker compose up -d     # artex + postgres を起動 → http://localhost:8787
 ```
 
+### CI が動かす検査
+
+- [`.github/workflows/ci.yml`](.github/workflows/ci.yml)：PR と `main` への push のたびに動きます。ジョブは次の 4 つです。
+  - `go`：フォーマット、`go vet`、`go build`、パッケージごとに新しいデータベースでのテスト。
+  - `web`：型検査、`biome lint`、単体テスト、静的エクスポートのビルド。
+  - `docs`：`python3 -I scripts/check-doc-links.py`。
+  - `scripts`：`scripts/` と `lab/` の道具のテストです（`scripts/tests`、`scripts/practice-audit-proxy.test.mjs`、`lab/attack-range/tests`、`lab/purple/tests`、`lab/purple/collector`）。Python と Node の標準ライブラリーだけを使い、ネットワークにも Docker にも接続しません。
+- [`.github/workflows/runner-isolation.yml`](.github/workflows/runner-isolation.yml)：攻撃シミュレーションのビルドを Docker で実際に起動し、コマンドのランナーが記録プロキシのほかへ出られないことを確かめます（[RFC 0004](docs/rfcs/0004-command-runner.md)）。イメージのビルドに時間がかかるので、関係するファイル（`docker-compose.local.yml`、`docker-compose.runner.yml`、`Dockerfile.local`、`scripts/local-start.sh`、`scripts/test-runner-isolation.sh`、`scripts/proxychains-task.sh`、`traffic/socks.go`、`traffic/connect_gate.go`、`runner/`、`cmd/artex/`、このワークフロー自身）を変えた PR と、手動の実行でだけ動きます。手元では `./scripts/test-runner-isolation.sh` で同じ検査を動かせます（Docker が要ります）。
+- [`.github/workflows/detections.yml`](.github/workflows/detections.yml)：検知ルールか、ルールが固定したソースが変わる push と PR で、検知ルールのテストを動かします（[下の節](#検知ルール検知テストへのコントリビューション)を見てください）。
+
 ---
 
 ## コントリビューションの手順

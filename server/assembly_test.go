@@ -62,7 +62,8 @@ func TestAssembleVisibleSkill(t *testing.T) {
 	if err := pg.SetAgentSkillVisibility(ag.ID, nil); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = pg.SetAgentSkillVisibility(ag.ID, orig) })
+	// defer, not t.Cleanup: t.Cleanup runs after the deferred Close and would hit a closed DB.
+	defer func() { _ = pg.SetAgentSkillVisibility(ag.ID, orig) }()
 
 	// before: skill not visible → no Skill meta-tool
 	extra, _, cleanup := agent.ToolAugment(context.Background(), "planner")
@@ -75,7 +76,7 @@ func TestAssembleVisibleSkill(t *testing.T) {
 	if err := pg.ToggleSkillVisibility(ag.ID, skillName, true); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = pg.ToggleSkillVisibility(ag.ID, skillName, false) })
+	defer func() { _ = pg.ToggleSkillVisibility(ag.ID, skillName, false) }()
 
 	// after: the Skill meta-tool is packed in
 	extra, _, cleanup = agent.ToolAugment(context.Background(), "planner")

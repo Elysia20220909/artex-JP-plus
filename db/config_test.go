@@ -17,7 +17,9 @@ func TestPoolProfilesOrder(t *testing.T) {
 	if err != nil {
 		t.Skipf("postgres unavailable (%v) — skipping", err)
 	}
-	defer d.Close()
+	// t.Cleanup, not defer: the helper below registers its deletes with t.Cleanup, and those run
+	// after every defer, so a deferred Close would make them fail on a closed DB.
+	t.Cleanup(func() { _ = d.Close() })
 
 	mk := func(name string, priority int, exclude bool, key string) int64 {
 		id, err := d.SaveProfile(&LLMProfile{
