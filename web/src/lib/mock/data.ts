@@ -3634,6 +3634,20 @@ export const interceptDetails: Record<number, InterceptAudit> = {
     profile_id: 1,
     execution_status: "not_started",
   },
+  95: {
+    run_id: "demo-run-cleanup",
+    tool_use_id: "call-delete-staging-assets",
+    correlation: "exact",
+    input_digest: "d6e781bfd6e781bfd6e781bfd6e781bfd6e781bfd6e781bfd6e781bfd6e781bf1234",
+    user_message: "検証が終わった staging のホストを、資産の一覧から整理して。",
+    context: [],
+    captured_at: T("2026-07-25T19:00:00Z"),
+    initial_action: "ask",
+    initial_reason: "取り消せない操作のため、毎回、人の承認が必要です",
+    effective_action: "deny",
+    decision_reason: "人が実行を拒否しました",
+    execution_status: "not_executed",
+  },
 };
 
 // ── Conversations (chat) ─────────────────────────────────────────────────────

@@ -2424,6 +2424,87 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (seg[0] === "skills" && seg[2] === "files" && seg.length >= 4)
     return { content: "# SKILL.md\n\n(demo) この skill の説明ファイルの例です。", file: seg.slice(3).join("/") };
 
+  // ── AegisLoop の概要と攻防検証 ──
+  // demo には防御側（調査・ログ接続・改善サイクル・防御計画）のデータがないので、その件数は 0 にする。
+  // 画面は入れ子の値をそのまま読むため、下の読み取りフォールバックの {} では画面ごと落ちる。
+  if (path === "/aegis/overview" && m === "GET")
+    return {
+      offensive: {
+        tasks: mockTasks.length,
+        active_tasks: mockTasks.filter((task) => task.status === "running" && !task.paused).length,
+        findings: mockFindings.length,
+        assets: mockAssets.length,
+      },
+      defensive: { cases: 0, active_runs: 0, sources: 0, observed_events: 0 },
+      closed_loop: { cycles: 0 },
+      generated_at: new Date().toISOString(),
+    };
+  if (path === "/purple/overview" && m === "GET") {
+    // demo の脆弱性には防御計画も検証の記録もないので、どれも「計画なし」で並べる。
+    const page = Math.max(1, Number(q.get("page")) || 1);
+    const limit = Math.min(100, Math.max(1, Number(q.get("limit")) || 20));
+    const newestFirst = [...mockFindings].sort((x, y) => y.ts.localeCompare(x.ts));
+    return {
+      stats: {
+        total_findings: mockFindings.length,
+        planned: 0,
+        validated: 0,
+        needs_revalidation: 0,
+        detected: 0,
+        missed: 0,
+        blocked: 0,
+        replayed: 0,
+        replay_passed: 0,
+        replay_needs_revalidation: 0,
+        execution_total: 0,
+        execution_detected: 0,
+        execution_missed: 0,
+        execution_blocked: 0,
+        execution_inconclusive: 0,
+      },
+      items: newestFirst.slice((page - 1) * limit, page * limit).map((finding) => ({
+        finding_id: finding.id,
+        name: finding.name ?? "",
+        vulnclass: finding.vulnclass,
+        severity: finding.severity,
+        finding_status: finding.status,
+        state: "unplanned",
+        plan_revision: 0,
+        detection: "not_tested",
+        prevention: "not_tested",
+        updated_at: finding.ts,
+        replay_state: "none",
+        replay_verdict: "",
+        execution_state: "none",
+      })),
+      total: mockFindings.length,
+      page,
+      limit,
+    };
+  }
+
+  if (seg[0] === "exploration" && seg[1] === "findings" && seg[3] === "defense" && seg.length === 4 && m === "GET")
+    return { source_fingerprint: "", plan: null, evidence_version: 0, validations: [], state: "unplanned" };
+
+  // ── notify ──
+  // チャネルの種類は notify パッケージの登録内容と同じ。demo にはチャネルも配信の記録もない。
+  if (path === "/notify/meta" && m === "GET")
+    return {
+      kinds: [
+        { kind: "dingtalk", default_rate_per_min: 20, secret_keys: ["webhook", "secret"] },
+        { kind: "email", default_rate_per_min: 60, secret_keys: ["password"] },
+        { kind: "feishu", default_rate_per_min: 100, secret_keys: ["webhook", "secret"] },
+        { kind: "telegram", default_rate_per_min: 20, secret_keys: ["bot_token"] },
+        { kind: "webhook", default_rate_per_min: 0, secret_keys: ["url", "headers"] },
+        { kind: "wecom", default_rate_per_min: 20, secret_keys: ["webhook"] },
+      ],
+      enabled: true,
+      public_base_url: "",
+      digest_interval_min: "",
+      defaults: { digest_interval_min: 30 },
+      stats: { channels: 0, channels_on: 0, pending: 0, failed: 0, sent_today: 0, backlog_age_ms: 0 },
+    };
+
   // ── visibility ──
   if (seg[0] === "visibility" && m === "GET") return { agents: [] };
 
