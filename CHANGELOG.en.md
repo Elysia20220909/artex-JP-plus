@@ -8,6 +8,13 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### CI runs the `scripts/` and `lab/` tests on every pull request
+
+- **CI has a new `scripts` job.** It runs `scripts/tests` (46 tests), `scripts/practice-audit-proxy.test.mjs` (11 tests), `lab/attack-range/tests` (103 tests) and the `lab/purple` tests (53 tests).
+- Until now CI ran only seven of them, the tests for the documentation link check. The other 206 existed as test files but ran only when someone started them by hand.
+- All of them use only the Python and Node standard libraries and connect to neither the network nor Docker.
+- One test in `scripts/tests/test_practice_export_evidence.py` does not pass on Windows. It checks that an exported file has mode `0600`, which Windows cannot represent. The script under test is a Linux tool, and the test passes on Linux.
+
 ### Documents and test names that called this fork the "Korean edition" are corrected
 
 - **`SECURITY.md` and `CONTRIBUTING.md` named the base Korean edition (`artex-ko`) as the code they cover, and the issue link pointed at that repository. They now name this repository (`artex-JP-plus`).** The English versions (`SECURITY.en.md`, `CONTRIBUTING.en.md`) are corrected in the same way.
