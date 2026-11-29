@@ -241,7 +241,7 @@ chore(upstream): 上流 d003372..b55ceb1 を反映（intercept トークン計�
 
 ### 8.1 リポジトリの CI 状態は、リポジトリを指定して確認する
 
-このリポジトリは上流 ARTEX のフォークなので、ローカルの `git remote` に `origin`（jiwoochris/artex-ko）と
+このリポジトリは上流 ARTEX のフォークなので、ローカルの `git remote` に `origin`（Elysia20220909/artex-JP-plus）と
 `upstream`（Autumn-27/ARTEX）が一緒に登録されています（3 節を参照）。この状態で `gh` コマンドに
 リポジトリを指定しないと、`gh` が **上流リポジトリを既定に選び**、こちらのワークフローがない上流の
 実行結果を見せます。すると上流 CI が緑なのを見て **こちらの CI が通過したと誤解** したり、こちらの
@@ -250,8 +250,8 @@ chore(upstream): 上流 d003372..b55ceb1 を反映（intercept トークン計�
 そのため CI を確認するときは、常にリポジトリを明示します。
 
 ```bash
-gh run list -R jiwoochris/artex-ko --workflow ci.yml --limit 5
-gh run list -R jiwoochris/artex-ko --workflow detections.yml --limit 5
+gh run list -R Elysia20220909/artex-JP-plus --workflow ci.yml --limit 5
+gh run list -R Elysia20220909/artex-JP-plus --workflow detections.yml --limit 5
 ```
 
 一度設定すれば `-R` を省略してもこちらのリポジトリを既定にできます。ただしこの設定は **ローカルの gh
@@ -259,8 +259,8 @@ gh run list -R jiwoochris/artex-ko --workflow detections.yml --limit 5
 必要があります。
 
 ```bash
-gh repo set-default jiwoochris/artex-ko
-gh repo set-default --view   # jiwoochris/artex-ko が見えるか確認
+gh repo set-default Elysia20220909/artex-JP-plus
+gh repo set-default --view   # Elysia20220909/artex-JP-plus が見えるか確認
 ```
 
 ### 8.2 文書の外部リンクは、ブラウザのように GET で確認する

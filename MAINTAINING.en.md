@@ -4,12 +4,13 @@
 
 This document lays out the procedure a **maintainer** follows to keep up with changes in the
 upstream repository [Autumn-27/ARTEX](https://github.com/Autumn-27/ARTEX) while maintaining the
-Korean localization. Contribution scope, legal responsibility, and the localization policy live in
+localization that makes Japanese the default. Contribution scope, legal responsibility, and the localization policy live in
 [CONTRIBUTING.en.md](CONTRIBUTING.en.md); user-facing guidance lives in [README.en.md](README.en.md).
 This document therefore focuses solely on **how that policy is actually enforced**.
 
 The core goal of the localization can be summed up in one sentence: **preserve the original's
-judgment performance exactly, while translating only the user-facing output into Korean**. That
+judgment performance exactly, while making Japanese the default for user-facing output**. The Korean
+catalog was removed; `ARTEX_LOCALE=ko` and `NEXT_PUBLIC_LOCALE=ko` fall back to Japanese. That
 boundary is easy to blur every time upstream updates, so the procedures and checks below prevent
 translation drift.
 
@@ -17,8 +18,8 @@ translation drift.
 
 ## 1. The localization structure at a glance
 
-This repository **forks** upstream ARTEX and stacks Korean localization commits on top of its
-history. Every commit on upstream `main` is contained in this repository's history, with the
+This repository **forks** upstream ARTEX and stacks the Korean localization commits, and then the
+Japanese edition's commits, on top of its history. Every commit on upstream `main` is contained in this repository's history, with the
 localization commits added above them. Bringing in an upstream change therefore becomes a matter of
 "inspecting the difference against upstream `main`, then separating what to preserve from what to
 translate and applying each accordingly."
@@ -160,7 +161,7 @@ the brain body was translated.
 
 ### 5.3 Make sure no original language leaks into the build output
 
-After exporting the UI statically, Hangul in the prerendered HTML means leftover Korean.
+The default static export is Japanese. Hangul in the prerendered HTML means a missing Japanese translation.
 
 ```bash
 cd web && npm ci && NEXT_EXPORT=1 npm run build   # generates out/
@@ -254,7 +255,7 @@ reverts.
 ### 8.1 Check the repository's CI status by specifying the repository
 
 This repository is a fork of upstream ARTEX, so the local `git remote` has both `origin`
-(jiwoochris/artex-ko) and `upstream` (Autumn-27/ARTEX) registered (see section 3). In this state, if
+(Elysia20220909/artex-JP-plus) and `upstream` (Autumn-27/ARTEX) registered (see section 3). In this state, if
 you do not specify a repository in a `gh` command, `gh` **picks the upstream repository as the
 default** and shows you run results from upstream, which does not have our workflows. You can then see
 upstream CI green and **mistakenly think our CI passed**, or judge our workflows (`ci.yml`,
@@ -263,8 +264,8 @@ upstream CI green and **mistakenly think our CI passed**, or judge our workflows
 So when checking CI, always name the repository explicitly.
 
 ```bash
-gh run list -R jiwoochris/artex-ko --workflow ci.yml --limit 5
-gh run list -R jiwoochris/artex-ko --workflow detections.yml --limit 5
+gh run list -R Elysia20220909/artex-JP-plus --workflow ci.yml --limit 5
+gh run list -R Elysia20220909/artex-JP-plus --workflow detections.yml --limit 5
 ```
 
 Once set, you can make `gh` default to our repository even when you omit `-R`. Note, however, that
@@ -272,8 +273,8 @@ this setting is a **local gh setting** and is not committed to the repository, s
 again on a new machine or a new checkout.
 
 ```bash
-gh repo set-default jiwoochris/artex-ko
-gh repo set-default --view   # check that jiwoochris/artex-ko shows up
+gh repo set-default Elysia20220909/artex-JP-plus
+gh repo set-default --view   # check that Elysia20220909/artex-JP-plus shows up
 ```
 
 ### 8.2 Check external links in documents with GET, like a browser

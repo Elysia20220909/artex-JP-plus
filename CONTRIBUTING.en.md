@@ -2,12 +2,12 @@
 
 English · [日本語](CONTRIBUTING.ja.md)
 
-Thank you for your interest in the Korean edition of ARTEX (`artex-ko`). This document
+Thank you for your interest in the Japanese edition of ARTEX (`artex-JP-plus`). This document
 gathers the scope, policies, and procedures you should know before you start contributing.
 Before you send a contribution, please read [Authorized use and legal responsibility](#authorized-use-and-legal-responsibility)
 and [Localization policy](#localization-policy) first.
 
-- To report a bug or suggest a feature → use the [issue templates](https://github.com/jiwoochris/artex-ko/issues/new/choose).
+- To report a bug or suggest a feature → use the [issue templates](https://github.com/Elysia20220909/artex-JP-plus/issues/new/choose).
 - If you find a translation or localization error → use the "translation/localization error" issue template.
 - If you find a security vulnerability → **do not open a public issue**; follow the procedure in [SECURITY.en.md](SECURITY.en.md).
 - Everyone who takes part must follow the [Code of Conduct (CODE_OF_CONDUCT.en.md)](CODE_OF_CONDUCT.en.md).
@@ -43,7 +43,7 @@ user who runs it. This repository is provided "AS IS."
 
 The reason this repository exists is to **preserve the original
 [Autumn-27/ARTEX](https://github.com/Autumn-27/ARTEX)'s judgment performance exactly while
-changing only the user-facing output to Korean**. Translation contributions that depart from
+switching only the user-facing output to each edition's language** (Japanese in this repository). Translation contributions that depart from
 this policy can degrade performance, so we do not accept them.
 
 - **Do not translate the agent's internal reasoning prompts (the behavior-instruction body).**
