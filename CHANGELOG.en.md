@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### `minimatch` moves to a version that fixes a denial-of-service problem
+
+- `web`: `minimatch` is now 11.0.9 (pinned through `overrides` in `package.json`). This fixes a problem where pattern expansion could grow until processing stalled (GHSA-g3hv-75wg-m249, severity: moderate).
+- The application code does not use `minimatch`. It comes in through `ts-morph`, which the `shadcn` CLI uses.
+- `ts-morph` (`@ts-morph/common` 0.27.0) asks for the 10.x range, and the fix lies outside it. `ts-morph` only calls `minimatch(path, pattern)`, and we confirmed that 11.0.9 returns the same results. This is the item that "Vulnerable dependencies updated" below listed as left as is.
+
 ### CI stops broken documentation links on every pull request
 
 - **The check for repository-internal links, images and anchors in the documentation ([`scripts/check-doc-links.py`](scripts/check-doc-links.py)) now runs as the `docs` job in CI.** Until now it ran only as a pre-commit hook, so a change made without the hook installed could merge unchecked.
