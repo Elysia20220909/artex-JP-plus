@@ -3,7 +3,7 @@ name: artex-purple-lab
 
 services:
   juice-shop:
-    image: bkimminich/juice-shop:v20.2.0@sha256:8739101ade29358abb5469ee66ae78e582c97ed0a5543a4ad102e5fa5193526b
+    image: bkimminich/juice-shop:v20.4.0@sha256:9bbaecc41791f00b002bc65931cc5ff355fbdb941fa72b06558c18dace43197b
     networks: [backend]
     mem_limit: 768m
     cpus: 1
