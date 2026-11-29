@@ -20,14 +20,14 @@ import (
 // mcpForRun returns the server row to start for this run. For the browser MCP of a task run, in
 // the runner configuration (taskBrowser set), it is a copy that carries the task's credential;
 // otherwise m itself. cleanup removes what the copy left behind and is always safe to call.
-func mcpForRun(ctx context.Context, m *db.MCPServer, taskBrowser func(taskID int64) (proxy, dir string)) (*db.MCPServer, func()) {
+func mcpForRun(ctx context.Context, m *db.MCPServer, taskBrowser func(taskID int64) (proxy, dataDir, dir string)) (*db.MCPServer, func()) {
 	noop := func() {}
 	taskID := agent.RunInfoFrom(ctx).TaskID
 	if taskBrowser == nil || m.Name != browserMCPName || taskID == 0 {
 		return m, noop
 	}
-	proxy, dir := taskBrowser(taskID)
-	run, cleanup, err := browserTaskMCP(m, proxy, dir)
+	proxy, dataDir, dir := taskBrowser(taskID)
+	run, cleanup, err := browserTaskMCP(m, proxy, dataDir, dir)
 	if err != nil {
 		// Without the credential the proxy refuses every request: the browser starts, but cannot
 		// reach anything. Nothing is let through unjudged.
@@ -41,7 +41,7 @@ func mcpForRun(ctx context.Context, m *db.MCPServer, taskBrowser func(taskID int
 // credential, from a config file written to dir (a folder the runner sees, at the same path).
 // The secret stays out of argv and the environment: the relay to the runner carries both on
 // a command line. A proxy address without a credential (capture off) leaves m as it is.
-func browserTaskMCP(m *db.MCPServer, proxy, dir string) (*db.MCPServer, func(), error) {
+func browserTaskMCP(m *db.MCPServer, proxy, dataDir, dir string) (*db.MCPServer, func(), error) {
 	noop := func() {}
 	u, err := url.Parse(proxy)
 	if err != nil || u.User == nil {
