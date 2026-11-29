@@ -94,9 +94,10 @@ print("stdin_target=" + a["target"])
 print("env_target=" + os.environ.get("TOOL_TARGET",""))
 print("port=" + str(a["port"]))
 `
-	out, err := execPython(context.Background(), interp, "test", code,
+	dataDir := t.TempDir()
+	out, err := execPython(context.Background(), interp, dataDir, "test", code,
 		map[string]any{"target": "example.com", "port": float64(8080)},
-		t.TempDir(), nil, 10*time.Second)
+		dataDir, nil, 10*time.Second)
 	if err != nil {
 		t.Fatalf("execPython error: %v", err)
 	}
@@ -198,7 +199,8 @@ func TestExecPythonDoesNotInheritServerSecrets(t *testing.T) {
 	code := `import os
 print("dsn=[" + os.environ.get("ARTEX_PG_DSN","") + "] path_set=" + str(bool(os.environ.get("PATH"))))
 `
-	out, err := execPython(context.Background(), interp, "test", code, nil, t.TempDir(), nil, 10*time.Second)
+	dataDir := t.TempDir()
+	out, err := execPython(context.Background(), interp, dataDir, "test", code, nil, dataDir, nil, 10*time.Second)
 	if err != nil {
 		t.Fatalf("execPython error: %v", err)
 	}
