@@ -7,6 +7,8 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	pgdb "github.com/Autumn-27/artex/db"
@@ -103,6 +105,42 @@ func TestTaskArchiveCountsEveryHardLinkName(t *testing.T) {
 	if err := pack(t, testArchivePackLimit/4); err != nil {
 		t.Fatalf("two names well under the limit were refused: %v", err)
 	}
+}
+
+// 本番の入口（writeTaskArchivePackage）は、64 GiB の上限（maxArchivePackBytes）を渡す。上限を 1 バイト
+// 超える疎なファイルを断ることで、渡す値が復元の上限（maxArchiveBytes）などにずれていないことを確かめる。
+// NTFS などでは、大きさを伸ばすとディスクを実際に確保するので、疎なファイルを作れる Linux（CI）でだけ動かす。
+func TestWriteTaskArchivePackageUsesPackLimit(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("needs a sparse 64 GiB file, which only Linux file systems (ext4, tmpfs) make without using the disk")
+	}
+	dir := t.TempDir()
+	payload := filepath.Join(dir, "payload")
+	if err := os.MkdirAll(payload, archiveDirMode); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Create(filepath.Join(payload, "sparse.bin"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	truncateErr := file.Truncate(maxArchivePackBytes + 1)
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if truncateErr != nil {
+		t.Skipf("this file system cannot make a sparse file of %d bytes: %v", maxArchivePackBytes+1, truncateErr)
+	}
+
+	archivePath := filepath.Join(dir, "archive.tar.zst")
+	_, _, _, err = writeTaskArchivePackage(archivePath, payload, testArchiveSnapshot())
+	if err == nil {
+		t.Fatal("a file one byte past 64 GiB was packed; production must pass maxArchivePackBytes")
+	}
+	assertJapaneseError(t, "archive_pack_limit_production", err.Error())
+	if !strings.Contains(err.Error(), "64 GiB") {
+		t.Errorf("the refusal does not name the 64 GiB limit: %v", err)
+	}
+	assertNoArchivePackage(t, archivePath)
 }
 
 // 上限ちょうどまでは詰め、1 バイトでも超えたら断る。合計に足すと int64 があふれる大きさ（XFS などでは、

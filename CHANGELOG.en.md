@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### A size limit for task archives (#98)
+
+- **A task archive is now refused as a whole when what it packs adds up to more than 64 GiB.** The limit used to be 128 TiB, the same as the safety ceiling on the restore side. In the runner setup, sparse files and hard links, which use almost no disk, could stretch packing time and the disk that restore uses.
+- The count covers everything packed, not only the workspace: transcripts, recorded traffic, evidence and so on. A sparse file counts at its apparent size, and each name of a hard-linked file counts again. When an archive is refused, the reason shows in the archive list, the task stays unarchived, and its files are put back where they were.
+- The limit is a fixed value, not a setting. Archives larger than 64 GiB made earlier still restore as before.
+
 ### Chinese error messages that only the UI shows are now Japanese
 
 - **Twenty-three error messages that appear only in UI responses, and never reach the agents, are now Japanese.** They are the "not found" and "invalid input" messages for goals, constraints, notification channels, notification deliveries, side questions, approval execution records, the @-mention search, editing an evidence role, the global proxy setting, the LLM connection test and the approval reason.

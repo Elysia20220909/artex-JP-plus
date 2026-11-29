@@ -34,8 +34,12 @@ const (
 // regular file at the size its fstat gives, so a sparse file counts at its apparent size and each
 // name of a hard-linked file counts again. In the runner setup (RFC 0004) the runner can write such
 // files into the workspace almost without using the disk; packing them past this would take hours,
-// and restoring them would write them out for real. Going over it fails the whole archive. Restore
-// keeps the far larger maxArchiveBytes, so packages made before this limit still restore.
+// and restoring them would write them out for real. The limit covers the whole payload, not only
+// the workspace: transcripts, command output, the traffic export, evidence snapshots, the LLM
+// records and the manifest all count. Going over it fails the whole archive; the task stays
+// unarchived and its moved files are put back. Restore keeps the far larger maxArchiveBytes, so
+// packages made before this limit still restore. 64 GiB is a target, not a measurement: far above
+// a typical task's payload, and a bound on how long packing and restoring can take.
 const maxArchivePackBytes = int64(64 << 30) // 64 GiB
 
 // errArchiveStagedAndOriginalCoexist は、アーカイブパッケージを削除しようと一時ファイルへ移す過程で
@@ -725,11 +729,17 @@ func (p *archivePacker) list() error {
 }
 
 // admit refuses an entry that restore would refuse (extractTaskArchivePackage), so that a
-// package that cannot be restored is never committed: the originals are deleted after it.
+// package that cannot be restored is never committed: the originals are deleted after it. It also
+// refuses bytes past maxBytes (#98), before any of the entry is read.
 func (p *archivePacker) admit(name string, size int64) error {
 	p.entries++
-	if p.entries > maxArchiveFiles || p.size+size > maxArchiveBytes {
+	if p.entries > maxArchiveFiles || size < 0 {
 		return errors.New("task archive exceeds extraction safety limits")
+	}
+	// Compared with what is left rather than as a sum: a sparse file can claim a size near the
+	// int64 maximum, and the sum would wrap around below the limit.
+	if limit := min(p.maxBytes, maxArchiveBytes); size > limit-p.size {
+		return fmt.Errorf(locale.T("タスクのアーカイブは、詰める内容（作業用フォルダー、会話の記録、記録した通信、証跡などの合計）が上限（%g GiB）を超えるため、作りませんでした。疎なファイルとハードリンクも、見かけの大きさで数えます。作業用フォルダーの大きなファイルを消してから、もう一度お試しください: %.120s"), float64(limit)/(1<<30), name)
 	}
 	if len(name) > p.maxName {
 		return fmt.Errorf("task archive path too long to restore (%d bytes): %.120s", len(name), name)
