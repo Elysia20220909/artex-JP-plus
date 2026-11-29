@@ -13,6 +13,11 @@
 
 - **`README.md` と `README.en.md` の「画面のプレビュー」の 3 枚（診断の状況・脆弱性・対話）を、いまの日本語の UI で取り直しました。** これまでは以前の韓国語 UI のキャプチャーで、「取り直していません」という注記を付けていました。
 - 新しい画像は `screenshots/ja/` にあります。Mock のプレビューのデモデータを取ったものです。以前の画像（`screenshots/ko/`）は残していますが、文書からは使っていません。
+### `web` の依存を更新
+
+- `postcss` を 8.5.31、`nanoid` を 3.3.20 に上げました（どちらも `package.json` の overrides で固定している版）。
+- `simple-icons` を 16.36.0、`@shadcn/react` を 0.3.1 に上げました。
+- Biome を 2.6.3 に上げました。設定の名前が変わったので（`useSortedClasses` → `useTailwindSortedClasses`）、`biome.json` と、新しい lint に合わせて 14 ファイルの書き方を直しています。動作は変わりません。
 
 ### 承認の記録：「常に承認が必要な操作」の詳細の注記を直す
 

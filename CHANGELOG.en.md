@@ -12,6 +12,11 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 - **The three "Screenshots" images in `README.md` and `README.en.md` (assessment status, findings, chat) are re-captured from the current Japanese UI.** They used to be captures of the former Korean UI, with a note saying they had not been re-rendered.
 - The new images are in `screenshots/ja/` and show the mock preview's demo data. The earlier images (`screenshots/ko/`) are kept but no longer used by the docs.
+### `web` dependencies updated
+
+- `postcss` is now 8.5.31 and `nanoid` 3.3.20 (both pinned through `overrides` in `package.json`).
+- `simple-icons` is now 16.36.0 and `@shadcn/react` 0.3.1.
+- Biome is now 2.6.3. A setting was renamed (`useSortedClasses` → `useTailwindSortedClasses`), so `biome.json` is updated and 14 files are adjusted to the new lint. Behavior is unchanged.
 
 ### Approval records: the note in the detail of an always-ask approval is corrected
 

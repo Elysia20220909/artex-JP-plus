@@ -285,7 +285,7 @@ export function ClosedLoopRangePanel() {
             {t("environment")}
             <Badge variant={ready ? "default" : "secondary"}>{t(ready ? "ready" : "notReady")}</Badge>
           </CardTitle>
-          <CardDescription>{status?.message || t("connectionHelp")}</CardDescription>
+          <CardDescription>{(status?.message ?? "") || t("connectionHelp")}</CardDescription>
         </CardHeader>
         <CardContent>
           {busy === "load" && !status ? (

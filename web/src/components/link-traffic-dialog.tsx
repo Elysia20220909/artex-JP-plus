@@ -146,7 +146,7 @@ export function LinkTrafficDialog({
         </div>
         <p className="text-sm">
           {selected
-            ? t("selected", { id: selected.finding_id ?? "", name: selected.name || selected.vulnclass })
+            ? t("selected", { id: selected.finding_id ?? "", name: (selected.name ?? "") || selected.vulnclass })
             : t("selectPrompt")}
         </p>
         <DialogFooter>
