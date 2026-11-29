@@ -111,6 +111,50 @@ func TestWorkspaceRunnerFolderByAnotherName(t *testing.T) {
 	}
 }
 
+// 大文字小文字を区別しないファイルシステム（macOS や Windows のドライブ）では、`Tasks` と
+// 書いても `tasks` と同じフォルダーを指す。綴りを変えても、ランナーのフォルダーの外へは
+// たどらない。区別するファイルシステムでは `Tasks` は別の名前なので、この確認は飛ばす。
+func TestWorkspaceRunnerFolderByDifferentCase(t *testing.T) {
+	root := t.TempDir()
+	secret := filepath.Join(root, "traffic", "secret.txt")
+	if err := os.MkdirAll(filepath.Dir(secret), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(secret, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	workspaceSymlink(t, "../../traffic", filepath.Join(root, "tasks", "5", "l"))
+	if _, err := os.Stat(filepath.Join(root, "Tasks")); err != nil {
+		t.Skipf("this file system is case-sensitive, so Tasks is not another name of tasks: %v", err)
+	}
+	s := &Server{m: &Manager{dir: root}}
+
+	for _, tc := range []struct {
+		handler func(http.ResponseWriter, *http.Request)
+		request *http.Request
+	}{
+		// 読む操作を先に置く。書く・消す操作が先だと、読む操作の確認が空振りする。
+		{s.wsDownload, workspaceTestRequest("GET", "download", "Tasks/5/l/secret.txt", nil)},
+		{s.wsList, workspaceTestRequest("GET", "list", "TASKS/5/l", nil)},
+		{s.wsWrite, workspaceTestRequest("POST", "write", "", strings.NewReader(`{"path":"Tasks/5/l/secret.txt","content":"overwrite"}`))},
+		{s.wsWrite, workspaceTestRequest("POST", "write", "", strings.NewReader(`{"path":"tASKS/5/l/secret.txt","content":"overwrite"}`))},
+		{s.wsMkdir, workspaceTestRequest("POST", "mkdir", "", strings.NewReader(`{"path":"Tasks/5/l/created"}`))},
+		{s.wsDelete, workspaceTestRequest("DELETE", "delete", "Tasks/5/l/secret.txt", nil)},
+	} {
+		w := httptest.NewRecorder()
+		tc.handler(w, tc.request)
+		if w.Code < 400 || strings.Contains(w.Body.String(), "original") || strings.Contains(w.Body.String(), "secret.txt\"") {
+			t.Errorf("%s %s reached outside the runner folder: status %d, body %s", tc.request.Method, tc.request.URL, w.Code, w.Body)
+		}
+	}
+	if data, err := os.ReadFile(secret); err != nil || string(data) != "original" {
+		t.Fatalf("data outside the runner folder changed: %q, %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "traffic", "created")); !os.IsNotExist(err) {
+		t.Fatalf("a folder was created outside the runner folder: %v", err)
+	}
+}
+
 // ランナーのフォルダーそのものの削除、まだないフォルダーへの書き込み、フォルダーへの
 // アップロードは、これまでどおり使える。
 func TestWorkspaceRunnerFolderItself(t *testing.T) {
