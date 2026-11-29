@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Chinese error messages that only the UI shows are now Japanese
+
+- **Twenty-three error messages that appear only in UI responses, and never reach the agents, are now Japanese.** They are the "not found" and "invalid input" messages for goals, constraints, notification channels, notification deliveries, side questions, approval execution records, the @-mention search, editing an evidence role, the global proxy setting, the LLM connection test and the approval reason.
+- Messages that go back to the agents as tool results (scope parsing, the asset DSL, traffic evidence, retests and so on) stay in the original language. This keeps the agents' judgment unchanged, as before.
+- The approval reason used to mix Japanese and Chinese, for example "レビューの文脈が不完全なため、人による確認が必要です: 工具参数不是有效 JSON". The trailing part is now Japanese as well.
+
 ### Major updates of `web` dependencies, and a corrected `minimatch` pin
 
 - `@hookform/resolvers` is now 6.0.2, `@tanstack/react-table` 9.3.1 and `lint-staged` 17.6.0. Nothing under `web/src` imports the first two. `lint-staged` 17 needs Node 22.22.1 or later (this matters only for development setups that use the pre-commit hook).
