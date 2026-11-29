@@ -12,7 +12,7 @@ import (
 const maxTaskAssetRequestBytes = 512 << 10
 
 // タスク資産 API がユーザーに返すエラー応答文言。フィールド名（scope・asset_ids）は
-// リクエスト本文のキーなので原文のままにし、人が読むメッセージだけを韓国語のままにする。
+// リクエスト本文のキーなので原文のままにし、人が読むメッセージだけを日本語のままにする。
 var (
 	errTaskAssetRequestTooLarge = locale.T("リクエスト本文が大きすぎます")
 	errTaskAssetScopeConflict   = locale.T("scope と asset_ids は同時に送信できません")

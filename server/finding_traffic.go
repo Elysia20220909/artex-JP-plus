@@ -22,7 +22,7 @@ import (
 
 // 利用者に見える HTTP エラー応答の文言。下の四つの文言は HTTP ハンドラー（findingTrafficAccess・
 // bindFindingTraffic・editFindingTraffic）からだけ返され、エージェントツールの経路
-// （toolGetFindingTraffic）には届かないので韓国語に訳す。反対に
+// （toolGetFindingTraffic）には届かないので日本語に訳す。反対に
 // readEvidencePreview の errors.New（offset/length の検証）・バイナリ本文のプレースホルダと
 // roTool("get_finding_traffic") のツール説明は、エージェントが読む頭脳入力なので原文を
 // 保つ（各箇所のコメントを参照、F16 頭脳境界の系）。

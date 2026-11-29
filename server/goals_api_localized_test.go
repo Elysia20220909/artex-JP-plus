@@ -7,11 +7,11 @@ import (
 	"testing"
 )
 
-// goals_api.go の目標管理 API エラー応答を韓国語のまま保つ回帰防御テストである。
-// 韓国語の判定は F3a が作った assertKoreanError（ハングルを含む・中国語の漢字 0）、応答本文の
+// goals_api.go の目標管理 API エラー応答を日本語のまま保つ回帰防御テストである。
+// 日本語の判定は F3a が作った assertJapaneseError（日本語の文字を含み、ハングルと簡体字だけの字は 0）、応答本文の
 // 取り出しは task_categories テストの decodeErrorField を再利用する（同じ package server）。
 
-// TestGoalErrorConstantsLocalized は、応答定数 7 種がすべて韓国語であることを断言する。目標の
+// TestGoalErrorConstantsLocalized は、応答定数 7 種がすべて日本語であることを断言する。目標の
 // 照会・保存（目标不存在・読み取り失敗）は Store・DB を通らないと届かないので、DB のないこのホストでは
 // 最後まで進めず、その文言は定数そのものを断言する（intent_intervention の先例）。入力検証と
 // 削除の障壁の経路は、下の HTTP テストが応答本文まで確認する。
@@ -26,7 +26,7 @@ func TestGoalErrorConstantsLocalized(t *testing.T) {
 		"read_after_edit":      errGoalReadAfterEdit,
 	}
 	for label, msg := range cases {
-		assertKoreanError(t, label, msg)
+		assertJapaneseError(t, label, msg)
 	}
 }
 
@@ -120,7 +120,7 @@ func TestGoalHandlersResponsesLocalized(t *testing.T) {
 			if got != c.want {
 				t.Fatalf("応答文言 = %q, 期待 = %q", got, c.want)
 			}
-			assertKoreanError(t, c.name, got)
+			assertJapaneseError(t, c.name, got)
 		})
 	}
 }

@@ -38,8 +38,8 @@ const (
 // （task_archives.go:102）→ FailTaskArchiveJob が task_archives.error カラムに保存
 // （db/task_archives.go:435）→ API が TaskArchive.Error（"error" JSON）で露出 →
 // tasks/page.tsx の TaskArchivesPanel が {archive.error} で画面に直接表示する。
-// actool・planner のフィードバック経路は 0（頭脳への入力ではない）なので韓国語化する。同じ伝播経路の兄弟エラー
-// （archiveTask の task_archives.go:120・132・173、validateArchivePath の 421・433）もすでに韓国語である。
+// actool・planner のフィードバック経路は 0（頭脳への入力ではない）なので日本語化する。同じ伝播経路の兄弟エラー
+// （archiveTask の task_archives.go:120・132・173、validateArchivePath の 421・433）もすでに日本語である。
 var errArchiveStagedAndOriginalCoexist = locale.T("アーカイブパッケージの元のファイルと削除用の一時ファイルが同時に存在します")
 
 type archiveFileMove struct {

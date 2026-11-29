@@ -192,7 +192,7 @@ func TestUploadSkillUnsupportedMethod(t *testing.T) {
 	}
 	msg, _ := out["error"].(string)
 	if !strings.Contains(msg, "Deflate64") || !strings.Contains(msg, locale.T("対応していない圧縮方式")) {
-		t.Fatalf("error = %q, want a Korean message naming Deflate64", msg)
+		t.Fatalf("error = %q, want a Japanese message naming Deflate64", msg)
 	}
 }
 

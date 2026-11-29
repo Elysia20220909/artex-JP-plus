@@ -39,9 +39,9 @@ import (
 // Defaults to "dev" for local builds. Exposed to the frontend via GET /api/health.
 var BuildVersion = "dev"
 
-// ユーザーに見える writeErr 応答文言（韓国語）。エージェントに渡すプロンプト・ツール
+// ユーザーに見える writeErr 応答文言（日本語）。エージェントに渡すプロンプト・ツール
 // 説明・payload・ログは原文を保持し、HTTP ハンドラーが writeErr/fmt.Errorf で出す
-// 最終的なユーザー応答だけを韓国語のままにする。（F3b、訳語は完了ファイル・web i18n と同じ表記）
+// 最終的なユーザー応答だけを日本語のままにする。（F3b、訳語は完了ファイル・web i18n と同じ表記）
 var (
 	// 意図の制御・再実行 (controlIntent / rerunIntent / rerunBlocked)
 	errTaskDeletingIntentControl = locale.T("タスクを削除中のため、意図を制御できません")
@@ -79,7 +79,7 @@ var (
 	errMainAgentBusy          = locale.T("メインエージェントが前のメッセージを処理中です。しばらくしてから、もう一度お試しください")
 )
 
-// ユーザーに見えるが writeErr を通らない応答文言（韓国語）。writeJSON の error
+// ユーザーに見えるが writeErr を通らない応答文言（日本語）。writeJSON の error
 // フィールドやメソッドの return で画面にそのまま出るので、上のブロックと同じ性質で経路が違う。
 // nav の経路は web i18n ラベル（nav.system="システム", llmConfig="LLM 設定"）と同じ表記。(F34)
 var (
@@ -93,9 +93,9 @@ var (
 	errWebSearchProbeNoResults = locale.T("検索結果が0件です(リクエストが制限された、またはプロキシが接続されていない可能性があります)")
 )
 
-// ルールモードのチャット（LLM 未設定のとき人が直接操縦する fallbackChat）のユーザー応答（韓国語）。
+// ルールモードのチャット（LLM 未設定のとき人が直接操縦する fallbackChat）のユーザー応答（日本語）。
 // reply は writeJSON と対話ログの両方でユーザーにそのまま出る。入力トリガーのキーワードは
-// 既存の英語別名（intent/hint）と同じ方式で韓国語の別名（意図/ヒント）を追加で受ける —
+// 既存の英語別名（intent/hint）と同じ方式で日本語の別名（意図/ヒント）を追加で受ける —
 // 純粋な入力パースでありワイヤフォーマットではないので、中国語・英語のトリガーは維持したまま足すだけである。
 // 用語は web i18n・GLOSSARY と整合する: intent→意図, hint→ヒント, finding→脆弱性, planner→プランナー。(F34 d)
 var (

@@ -21,7 +21,7 @@ import (
 
 // 利用者に見える HTTP エラー応答の文言。下の四つの文言は startFindingRetest HTTP ハンドラーからだけ
 // 返され、エージェントツールの経路（findingRetestTools の roTool/wrTool 説明・パラメータ説明・
-// actool.Errorf）には届かないので韓国語に訳す。反対にツール説明
+// actool.Errorf）には届かないので日本語に訳す。反対にツール説明
 // （get_finding_retest_context・record_finding_retest_result）・パラメータ説明・
 // actool.Errorf（153 行のラウンド未接続の案内）はエージェントが読む頭脳入力なので原文を保つ
 // （各箇所のコメントを参照、F16 頭脳境界の系）。seedFindingRetester の DB シードのエージェント名・説明・note は

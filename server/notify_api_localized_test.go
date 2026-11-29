@@ -8,11 +8,11 @@ import (
 	"github.com/Autumn-27/artex/db"
 )
 
-// notify_api.go の通知設定 API の応答文言とテストメッセージを韓国語のまま維持する回帰防御
-// テストである。韓国語判定は F3a が作った assertKoreanError（ハングルを含み、中国語の漢字は 0）を再利用する。
+// notify_api.go の通知設定 API の応答文言とテストメッセージを日本語のまま維持する回帰防御
+// テストである。日本語判定は F3a が作った assertJapaneseError（日本語の文字を含み、ハングルと簡体字だけの字は 0）を再利用する。
 
 // TestNotifyErrorConstantsLocalized は、応答定数 10 種とテストメッセージ定数 3 種がすべて
-// 韓国語であることを断言する。どれか 1 つでも中国語に戻すと、このテストは失敗する。
+// 日本語であることを断言する。どれか 1 つでも中国語に戻すと、このテストは失敗する。
 func TestNotifyErrorConstantsLocalized(t *testing.T) {
 	cases := map[string]string{
 		"notifyErrBadJSON":         notifyErrBadJSON,
@@ -30,13 +30,13 @@ func TestNotifyErrorConstantsLocalized(t *testing.T) {
 		"notifyTestSummary":        notifyTestSummary,
 	}
 	for label, msg := range cases {
-		assertKoreanError(t, label, msg)
+		assertJapaneseError(t, label, msg)
 	}
 }
 
 // TestNotifyChannelLookupErrLocalized は「チャンネルなし → 404」の経路を実際のコードで検査する。
 // notifyChannelLookupErr は Server/DB なしで w と err だけで動くパッケージ関数なので、センチネル
-// エラーをそのまま渡すと、404 応答本文に韓国語の定数が載る接続まで DB なしで確認できる。
+// エラーをそのまま渡すと、404 応答本文に日本語の定数が載る接続まで DB なしで確認できる。
 func TestNotifyChannelLookupErrLocalized(t *testing.T) {
 	rec := httptest.NewRecorder()
 	notifyChannelLookupErr(rec, db.ErrNotificationChannelNotFound)
@@ -47,11 +47,11 @@ func TestNotifyChannelLookupErrLocalized(t *testing.T) {
 	if got != notifyErrChannelNotFound {
 		t.Fatalf("応答文言 = %q, 期待 = %q", got, notifyErrChannelNotFound)
 	}
-	assertKoreanError(t, "channel_not_found", got)
+	assertJapaneseError(t, "channel_not_found", got)
 }
 
 // TestNotifyTestMessageLocalized は、チャンネル接続点検用のテストメッセージを純関数で組み立て、
-// ユーザーに送信される本文（タイトル・分類・要約）が韓国語であることを検査する。DB・ネットワークは不要。
+// ユーザーに送信される本文（タイトル・分類・要約）が日本語であることを検査する。DB・ネットワークは不要。
 func TestNotifyTestMessageLocalized(t *testing.T) {
 	const base = "https://artex.example.test"
 	msg := notifyTestMessage(base)
@@ -59,9 +59,9 @@ func TestNotifyTestMessageLocalized(t *testing.T) {
 		t.Fatalf("テストメッセージの項目数 = %d, 期待 = 1", len(msg.Items))
 	}
 	item := msg.Items[0]
-	assertKoreanError(t, "test.name", item.Name)
-	assertKoreanError(t, "test.class", item.VulnClass)
-	assertKoreanError(t, "test.summary", item.Summary)
+	assertJapaneseError(t, "test.name", item.Name)
+	assertJapaneseError(t, "test.class", item.VulnClass)
+	assertJapaneseError(t, "test.summary", item.Summary)
 	if msg.HomeURL != base || item.DetailURL != base {
 		t.Fatalf("リンクの保持に失敗しました: HomeURL=%q DetailURL=%q (期待 %q)", msg.HomeURL, item.DetailURL, base)
 	}

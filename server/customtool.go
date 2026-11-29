@@ -54,7 +54,7 @@ type customToolReq struct {
 var reToolKey = reAgentKey // 同 agent key 规则:小写字母开头 + 小写字母/数字/下划线
 
 // ユーザー定義ツールの CRUD・試験実行エンドポイントが writeErr で利用者へ返す検証
-// エラー応答を韓国語に固定する。エージェントが読むツール実行結果（actool.Errorf）とツール
+// エラー応答を日本語に固定する。エージェントが読むツール実行結果（actool.Errorf）とツール
 // スキーマの description は頭脳境界なので、中国語の原文を保つ（BRIEF の性能保全方針）。
 var (
 	errCustomToolKeyFormat          = locale.T("key は小文字で始め、小文字・数字・アンダースコアのみ使えます")

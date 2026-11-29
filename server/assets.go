@@ -20,7 +20,7 @@ type companyScopeInputs []db.ScopeInput
 const maxCompanyMutationBodyBytes = 2 << 20
 
 // 会社・資産 API が利用者へ返すエラー応答の文言。用語集では company は
-// 「会社」とする。人が読むメッセージだけを韓国語にし、識別子とフィールド名は原文のままにする。
+// 「会社」とする。人が読むメッセージだけを日本語にし、識別子とフィールド名は原文のままにする。
 var (
 	errCompanyRequestTooLarge = locale.T("リクエスト本文が大きすぎます")
 	errCompanyNameConflict    = locale.T("すでに存在する会社名です")

@@ -16,7 +16,7 @@ import (
 
 const maxBatchControlIDs = 100
 
-// ユーザーに見えるタスク・意図の制御エラー文言（韓国語化、F3b）。識別子・enum（paused など）・
+// ユーザーに見えるタスク・意図の制御エラー文言（日本語化、F3b）。識別子・enum（paused など）・
 // %w のラップは原文のままにする。applyTaskControlWithCause の文言は、単件（controlTask）・
 // バッチ（controlTasksBatch）の制御応答が主な用途であり、オーケストレーターの pause ツール
 // （orchestration.go）が err.Error() を再参照するときも同じ文言が使われる。

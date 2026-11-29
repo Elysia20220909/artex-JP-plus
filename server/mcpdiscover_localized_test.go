@@ -7,11 +7,11 @@ import (
 	"github.com/Autumn-27/artex/db"
 )
 
-// mcpdiscover.go の connectMCP が返す転送設定の検証エラー文言を韓国語のまま維持する
+// mcpdiscover.go の connectMCP が返す転送設定の検証エラー文言を日本語のまま維持する
 // 回帰防御テストである。4 つのエラー経路（stdio コマンド欠落・http URL 欠落・sse URL 欠落・不明な
 // 転送方式）はすべて、実際にサーバーへ接続（dial）する前に返るので、DB・ネットワークなしで
-// connectMCP を直接呼び出して戻り文言まで検証する。韓国語判定は F3a が作った
-// assertKoreanError（ハングルを含み、中国語の漢字は 0）を再利用する。転送方式の enum（stdio/http/sse）と
+// connectMCP を直接呼び出して戻り文言まで検証する。日本語判定は F3a が作った
+// assertJapaneseError（日本語の文字を含み、ハングルと簡体字だけの字は 0）を再利用する。転送方式の enum（stdio/http/sse）と
 // URL はワイヤ識別子なので ASCII のまま残り、漢字判定には掛からない。誰かがこの文言を
 // 中国語に戻すと、定数のピン留めと実際の経路が一緒に失敗する。
 func TestConnectMCPErrorsLocalized(t *testing.T) {
@@ -22,7 +22,7 @@ func TestConnectMCPErrorsLocalized(t *testing.T) {
 		{"sse_no_url", errMCPSSENoURL},
 		{"unknown_transport", errMCPUnknownTransportFmt},
 	} {
-		assertKoreanError(t, c.label, c.msg)
+		assertJapaneseError(t, c.label, c.msg)
 	}
 
 	// 実際の経路: 4 つの拒否分岐はすべて dial の前に返る。
@@ -39,6 +39,6 @@ func TestConnectMCPErrorsLocalized(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s: エラーがありません(検証を通過しました)", c.label)
 		}
-		assertKoreanError(t, c.label, err.Error())
+		assertJapaneseError(t, c.label, err.Error())
 	}
 }

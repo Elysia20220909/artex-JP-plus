@@ -229,7 +229,7 @@ func (g *Guard) act(ctx context.Context, ev hook.Event, dec intercept.Decision, 
 		// 試みないよう誘導する、意図的な操縦文。BRIEF 段[A] の性能保全対象）である。さらに
 		// ask のブロック経路は deny 経路と違い Interceptor.Log を通らないため、g.block → g.record が
 		// 同じフレーミング全文を監査ログ（GET /api/audit → entries[].reason）にもそのまま載せる。
-		// つまり一つの文字列がエージェント入力と表示を兼ねる（F16 と同型）。表示だけを韓国語に切り離すには
+		// つまり一つの文字列がエージェント入力と表示を兼ねる（F16 と同型）。表示だけを日本語に切り離すには
 		// g.block が二つの文字列を運ぶよう構造を変える必要があり、高リスク・低価値なので見送る。
 		//
 		// If the worker context is already cancelled (task stopped / killed), block

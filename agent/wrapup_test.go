@@ -7,17 +7,17 @@ import (
 	"testing"
 )
 
-// A2: wrap-up / settlement プロンプトの韓国語化。
+// A2: wrap-up / settlement プロンプトの日本語化。
 //
 // これらの定数は、run または task がステップ／時間の予算に達して終了するとき、settlement 段階で
-// 注入され、ユーザーにそのまま見える最終要約を直接指示する。したがって (1) 韓国語で
+// 注入され、ユーザーにそのまま見える最終要約を直接指示する。したがって (1) 日本語で
 // 書かれていること、(2) 中国語（CJK 漢字）の残りがないこと、(3) ツール名と
 // 「1文の純粋なテキスト」のような指示の意味が保たれていることが必要である。
 //
 // DB のシードは wrapup_prompt / task_timeout_wrapup_prompt を空文字のままにし（db/db.go の
 // builtin エージェント INSERT はこの列を埋めない）、空ならこの定数に落ちる。
 // つまりこれらの定数が wrap-up 文言の唯一の源泉である。
-func TestWrapupPromptsLocalizedToKorean(t *testing.T) {
+func TestWrapupPromptsLocalizedToJapanese(t *testing.T) {
 	all := map[string]string{
 		"settleWrapUpPrompt":        settleWrapUpPrompt,
 		"plannerWrapUpDefault":      plannerWrapUpDefault,
@@ -27,8 +27,8 @@ func TestWrapupPromptsLocalizedToKorean(t *testing.T) {
 		"plannerTaskTimeoutDefault": plannerTaskTimeoutDefault,
 	}
 
-	// ツール名は ASCII なので翻訳対象ではない。ko ではハングルがあり漢字がなく、
-	// ja ではハングルがなく簡体字（中国語）が混ざらないようにする。
+	// ツール名は ASCII なので翻訳対象ではない。日本語の文字があり、ハングルと
+	// 簡体字（中国語）が混ざらないことを確かめる。
 	for name, p := range all {
 		localetest.Assert(t, name, p)
 	}

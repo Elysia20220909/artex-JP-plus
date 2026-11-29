@@ -37,12 +37,12 @@ func mustJSON(t *testing.T, v any) string {
 }
 
 // TestFeishuItemLinesLocalized は 飞书 カード単件本文のフィールドラベル（状態変更・種類・
-// 資産・概要）が韓国語で、markdown.go（F4②）と字面まで同じかを検査する。feishu.go は
+// 資産・概要）が日本語で、markdown.go（F4②）と字面まで同じかを検査する。feishu.go は
 // このラベルの自分用コピー（markdown の 3 チャネル共有関数ではない）を使うので、共有関数の回帰とは
 // 別にこのピンがないと、飞书 の本文だけが中国語に戻る回帰を捉えられない。
 func TestFeishuItemLinesLocalized(t *testing.T) {
 	got := feishuItemLines(asciiStatusChangeItem())
-	assertKorean(t, "feishuItemLines", got)
+	assertJapanese(t, "feishuItemLines", got)
 	for _, want := range []string{
 		locale.T("**状態変更**: 対応待ち → 修正済み"),
 		locale.T("**種類**: SQLi"),
@@ -56,7 +56,7 @@ func TestFeishuItemLinesLocalized(t *testing.T) {
 }
 
 // TestFeishuCardButtonsLocalized は 飞书 カードのボタンラベル（詳細を見る・プラットフォームで全体を見る）が
-// 韓国語か、カード全体に中国語の漢字がないか（ASCII データ基準）を検査する。
+// 日本語か、カード全体に中国語の漢字がないか（ASCII データ基準）を検査する。
 func TestFeishuCardButtonsLocalized(t *testing.T) {
 	// 単件: 「詳細を見る」ボタン（DetailURL があるとき）
 	single, _ := feishuCard(Message{Items: []Item{asciiStatusChangeItem()}})
@@ -80,7 +80,7 @@ func TestFeishuCardButtonsLocalized(t *testing.T) {
 }
 
 // TestDingTalkActionCardButtonLocalized は 钉钉 ActionCard の「詳細を見る」ボタン（singleTitle）が
-// 韓国語かを、実際の Send 経路（偽の受信端）で検査する。
+// 日本語かを、実際の Send 経路（偽の受信端）で検査する。
 func TestDingTalkActionCardButtonLocalized(t *testing.T) {
 	var singleTitle string
 	srv := capturePost(t, `{"errcode":0,"errmsg":"ok"}`, func(_ *testing.T, body map[string]any, _ *http.Request) {
@@ -96,7 +96,7 @@ func TestDingTalkActionCardButtonLocalized(t *testing.T) {
 	}
 }
 
-// TestChinaPlatformValidateLocalized は 钉钉・飞书・企业微信 の設定検証エラーが韓国語で、
+// TestChinaPlatformValidateLocalized は 钉钉・飞书・企业微信 の設定検証エラーが日本語で、
 // "Webhook" 表記を保つかを検査する（通知設定の保存・テスト API がユーザーに見える）。
 func TestChinaPlatformValidateLocalized(t *testing.T) {
 	for _, kind := range []string{KindDingTalk, KindFeishu, KindWeCom} {
@@ -110,7 +110,7 @@ func TestChinaPlatformValidateLocalized(t *testing.T) {
 		if missing == nil {
 			t.Fatalf("%s: 空の設定は検証に失敗すべきです", kind)
 		}
-		assertKorean(t, kind+" missing", missing.Error())
+		assertJapanese(t, kind+" missing", missing.Error())
 		if !strings.Contains(missing.Error(), "Webhook") || !strings.Contains(missing.Error(), locale.T("ありません")) {
 			t.Errorf("%s: 欠落エラーは『Webhook アドレスがありません』であるべきです。受け取った値 %q", kind, missing)
 		}
@@ -129,7 +129,7 @@ func TestChinaPlatformValidateLocalized(t *testing.T) {
 	}
 }
 
-// TestChinaPlatformSendErrorsLocalized は 钉钉・飞书・企业微信 の送信失敗理由が韓国語で
+// TestChinaPlatformSendErrorsLocalized は 钉钉・飞书・企业微信 の送信失敗理由が日本語で
 // 配信履歴（last_error）に残るかを検査する。プラットフォーム名は UI のチャネルラベル（DingTalk/Feishu/
 // WeCom）に合わせる。サーバーの errmsg は ASCII なので、エラーに漢字が見えれば骨格の文言が
 // 中国語に回帰したことになる。

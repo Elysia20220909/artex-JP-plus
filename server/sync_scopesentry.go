@@ -30,7 +30,7 @@ const (
 )
 
 // ユーザーに見えるメッセージ（writeErr 応答 + 同期結果の warnings/errors JSON）。識別子・enum・MCP ツール名・
-// JSON フィールド名（dimension・targets など）は原文のままにし、中国語の文言だけを韓国語へ移す（BRIEF F3 の方針）。
+// JSON フィールド名（dimension・targets など）は原文のままにし、中国語の文言だけを日本語へ移す（BRIEF F3 の方針）。
 // UI（web/messages/ja.json の sync 名前空間）と「データソース」の表記を揃える。
 var (
 	errSSDataSourceMissingFmt = locale.T("データソース %s がありません。先に作成してください")

@@ -16,7 +16,7 @@ const FindingRetestAgentKey = "retester"
 
 // 再検証（finding_retest）の終結理由。finding_retests.error 列に保存され、再検証パネル
 // （finding-retest-panel）の item.error として見える（ユーザー向け。server/conversations.go の
-// 兄弟理由 convRetest* と同じ列・パネルなので、ともに韓国語にしておく — F9）。retestNoConclusionReason
+// 兄弟理由 convRetest* と同じ列・パネルなので、ともに日本語にしておく — F9）。retestNoConclusionReason
 // はエージェントが結論なしで完了したとき、caller が渡した理由を上書きするフォールバックであり、
 // retestServiceRestartReason は再起動復旧（RecoverFindingRetests）が未完の再検証を封じるときに使う。
 // シングルクォートのない定数なので、SQL リテラルの位置にそのまま連結しても安全である。

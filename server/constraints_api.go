@@ -21,7 +21,7 @@ const (
 	settingConstraintsInjectWorker  = "constraints_inject_worker"
 )
 
-// 约束 CRUD ハンドラーの、利用者に見えるエラー応答（韓国語）。writeErr でそのまま UI のトーストに出る。
+// 约束 CRUD ハンドラーの、利用者に見えるエラー応答（日本語）。writeErr でそのまま UI のトーストに出る。
 // 用語: 约束→制約（ja.json の約束/制約の表記と揃える）、任务→タスク。追加/修正/削除の文言は
 // goals_api.go の errGoalTaskDeleting* と同じ文型で、kind の検証は intercept.go の
 // 「値は … のいずれかでなければなりません」パターンに従う。

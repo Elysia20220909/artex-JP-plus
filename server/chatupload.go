@@ -16,7 +16,7 @@ import (
 // maxChatUpload caps a single chat-attachment upload request (memory + spill).
 const maxChatUpload = 128 << 20 // 128 MiB
 
-// chatUpload の、利用者に見えるエラー応答（韓国語）。writeErr でそのまま UI に出る。用語:
+// chatUpload の、利用者に見えるエラー応答（日本語）。writeErr でそのまま UI に出る。用語:
 // 附件→添付ファイル。scope/id/file はリクエストのフィールド名なので原文を保つ。scope の検証は intercept.go の
 // 「値は … のいずれかでなければなりません」パターン、作业 の削除文言は goals_api.go と同じ文型、「正しくない id」
 // は workspace.go の errWsIllegalPath（「正しくないパスです」）と同じ形である。...失败 の三種類は

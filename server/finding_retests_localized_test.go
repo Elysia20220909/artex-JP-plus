@@ -2,8 +2,8 @@ package server
 
 import "testing"
 
-// finding_retests.go の利用者に見える HTTP エラー応答の文言を韓国語のまま保つ回帰防御
-// テストである。韓国語の判定は F3a が作った assertKoreanError（ハングルを含む・中国語の漢字 0）を
+// finding_retests.go の利用者に見える HTTP エラー応答の文言を日本語のまま保つ回帰防御
+// テストである。日本語の判定は F3a が作った assertJapaneseError（日本語の文字を含み、ハングルと簡体字だけの字は 0）を
 // 再利用する。四つの文言を返す startFindingRetest ハンドラーは先頭で s.pg(w)（DB）
 // ゲートを通るので、DB のないこのホストでは最後まで動かせず、定数そのものをピンする
 // （finding_traffic・goals_api・notify_api の DB ゲート経路と同じやり方）。誰かがこの
@@ -22,6 +22,6 @@ func TestFindingRetestErrorsLocalized(t *testing.T) {
 		{"tool_required", errFindingRetestToolRequired},
 		{"service_stopping", errFindingRetestServiceStopping},
 	} {
-		assertKoreanError(t, c.label, c.msg)
+		assertJapaneseError(t, c.label, c.msg)
 	}
 }

@@ -11,8 +11,8 @@ import (
 	"github.com/Autumn-27/artex/db"
 )
 
-// containsHan は文字列に CJK 漢字（中国語）が混ざっていれば true を返す。
-// ハングル（unicode.Hangul）・英字・数字・記号は漢字ではないので引っかからない。
+// containsHan は文字列に簡体字だけの字（中国語）が混ざっていれば、その字と true を返す。
+// 日本語と共通の漢字・かな・英字・数字・記号は引っかからない。
 func containsHan(s string) (rune, bool) { return localetest.FirstLeak(s) }
 
 func sampleFindingNode(t *testing.T) *db.Node {
@@ -58,7 +58,7 @@ func sampleDBFinding() *db.DBFinding {
 	}
 }
 
-// TestReportMarkdownLocalized は探索グラフのレポート（report.Markdown）の骨格が韓国語で、
+// TestReportMarkdownLocalized は探索グラフのレポート（report.Markdown）の骨格が日本語で、
 // 中国語の漢字がまったくないことを検証する。
 func TestReportMarkdownLocalized(t *testing.T) {
 	out := Markdown(Input{
@@ -86,7 +86,7 @@ func TestReportMarkdownLocalized(t *testing.T) {
 	}
 }
 
-// TestReportMarkdownEmptyLocalized は脆弱性がないときの案内文言が韓国語であることを検証する。
+// TestReportMarkdownEmptyLocalized は脆弱性がないときの案内文言が日本語であることを検証する。
 func TestReportMarkdownEmptyLocalized(t *testing.T) {
 	out := Markdown(Input{Title: "空の作業", GeneratedAt: time.Now()})
 	if r, ok := containsHan(out); ok {
@@ -98,7 +98,7 @@ func TestReportMarkdownEmptyLocalized(t *testing.T) {
 }
 
 // TestFindingsMarkdownLocalized は脆弱性の要約／詳細 Markdown エクスポートの骨格と深刻度ラベルが
-// 韓国語で、中国語の漢字がないことを検証する。
+// 日本語で、中国語の漢字がないことを検証する。
 func TestFindingsMarkdownLocalized(t *testing.T) {
 	f := sampleDBFinding()
 	out := FindingsMarkdown([]*db.DBFinding{f}, time.Date(2026, 10, 4, 2, 30, 0, 0, time.UTC))
@@ -145,8 +145,8 @@ func TestFindingsMarkdownLocalized(t *testing.T) {
 	}
 }
 
-// TestFindingsCSVLocalized は CSV エクスポートのヘッダーが韓国語で、中国語の漢字がないことを検証する。
-// （BOM の後ろのヘッダー行だけが韓国語であればよい。データの値は原文のまま残す。）
+// TestFindingsCSVLocalized は CSV エクスポートのヘッダーが日本語で、中国語の漢字がないことを検証する。
+// （BOM の後ろのヘッダー行だけが日本語であればよい。データの値は原文のまま残す。）
 func TestFindingsCSVLocalized(t *testing.T) {
 	raw := FindingsCSV([]*db.DBFinding{sampleDBFinding()})
 	out := strings.TrimPrefix(string(raw), "\xEF\xBB\xBF")
