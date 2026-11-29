@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+### `minimatch` を、サービス拒否の問題を直した版に上げる
+
+- `web`：`minimatch` を 11.0.9 に上げました（`package.json` の overrides で固定）。パターンの展開が膨らんで処理が止まる問題（GHSA-g3hv-75wg-m249、重大度：中）が直ります。
+- `minimatch` は、アプリのコードからは使っていません。`shadcn` のコマンドが使う `ts-morph` 経由で入るものです。
+- `ts-morph`（`@ts-morph/common` 0.27.0）が求める範囲は 10 系で、修正版はその外にあります。`ts-morph` が使うのは `minimatch(path, pattern)` だけで、11.0.9 でも同じ結果を返すことを確かめました。下の「脆弱性のある依存を更新」で「そのまま」としていた分です。
+
 ### 文書のリンク切れを、CI が PR のたびに止める
 
 - **文書のリポジトリ内リンク・画像・アンカーの検査（[`scripts/check-doc-links.py`](scripts/check-doc-links.py)）を、CI の `docs` ジョブとして動かします。** これまでは pre-commit のフックだけで、フックを入れていない環境からの変更は検査を通らずにマージできました。
