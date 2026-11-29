@@ -27,10 +27,11 @@ func TestInheritedActivityDetailAndRelationDeletion(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	// defer, not t.Cleanup: t.Cleanup runs after the deferred Close and would hit a closed DB.
+	defer func() {
 		_, _ = m.DeleteTask(current.ID, DeleteTaskOptions{})
 		_, _ = m.DeleteTask(source.ID, DeleteTaskOptions{})
-	})
+	}()
 
 	plannerStep, err := source.Store.AppendActivity(db.Activity{
 		Worker: "planner", Kind: "text", Summary: "private planner", Detail: "private planner detail",

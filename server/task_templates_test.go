@@ -49,7 +49,8 @@ func TestTaskTemplateHTTPCRUD(t *testing.T) {
 		t.Fatalf("create status=%d body=%v", code, created)
 	}
 	id := int64(created["id"].(float64))
-	t.Cleanup(func() { _, _ = m.pg.DeleteTaskTemplate(id) })
+	// defer, not t.Cleanup: t.Cleanup runs after the deferred Close and would hit a closed DB.
+	defer func() { _, _ = m.pg.DeleteTaskTemplate(id) }()
 
 	code, duplicate := do(http.MethodPost, "/api/task-templates", map[string]any{
 		"name": "  " + name + "  ", "description": "other", "goal": "other",
@@ -95,7 +96,7 @@ func TestConversationPatchReturnsPinState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = m.pg.DeleteConversation(conversation.ID) })
+	defer func() { _ = m.pg.DeleteConversation(conversation.ID) }()
 	token, err := signJWT(s.jwtKey)
 	if err != nil {
 		t.Fatal(err)

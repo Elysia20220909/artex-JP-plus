@@ -126,6 +126,8 @@ ARTEX_OFFENSIVE=1 ./scripts/local-start.sh
 - エージェントのファイルの道具（Read、Write など）が読み書きできるのは、タスクと会話の作業用フォルダーだけです。`skills` は読むだけです。
 - 外部のサービスにつなぐ MCP サーバーは、stdio ではなく http または sse で登録します。
 
+全機能のビルドでは、禁止された操作を試みたタスクを隔離し、断られた操作が続くタスクの通信を冷却してから隔離します（[RFC 0005](docs/rfcs/0005-task-quarantine.md)）。冷却と隔離に入る回数と時間は、サーバーの環境変数 `ARTEX_CONTAINMENT_WINDOW_MIN`・`ARTEX_CONTAINMENT_DENIALS`・`ARTEX_CONTAINMENT_COOLDOWN_MIN`・`ARTEX_CONTAINMENT_REPEAT_WINDOW_MIN`・`ARTEX_CONTAINMENT_REPEATS`・`ARTEX_CONTAINMENT_DURING` で変えられます。既定値と許容範囲は、RFC 0005 の「5b の設定と運用」にあります。範囲の外の値では、サーバーが起動しません。0 などで無効にはできません。`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh` の構成ファイル（`docker-compose.local.yml`、`docker-compose.runner.yml`）は、これらの変数をコンテナへ渡さないので、この構成では既定値で動きます。LLM の判断の試験（RFC 0005 の 5c）には、環境変数の設定はありません。
+
 ソースから `-tags embedui,offensive` でビルドしたバイナリを、この構成なしで動かすと、エージェントのコマンドは実行されません（Linux 以外では起動しません）。開発やテストのために、サーバーと同じ場所でコマンドを実行するには、`hostexec` を足してビルドします。この場合、通信の出口は絞られません。
 
 ```sh
