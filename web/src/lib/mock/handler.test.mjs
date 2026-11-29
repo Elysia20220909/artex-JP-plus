@@ -95,6 +95,13 @@ test("a finding without a defense plan reads as unplanned", async () => {
   assert.deepEqual(defense.validations, []);
 });
 
+test("empty AegisLoop lists keep the wrapper object the pages read", async () => {
+  // どれもパスが s で終わるので、読み取りのフォールバックだと [] が返り、画面が .iterations などを読めずに落ちる。
+  assert.deepEqual(await get("/closed-loop/iterations?limit=20"), { iterations: [] });
+  assert.deepEqual(await get("/closed-loop/live-cycles"), { cycles: [] });
+  assert.deepEqual(await get("/defensive/cases"), { cases: [], total: 0 });
+});
+
 test("the always-ask approval record has the detail its panel shows", async () => {
   const history = await get("/intercept/history?decision_source=policy");
   assert.equal(history.items.length, 1);

@@ -2439,6 +2439,11 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
       closed_loop: { cycles: 0 },
       generated_at: new Date().toISOString(),
     };
+  // 一覧を包むオブジェクトで返す API。パスが s で終わるので、下の読み取りフォールバックに任せると [] になり、
+  // 画面が .iterations などを読めない。demo には防御側のデータがないので、どれも空で返す。
+  if (path === "/closed-loop/iterations" && m === "GET") return { iterations: [] };
+  if (path === "/closed-loop/live-cycles" && m === "GET") return { cycles: [] };
+  if (path === "/defensive/cases" && m === "GET") return { cases: [], total: 0 };
   if (path === "/purple/overview" && m === "GET") {
     // demo の脆弱性には防御計画も検証の記録もないので、どれも「計画なし」で並べる。
     const page = Math.max(1, Number(q.get("page")) || 1);

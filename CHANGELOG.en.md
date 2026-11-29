@@ -12,6 +12,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 - **The three "Screenshots" images in `README.md` and `README.en.md` (assessment status, findings, chat) are re-captured from the current Japanese UI.** They used to be captures of the former Korean UI, with a note saying they had not been re-rendered.
 - The new images are in `screenshots/ja/` and show the mock preview's demo data. The earlier images (`screenshots/ko/`) are kept but no longer used by the docs.
+### The Closed-loop page opens in the mock preview of the default build
+
+- **In the mock preview of the default (defense-only) build, the Closed-loop page showed "This page couldn't load".** The mock answered the list of evaluation records with an empty array, not the shape the page reads (`{ iterations: [] }`). In the build that includes attack simulation, the same page crashed when its "log rule evaluation" tab was opened.
+- The lists of evaluation records, improvement cycles and investigation cases now come back as empty data in the shape the pages read.
 ### `web` dependencies updated
 
 - `postcss` is now 8.5.31 and `nanoid` 3.3.20 (both pinned through `overrides` in `package.json`).
