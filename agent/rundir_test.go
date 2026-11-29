@@ -53,3 +53,60 @@ func TestEnsureRunDirDoesNotFollowRunnerLinkOut(t *testing.T) {
 
 	assertNothingIn(t, outside)
 }
+
+// 共通の入口は、ランナーのフォルダーの中のリンクで外へ出ることを断る。
+func TestOpenRunnerDirRefusesLinkOut(t *testing.T) {
+	base, outside := t.TempDir(), t.TempDir()
+	plantLink(t, outside, filepath.Join(base, "sessions", "conv-1"))
+
+	root, _, err := OpenRunnerDir(base, filepath.Join(base, "sessions", "conv-1", "sub"))
+	if err == nil {
+		root.Close()
+		t.Error("a path through a link out of the runner folder must be refused")
+	}
+	assertNothingIn(t, outside)
+}
+
+// ランナーのフォルダーの外（データのフォルダーそのものや、ほかの場所）は、この入口では扱わない。
+func TestOpenRunnerDirRefusesPathOutsideRunnerFolders(t *testing.T) {
+	base := t.TempDir()
+	for _, dir := range []string{
+		base,
+		filepath.Join(base, "traffic"),
+		filepath.Join(base, "..", "elsewhere"),
+		t.TempDir(),
+	} {
+		if root, _, err := OpenRunnerDir(base, dir); err == nil {
+			root.Close()
+			t.Errorf("%s is not in a runner folder of %s, but was accepted", dir, base)
+		}
+	}
+}
+
+// 普通の場合は、これまでどおりフォルダーを作り、その中にファイルを作れる。
+func TestOpenRunnerDirCreatesAndCreateTempIn(t *testing.T) {
+	base := t.TempDir()
+	dir := filepath.Join(base, "tasks", "7", "i3", ".tools")
+	root, rel, err := OpenRunnerDir(base, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() {
+		t.Fatalf("%s must be created: %v", dir, err)
+	}
+	f, name, err := CreateTempIn(root, rel, "k-*.py")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if filepath.Dir(f.Name()) != dir {
+		t.Errorf("file %s must be created in %s", f.Name(), dir)
+	}
+	if _, err := root.Stat(name); err != nil {
+		t.Errorf("%s must name the file inside the root: %v", name, err)
+	}
+	if _, _, err := CreateTempIn(root, rel, "a/b-*"); err == nil {
+		t.Error("a pattern with a path separator must be refused, as os.CreateTemp does")
+	}
+}

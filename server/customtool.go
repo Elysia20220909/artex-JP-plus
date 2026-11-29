@@ -422,17 +422,20 @@ func (s *Server) runScriptTool(ctx context.Context, key string, execRaw json.Raw
 // execPython writes the code to a temp .py under workDir/.tools, runs it via interp
 // with the params JSON on stdin + scalar params mirrored to TOOL_<NAME> env, and
 // returns combined stdout+stderr (with a timeout/exit note). Standalone + testable.
+// workDir lies in a runner folder of dataDir (RFC 0004): the script is created inside
+// that folder with os.Root, so a link the runner planted cannot lead it out.
 func execPython(ctx context.Context, interp, dataDir, key, code string, params map[string]any, workDir string, sessionEnv []string, timeout time.Duration) (string, error) {
-	toolsDir := filepath.Join(workDir, ".tools")
-	if err := os.MkdirAll(toolsDir, 0o755); err != nil {
+	root, toolsDir, err := agent.OpenRunnerDir(dataDir, filepath.Join(workDir, ".tools"))
+	if err != nil {
 		return "", err
 	}
-	f, err := os.CreateTemp(toolsDir, key+"-*.py")
+	defer root.Close()
+	f, name, err := agent.CreateTempIn(root, toolsDir, key+"-*.py")
 	if err != nil {
 		return "", err
 	}
 	tmp := f.Name()
-	defer os.Remove(tmp)
+	defer root.Remove(name)
 	if _, err := f.WriteString(code); err != nil {
 		f.Close()
 		return "", err

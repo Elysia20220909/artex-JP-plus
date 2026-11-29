@@ -8,6 +8,11 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### What the server creates in the runner folders no longer follows links the runner plants (RFC 0004)
+
+- **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a runner command that replaced a run folder with a link made the server create the run folder, the script of a script custom tool, or the browser MCP config file (which holds the task's proxy credential) where the link pointed. This is fixed.** What the server creates inside `tasks`, `sessions` or `.tools` now stays inside that folder ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- A creation that goes through a link pointing outside that folder fails and creates nothing outside.
+
 ### Chinese error messages that only the UI shows are now Japanese
 
 - **Twenty-three error messages that appear only in UI responses, and never reach the agents, are now Japanese.** They are the "not found" and "invalid input" messages for goals, constraints, notification channels, notification deliveries, side questions, approval execution records, the @-mention search, editing an evidence role, the global proxy setting, the LLM connection test and the approval reason.
