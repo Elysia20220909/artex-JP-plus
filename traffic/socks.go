@@ -39,8 +39,8 @@ const (
 
 // serverNetworks lists the networks this process's interfaces are on. With a runner these are
 // the control network (postgres, the server itself, the Docker host's gateway), the runner's
-// network, and any network attached later. It is a variable so tests can stand in for the
-// container's interfaces.
+// network, and any network attached later. The gate never dials into them (socksTarget). It is
+// a variable so tests can stand in for the container's interfaces.
 var serverNetworks = interfaceNetworks
 
 func interfaceNetworks() ([]*net.IPNet, error) {
@@ -203,10 +203,36 @@ func (t *Traffic) socksTarget(taskID int64, host string) (net.IP, error) {
 		}
 		ip = addrs[0].IP
 	}
-	// With a runner, this process's own side is never a target: its loopback services see a
-	// local caller, and the runner's network is where the request came from.
-	if t.sandbox != nil && (ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || t.sandbox.Contains(ip)) {
-		return nil, fmt.Errorf("%s はサーバー自身の側のアドレスです", ip)
+	// With a runner, this process's own side is never a target, whatever the allow rules say:
+	// its loopback services see a local caller, the runner's network is where the request came
+	// from, and the other networks it is on hold postgres and the other services that only the
+	// server should reach.
+	if t.sandbox != nil {
+		if ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || t.sandbox.Contains(ip) {
+			return nil, fmt.Errorf("%s はサーバー自身の側のアドレスです", ip)
+		}
+		n, err := serverNetworkOf(ip)
+		if err != nil {
+			return nil, fmt.Errorf("サーバーのつながるネットワークを確認できないため、つなぎません: %w", err)
+		}
+		if n != nil {
+			return nil, fmt.Errorf("%s は、サーバーのつながるネットワーク（%s）のアドレスです", ip, n)
+		}
 	}
 	return ip, nil
+}
+
+// serverNetworkOf returns the network of this process's interfaces that holds ip, or nil.
+// The interfaces are read for each connection, so a network attached while running counts too.
+func serverNetworkOf(ip net.IP) (*net.IPNet, error) {
+	nets, err := serverNetworks()
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range nets {
+		if n.Contains(ip) {
+			return n, nil
+		}
+	}
+	return nil, nil
 }

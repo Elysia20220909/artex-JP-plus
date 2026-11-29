@@ -8,6 +8,11 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### The SOCKS5 gate no longer connects to the networks the server is on (`control` and others; RFC 0004)
+
+- **With the runner setup (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a command in the runner could reach `postgres` or another service through the SOCKS5 gate when an allow rule covered its address. This is fixed.** The gate refuses any address on a network the server's interfaces are on, whatever the allow rules say. The ranges come from the interfaces, so there is no new setting. When the interfaces cannot be read, the gate connects to nothing ([RFC 0004](docs/rfcs/0004-command-runner.md)).
+- RFC 0004 now records two of its remaining limits as accepted, with the reasons and the conditions for revisiting them: the runner is shared between tasks, and there is a gap between the file tools' check and the moment they open the file.
+
 ### Chinese error messages that only the UI shows are now Japanese
 
 - **Twenty-three error messages that appear only in UI responses, and never reach the agents, are now Japanese.** They are the "not found" and "invalid input" messages for goals, constraints, notification channels, notification deliveries, side questions, approval execution records, the @-mention search, editing an evidence role, the global proxy setting, the LLM connection test and the approval reason.
