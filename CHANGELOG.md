@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+### コーディングエージェント向けの指示を足す
+
+- **`AGENTS.md`（Codex が読む）と `CLAUDE.md`（Claude Code が読む）を足しました。** このリポジトリを変更するコーディングエージェントに向けた、設計とテストの基本方針です。正本は `AGENTS.md` で、`CLAUDE.md` は同じ本文の写しです。
+- 製品の診断エージェント（`agent/`）の推論プロンプトとは別のものです。既存の `CONTRIBUTING.md`、`SECURITY.md`、`MAINTAINING.md`、`docs/whitehat-policy.md` は変えていません。食い違うときは、既存の文書を優先します。
+
 ### `scripts/` と `lab/` のテストを、CI が PR のたびに動かす
 
 - **CI に `scripts` ジョブを足しました。** `scripts/tests`（46 件）、`scripts/practice-audit-proxy.test.mjs`（11 件）、`lab/attack-range/tests`（103 件）、`lab/purple` のテスト（53 件）を動かします。

@@ -78,4 +78,4 @@ Codex は `AGENTS.md` を、Claude Code は本ファイル（`CLAUDE.md`）を�
 4. 変えた範囲のテストを回す。判断を変えたら PR に書く。
 5. テストできない項目は `UNTESTED` とする。
 
-文書を変えたら `python3 -I scripts/check-doc-links.py` を回す。main では、存在しない CI ワークフロー等へのリンク切れが既にある。自分の変更で壊れた参照を増やさない。Go を変えたら、変えたパッケージの `go test` を回す。データベースが要るパッケージは [CONTRIBUTING.md](CONTRIBUTING.md) の手順に従う。
+文書を変えたら `python3 -I scripts/check-doc-links.py` を回す。同じ検査を、CI の `docs` ジョブが PR のたびに動かす。壊れた参照が 1 件でもあると、CI は通らない。Go を変えたら、変えたパッケージの `go test` を回す。データベースが要るパッケージは [CONTRIBUTING.md](CONTRIBUTING.md) の手順に従う。
