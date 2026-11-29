@@ -8,6 +8,15 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Documents and test names that called this fork the "Korean edition" are corrected
+
+- **`SECURITY.md` and `CONTRIBUTING.md` named the base Korean edition (`artex-ko`) as the code they cover, and the issue link pointed at that repository. They now name this repository (`artex-JP-plus`).** The English versions (`SECURITY.en.md`, `CONTRIBUTING.en.md`) are corrected in the same way.
+- Section 8.1 of `MAINTAINING.md` said `origin` was `jiwoochris/artex-ko`. The example commands for checking CI now point at this repository as well.
+- The documents that `README.md` labelled "Korean" (the usage guide, the evidence pages, the design document) are all Japanese, and the labels are corrected. Under "Upstream project", the "Korean edition README" entry pointed at the Japanese `README.md` itself; it now links to the base Korean edition's repository.
+- `README.en.md` introduced this edition as the "Korean Edition", told readers to clone the base Korean edition's repository, and showed that repository's CI badges. It now describes the Japanese edition and the `./scripts/local-start.sh` path, and the badges are removed.
+- The Go test helpers (`assertKoreanError` and three others) and one test are renamed to `…Japanese…`. Comments that said "Korean" or "Hangul present" now match the actual rule (Japanese script present, no Hangul, no simplified-Chinese-only character). The rule itself and the number of tests are unchanged.
+- Places that correctly refer to the base Korean edition (the project's origin, the screenshots from that time, past changelog entries) are left as they are.
+
 ### The Overview, attack-defense verification and notification pages open in the mock preview
 
 - **In the mock preview (`NEXT_PUBLIC_MOCK=1`), the Overview, attack-defense verification and notification pages showed "This page couldn't load". This is fixed.** The mock answered these three APIs with an empty object, and the pages crashed where they read nested values.
