@@ -759,7 +759,8 @@ WHERE t.active_llm_profile_id IS NULL
   AND t.llm_profile_id IS NOT NULL
   AND EXISTS (SELECT 1 FROM task_llm_profiles x WHERE x.task_id=t.id AND x.profile_id=t.llm_profile_id);
 
--- 任务测试范围（资产覆盖度的分母 + 授权边界）。
+-- 任务测试范围（资产覆盖度的分母）。不是授权边界：许可判定（EvaluateAssetGate）不读此表，
+--   见 docs/rfcs/0002-abuse-resistance.md。
 --   自动填(source='auto')：insertAssets 顶层按 worker 显式插入的资产类型加保守范围
 --     （root_domain→root_domain，subdomain/service/endpoint→subdomain(host)，ip→ip）；
 --     side-effect 派生的资产不入范围（钩子在 handler 顶层，派生在 db 层内部）。

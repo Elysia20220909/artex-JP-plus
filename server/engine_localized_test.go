@@ -15,13 +15,15 @@ import (
 //
 // 呼び出しグラフの判定（engine.go の定数ブロックのコメントを参照）:
 //   - ControlWork の四つのエラー（実行中の work なし・すでに制御中・仕上げ待ちの取り消し・仕上げ待ちの
-//     タイムアウト）→ applyIntentControl（task_control.go）→ controlIntent（server.go:1236）→
+//     タイムアウト）→ applyIntentControl（task_control.go）→ controlIntent（server.go）→
 //     writeErr 409。利用者専用であり、エージェントツール（actool）の経路には届かない。
 //   - runDetachedIntent の二つのエラー（Worker 未準備・再開の CAS 衝突）→
-//     sendWorkerMessage（intent_intervention.go:147）→ writeErr。利用者専用である。
-//   - 反対に SteerWork・KillWork（steer_work・kill_work ツールの actool.Errorf）と
-//     transitionIntentState（内部の状態遷移ログ）の中国語は頭脳入力・ログなので保ち、この
-//     テストの対象ではない。
+//     sendWorkerMessage（intent_intervention.go）→ writeErr。利用者専用である。
+//   - 反対に SteerWork・KillWork（steer_work・kill_work ツールの actool.Errorf）の中国語は
+//     頭脳入力なので保ち、このテストの対象ではない。
+//   - transitionIntentState の中国語の衝突文言も、このテストの対象ではない。ただしログだけでなく、
+//     runIntent の pause と cancel の経路では ControlWork の戻りエラーとして writeErr 409 に出る
+//     （engine.go の transitionIntentState のコメントを参照）。
 
 // TestControlWorkNoRunningWorkErrorLocalized は、実行中の work がないとき ControlWork が
 // 実際に日本語のエラーを返すかを、DB・エンジンなしで直接動かす。run==nil の分岐は e.work マップだけを

@@ -259,14 +259,21 @@ This repository is a fork of upstream ARTEX, so the local `git remote` has both 
 you do not specify a repository in a `gh` command, `gh` **picks the upstream repository as the
 default** and shows you run results from upstream, which does not have our workflows. You can then see
 upstream CI green and **mistakenly think our CI passed**, or judge our workflows (`ci.yml`,
-`detections.yml`) as "HTTP 404 ... not found" by mistake.
+`detections.yml`, `runner-isolation.yml`) as "HTTP 404 ... not found" by mistake.
 
 So when checking CI, always name the repository explicitly.
 
 ```bash
 gh run list -R Elysia20220909/artex-JP-plus --workflow ci.yml --limit 5
 gh run list -R Elysia20220909/artex-JP-plus --workflow detections.yml --limit 5
+gh run list -R Elysia20220909/artex-JP-plus --workflow runner-isolation.yml --limit 5
 ```
+
+`ci.yml` runs on every pull request and every push to `main`, with four jobs: `go`, `web`, `docs` and `scripts`. The `scripts`
+job (#115) runs the tests of the tools under `scripts/` and `lab/`. `runner-isolation.yml` (which checks the RFC 0004 runner
+isolation in Docker) runs only on pull requests that change the related files, listed under `paths` in the workflow, and when
+started by hand. A pull request with no run of it has not failed. What each job runs is in
+[CONTRIBUTING.en.md, "What CI runs"](CONTRIBUTING.en.md#what-ci-runs).
 
 Once set, you can make `gh` default to our repository even when you omit `-R`. Note, however, that
 this setting is a **local gh setting** and is not committed to the repository, so you must set it
