@@ -27,7 +27,8 @@ func TestProfileRetryRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { d.Exec(`DELETE FROM llm_profiles WHERE id=$1`, id) })
+	// defer, not t.Cleanup: t.Cleanup runs after the deferred Close and would hit a closed DB.
+	defer func() { d.Exec(`DELETE FROM llm_profiles WHERE id=$1`, id) }()
 
 	got, err := d.ProfileByID(id)
 	if err != nil || got == nil {
@@ -80,7 +81,7 @@ func TestProfileRetryClampedOnSave(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { d.Exec(`DELETE FROM llm_profiles WHERE id=$1`, id) })
+	defer func() { d.Exec(`DELETE FROM llm_profiles WHERE id=$1`, id) }()
 	got, err := d.ProfileByID(id)
 	if err != nil || got == nil {
 		t.Fatalf("ProfileByID: %v", err)
@@ -103,13 +104,13 @@ func TestLLMRetryPolicyRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	defer func() {
 		if hadBefore {
 			d.SetSetting(settingLLMRetryPolicy, before)
 		} else {
 			d.Exec(`DELETE FROM settings WHERE key=$1`, settingLLMRetryPolicy)
 		}
-	})
+	}()
 
 	want := LLMRetryPolicy{
 		Connect: RetryRule{Attempts: 4, IntervalMS: 1500},

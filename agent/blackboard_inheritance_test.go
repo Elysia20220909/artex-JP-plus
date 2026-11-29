@@ -34,7 +34,8 @@ func TestGraphOverviewExpandsAssociatedCompanyScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = companies.DeleteCompany(companyID) })
+	// defer, not t.Cleanup: t.Cleanup runs after the deferred Close and would hit a closed DB.
+	defer func() { _ = companies.DeleteCompany(companyID) }()
 
 	domain := fmt.Sprintf("overview-scope-%d.invalid", companyID)
 	ip := fmt.Sprintf("2001:db8:%x::42", companyID%0xffff)
@@ -57,7 +58,7 @@ func TestGraphOverviewExpandsAssociatedCompanyScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = assets.DeleteByIDs([]int64{assetID}) })
+	defer func() { _, _ = assets.DeleteByIDs([]int64{assetID}) }()
 
 	// Binding an intent to the company's asset passes the asset gate, which needs an allow rule.
 	allowDomain := []db.TaskInterceptRuleInput{{Enabled: true, Action: "allow", Kind: "exact_domain", Pattern: domain}}
@@ -67,7 +68,7 @@ func TestGraphOverviewExpandsAssociatedCompanyScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = d.DeleteTask(task.ID) })
+	defer func() { _ = d.DeleteTask(task.ID) }()
 
 	tools := NewToolSet(d.Exploration(task.ExplorationID), "planner")
 	tools.SetTaskID(task.ID)
@@ -129,7 +130,7 @@ func TestGraphOverviewExpandsAssociatedCompanyScope(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = d.DeleteTask(disabledTask.ID) })
+	defer func() { _ = d.DeleteTask(disabledTask.ID) }()
 	disabledTools := NewToolSet(d.Exploration(disabledTask.ExplorationID), "planner")
 	disabledTools.SetTaskID(disabledTask.ID)
 	disabledTools.SetCoverageEnabled(false)
@@ -186,11 +187,11 @@ func TestBlackboardToolsReadDirectSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	defer func() {
 		_ = d.DeleteTask(current.ID)
 		_ = d.DeleteTask(source.ID)
 		_ = d.DeleteTask(grand.ID)
-	})
+	}()
 
 	grandStore := d.Exploration(grand.ExplorationID)
 	sourceStore := d.Exploration(source.ExplorationID)
@@ -237,7 +238,7 @@ func TestBlackboardToolsReadDirectSources(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = assets.DeleteByIDs([]int64{assetID}) })
+	defer func() { _, _ = assets.DeleteByIDs([]int64{assetID}) }()
 	if _, err := sourceStore.AddNode(db.KindFact, map[string]any{"summary": "source host anchor"}, 0, "confirmed", "worker", []int64{assetID}); err != nil {
 		t.Fatal(err)
 	}
@@ -362,7 +363,7 @@ func TestGetWorkerTraceStepIDsDegradeGracefully(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = d.DeleteTask(task.ID) })
+	defer func() { _ = d.DeleteTask(task.ID) }()
 	store := d.Exploration(task.ExplorationID)
 	intent, err := store.AddIntent(map[string]any{"summary": "cap work"}, 1, nil, "planner")
 	if err != nil {

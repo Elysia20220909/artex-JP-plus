@@ -15,7 +15,9 @@ func TestSpawnTaskRulesComeFromParent(t *testing.T) {
 	if err != nil {
 		t.Skipf("postgres unavailable (%v) - skipping", err)
 	}
-	defer m.Close()
+	// t.Cleanup, not defer: the helper below registers its deletes with t.Cleanup, and those run
+	// after every defer, so a deferred Close would make them fail on a closed DB.
+	t.Cleanup(func() { _ = m.Close() })
 	s := &Server{m: m}
 	parent := func(rules ...db.TaskInterceptRuleInput) string {
 		t.Helper()

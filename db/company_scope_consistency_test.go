@@ -22,10 +22,11 @@ func TestAssetUpsertWaitsForCompanyScopeMutation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() {
+	// defer, not t.Cleanup: t.Cleanup runs after the deferred Close and would hit a closed DB.
+	defer func() {
 		_, _ = d.Exec(`DELETE FROM assets WHERE domain = $1`, domain)
 		_, _ = d.Exec(`DELETE FROM companies WHERE id IN ($1,$2)`, oldCompany, newCompany)
-	})
+	}()
 	if added, _, invalid, validationErrors, err := companies.AddScopeInputsChecked(oldCompany, []ScopeInput{
 		{Kind: "domain", Value: domain},
 	}, "test"); err != nil || added != 1 || invalid != 0 || len(validationErrors) != 0 {
@@ -108,10 +109,10 @@ func TestResolveAndRecomputeUseStableCompanyIDTieBreak(t *testing.T) {
 	ip := fmt.Sprintf("2001:db8:%x:1::42", segment)
 	icp := fmt.Sprintf("ICP-TIE-%d", stamp)
 	appName := fmt.Sprintf("Tie Break App %d", stamp)
-	t.Cleanup(func() {
+	defer func() {
 		_, _ = d.Exec(`DELETE FROM assets WHERE domain=$1 OR ip=$2 OR app_name=$3`, domain, ip, appName)
 		_, _ = d.Exec(`DELETE FROM companies WHERE id IN ($1,$2)`, first, second)
-	})
+	}()
 
 	rules := []ScopeInput{
 		{Kind: "domain", Value: domain},

@@ -34,7 +34,9 @@ func TestInsertAssetsRefusesWhenGateRulesUnreadable(t *testing.T) {
 // whole call; with one, only assets the rule matches are registered.
 func TestInsertAssetsNeedsTaskAllowRule(t *testing.T) {
 	d := testDB(t)
-	defer d.Close()
+	// t.Cleanup, not defer: the helper below registers its deletes with t.Cleanup, and those run
+	// after every defer, so a deferred Close would make them fail on a closed DB.
+	t.Cleanup(func() { _ = d.Close() })
 	defer d.Exec(`DELETE FROM assets WHERE domain LIKE '%gate-test.example'`)
 	newTask := func(rules ...db.TaskInterceptRuleInput) *ToolSet {
 		t.Helper()
