@@ -8,6 +8,11 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Approval records: the note in the detail of an always-ask approval is corrected
+
+- **The detail of "an operation that always needs approval" said the record "may have been decided directly by a rule, hit an error before the model was called, or been created by an older version".** An approval required by the fixed policy is none of these. It now says that the model review was not run because the operation always needs approval, and that the fixed policy asked for a person's approval.
+- The note on records decided by a rule or by the model is unchanged.
+
 ### Instructions for coding agents
 
 - **`AGENTS.md` (read by Codex) and `CLAUDE.md` (read by Claude Code) are added.** They hold the design and testing policy for coding agents that change this repository. `AGENTS.md` is the source, and `CLAUDE.md` is a copy of the same text.
