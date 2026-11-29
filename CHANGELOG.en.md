@@ -15,6 +15,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - The transitive dependencies that come in with these updates are also limited to versions published at least 14 days ago (`tinyexec` 1.3.1, `@tanstack/store` 0.11.2 and others).
 - Dependabot no longer proposes major updates of `@types/node`. The type definitions follow the major version of the Node in use (22).
 
+### README screenshots re-captured from the current Japanese UI
+
+- **The three "Screenshots" images in `README.md` and `README.en.md` (assessment status, findings, chat) are re-captured from the current Japanese UI.** They used to be captures of the former Korean UI, with a note saying they had not been re-rendered.
+- The new images are in `screenshots/ja/` and show the mock preview's demo data. The earlier images (`screenshots/ko/`) are kept but no longer used by the docs.
 ### The Closed-loop page opens in the mock preview of the default build
 
 - **In the mock preview of the default (defense-only) build, the Closed-loop page showed "This page couldn't load".** The mock answered the list of evaluation records with an empty array, not the shape the page reads (`{ iterations: [] }`). In the build that includes attack simulation, the same page crashed when its "log rule evaluation" tab was opened.

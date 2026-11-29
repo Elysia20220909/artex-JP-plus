@@ -101,23 +101,22 @@ Upstream ARTEX has its prompts, UI, and documentation entirely in Chinese, which
 
 ## Screenshots
 
-The three screens below are captures of the former Korean UI and were not re-rendered for this Japanese edition. The data comes from a local, isolated sandbox: every target is the fictional `acme.com` and private address ranges. The product language is Japanese.
+The three screens below show the current Japanese UI (re-captured on 2026-11-29). The data is the demo data of the mock preview (`NEXT_PUBLIC_MOCK=1`): every target is the fictional `acme.com` and private address ranges. All three screens appear only in the build that includes attack simulation.
 
 <p align="center">
-  <img src="screenshots/ko/dashboard.png" width="900" alt="Dashboard overview"><br>
-  <sub><b>Dashboard</b> — active tasks, confirmed findings, asset nodes, LLM token spend, and the activity feed on one screen.</sub><br>
-  <sub>This dashboard image is a former Korean UI capture and was not re-rendered. The data-source name on the token card still reads as the raw identifier <code>llm_usage</code>. The current Japanese build shows 「計量台帳」 (new) and 「アクティビティ統計」 (old) in that place, and the card title is 「LLM Token 消費」.</sub>
+  <img src="screenshots/ja/dashboard.png" width="900" alt="Attack-simulation overview"><br>
+  <sub><b>Assessment status</b> (診断の状況) — active tasks, confirmed findings, asset nodes, LLM token spend, and the activity feed on one screen.</sub>
 </p>
 
 <p align="center">
-  <img src="screenshots/ko/findings.png" width="900" alt="Findings list"><br>
+  <img src="screenshots/ja/findings.png" width="900" alt="Findings list"><br>
   <sub><b>Findings</b> — results aggregated by severity, status, asset, and owning task, exportable to CSV.</sub><br>
-  <sub>Finding <b>titles</b> are model-generated, so English technical terms can appear, mirroring the target app ([Model selection and output language](#model-selection-and-output-language)). This image is a former Korean UI capture. The current UI labels are Japanese.</sub>
+  <sub>Finding <b>titles</b> are model-generated, so English technical terms can appear, mirroring the target app ([Model selection and output language](#model-selection-and-output-language)). The titles and descriptions in this image are mock demo data.</sub>
 </p>
 
 <p align="center">
-  <img src="screenshots/ko/chat.png" width="900" alt="Human-in-the-loop chat"><br>
-  <sub><b>Chat</b> — a former Korean UI capture. A human steps into the autonomous run to inject hints while the agent summarizes the attack chain. The current UI is Japanese.</sub>
+  <img src="screenshots/ja/chat.png" width="900" alt="Human-in-the-loop chat"><br>
+  <sub><b>Chat</b> — a human steps into the autonomous run to inject hints while the agent summarizes its progress in Japanese.</sub>
 </p>
 
 The original (Chinese UI) screens are available in [`README.zh.md`](README.zh.md#截图预览) (Chinese UI).
