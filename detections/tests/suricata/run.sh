@@ -65,7 +65,11 @@ fi
 
 echo "== 2/5  synthesize deterministic captures (scapy) =="
 docker run --rm -v "$SCRATCH:/out" -v "$HERE:/src:ro" "$PYTHON_IMAGE" sh -c "
-  pip install --quiet --disable-pip-version-check scapy >/dev/null 2>&1 &&
+  pip install --quiet --disable-pip-version-check scapy >/tmp/pip-install.log 2>&1 || {
+    echo 'ERROR: install step failed: pip install scapy' >&2
+    sed 's/^/    | /' /tmp/pip-install.log >&2
+    exit 1
+  } &&
   python /src/gen_pcap.py /out/enrich.pcap '$ENRICH_UA' $NUM_FLOWS &&
   python /src/gen_pcap.py /out/norma.pcap  '$NORMA_UA'  $NORMA_FLOWS &&
   python /src/gen_pcap.py /out/benign.pcap '$BENIGN_UA' $NUM_FLOWS
