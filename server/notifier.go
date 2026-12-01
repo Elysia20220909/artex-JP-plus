@@ -251,6 +251,20 @@ func (n *Notifier) stepDigest(ctx context.Context, ch *db.NotificationChannel, a
 		_ = n.pg.FailDeliveries(ctx, deliveryIDs(deliveries), fmt.Sprintf(errDeliveryChannelKindUnregistered, ch.Kind))
 		return
 	}
+	// Task containment notices (RFC 0005) are not findings: each goes out as its own message
+	// instead of being counted under the batch's "new vulnerabilities" heading.
+	deliveries, notices := splitContainmentDeliveries(deliveries)
+	for _, dl := range notices {
+		msg, err := n.renderSingle(ctx, dl, baseURL)
+		if err != nil {
+			_ = n.pg.FailDeliveries(ctx, []int64{dl.ID}, err.Error())
+			continue
+		}
+		n.send(ctx, channel, cfg, msg, []*db.NotificationDelivery{dl})
+	}
+	if len(deliveries) == 0 {
+		return
+	}
 	msg, included, err := n.renderBatch(ctx, deliveries, baseURL, int(window.Minutes()))
 	if err != nil {
 		_ = n.pg.FailDeliveries(ctx, deliveryIDs(deliveries), err.Error())
@@ -445,6 +459,9 @@ func (n *Notifier) renderBatch(ctx context.Context, deliveries []*db.Notificatio
 
 // itemFor 把事件快照渲染成待推送条目，顺带解析资产名与详情回链。
 func (n *Notifier) itemFor(ctx context.Context, snap notify.Snapshot, baseURL string) (notify.Item, error) {
+	if notify.IsContainmentEvent(snap.Kind) {
+		return containmentItem(snap, baseURL), nil
+	}
 	assets, err := n.pg.NotificationAssetNames(ctx, snap.AssetIDs)
 	if err != nil {
 		// 资产名解析失败不该阻止推送：读不到名字比收不到通知轻得多，
