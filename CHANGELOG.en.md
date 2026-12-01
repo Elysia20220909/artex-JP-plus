@@ -16,6 +16,13 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - **The LLM settings judgment exam panel (5c) now shows when the saved run started (`started_at`).**
 - In the mock preview, `PUT /api/tasks/{id}/intercept-rules/{rid}` applies the same public-target ownership refusal as toggle, and ownership checks plus canonical IP formatting match the server (`db.HostNeedsOwnership` and `netip.Addr.String()`).
 
+### The recording proxy no longer connects to the server's own side either (loopback, `control` and others; RFC 0004)
+
+- **With the runner setup, a command in the runner could reach `postgres` or another service, or `127.0.0.1`, through the recording proxy (HTTP and HTTPS) when an allow rule covered the address. This is fixed.** For requests that carry a task credential, the recording proxy now applies the same check as the SOCKS5 gate: an address on loopback, on the runner's network, or on a network the server is on is refused (403), whatever the allow rules say. A name is resolved once and the checked address is dialed as is, so a name repointed after the check does not get through. The record and the `Host` header sent to the target keep the original name ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- Inside an HTTPS tunnel, a request to switch to WebSocket was connected to the inner `Host` header rather than to the tunnel's target. With the runner setup this is now refused; a tunnel to an allowed host could reach hosts outside the allow rules.
+- Requests without a task credential (the chat and others) and setups without the runner are unchanged. These refusals do not count toward the task's refusal count (RFC 0005).
+- Compatibility: with the runner setup and a global egress proxy, the egress proxy is now asked for an address instead of a name, and nothing is connected when the server cannot resolve the name itself.
+
 ### Take the fixed versions of the Go standard library and `cross-spawn`
 
 - **CI and releases now build with Go 1.26.11 (`toolchain go1.26.11` in `go.mod`).** Up to Go 1.26.10, `net/http` has a problem that can crash an HTTP/1 server (GO-2026-6859 / CVE-2026-97054). When the body goes over its limit, `MaxBytesReader` writes `Connection: close` to the response headers without synchronization. If a handler reads the body while it writes another header, the two race and the server panics.
@@ -29,7 +36,7 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 - **With the runner setup (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a command in the runner could reach `postgres` or another service through the SOCKS5 gate when an allow rule covered its address. This is fixed.** The gate refuses any address on a network the server's interfaces are on, whatever the allow rules say. The ranges come from the interfaces, so there is no new setting. When the interfaces cannot be read, the gate connects to nothing ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
 - RFC 0004 now records two of its remaining limits as accepted, with the reasons and the conditions for revisiting them: the runner is shared between tasks, and there is a gap between the file tools' check and the moment they open the file.
-- Limit: the recording proxy (HTTP and HTTPS) does not check the address it connects to yet. When an allow rule covers them, a command in the runner can still reach `postgres` and the other services, or the server's loopback, through the recording proxy. RFC 0004 lists this under its remaining limits; a separate change will fix it.
+- Limit: the recording proxy (HTTP and HTTPS) does not check the address it connects to yet. When an allow rule covers them, a command in the runner can still reach `postgres` and the other services, or the server's loopback, through the recording proxy. RFC 0004 lists this under its remaining limits; a separate change will fix it. (Fixed by the entry above, "The recording proxy no longer connects to the server's own side either".)
 
 ### A size limit for task archives (#98)
 

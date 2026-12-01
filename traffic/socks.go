@@ -39,9 +39,12 @@ const (
 
 // serverNetworks lists the networks this process's interfaces are on. With a runner these are
 // the control network (postgres, the server itself, the Docker host's gateway), the runner's
-// network, and any network attached later. The gate never dials into them (socksTarget). It is
-// a variable so tests can stand in for the container's interfaces.
+// network, and any network attached later. Neither the gate nor the recording proxy dials into
+// them (ownSide). It is a variable so tests can stand in for the container's interfaces.
 var serverNetworks = interfaceNetworks
+
+// lookupIP resolves a target's name. It is a variable so tests can stand in for DNS.
+var lookupIP = net.DefaultResolver.LookupIPAddr
 
 func interfaceNetworks() ([]*net.IPNet, error) {
 	addrs, err := net.InterfaceAddrs()
@@ -193,33 +196,55 @@ func (t *Traffic) socksTarget(taskID int64, host string) (net.IP, error) {
 	if t.upstream.Load() != nil {
 		return nil, errors.New("全体の出口プロキシを設定しているあいだ、SOCKS5 は使えません")
 	}
+	return t.targetAddr(host)
+}
+
+// targetAddr resolves host once and returns the address to dial. The SOCKS5 gate and the
+// recording proxy dial exactly this address and never resolve the name again, so a name whose
+// answer changes after the check (DNS rebinding) is not followed.
+//
+// With a runner, this process's own side is never a target, whatever the allow rules say: its
+// loopback services see a local caller, the runner's network is where the request came from, and
+// the other networks it is on hold postgres and the other services that only the server should
+// reach (ownSide).
+func (t *Traffic) targetAddr(host string) (net.IP, error) {
 	ip := net.ParseIP(host)
 	if ip == nil {
-		ctx, cancel := context.WithTimeout(context.Background(), socksTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), lookupTimeout)
 		defer cancel()
-		addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+		addrs, err := lookupIP(ctx, host)
 		if err != nil {
 			return nil, err
 		}
+		if len(addrs) == 0 {
+			return nil, fmt.Errorf("%s のアドレスが見つかりません", host)
+		}
 		ip = addrs[0].IP
 	}
-	// With a runner, this process's own side is never a target, whatever the allow rules say:
-	// its loopback services see a local caller, the runner's network is where the request came
-	// from, and the other networks it is on hold postgres and the other services that only the
-	// server should reach.
 	if t.sandbox != nil {
-		if ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || t.sandbox.Contains(ip) {
-			return nil, fmt.Errorf("%s はサーバー自身の側のアドレスです", ip)
-		}
-		n, err := serverNetworkOf(ip)
-		if err != nil {
-			return nil, fmt.Errorf("サーバーのつながるネットワークを確認できないため、つなぎません: %w", err)
-		}
-		if n != nil {
-			return nil, fmt.Errorf("%s は、サーバーのつながるネットワーク（%s）のアドレスです", ip, n)
+		if err := ownSide(t.sandbox, ip); err != nil {
+			return nil, err
 		}
 	}
 	return ip, nil
+}
+
+const lookupTimeout = 10 * time.Second
+
+// ownSide returns why ip is on this process's own side (see targetAddr), or nil. It is a variable
+// only so that the local-page fixture, whose page is served on loopback by design, can stand in.
+var ownSide = func(sandbox *net.IPNet, ip net.IP) error {
+	if ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || sandbox.Contains(ip) {
+		return fmt.Errorf("%s はサーバー自身の側のアドレスです", ip)
+	}
+	n, err := serverNetworkOf(ip)
+	if err != nil {
+		return fmt.Errorf("サーバーのつながるネットワークを確認できないため、つなぎません: %w", err)
+	}
+	if n != nil {
+		return fmt.Errorf("%s は、サーバーのつながるネットワーク（%s）のアドレスです", ip, n)
+	}
+	return nil
 }
 
 // serverNetworkOf returns the network of this process's interfaces that holds ip, or nil.

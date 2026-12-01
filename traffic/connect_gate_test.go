@@ -166,6 +166,10 @@ func TestProxyRefusesUntaggedTrafficFromSandbox(t *testing.T) {
 	tr.SetConnectGate(func(int64, string) error { return nil }) // a gate that allows everything
 	_, sandbox, _ := net.ParseCIDR("172.31.255.0/24")
 	tr.SetSandboxNet(sandbox)
+	// A task's request is also checked for the address it would dial (the server's own side is
+	// refused). example.test stands for an ordinary target outside the server's networks.
+	stubLookup(t, map[string]string{"example.test": "198.18.0.5"})
+	stubServerNetworks(t, func() ([]*net.IPNet, error) { return []*net.IPNet{sandbox}, nil })
 	tagged, _ := url.Parse(tr.TaskProxyAddr(3))
 	pw, _ := tagged.User.Password()
 	// RFC 0004 の 3d：認証情報のない sandbox からの接続には、403 ではなく 407 と

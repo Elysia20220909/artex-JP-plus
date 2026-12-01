@@ -1,6 +1,7 @@
 package traffic
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -102,10 +103,80 @@ func (t *Traffic) authorize(res http.ResponseWriter, req *http.Request) (bool, e
 	if err := t.checkTask(taskID, host, "http"); err != nil {
 		return refuse(err.Error())
 	}
+	// With a runner, also check the address the proxy would dial, as the SOCKS5 gate does. This is
+	// not an allow-rule decision, so it is not counted as the task's refusal (RFC 0005). The reason
+	// (which names the server's networks) goes to the log only.
+	if t.sandbox != nil && (req.Method == http.MethodConnect || req.URL.IsAbs()) {
+		ip, err := t.targetAddr(host)
+		if err != nil {
+			log.Printf("[traffic] 记录代理：任务 %d 的 %s 不予连接：%v", taskID, req.Host, err)
+			return refuse("目标地址属于平台服务器自身的网络，或无法确认")
+		}
+		target := &checkedTarget{addr: dialAddr(req.URL), ip: ip}
+		t.checked.Store(req.RemoteAddr, target)
+		*req = *req.WithContext(context.WithValue(req.Context(), checkedTargetKey{}, target))
+	}
 	if err := t.bindHTTP(taskID, req); err != nil {
 		return refuse(err.Error())
 	}
 	return true, nil
+}
+
+// checkedTarget is the address authorize checked for a task's request (see pinDial).
+type checkedTarget struct {
+	addr string // host:port the request names, as go-mitmproxy dials it
+	ip   net.IP // the address checked for it, which is what is dialed
+}
+
+type checkedTargetKey struct{}
+
+// pinDial runs right before go-mitmproxy dials for req: go-mitmproxy asks the upstream-proxy
+// function (set in Open) just before each dial, and then dials req.URL (helper.CanonicalAddr), to
+// the egress proxy when one is set. With a runner it rewrites req.URL to the address authorize
+// checked, so the name is not resolved a second time.
+//
+// The dials it sees: the plain HTTP request and the CONNECT that authorize judged (they carry the
+// checked target), and, inside an intercepted HTTPS tunnel, a WebSocket upgrade, which go-mitmproxy
+// dials anew to the inner request's Host header. That one never passed authorize: it may only go
+// where its connection's checked target goes. Other requests on a kept-alive connection or
+// inside a tunnel reuse the connection already dialed, and redirects are new requests from the
+// client. (go-mitmproxy's separate client, which dials by itself, is used only when an addon
+// changes a request's URL or asks for it; sink does neither.)
+//
+// Only the request's own URL field is replaced: the flow keeps the original URL for the record
+// and the Host header, and TLS keeps the client's server name.
+func (t *Traffic) pinDial(req *http.Request) error {
+	if t.sandbox == nil {
+		return nil
+	}
+	target, ok := req.Context().Value(checkedTargetKey{}).(*checkedTarget)
+	if !ok {
+		v, known := t.checked.Load(req.RemoteAddr)
+		if !known {
+			if runner.InSandbox(req.RemoteAddr, t.sandbox) {
+				return errors.New("连接目标未经校验")
+			}
+			return nil // a request without a task credential, which is not judged (RFC 0002)
+		}
+		target = v.(*checkedTarget)
+		if dialAddr(req.URL) != target.addr {
+			return fmt.Errorf("连接目标 %s 与校验过的 %s 不一致", dialAddr(req.URL), target.addr)
+		}
+	}
+	_, port, _ := net.SplitHostPort(target.addr)
+	u := *req.URL
+	u.Host = net.JoinHostPort(target.ip.String(), port)
+	req.URL = &u
+	return nil
+}
+
+// dialAddr is the host:port go-mitmproxy dials for u (helper.CanonicalAddr).
+func dialAddr(u *url.URL) string {
+	port := u.Port()
+	if port == "" {
+		port = map[string]string{"http": "80", "ws": "80", "https": "443", "wss": "443"}[u.Scheme]
+	}
+	return net.JoinHostPort(u.Hostname(), port)
 }
 
 // SetSandboxNet names the network the command runner is on (RFC 0004). Call it before Start.
