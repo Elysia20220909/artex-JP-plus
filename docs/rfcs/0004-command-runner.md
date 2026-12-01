@@ -265,7 +265,7 @@ Docker の構成のテスト（スクリプト。CI の job に足します）�
   - 同じ inode を二度詰めない案（tar のハードリンクの項目にする）。復元の側は、普通のファイルとフォルダーしか扱いません。上限があれば、ハードリンクで増やせる量も上限で止まります。
   - 上限を超えた項目だけを飛ばす案。タスクのファイルが欠けたまま元を消すことになるので、全体を断ります。
   - 詰める時間の上限。大きさの上限で、読む量に上限が付くためです。
-- **テスト：** `server/task_archive_size_limit_test.go` の `TestTaskArchiveRefusesSparseFileOverLimit`（疎なファイル、断ったあとに元へ戻せること）、`TestTaskArchiveCountsEveryHardLinkName`（ハードリンク）、`TestArchivePackerByteLimit`（上限ちょうど、1 バイト超え、合計のあふれ）、`TestArchivePackLimitFitsRestore`（詰める上限が復元の上限以下）、`TestWriteTaskArchivePackageUsesPackLimit`（本番の入口が 64 GiB を渡すこと。Linux でだけ動きます）です。`TestArchivePackerRefusesWhatRestoreCannotExtract` は、復元の上限の確認を、詰める上限に隠されずに通るようにしました。
+- **テスト：** `server/task_archive_size_limit_test.go` の `TestTaskArchiveRefusesSparseFileOverLimit`（疎なファイル、断ったあとに元へ戻せること）、`TestTaskArchiveCountsEveryHardLinkName`（ハードリンク）、`TestArchivePackerByteLimit`（上限ちょうど、1 バイト超え）、`TestArchivePackerByteLimitSurvivesOverflow`（合計のあふれ）、`TestArchivePackerRefusesNegativeSize`（負の大きさ）、`TestArchivePackLimitFitsRestore`（詰める上限が復元の上限以下）、`TestWriteTaskArchivePackageUsesPackLimit`（本番の入口が 64 GiB を渡すこと）です。断ったことを見るテストは、エラーが大きさの上限による断りであること（ほかの理由の失敗でないこと）まで確かめます。`TestWriteTaskArchivePackageUsesPackLimit` は、Linux で、ファイルシステムが 64 GiB の疎なファイルを作れるときだけ動き、作れなければ skip します。CI は `go test` を `-v` なしで回すので、CI で動いたか skip したかは、CI の出力からは分かりません（未確認）。`TestArchivePackerRefusesWhatRestoreCannotExtract` は、復元の上限の確認を、詰める上限に隠されずに通るようにしました。
 - **確かめていないこと（UNTESTED）：** 64 GiB ちょうどの中身を詰めて戻す時間とディスクの量（テストで作れる大きさではないため）。
 - **規模（実測）：** Go の変更（テストを除く）は、`server/task_archive_package.go` の 33 行の追加と 8 行の削除です。
 

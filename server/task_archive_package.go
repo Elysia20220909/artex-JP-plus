@@ -739,7 +739,7 @@ func (p *archivePacker) admit(name string, size int64) error {
 	// Compared with what is left rather than as a sum: a sparse file can claim a size near the
 	// int64 maximum, and the sum would wrap around below the limit.
 	if limit := min(p.maxBytes, maxArchiveBytes); size > limit-p.size {
-		return fmt.Errorf(locale.T("タスクのアーカイブは、詰める内容（作業用フォルダー、会話の記録、記録した通信、証跡などの合計）が上限（%g GiB）を超えるため、作りませんでした。疎なファイルとハードリンクも、見かけの大きさで数えます。作業用フォルダーの大きなファイルを消してから、もう一度お試しください: %.120s"), float64(limit)/(1<<30), name)
+		return fmt.Errorf(locale.T("タスクのアーカイブは、詰める内容の合計が上限（%g GiB）を超えるため、作りませんでした。合計には、作業用フォルダーのほか、会話の記録、コマンドの出力、記録した通信、証跡、LLM の記録も入ります（疎なファイルとハードリンクは見かけの大きさで数えます）。大きいものを減らしてから、もう一度お試しください。上限を超えたときに詰めていた項目: %.120s"), float64(limit)/(1<<30), name)
 	}
 	if len(name) > p.maxName {
 		return fmt.Errorf("task archive path too long to restore (%d bytes): %.120s", len(name), name)

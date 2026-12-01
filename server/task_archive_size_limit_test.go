@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"errors"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -35,6 +36,19 @@ func assertNoArchivePackage(t *testing.T, archivePath string) {
 	}
 }
 
+// assertArchivePackLimitError は、err が、上限 limit を超えたことによる日本語の断り（admit）であって、
+// ほかの理由（復元の安全の上限、パスの長さ、読み書きの失敗）ではないことを確かめる。
+func assertArchivePackLimitError(t *testing.T, label string, err error, limit int64) {
+	t.Helper()
+	if err == nil {
+		t.Fatalf("%s: the archive was not refused", label)
+	}
+	assertJapaneseError(t, label, err.Error())
+	if want := fmt.Sprintf("上限（%g GiB）", float64(limit)/(1<<30)); !strings.Contains(err.Error(), want) {
+		t.Fatalf("%s: the error is not the size-limit refusal (want it to name %q): %v", label, want, err)
+	}
+}
+
 // 作業用フォルダーの疎なファイル。中身を書かずに大きさだけを伸ばす（Linux では、ディスクを使わない）。
 // 上限を超えたら、アーカイブ全体を断り、移したファイルは元に戻せる（archiveTask と同じ流れ）。
 func TestTaskArchiveRefusesSparseFileOverLimit(t *testing.T) {
@@ -63,7 +77,7 @@ func TestTaskArchiveRefusesSparseFileOverLimit(t *testing.T) {
 	if err == nil {
 		t.Fatal("a sparse file over the limit was packed; it must fail the whole archive")
 	}
-	assertJapaneseError(t, "archive_pack_limit", err.Error())
+	assertArchivePackLimitError(t, "archive_pack_limit", err, testArchivePackLimit)
 	assertNoArchivePackage(t, archivePath)
 
 	if err := stage.rollback(); err != nil {
@@ -101,6 +115,8 @@ func TestTaskArchiveCountsEveryHardLinkName(t *testing.T) {
 
 	if err := pack(t, testArchivePackLimit/2+1); err == nil {
 		t.Fatal("two names of one file were packed past the limit; a hard link must count again")
+	} else {
+		assertArchivePackLimitError(t, "archive_pack_limit_hard_link", err, testArchivePackLimit)
 	}
 	if err := pack(t, testArchivePackLimit/4); err != nil {
 		t.Fatalf("two names well under the limit were refused: %v", err)
@@ -109,7 +125,8 @@ func TestTaskArchiveCountsEveryHardLinkName(t *testing.T) {
 
 // 本番の入口（writeTaskArchivePackage）は、64 GiB の上限（maxArchivePackBytes）を渡す。上限を 1 バイト
 // 超える疎なファイルを断ることで、渡す値が復元の上限（maxArchiveBytes）などにずれていないことを確かめる。
-// NTFS などでは、大きさを伸ばすとディスクを実際に確保するので、疎なファイルを作れる Linux（CI）でだけ動かす。
+// NTFS などでは、大きさを伸ばすとディスクを実際に確保するので、Linux でだけ動かす。Linux でも、ファイル
+// システムが 64 GiB の疎なファイルを作れなければ skip する（-v なしの go test では、skip は出力に出ない）。
 func TestWriteTaskArchivePackageUsesPackLimit(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("needs a sparse 64 GiB file, which only Linux file systems (ext4, tmpfs) make without using the disk")
@@ -136,27 +153,36 @@ func TestWriteTaskArchivePackageUsesPackLimit(t *testing.T) {
 	if err == nil {
 		t.Fatal("a file one byte past 64 GiB was packed; production must pass maxArchivePackBytes")
 	}
-	assertJapaneseError(t, "archive_pack_limit_production", err.Error())
-	if !strings.Contains(err.Error(), "64 GiB") {
-		t.Errorf("the refusal does not name the 64 GiB limit: %v", err)
-	}
+	assertArchivePackLimitError(t, "archive_pack_limit_production", err, maxArchivePackBytes)
 	assertNoArchivePackage(t, archivePath)
 }
 
-// 上限ちょうどまでは詰め、1 バイトでも超えたら断る。合計に足すと int64 があふれる大きさ（XFS などでは、
-// 8 EiB 近い疎なファイルを作れる）でも、あふれて上限の確認をすり抜けない。
+// newBytePacker は、詰めた量が size まで進んだ、本番の上限（maxArchivePackBytes）の packer を返す。
+func newBytePacker(size int64) *archivePacker {
+	return &archivePacker{tw: tar.NewWriter(&bytes.Buffer{}), maxName: 4096, maxBytes: maxArchivePackBytes, size: size}
+}
+
+// 上限ちょうどまでは詰め、1 バイトでも超えたら断る。
 func TestArchivePackerByteLimit(t *testing.T) {
-	newPacker := func(size int64) *archivePacker {
-		return &archivePacker{tw: tar.NewWriter(&bytes.Buffer{}), maxName: 4096, maxBytes: maxArchivePackBytes, size: size}
-	}
-	if err := newPacker(maxArchivePackBytes-10).admit("files/tasks/1/fits", 10); err != nil {
+	if err := newBytePacker(maxArchivePackBytes-10).admit("files/tasks/1/fits", 10); err != nil {
 		t.Errorf("a file that fills the limit exactly was refused: %v", err)
 	}
-	if err := newPacker(maxArchivePackBytes-10).admit("files/tasks/1/big", 11); err == nil {
-		t.Error("a file one byte past the limit was admitted")
-	}
-	if err := newPacker(1).admit("files/tasks/1/huge", math.MaxInt64); err == nil {
-		t.Error("a size that overflows the running total was admitted")
+	err := newBytePacker(maxArchivePackBytes-10).admit("files/tasks/1/big", 11)
+	assertArchivePackLimitError(t, "archive_pack_limit_one_byte_over", err, maxArchivePackBytes)
+}
+
+// 合計に足すと int64 があふれる大きさ（XFS などでは、8 EiB 近い疎なファイルを作れる）でも、あふれて
+// 上限の確認をすり抜けない。
+func TestArchivePackerByteLimitSurvivesOverflow(t *testing.T) {
+	err := newBytePacker(1).admit("files/tasks/1/huge", math.MaxInt64)
+	assertArchivePackLimitError(t, "archive_pack_limit_overflow", err, maxArchivePackBytes)
+}
+
+// 負の大きさは断る。fstat が負を返すことは普通ないが、残りとの比較（size > limit-p.size）では
+// 負の大きさが必ず収まってしまい、上限の確認では止まらない。
+func TestArchivePackerRefusesNegativeSize(t *testing.T) {
+	if err := newBytePacker(0).admit("files/tasks/1/negative", -1); err == nil {
+		t.Fatal("an entry with a negative size was admitted")
 	}
 }
 
