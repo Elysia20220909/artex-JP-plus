@@ -439,6 +439,11 @@ function TaskDetailInner() {
             {t("control.quarantined", { reason: task.quarantine_reason ?? "" })}
           </p>
         )}
+        {task.quarantined && task.quarantine_unsaved && (
+          <p role="alert" className="text-xs font-medium text-destructive">
+            {t("control.quarantineUnsaved")}
+          </p>
+        )}
         <TaskContainment id={task.id} />
         {/* Tabs */}
         <div className="no-scrollbar min-w-0 overflow-x-auto">
