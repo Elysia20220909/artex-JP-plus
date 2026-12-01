@@ -1,13 +1,13 @@
 package db
 
 import (
-	"errors"
 	"fmt"
 	"net"
 	"net/url"
 	"strings"
 	"unicode"
 
+	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/torpolicy"
 	"golang.org/x/net/idna"
 	"golang.org/x/net/publicsuffix"
@@ -97,9 +97,8 @@ func ParseScopeInput(input ScopeInput) (ParsedScope, error) {
 	}
 	// .onion は所有も許可も証明できない対象なので、範囲に入れない（固定の床。
 	// docs/whitehat-policy.md §2-1、package torpolicy）。企業の範囲・タスクの資産画面・
-	// エージェントの add_scope は、すべてこの関数を通る。エラー文は同じ関数群の他の
-	// エラーに合わせて原文（中国語）。意味: 「.onion（Tor の秘匿サービス）は範囲に
-	// 追加できない。所有や許可を確認できないため」。
+	// エージェントの add_scope は、すべてこの関数を通る。locale.AgentError で
+	// Error()（エージェント向け）は原文のまま保ち、画面には日本語を出す。
 	if rule.Kind == "domain" && torpolicy.HostIsOnion(rule.Domain) {
 		return ParsedScope{Kind: rule.Kind, Raw: rule.Raw}, ErrOnionScope
 	}
@@ -107,7 +106,10 @@ func ParseScopeInput(input ScopeInput) (ParsedScope, error) {
 }
 
 // ErrOnionScope は、.onion を範囲に追加しようとしたときの拒否である。
-var ErrOnionScope = errors.New("不允许将 .onion（Tor 隐藏服务）加入范围：无法确认其归属或授权")
+var ErrOnionScope = locale.AgentError(
+	"不允许将 .onion（Tor 隐藏服务）加入范围：无法确认其归属或授权",
+	".onion（Tor の秘匿サービス）は所有や許可を確認できないため、範囲に追加できません",
+)
 
 func parseScopeInput(input ScopeInput) (ParsedScope, error) {
 	kind := strings.ToLower(strings.TrimSpace(input.Kind))
@@ -122,23 +124,23 @@ func parseScopeInput(input ScopeInput) (ParsedScope, error) {
 			return rule, err
 		}
 		if rule.Kind != kind {
-			return ParsedScope{Kind: kind, Raw: raw}, fmt.Errorf("%q 不是有效的 %s 范围", raw, kind)
+			return ParsedScope{Kind: kind, Raw: raw}, locale.AgentErrorf("%q 不是有效的 %s 范围", "%q は有効な %s の範囲ではありません", raw, kind)
 		}
 		return rule, nil
 	case "icp":
 		value := NormalizeICP(raw)
 		if value == "" {
-			return ParsedScope{Kind: kind, Raw: raw}, fmt.Errorf("ICP 不能为空")
+			return ParsedScope{Kind: kind, Raw: raw}, locale.AgentError("ICP 不能为空", "ICP は空にできません")
 		}
 		return ParsedScope{Kind: kind, Value: value, Raw: raw}, nil
 	case "keyword":
 		value := normalizeKeyword(raw)
 		if value == "" {
-			return ParsedScope{Kind: kind, Raw: raw}, fmt.Errorf("企业关键词不能为空")
+			return ParsedScope{Kind: kind, Raw: raw}, locale.AgentError("企业关键词不能为空", "会社キーワードは空にできません")
 		}
 		return ParsedScope{Kind: kind, Value: value, Raw: raw}, nil
 	default:
-		return ParsedScope{Kind: kind, Raw: raw}, fmt.Errorf("不支持的范围类型: %s", kind)
+		return ParsedScope{Kind: kind, Raw: raw}, locale.AgentErrorf("不支持的范围类型: %s", "対応していない範囲の種類です: %s", kind)
 	}
 }
 
@@ -148,7 +150,7 @@ func parseScopeInput(input ScopeInput) (ParsedScope, error) {
 func ParseAutoScopeLine(line string) (ParsedScope, error) {
 	raw := strings.TrimSpace(line)
 	if raw == "" {
-		return ParsedScope{}, fmt.Errorf("空行")
+		return ParsedScope{}, locale.AgentError("空行", "空の行は指定できません")
 	}
 
 	if _, _, err := net.ParseCIDR(raw); err == nil {
@@ -160,12 +162,12 @@ func ParseAutoScopeLine(line string) (ParsedScope, error) {
 	if slash := strings.LastIndexByte(raw, '/'); slash > 0 {
 		address := strings.TrimSpace(raw[:slash])
 		if net.ParseIP(address) != nil || looksLikeIPAddress(address) {
-			return ParsedScope{Raw: raw}, fmt.Errorf("无效 CIDR: %s", raw)
+			return ParsedScope{Raw: raw}, locale.AgentErrorf("无效 CIDR: %s", "無効な CIDR です: %s", raw)
 		}
 	}
 
 	if looksLikeIPAddress(raw) {
-		return ParsedScope{Raw: raw}, fmt.Errorf("无效 IP: %s", raw)
+		return ParsedScope{Raw: raw}, locale.AgentErrorf("无效 IP: %s", "無効な IP です: %s", raw)
 	}
 
 	looksLikeDomain := strings.Contains(raw, "://") ||
@@ -240,16 +242,16 @@ func ParseScopeLine(line string) (ParsedScope, error) {
 	raw := strings.TrimSpace(line)
 	r := ParsedScope{Raw: raw}
 	if raw == "" {
-		return r, fmt.Errorf("空行")
+		return r, locale.AgentError("空行", "空の行は指定できません")
 	}
 	// CIDR first because URL parsing treats its slash as a path separator.
 	if _, ipnet, err := net.ParseCIDR(raw); err == nil {
 		ones, bits := ipnet.Mask.Size()
 		if bits == 32 && ones < 16 {
-			return r, fmt.Errorf("网段过宽(IPv4 需 >= /16): %s", raw)
+			return r, locale.AgentErrorf("网段过宽(IPv4 需 >= /16): %s", "ネットワーク範囲が広すぎます（IPv4 は /16 以上が必要です）: %s", raw)
 		}
 		if bits == 128 && ones < 32 {
-			return r, fmt.Errorf("网段过宽(IPv6 需 >= /32): %s", raw)
+			return r, locale.AgentErrorf("网段过宽(IPv6 需 >= /32): %s", "ネットワーク範囲が広すぎます（IPv6 は /32 以上が必要です）: %s", raw)
 		}
 		r.Kind, r.Net = "cidr", ipnet.String()
 		return r, nil
@@ -266,7 +268,7 @@ func ParseScopeLine(line string) (ParsedScope, error) {
 	}
 	host, err := scopeHostname(raw)
 	if err != nil {
-		return r, fmt.Errorf("无法识别为有效域名/IP/CIDR: %s", raw)
+		return r, locale.AgentErrorf("无法识别为有效域名/IP/CIDR: %s", "有効なドメイン・IP・CIDR として認識できません: %s", raw)
 	}
 	if ip := net.ParseIP(host); ip != nil {
 		r.Kind = "ip"
@@ -278,15 +280,15 @@ func ParseScopeLine(line string) (ParsedScope, error) {
 		return r, nil
 	}
 	if looksLikeIPAddress(host) {
-		return r, fmt.Errorf("无效 IP: %s", raw)
+		return r, locale.AgentErrorf("无效 IP: %s", "無効な IP です: %s", raw)
 	}
 	if strings.Contains(raw, "-") && strings.Count(raw, ".") >= 6 {
-		return r, fmt.Errorf("IP 段请用 CIDR 表示(如 1.2.3.0/24): %s", raw)
+		return r, locale.AgentErrorf("IP 段请用 CIDR 表示(如 1.2.3.0/24): %s", "IP 範囲は CIDR 形式で指定してください（例: 1.2.3.0/24）: %s", raw)
 	}
 	// Domain (registrable). Reject bare TLDs / public suffixes.
 	d := DomainKey(host)
 	if suf, icann := publicsuffix.PublicSuffix(d); icann && suf == d {
-		return r, fmt.Errorf("不能用裸 TLD 作为范围: %s", raw)
+		return r, locale.AgentErrorf("不能用裸 TLD 作为范围: %s", "トップレベルドメイン単体は範囲に指定できません: %s", raw)
 	}
 	r.Kind, r.Domain = "domain", d
 	return r, nil

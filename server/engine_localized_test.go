@@ -21,9 +21,8 @@ import (
 //     sendWorkerMessage（intent_intervention.go）→ writeErr。利用者専用である。
 //   - 反対に SteerWork・KillWork（steer_work・kill_work ツールの actool.Errorf）の中国語は
 //     頭脳入力なので保ち、このテストの対象ではない。
-//   - transitionIntentState の中国語の衝突文言も、このテストの対象ではない。ただしログだけでなく、
-//     runIntent の pause と cancel の経路では ControlWork の戻りエラーとして writeErr 409 に出る
-//     （engine.go の transitionIntentState のコメントを参照）。
+//   - transitionIntentState の衝突文言は、runIntent のログと pause・cancel 時の
+//     ControlWork（writeErr 409）にだけ出て、エージェントツールには届かないため日本語にする。
 
 // TestControlWorkNoRunningWorkErrorLocalized は、実行中の work がないとき ControlWork が
 // 実際に日本語のエラーを返すかを、DB・エンジンなしで直接動かす。run==nil の分岐は e.work マップだけを
@@ -45,6 +44,10 @@ func TestControlWorkNoRunningWorkErrorLocalized(t *testing.T) {
 // 動かしにくい、残りの利用者向け書式文字列をピンする（finding_retests・
 // finding_traffic のゲート後の経路と同じやり方）。書式文字列は代表引数で埋めてから判定する。
 func TestEngineUserFacingErrorsLocalized(t *testing.T) {
+	transitionErr := fmt.Errorf(errIntentStateTransitionConflictFmt, db.ErrIntentStateConflict, int64(42), "running")
+	if !errors.Is(transitionErr, db.ErrIntentStateConflict) {
+		t.Fatalf("errors.Is(transitionErr, db.ErrIntentStateConflict) = false, err=%v", transitionErr)
+	}
 	for _, c := range []struct {
 		label, msg string
 	}{
@@ -52,7 +55,11 @@ func TestEngineUserFacingErrorsLocalized(t *testing.T) {
 		{"work_control_wait", fmt.Errorf(errWorkControlWaitFmt, int64(42), "pause", context.DeadlineExceeded).Error()},
 		{"detached_worker_not_ready", errDetachedWorkerNotReady},
 		{"detached_state_conflict", fmt.Errorf(errIntentCtrlStateConflictFmt, db.ErrIntentStateConflict).Error()},
+		{"intent_state_transition_conflict", transitionErr.Error()},
 	} {
 		assertJapaneseError(t, c.label, c.msg)
+		if !containsKana(c.msg) {
+			t.Errorf("%s: かながありません: %q", c.label, c.msg)
+		}
 	}
 }

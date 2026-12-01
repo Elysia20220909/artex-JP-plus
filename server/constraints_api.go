@@ -91,7 +91,7 @@ func (s *Server) addConstraint(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := t.Store.AddConstraint(kind, text, "human")
 	if err != nil {
-		writeErr(w, 500, err.Error())
+		writeErr(w, 500, locale.Display(err))
 		return
 	}
 	writeJSON(w, 200, ConstraintDTO{ID: strconv.FormatInt(id, 10), Kind: kind, Text: text, Origin: "human"})
@@ -134,7 +134,7 @@ func (s *Server) editConstraint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := t.Store.UpdateConstraint(cid, kind, text); err != nil {
-		writeErr(w, 500, err.Error())
+		writeErr(w, 500, locale.Display(err))
 		return
 	}
 	writeJSON(w, 200, ConstraintDTO{ID: strconv.FormatInt(cid, 10), Kind: kind, Text: text})

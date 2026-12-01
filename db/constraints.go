@@ -3,6 +3,8 @@ package db
 import (
 	"fmt"
 	"time"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // Constraint is one operator-authored operation constraint for a task: kind=allow
@@ -41,7 +43,7 @@ ORDER BY (kind='deny'), id`, s.expID)
 // AddConstraint inserts one constraint (kind must be allow|deny) and returns its id.
 func (s *ExplorationStore) AddConstraint(kind, text, origin string) (int64, error) {
 	if kind != "allow" && kind != "deny" {
-		return 0, fmt.Errorf("kind 必须是 allow 或 deny")
+		return 0, locale.AgentError("kind 必须是 allow 或 deny", "kind の値は allow または deny のいずれかにしてください")
 	}
 	if origin == "" {
 		origin = "system"
@@ -57,7 +59,7 @@ VALUES ($1, $2, $3, $4) RETURNING id`, s.expID, kind, text, origin).Scan(&id)
 // Returns an error if no such constraint exists.
 func (s *ExplorationStore) UpdateConstraint(id int64, kind, text string) error {
 	if kind != "allow" && kind != "deny" {
-		return fmt.Errorf("kind 必须是 allow 或 deny")
+		return locale.AgentError("kind 必须是 allow 或 deny", "kind の値は allow または deny のいずれかにしてください")
 	}
 	res, err := s.db.Exec(`
 UPDATE task_constraints SET kind=$1, text=$2, updated_at=now()
