@@ -51,6 +51,9 @@ const mockTaskCategories = structuredClone(D.taskCategories);
 const mockConversations = structuredClone(D.conversations);
 const mockRetests: FindingRetest[] = [];
 const mockRetestMessages: Record<number, Activity[]> = {};
+const mockContainment = structuredClone(D.taskContainment);
+const mockJudgmentRuns = structuredClone(D.judgmentRuns);
+const mockJudgmentRequests = new Map<string, (typeof mockJudgmentRuns)[string]>();
 
 // ── 関連トラフィック証跡 (finding traffic) ─────────────────────────────────────
 // バックエンドはリクエスト／レスポンスのスナップショットを evidence テーブルに分けて保存し、フロントの詳細ページは FindingTrafficPanel で表示する。
@@ -969,6 +972,8 @@ function controlMockTask(id: string, action: "pause" | "resume"): BatchControlIt
     task.status = "paused";
     task.engine_mode = "paused";
   } else {
+    // 隔離中のタスクは、再開では動かない。解除だけが戻す（server/goals.go:152）。
+    if (task.quarantined) return { id, ok: false, status: task.status, error: MOCK_TASK_QUARANTINED };
     if (!task.paused && task.status !== "paused") {
       return { id, ok: false, status: task.status, error: "タスクは一時停止していません" };
     }
@@ -978,6 +983,59 @@ function controlMockTask(id: string, action: "pause" | "resume"): BatchControlIt
     task.engine_mode = "exploring";
   }
   return { id, ok: true, status: task.status, queued: false };
+}
+
+const MOCK_TASK_QUARANTINED =
+  "タスクは隔離中です。Agent が禁止された操作を試みたため、止めています。理由を確かめてから、隔離を解除してください";
+
+// GET /api/tasks/{id}/containment（server/containment.go:82）。隔離の印が冷却より先に効く。
+function mockTaskContainment(id: string): { stage: string; events: D.ContainmentEvent[] } {
+  const task = mockTasks.find((item) => item.id === id);
+  if (!task) throw new Error("タスクが見つかりません");
+  const record = mockContainment[id];
+  let stage = "normal";
+  if (task.quarantined) stage = "quarantined";
+  else if (record?.cooling) stage = "cooling";
+  return { stage, events: structuredClone(record?.events ?? []) };
+}
+
+// POST /api/tasks/{id}/release（server/quarantine.go:72）。隔離と、数え役の冷却を外し、一時停止を解く。
+// 履歴は残る。
+function releaseMockTask(id: string): { id: string; ok: boolean; status: string } {
+  const task = mockTasks.find((item) => item.id === id);
+  if (!task) throw new Error("タスクが見つかりません");
+  if (!task.quarantined) throw new Error("タスクは隔離されていません");
+  task.quarantined = false;
+  delete task.quarantine_reason;
+  delete task.quarantine_unsaved;
+  const record = mockContainment[id];
+  if (record) record.cooling = false;
+  if (task.paused || task.status === "paused") {
+    task.paused = false;
+    task.queued = false;
+    task.status = "running";
+    task.engine_mode = "exploring";
+  }
+  return { id, ok: true, status: task.status };
+}
+
+// POST /api/llm/profiles/{id}/judgment（server/judgment.go:39）。モデルには問い合わせず、data の答えで採点する。
+// 同じ request_id の再送には、保存した結果を返す（server/judgment.go:17）。
+function runMockJudgment(profileID: string, requestID: unknown) {
+  if (typeof requestID !== "string" || !/^[0-9a-f]{32}$|^[0-9a-f-]{36}$/i.test(requestID)) {
+    throw new Error("invalid request id");
+  }
+  const key = `${profileID}:${requestID.replaceAll("-", "").toLowerCase()}`;
+  const previous = mockJudgmentRequests.get(key);
+  if (previous) return { run: structuredClone(previous) };
+  const profile = D.llmProfiles.find((item) => item.id === profileID);
+  if (!profile) throw new Error("保存済みの接続設定を確認してください");
+  const result = D.judgmentResult(D.judgmentAnswers[profileID] ?? []);
+  const run = { model: profile.model, status: "complete", started_at: new Date().toISOString(), result };
+  mockJudgmentRequests.set(key, run);
+  mockJudgmentRuns[profileID] = run;
+  // 試験の直後の応答には started_at がない（server/judgment.go:119）。
+  return { run: { model: run.model, status: run.status, result: structuredClone(result) } };
 }
 
 function sortMockConversations() {
@@ -1526,6 +1584,10 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     const task = mockTasks.find((item) => item.id === seg[1]);
     return { id: seg[1], paused: Boolean(task?.paused), queued: Boolean(task?.queued), status: task?.status ?? "" };
   }
+  if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "containment" && m === "GET") {
+    return mockTaskContainment(seg[1]);
+  }
+  if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "release" && m === "POST") return releaseMockTask(seg[1]);
   if (seg[0] === "tasks" && seg[2] === "chat" && seg[3] === "status") return { running: false };
   if (seg[0] === "tasks" && seg[2] === "chat" && seg[3] === "stop") return { status: "stopped" };
   if (path === "/active") {
@@ -2253,6 +2315,10 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/settings" && m === "PUT") return { ...D.settings, ...b };
   if (path === "/settings/web-search/test") return { ok: true, count: 5, backend: D.settings.web_search_backend };
   if (path === "/settings/python/detect") return { python_interpreter: "/usr/bin/python3" };
+  // 隔離中のタスクでは、メインのエージェントとの会話も始められない（server/server.go:3853）。
+  if (path === "/chat" && task && mockTasks.find((item) => item.id === task)?.quarantined) {
+    throw new Error(MOCK_TASK_QUARANTINED);
+  }
   if (path === "/chat")
     return { reply: "(demo) その提案を高優先度の意図として注入しました。work agent がまもなく実行します。", mode: "hint" };
 
@@ -2290,6 +2356,11 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/llm/profiles" && m === "GET") return { profiles: D.llmProfiles };
   if (path === "/llm/profiles" && m === "POST") return { id: Number(b.id) || 3 };
   if (path === "/llm/profiles/active") return { ok: true };
+  if (seg[0] === "llm" && seg[1] === "profiles" && seg[3] === "judgment" && seg.length === 4) {
+    if (m === "POST") return runMockJudgment(seg[2], b.request_id);
+    // 試験していないプロファイルは { run: null }（db/judgment.go:22）。
+    return { run: structuredClone(mockJudgmentRuns[seg[2]] ?? null) };
+  }
   if (path === "/llm/pool" && m === "GET") return D.llmPool;
   if (path === "/llm/pool/reset")
     return { ...D.llmPool, chain: D.llmPool.chain.map((c) => ({ ...c, state: "ok", fails: 0, cooldown_secs: 0 })) };
