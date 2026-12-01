@@ -10,6 +10,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/Autumn-27/artex/egresstest"
 )
 
 // 本文件覆盖两条相关的加固：
@@ -23,7 +25,9 @@ import (
 func TestMain(m *testing.M) {
 	// 让常规用例能连本地的假接收端；SSRF 用例会自己临时清空。
 	_ = os.Setenv(AllowLocalTargetsEnv, "1")
-	os.Exit(m.Run())
+	// 投递客户端的 Transport 在 init 时就已复制好，要单独套上出站守卫。
+	egresstest.Guard(notifyTransport)
+	os.Exit(egresstest.Run(m))
 }
 
 // TestDialGuardRejectsLoopbackByDefault 是 SSRF 防护的核心断言：

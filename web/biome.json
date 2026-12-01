@@ -1,5 +1,5 @@
 {
-  "$schema": "https://biomejs.dev/schemas/2.6.3/schema.json",
+  "$schema": "https://biomejs.dev/schemas/2.6.8/schema.json",
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -74,7 +74,12 @@
         "noUndeclaredDependencies": "error"
       },
       "nursery": {
-        "useNullishCoalescing": "error",
+        "useNullishCoalescing": {
+          "level": "error",
+          "options": {
+            "ignorePrimitives": { "string": true, "boolean": true }
+          }
+        },
         "noFloatingPromises": "error",
         "noMisusedPromises": "error",
         "useTailwindSortedClasses": "on"

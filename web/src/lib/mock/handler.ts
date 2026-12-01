@@ -2444,6 +2444,19 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/closed-loop/iterations" && m === "GET") return { iterations: [] };
   if (path === "/closed-loop/live-cycles" && m === "GET") return { cycles: [] };
   if (path === "/defensive/cases" && m === "GET") return { cases: [], total: 0 };
+  // 評価と保存は、サーバーがログを解析した結果を返す。下の書き込みのフォールバックの { ok: true } を
+  // 結果として読むと、画面が落ちる。demo では評価も保存もしないので、画面が出せるエラーで返す。
+  if (
+    m === "POST" &&
+    [
+      "/closed-loop/suggest",
+      "/closed-loop/evaluate",
+      "/closed-loop/iterations",
+      "/defensive/cases",
+      "/defensive/cases/preview",
+    ].includes(path)
+  )
+    throw new Error("デモモードでは、ログの評価と保存に対応していません");
   if (path === "/purple/overview" && m === "GET") {
     // demo の脆弱性には防御計画も検証の記録もないので、どれも「計画なし」で並べる。
     const page = Math.max(1, Number(q.get("page")) || 1);
