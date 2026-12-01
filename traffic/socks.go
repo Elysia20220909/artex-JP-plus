@@ -43,6 +43,9 @@ const (
 // a variable so tests can stand in for the container's interfaces.
 var serverNetworks = interfaceNetworks
 
+// lookupIP resolves a target's name. It is a variable so tests can stand in for DNS.
+var lookupIP = net.DefaultResolver.LookupIPAddr
+
 func interfaceNetworks() ([]*net.IPNet, error) {
 	addrs, err := net.InterfaceAddrs()
 	if err != nil {
