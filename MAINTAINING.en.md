@@ -46,8 +46,10 @@ an upstream change touches these assets, **apply it as is, without translating**
 - **Strings that serve both as display and as agent input.** Some text that appears on the activity
   timeline while also being fed back as planner/reporter input context (task-abort reasons,
   interception-block messages, traffic-evidence helpers, and so on) is kept in the original, because
-  a single record serves two purposes. The rationale is recorded case by case under the "brain
-  boundary records" in `work/DECISIONS-FOR-JIWOO.md`.
+  a single record serves two purposes. The case-by-case rationale, the "brain boundary records" in
+  `work/DECISIONS-FOR-JIWOO.md`, is a maintainer's working record and is not part of this
+  repository. Inside the repository, the code comments at each site (search for "頭脳境界" or
+  "F16") are the pointers.
 - **The original Chinese documents.** `README.zh.md` keeps the original, so that diffing against
   upstream changes stays easy. UI strings are Japanese only and live in `web/messages/ja.json`.
 - **Command, payload, code, URL, identifier, and log originals.** These are the originals needed for

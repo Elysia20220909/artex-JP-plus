@@ -82,6 +82,11 @@ func TestLocalPageProxyFixture(t *testing.T) {
 	}
 	defer tr.Close()
 	tr.SetSandboxNet(&net.IPNet{IP: net.IP(runner.AsSlice()), Mask: net.CIDRMask(32, 32)})
+	// The page is served on loopback by design. This fixture checks the 407 handshake with a real
+	// browser, not the address check (TestRecordingProxyRefusesLoopbackEvenWhenAllowed covers it).
+	savedOwnSide := ownSide
+	ownSide = func(*net.IPNet, net.IP) error { return nil }
+	defer func() { ownSide = savedOwnSide }()
 	const fixtureTask = 1
 	tr.SetConnectGate(func(id int64, host string) error {
 		if id == fixtureTask && host == localPageHost {
