@@ -224,10 +224,15 @@ func (t *Traffic) socksTarget(taskID int64, host string) (net.IP, error) {
 
 // serverNetworkOf returns the network of this process's interfaces that holds ip, or nil.
 // The interfaces are read for each connection, so a network attached while running counts too.
+// With a runner the server is always on some network (at least the runner's), so finding none
+// (no addresses, or only kinds interfaceNetworks cannot use) is an error, not "outside them all".
 func serverNetworkOf(ip net.IP) (*net.IPNet, error) {
 	nets, err := serverNetworks()
 	if err != nil {
 		return nil, err
+	}
+	if len(nets) == 0 {
+		return nil, errors.New("インターフェースから、つながるネットワークが見つかりません")
 	}
 	for _, n := range nets {
 		if n.Contains(ip) {
