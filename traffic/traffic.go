@@ -175,6 +175,9 @@ type Traffic struct {
 	connectGate func(taskID int64, host string) error
 	proxyKey    []byte
 	sandbox     *net.IPNet // the command runner's network (RFC 0004); nil without a runner
+	// checked holds, per client connection (its remote address), the target authorize last
+	// checked for a task's request on it, for the dials that request did not name (pinDial).
+	checked sync.Map // string -> *checkedTarget
 	// upstream is the global egress proxy every captured request is forwarded
 	// through (nil = dial targets directly). Both the intercepted and the
 	// transparent-passthrough paths honor it (go-mitmproxy's getUpstreamConn),
@@ -232,7 +235,15 @@ func Open(dir, addr string) (*Traffic, error) {
 	// a direct dial. When a global egress proxy IS configured (SetUpstreamProxy),
 	// every captured request — intercepted AND transparently tunneled — is
 	// forwarded through it instead, so no host leaks the real source IP.
-	p.SetUpstreamProxy(func(*http.Request) (*url.URL, error) { return t.upstream.Load(), nil })
+	// go-mitmproxy asks this right before each dial, so with a runner it is also where the dial is
+	// held to the address authorize checked (pinDial); a refusal there fails the dial.
+	p.SetUpstreamProxy(func(req *http.Request) (*url.URL, error) {
+		if err := t.pinDial(req); err != nil {
+			log.Printf("[traffic] 记录代理：不予连接 %s：%v", req.Host, err)
+			return nil, err
+		}
+		return t.upstream.Load(), nil
+	})
 	// Fail-open: MITM every host by default, EXCEPT ones a prior request proved we
 	// can't intercept without breaking (see maybePassthrough). Those are tunneled
 	// transparently so the request still reaches the target instead of being killed.
