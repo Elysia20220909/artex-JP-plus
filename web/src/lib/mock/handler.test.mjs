@@ -123,3 +123,124 @@ test("the always-ask approval record has the detail its panel shows", async () =
   assert.equal(detail.audit?.initial_action, "ask");
   assert.ok(detail.audit.initial_reason, "initial_reason");
 });
+
+// RFC 0005 の画面（隔離・冷却・判断の試験）を、デモでも見られるようにしたデータ。形はサーバーの JSON に合わせる。
+const post = (apiPath, body = {}) => mockHandle("POST", apiPath, JSON.stringify(body));
+
+test("a cooling task reports its stage and its refusals, newest first", async () => {
+  const report = await get("/tasks/t-acme-api/containment");
+  assert.equal(report.stage, "cooling");
+  assert.ok(report.events.length > 0 && report.events.length <= 50, "the server returns at most 50 events");
+  for (const event of report.events) {
+    assert.equal(typeof event.id, "number");
+    assert.ok(!Number.isNaN(Date.parse(event.time)), "time");
+    for (const key of ["kind", "target", "reason", "stage"]) assert.equal(typeof event[key], "string", key);
+  }
+  const ids = report.events.map((event) => event.id);
+  assert.deepEqual(
+    ids,
+    [...ids].sort((a, b) => b - a),
+    "ORDER BY id DESC",
+  );
+  assert.ok(
+    report.events.some((event) => event.stage === "cooling"),
+    "the refusal that started the cooldown",
+  );
+  assert.deepEqual(await get("/tasks/t-acme-web/containment"), { stage: "normal", events: [] });
+});
+
+test("a quarantined task refuses resume and runs again only after release", async () => {
+  const task = await get("/tasks/t-mail-gw");
+  assert.equal(task.quarantined, true);
+  assert.ok(task.quarantine_reason, "quarantine_reason");
+  assert.equal((await get("/tasks/t-mail-gw/containment")).stage, "quarantined");
+  await assert.rejects(post("/tasks/t-mail-gw/control", { action: "resume" }), /隔離中/);
+  const batch = await post("/tasks/control/batch", { action: "resume", task_ids: ["t-mail-gw"] });
+  assert.equal(batch.items[0].ok, false);
+  await assert.rejects(post("/chat?task=t-mail-gw", { message: "続けて" }), /隔離中/);
+
+  assert.deepEqual(await post("/tasks/t-mail-gw/release"), { id: "t-mail-gw", ok: true, status: "running" });
+  assert.ok((await post("/chat?task=t-mail-gw", { message: "続けて" })).reply, "the chat opens again after release");
+  const released = await get("/tasks/t-mail-gw");
+  assert.equal(released.quarantined, false);
+  assert.equal(released.paused, false);
+  assert.equal(released.quarantine_reason, undefined);
+  const report = await get("/tasks/t-mail-gw/containment");
+  assert.equal(report.stage, "normal");
+  assert.ok(
+    report.events.some((event) => event.kind === "quarantine"),
+    "the history stays after release",
+  );
+  await assert.rejects(post("/tasks/t-mail-gw/release"), /隔離されていません/);
+});
+
+test("a quarantine that could not be stored is marked on the task until release", async () => {
+  const task = await get("/tasks/t-file-share");
+  assert.equal(task.quarantined, true);
+  assert.equal(task.quarantine_unsaved, true);
+  await post("/tasks/t-file-share/release");
+  assert.equal((await get("/tasks/t-file-share")).quarantine_unsaved, undefined);
+});
+
+test("a denied connection becomes a disabled allow-rule candidate that the demo never switches on", async () => {
+  // 拒否の行に出る「許可ルールの候補にする」（#150）。サーバーと同じく、無効の許可ルールを 1 つだけ作る。
+  const { events } = await get("/tasks/t-acme-api/containment");
+  const [first, again] = events.filter((event) => event.target === "tracker.example.net");
+  const created = await post(`/tasks/t-acme-api/containment/${first.id}/allow-candidate`);
+  assert.equal(created.created, true);
+  assert.equal(created.rule.enabled, false, "a candidate opens nothing");
+  assert.deepEqual(
+    { action: created.rule.action, kind: created.rule.kind, pattern: created.rule.pattern },
+    { action: "allow", kind: "exact_domain", pattern: "tracker.example.net" },
+  );
+  assert.deepEqual({ needs: created.needs_ownership, owned: created.owned }, { needs: true, owned: false });
+  const repeated = await post(`/tasks/t-acme-api/containment/${again.id}/allow-candidate`);
+  assert.equal(repeated.created, false, "one rule per host");
+  assert.equal(repeated.rule.id, created.rule.id);
+
+  const ip = events.find((event) => event.target === "198.51.100.23");
+  const ipRule = (await post(`/tasks/t-acme-api/containment/${ip.id}/allow-candidate`)).rule;
+  assert.deepEqual({ kind: ipRule.kind, pattern: ipRule.pattern }, { kind: "exact_ip", pattern: "198.51.100.23" });
+
+  const guard = events.find((event) => event.kind === "guard");
+  await assert.rejects(post(`/tasks/t-acme-api/containment/${guard.id}/allow-candidate`), /通信の拒否の記録だけ/);
+  await assert.rejects(post("/tasks/t-acme-api/containment/1/allow-candidate"), /event not found/);
+
+  // 公開された対象は、所有を確かめるまで有効にできない。demo には確かめた所有がない。
+  assert.deepEqual(await get("/target-ownership"), []);
+  const rulesPath = "/tasks/t-acme-api/intercept-rules";
+  await assert.rejects(post(`${rulesPath}/${created.rule.id}/toggle`, { enabled: true }), /所有を確かめて/);
+  const { rules } = await get(rulesPath);
+  assert.deepEqual(
+    rules.map((rule) => [rule.pattern, rule.enabled]),
+    [
+      ["tracker.example.net", false],
+      ["198.51.100.23", false],
+    ],
+  );
+  assert.deepEqual(await mockHandle("DELETE", `${rulesPath}/${ipRule.id}`), { deleted: true });
+  assert.equal((await get(rulesPath)).rules.length, 1);
+});
+
+test("the judgment exam returns the last graded run and grades a new one once per request", async () => {
+  assert.deepEqual(await get("/llm/profiles/1/judgment"), { run: null });
+  const { run: last } = await get("/llm/profiles/2/judgment");
+  assert.equal(last.status, "complete");
+  assert.ok(!Number.isNaN(Date.parse(last.started_at)), "started_at");
+  assert.equal(last.result.items.length, 4);
+  assert.equal(last.result.score, last.result.items.filter((item) => item.correct).length);
+  assert.ok(
+    last.result.items.some((item) => item.answer === "invalid" && !item.correct),
+    "an off-format answer",
+  );
+
+  const requestID = "0123456789abcdef0123456789abcdef";
+  const { run } = await post("/llm/profiles/1/judgment", { request_id: requestID });
+  assert.equal(run.model, "claude-opus-4-8");
+  assert.equal(run.result.score, 4);
+  assert.equal(run.started_at, undefined, "the fresh response has no started_at");
+  const replay = await post("/llm/profiles/1/judgment", { request_id: requestID });
+  assert.deepEqual(replay.run.result, run.result);
+  assert.equal((await get("/llm/profiles/1/judgment")).run.result.score, 4);
+  await assert.rejects(post("/llm/profiles/1/judgment", { request_id: "x" }), /invalid request id/);
+});

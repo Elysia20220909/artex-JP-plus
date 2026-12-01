@@ -23,7 +23,9 @@ import (
 // 利用者に見える HTTP エラー応答の文言。下の四つの文言は HTTP ハンドラー（findingTrafficAccess・
 // bindFindingTraffic・editFindingTraffic）からだけ返され、エージェントツールの経路
 // （toolGetFindingTraffic）には届かないので日本語に訳す。反対に
-// readEvidencePreview の errors.New（offset/length の検証）・バイナリ本文のプレースホルダと
+// readEvidencePreview の offset/length の検証エラーは、画面とエージェントの両方に返るので、
+// locale.AgentError で Error()（頭脳入力）を原文のまま保ち、画面（evidenceError の
+// locale.Display）だけを日本語にする。バイナリ本文のプレースホルダと
 // roTool("get_finding_traffic") のツール説明は、エージェントが読む頭脳入力なので原文を
 // 保つ（各箇所のコメントを参照、F16 頭脳境界の系）。
 var (
@@ -112,7 +114,9 @@ func evidenceError(w http.ResponseWriter, err error) {
 	if errors.Is(err, db.ErrFindingNotFound) || errors.Is(err, db.ErrEvidenceNotFound) {
 		status = http.StatusNotFound
 	}
-	writeErr(w, status, err.Error())
+	// 証跡のエラーの多くはエージェントの道具の結果にも返る。画面には、表示用の日本語を出す
+	// （locale.Display。表示文言を持たないエラーは Error() のまま）。
+	writeErr(w, status, locale.Display(err))
 }
 
 func (s *Server) findingTrafficAccess(w http.ResponseWriter, r *http.Request, write bool) (int64, bool) {
@@ -253,12 +257,19 @@ type evidencePreview struct {
 }
 
 // readEvidencePreview は HTTP ハンドラーとエージェントツール（toolGetFindingTraffic）が一緒に
-// 使う共有ヘルパーである。下の二つの errors.New とバイナリ本文のプレースホルダ（Content）はエージェント
+// 使う共有ヘルパーである。下の二つのエラーとバイナリ本文のプレースホルダ（Content）はエージェント
 // ツールの結果（actool.Errorf・body の内容）として戻され頭脳入力になるので、性能ドリフトを
-// 避けるため中国語の原文を保つ（F16 頭脳境界の系。表示と入力の分離は別の決定待ち）。
+// 避けるため中国語の原文を保つ（F16 頭脳境界の系）。二つのエラーは locale.AgentError で表示用の
+// 日本語を別に持ち、HTTP の応答（evidenceError）だけがそれを使う。プレースホルダは JSON の
+// 本文として画面にも出るが、表示と入力の分離はまだしていない（#14 の残り）。
+var (
+	errEvidenceOffsetNegative = locale.AgentError("offset / length 不能为负数", "offset と length に負の値は指定できません")
+	errEvidenceOffsetBeyond   = locale.AgentError("offset 超出正文长度", "offset が本文の長さを超えています")
+)
+
 func readEvidencePreview(store *evidence.Store, snapshot db.TrafficEvidenceSnapshot, side string, offset, length int64) (out evidencePreview, err error) {
 	if offset < 0 || length < 0 {
-		return out, errors.New("offset / length 不能为负数")
+		return out, errEvidenceOffsetNegative
 	}
 	if length == 0 || length > 8192 {
 		length = 8192
@@ -269,7 +280,7 @@ func readEvidencePreview(store *evidence.Store, snapshot db.TrafficEvidenceSnaps
 	}
 	defer f.Close()
 	if offset > total {
-		return out, errors.New("offset 超出正文长度")
+		return out, errEvidenceOffsetBeyond
 	}
 	if _, err = f.Seek(offset, io.SeekStart); err != nil {
 		return out, err

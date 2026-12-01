@@ -22,6 +22,10 @@ type Snapshot struct {
 	// 仅 kind=finding_status_changed 时非空。
 	FromStatus string `json:"from_status,omitempty"`
 	ToStatus   string `json:"to_status,omitempty"`
+	// Containment events only (IsContainmentEvent): a fixed reason category, never the
+	// refused command or rule text, and when it happened (RFC3339, UTC). Name is the task name.
+	Reason     string `json:"reason,omitempty"`
+	OccurredAt string `json:"occurred_at,omitempty"`
 }
 
 // Item 是一条待推送的漏洞，供渠道渲染。
@@ -39,6 +43,17 @@ type Item struct {
 	// 状态变更事件专用；两项均非空时渲染成「待处理 → 已修复」。
 	FromStatus string
 	ToStatus   string
+	// Event is set for a task containment event (IsContainmentEvent); empty for a finding.
+	Event string
+}
+
+// Label is what a channel shows before the title: the severity of a finding, or what kind
+// of containment event this is (a containment event has no severity).
+func (i Item) Label() string {
+	if IsContainmentEvent(i.Event) {
+		return ContainmentLabel(i.Event)
+	}
+	return SeverityLabel(i.Severity)
 }
 
 // IsStatusChange 报告该条目是否为状态变更事件。

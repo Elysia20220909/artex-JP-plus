@@ -27,7 +27,25 @@ const (
 const (
 	EventFindingCreated       = "finding_created"
 	EventFindingStatusChanged = "finding_status_changed"
+	// Task containment (RFC 0005): a task was quarantined, or its network was cut off for a
+	// cooldown. These are task events: finding_id is 0 and the snapshot carries only the task
+	// id, the task name, a reason category and the time.
+	EventTaskQuarantined = "task_quarantined"
+	EventTaskCooldown    = "task_cooldown"
 )
+
+// IsContainmentEvent reports whether kind is a task containment event rather than a finding.
+func IsContainmentEvent(kind string) bool {
+	return kind == EventTaskQuarantined || kind == EventTaskCooldown
+}
+
+// ContainmentLabel is what the channels show in place of a severity for a containment event.
+func ContainmentLabel(kind string) string {
+	if kind == EventTaskCooldown {
+		return locale.T("⏸ 通信の冷却")
+	}
+	return locale.T("⛔ タスクの隔離")
+}
 
 // InitKind 是 config 里为空的 kind 的兜底值。
 const InitKind = KindDingTalk

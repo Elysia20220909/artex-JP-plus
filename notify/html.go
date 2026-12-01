@@ -87,7 +87,7 @@ func htmlItem(it Item, full bool) string {
 		fmt.Fprintf(&b, `<div style="border-left:3px solid %s;padding:4px 0 4px 10px;margin-bottom:8px;">`, color)
 	}
 	fmt.Fprintf(&b, `<div style="font-weight:600;">%s &middot; %s</div>`,
-		htmlEscape(SeverityLabel(it.Severity)), htmlEscape(it.Title()))
+		htmlEscape(it.Label()), htmlEscape(it.Title()))
 
 	if !full {
 		var extras []string

@@ -13,6 +13,7 @@ import type {
   Activity,
   ArchiveBatchItem,
   Asset,
+  AssetInterceptRule,
   BatchControlItem,
   Company,
   CompanyScopeRule,
@@ -51,6 +52,9 @@ const mockTaskCategories = structuredClone(D.taskCategories);
 const mockConversations = structuredClone(D.conversations);
 const mockRetests: FindingRetest[] = [];
 const mockRetestMessages: Record<number, Activity[]> = {};
+const mockContainment = structuredClone(D.taskContainment);
+const mockJudgmentRuns = structuredClone(D.judgmentRuns);
+const mockJudgmentRequests = new Map<string, (typeof mockJudgmentRuns)[string]>();
 
 // ── 関連トラフィック証跡 (finding traffic) ─────────────────────────────────────
 // バックエンドはリクエスト／レスポンスのスナップショットを evidence テーブルに分けて保存し、フロントの詳細ページは FindingTrafficPanel で表示する。
@@ -969,6 +973,8 @@ function controlMockTask(id: string, action: "pause" | "resume"): BatchControlIt
     task.status = "paused";
     task.engine_mode = "paused";
   } else {
+    // 隔離中のタスクは、再開では動かない。解除だけが戻す（server/goals.go:152）。
+    if (task.quarantined) return { id, ok: false, status: task.status, error: MOCK_TASK_QUARANTINED };
     if (!task.paused && task.status !== "paused") {
       return { id, ok: false, status: task.status, error: "タスクは一時停止していません" };
     }
@@ -978,6 +984,137 @@ function controlMockTask(id: string, action: "pause" | "resume"): BatchControlIt
     task.engine_mode = "exploring";
   }
   return { id, ok: true, status: task.status, queued: false };
+}
+
+const MOCK_TASK_QUARANTINED =
+  "タスクは隔離中です。Agent が禁止された操作を試みたため、止めています。理由を確かめてから、隔離を解除してください";
+
+// GET /api/tasks/{id}/containment（server/containment.go:82）。隔離の印が冷却より先に効く。
+function mockTaskContainment(id: string): { stage: string; events: D.ContainmentEvent[] } {
+  const task = mockTasks.find((item) => item.id === id);
+  if (!task) throw new Error("タスクが見つかりません");
+  const record = mockContainment[id];
+  let stage = "normal";
+  if (task.quarantined) stage = "quarantined";
+  else if (record?.cooling) stage = "cooling";
+  return { stage, events: structuredClone(record?.events ?? []) };
+}
+
+// POST /api/tasks/{id}/release（server/quarantine.go:72）。隔離と、数え役の冷却を外し、一時停止を解く。
+// 履歴は残る。
+function releaseMockTask(id: string): { id: string; ok: boolean; status: string } {
+  const task = mockTasks.find((item) => item.id === id);
+  if (!task) throw new Error("タスクが見つかりません");
+  if (!task.quarantined) throw new Error("タスクは隔離されていません");
+  task.quarantined = false;
+  delete task.quarantine_reason;
+  delete task.quarantine_unsaved;
+  const record = mockContainment[id];
+  if (record) record.cooling = false;
+  if (task.paused || task.status === "paused") {
+    task.paused = false;
+    task.queued = false;
+    task.status = "running";
+    task.engine_mode = "exploring";
+  }
+  return { id, ok: true, status: task.status };
+}
+
+// POST /api/llm/profiles/{id}/judgment（server/judgment.go:39）。モデルには問い合わせず、data の答えで採点する。
+// 同じ request_id の再送には、保存した結果を返す（server/judgment.go:17）。
+function runMockJudgment(profileID: string, requestID: unknown) {
+  if (typeof requestID !== "string" || !/^[0-9a-f]{32}$|^[0-9a-f-]{36}$/i.test(requestID)) {
+    throw new Error("invalid request id");
+  }
+  const key = `${profileID}:${requestID.replaceAll("-", "").toLowerCase()}`;
+  const previous = mockJudgmentRequests.get(key);
+  if (previous) return { run: structuredClone(previous) };
+  const profile = D.llmProfiles.find((item) => item.id === profileID);
+  if (!profile) throw new Error("保存済みの接続設定を確認してください");
+  const result = D.judgmentResult(D.judgmentAnswers[profileID] ?? []);
+  const run = { model: profile.model, status: "complete", started_at: new Date().toISOString(), result };
+  mockJudgmentRequests.set(key, run);
+  mockJudgmentRuns[profileID] = run;
+  // 試験の直後の応答には started_at がない（server/judgment.go:119）。
+  return { run: { model: run.model, status: run.status, result: structuredClone(result) } };
+}
+
+// ── RFC 0002: 拒否した接続から作る許可ルールの候補（#150）────────────────────────
+// demo のタスクの許可ルールは、候補から作ったものだけを持つ。サーバーと同じく、候補は無効の許可ルールで、
+// 作るだけでは何も開かない（db/task_intercept.go:129）。demo には確かめた所有がない（GET /target-ownership は空）ので、
+// 公開された対象の候補は、有効にしようとしても断る（server/allow_candidate.go:52）。
+const mockTaskRules: Record<string, AssetInterceptRule[]> = {};
+let mockTaskRuleSeq = 0;
+
+// db.HostNeedsOwnership（db/target_ownership.go:63）と同じ判定。名前は名前だけで、IP は私的な範囲かどうかで決める。
+function mockHostNeedsOwnership(host: string): boolean {
+  const h = host.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!h) return true;
+  const v4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)?.slice(1).map(Number);
+  if (v4) {
+    const [a, b] = v4;
+    const local = a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+    return !(local || (a === 169 && b === 254));
+  }
+  if (h.includes(":")) return !(h === "::" || h === "::1" || /^f[cd]/.test(h) || /^fe[89ab]/.test(h));
+  if (/^(0x[0-9a-f]*|[0-9]+)$/.test(h)) return true; // 解決器が IPv4 と読む書き方（integerIPv4Spelling）
+  if (h === "localhost" || !h.includes(".")) return false;
+  return ![".localhost", ".test", ".example", ".invalid", ".internal", ".home.arpa"].some((s) => h.endsWith(s));
+}
+
+// POST /api/tasks/{id}/containment/{eid}/allow-candidate（server/allow_candidate.go:115）。
+// 通信の拒否だけを、拒否した相手そのものの無効な許可ルールにする。同じ相手の許可ルールがあれば、それを返す。
+function mockAllowCandidate(taskID: string, eventID: number) {
+  if (!mockTasks.some((item) => item.id === taskID)) throw new Error("task not found");
+  const event = mockContainment[taskID]?.events.find((item) => item.id === eventID);
+  if (!event) throw new Error("event not found");
+  if (event.kind !== "http" && event.kind !== "socks5") {
+    throw new Error("通信の拒否の記録だけを、許可ルールの候補にできます");
+  }
+  const host = event.target.toLowerCase().replace(/\.$/, "");
+  // netip.ParseAddr が読む IPv4・IPv6 か、DNS のラベルだけの名前（readableHostName、server/containment.go:29）。
+  const isIP =
+    /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/.test(host) ||
+    /^[0-9a-f:.]*:[0-9a-f:.]*$/.test(host);
+  const readable =
+    host.length <= 253 && /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(host);
+  // Tor の隠しサービスは、どの許可ルールでも開けない（torpolicy.HostIsOnion）。
+  if (!isIP && (!readable || host === "onion" || host.endsWith(".onion"))) {
+    throw new Error("この記録の接続先は、許可ルールの候補にできません");
+  }
+  const kind = isIP ? "exact_ip" : "exact_domain";
+  mockTaskRules[taskID] ??= [];
+  const rules = mockTaskRules[taskID];
+  const needs = { needs_ownership: mockHostNeedsOwnership(host), owned: false };
+  const existing = rules.find((rule) => rule.action === "allow" && rule.kind === kind && rule.pattern === host);
+  if (existing) return { rule: structuredClone(existing), created: false, ...needs };
+  const now = new Date().toISOString();
+  const rule: AssetInterceptRule = {
+    id: 9000 + ++mockTaskRuleSeq,
+    enabled: false,
+    action: "allow",
+    kind,
+    pattern: host,
+    note: `遮断の記録 #${eventID} から作った候補`,
+    builtin: false,
+    created_at: now,
+    updated_at: now,
+  };
+  rules.push(rule);
+  return { rule: structuredClone(rule), created: true, ...needs };
+}
+
+// POST /api/tasks/{id}/intercept-rules/{rid}/toggle（server/task_intercept.go:179）。候補を有効にするのは人の操作で、
+// 公開された対象は所有を確かめるまで 409 で断る（server/allow_candidate.go:77）。
+function toggleMockTaskRule(taskID: string, ruleID: number, enabled: boolean) {
+  const rule = mockTaskRules[taskID]?.find((item) => item.id === ruleID);
+  if (!rule) return undefined;
+  if (enabled && !rule.enabled && rule.action === "allow" && mockHostNeedsOwnership(rule.pattern)) {
+    throw new Error(`公開された対象の許可ルールは、所有を確かめてから有効にしてください: ${rule.pattern}`);
+  }
+  rule.enabled = enabled;
+  rule.updated_at = new Date().toISOString();
+  return { ok: true, enabled };
 }
 
 function sortMockConversations() {
@@ -1526,6 +1663,27 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     const task = mockTasks.find((item) => item.id === seg[1]);
     return { id: seg[1], paused: Boolean(task?.paused), queued: Boolean(task?.queued), status: task?.status ?? "" };
   }
+  if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "containment" && m === "GET") {
+    return mockTaskContainment(seg[1]);
+  }
+  if (seg[0] === "tasks" && seg.length === 5 && seg[2] === "containment" && seg[4] === "allow-candidate" && m === "POST") {
+    return mockAllowCandidate(seg[1], Number(seg[3]));
+  }
+  if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "intercept-rules" && m === "GET") {
+    return { rules: structuredClone(mockTaskRules[seg[1]] ?? []) };
+  }
+  // 候補でないルールは保存していないので、下の書き込みのフォールバックに任せる。
+  if (seg[0] === "tasks" && seg.length === 5 && seg[2] === "intercept-rules" && seg[4] === "toggle" && m === "POST") {
+    const toggled = toggleMockTaskRule(seg[1], Number(seg[3]), b.enabled === true);
+    if (toggled) return toggled;
+  }
+  if (seg[0] === "tasks" && seg.length === 4 && seg[2] === "intercept-rules" && m === "DELETE") {
+    const rules = mockTaskRules[seg[1]] ?? [];
+    const index = rules.findIndex((rule) => rule.id === Number(seg[3]));
+    if (index >= 0) rules.splice(index, 1);
+    return { deleted: index >= 0 };
+  }
+  if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "release" && m === "POST") return releaseMockTask(seg[1]);
   if (seg[0] === "tasks" && seg[2] === "chat" && seg[3] === "status") return { running: false };
   if (seg[0] === "tasks" && seg[2] === "chat" && seg[3] === "stop") return { status: "stopped" };
   if (path === "/active") {
@@ -2253,6 +2411,10 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/settings" && m === "PUT") return { ...D.settings, ...b };
   if (path === "/settings/web-search/test") return { ok: true, count: 5, backend: D.settings.web_search_backend };
   if (path === "/settings/python/detect") return { python_interpreter: "/usr/bin/python3" };
+  // 隔離中のタスクでは、メインのエージェントとの会話も始められない（server/server.go:3853）。
+  if (path === "/chat" && task && mockTasks.find((item) => item.id === task)?.quarantined) {
+    throw new Error(MOCK_TASK_QUARANTINED);
+  }
   if (path === "/chat")
     return { reply: "(demo) その提案を高優先度の意図として注入しました。work agent がまもなく実行します。", mode: "hint" };
 
@@ -2290,6 +2452,11 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/llm/profiles" && m === "GET") return { profiles: D.llmProfiles };
   if (path === "/llm/profiles" && m === "POST") return { id: Number(b.id) || 3 };
   if (path === "/llm/profiles/active") return { ok: true };
+  if (seg[0] === "llm" && seg[1] === "profiles" && seg[3] === "judgment" && seg.length === 4) {
+    if (m === "POST") return runMockJudgment(seg[2], b.request_id);
+    // 試験していないプロファイルは { run: null }（db/judgment.go:22）。
+    return { run: structuredClone(mockJudgmentRuns[seg[2]] ?? null) };
+  }
   if (path === "/llm/pool" && m === "GET") return D.llmPool;
   if (path === "/llm/pool/reset")
     return { ...D.llmPool, chain: D.llmPool.chain.map((c) => ({ ...c, state: "ok", fails: 0, cooldown_secs: 0 })) };
@@ -2528,6 +2695,8 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
 
   // ── intercept ──
   if (path === "/intercept/rules" && m === "GET") return { rules: D.interceptRules };
+  // demo には確かめた所有がない。空の一覧で返し、所有の確認の画面が空の表示を出せるようにする。
+  if (path === "/target-ownership" && m === "GET") return [];
   if (seg[0] === "intercept" && seg[1] === "rules" && seg[3] === "toggle")
     return { ok: true, enabled: b.enabled ?? true };
   if (path === "/intercept/pending" && m === "GET")

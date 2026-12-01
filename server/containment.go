@@ -4,6 +4,7 @@ import (
 	"errors"
 	"github.com/Autumn-27/artex/containment"
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/notify"
 	"log"
 	"net/http"
 	"net/netip"
@@ -58,6 +59,12 @@ func (m *Manager) afterDenial(id int64, kind, target, reason string, stage conta
 		}
 	}
 	m.recordContainment(id, kind, target, reason, stage)
+	if stage == containment.Cooling {
+		// The policy already cut the task off; the notice only reports it.
+		if t, ok := m.Task(strconv.FormatInt(id, 10)); ok {
+			m.announceContainment(t, notify.EventTaskCooldown, containmentReasonRepeatedDenials)
+		}
+	}
 }
 func (m *Manager) checkTaskEgress(id int64, host, kind string) error {
 	t, ok := m.Task(strconv.FormatInt(id, 10))
