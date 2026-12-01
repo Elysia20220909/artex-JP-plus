@@ -42,9 +42,16 @@ docker run --rm \
   -v "$REPO/docs:/docs:ro" \
   -v "$HERE:/src:ro" \
   "$PYTHON_IMAGE" sh -ec '
-    pip install --quiet --disable-pip-version-check "sigma-cli==${SIGMA_CLI_VERSION}" >/dev/null 2>&1
+    # Quiet on success; a failed install names the command and prints its output.
+    install_step() {
+      if install_out="$("$@" 2>&1)"; then return 0; else install_rc=$?; fi
+      printf "ERROR: install step failed (exit %s): %s\n" "$install_rc" "$*" >&2
+      printf "%s\n" "$install_out" | sed "s/^/    | /" >&2
+      exit "$install_rc"
+    }
+    install_step pip install --quiet --disable-pip-version-check "sigma-cli==${SIGMA_CLI_VERSION}"
     for plugin in splunk elasticsearch loki kusto; do
-      sigma plugin install "$plugin" >/dev/null 2>&1
+      install_step sigma plugin install "$plugin"
     done
     exec python3 /src/check-defense-template.py
   '

@@ -16,8 +16,18 @@ set -eu
 
 VERSION="${SIGMA_CLI_VERSION:-3.1.0}"
 
-pip install --quiet --disable-pip-version-check "sigma-cli==${VERSION}" >/dev/null 2>&1
-sigma plugin install splunk >/dev/null 2>&1
+# Run one install step with its output captured. A green run stays quiet; a failed
+# step names the exact command and prints everything it wrote, so a network or
+# resolver error shows up in the CI log instead of a bare "exit code 1".
+install_step() {
+  if install_out="$("$@" 2>&1)"; then return 0; else install_rc=$?; fi
+  printf 'ERROR: install step failed (exit %s): %s\n' "$install_rc" "$*" >&2
+  printf '%s\n' "$install_out" | sed 's/^/    | /' >&2
+  exit "$install_rc"
+}
+
+install_step pip install --quiet --disable-pip-version-check "sigma-cli==${VERSION}"
+install_step sigma plugin install splunk
 
 fail=0
 note() { printf '  %s\n' "$1"; }
