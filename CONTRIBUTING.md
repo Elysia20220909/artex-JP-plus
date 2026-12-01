@@ -160,9 +160,20 @@ npm run check:fix    # 自動修正
 
 コミット前のフォーマット・lint は、Biome で管理します。`lint-staged` が、ステージされたファイルに
 `biome check --write` を自動で実行します。
-このコミット前のフックは、`web/` で `npm ci` を実行したときに husky が入れます。リポジトリーの
-`core.hooksPath` が `web/.husky/_` になり、`.git/hooks` に置いたフックは使われなくなります。入れたくないときは、
-`HUSKY=0 npm ci` とします。
+このコミット前のフックは、`npm ci` では入りません。利用者が `install.sh`・`build.sh`・`update.sh` や README の手順で
+`npm ci` を実行しても、Git の設定を変えないためです。開発に参加するときは、`web/` で一度だけ次を実行します。
+
+```bash
+npm run hooks:install   # husky が core.hooksPath を web/.husky/_ にする
+```
+
+- リポジトリーの `core.hooksPath` が `web/.husky/_` になり、`.git/hooks` に置いたフックは使われなくなります。
+  元に戻すときは、`git config --unset core.hooksPath` とします。
+- `git worktree` を使っているときは、この設定がすべての作業ツリーで共有する `.git/config` に書かれます。
+  パスは各作業ツリーのルートからの相対パスなので、`npm run hooks:install` を実行していない作業ツリーでは
+  `web/.husky/_` が無く、コミット前のフックも `.git/hooks` のフックも動きません。作業ツリーごとに `web/` で実行します。
+- 一度だけフックを飛ばすときは、`HUSKY=0 git commit …` とします。PowerShell では `$env:HUSKY = "0"; git commit …` とし、
+  終わったら `Remove-Item Env:HUSKY` で戻します。
 
 UI の言語は日本語（`ja`）だけです。`NEXT_PUBLIC_LOCALE` に、廃止した `zh`・`ko` を指定しても、日本語にフォールバックします。
 未設定の `npm run build:static` は日本語です。

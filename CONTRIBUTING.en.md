@@ -162,9 +162,22 @@ npm run check:fix    # auto-fix
 
 Formatting and linting before commit are managed with Biome. `lint-staged` automatically runs
 `biome check --write` on staged files.
-husky installs this pre-commit hook when you run `npm ci` in `web/`. It sets the repository's
-`core.hooksPath` to `web/.husky/_`, so hooks placed in `.git/hooks` are no longer used. To skip it,
-run `HUSKY=0 npm ci`.
+The pre-commit hook is not installed by `npm ci`, so end users who run `npm ci` through
+`install.sh`, `build.sh`, `update.sh` or the README steps never get their Git config changed.
+Contributors run the following once in `web/`:
+
+```bash
+npm run hooks:install   # husky sets core.hooksPath to web/.husky/_
+```
+
+- This sets the repository's `core.hooksPath` to `web/.husky/_`, so hooks placed in `.git/hooks` are
+  no longer used. To undo it, run `git config --unset core.hooksPath`.
+- With `git worktree`, the setting is written to the `.git/config` shared by every worktree. The path is
+  relative to each worktree's root, so a worktree where you have not run `npm run hooks:install` has no
+  `web/.husky/_`, and neither the pre-commit hook nor the hooks in `.git/hooks` run there. Run it in
+  `web/` of each worktree.
+- To skip the hook for one commit, run `HUSKY=0 git commit …`. In PowerShell, run
+  `$env:HUSKY = "0"; git commit …`, then `Remove-Item Env:HUSKY` afterwards.
 
 ### Full run (Docker Compose)
 
