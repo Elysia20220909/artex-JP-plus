@@ -237,7 +237,10 @@ func TestFileScopeRewritesToCheckedPath(t *testing.T) {
 	if err := json.Unmarshal(updated, &got); err != nil {
 		t.Fatalf("updated input: %v (%q)", err, updated)
 	}
-	want, _ := filepath.EvalSymlinks(filepath.Join(task, "notes.md"))
+	want, err := evalSymlinks(filepath.Join(task, "notes.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	if got["file_path"] != want {
 		t.Errorf("file_path = %v, want %s", got["file_path"], want)
 	}
@@ -247,7 +250,11 @@ func TestFileScopeRewritesToCheckedPath(t *testing.T) {
 
 	_, _, updated = preFile(t, g, wdCtx(task), "LS", map[string]any{})
 	_ = json.Unmarshal(updated, &got)
-	if wantDir, _ := filepath.EvalSymlinks(task); got["path"] != wantDir {
+	wantDir, err := evalSymlinks(task)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got["path"] != wantDir {
 		t.Errorf("empty path must be pinned to the working dir: got %v, want %s", got["path"], wantDir)
 	}
 }
