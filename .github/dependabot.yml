@@ -27,6 +27,12 @@ updates:
       - dependency-name: "@types/node"
         update-types:
           - version-update:semver-major
+      # TypeScript 7（Go への移植版）は、まだ JS のコンパイラー API を出していない。
+      # src/scripts/extract-i18n.ts は "typescript" をライブラリーとして読み込むので、7 では型検査が通らない（#142）。
+      # 7 より前の版に留め、7 系がコンパイラー API を出したら、この行を外して上げる。
+      - dependency-name: "typescript"
+        versions:
+          - ">= 7"
 
   - package-ecosystem: npm
     directory: /skills/api-recon/scripts
