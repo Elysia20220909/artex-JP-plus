@@ -162,6 +162,9 @@ npm run check:fix    # auto-fix
 
 Formatting and linting before commit are managed with Biome. `lint-staged` automatically runs
 `biome check --write` on staged files.
+husky installs this pre-commit hook when you run `npm ci` in `web/`. It sets the repository's
+`core.hooksPath` to `web/.husky/_`, so hooks placed in `.git/hooks` are no longer used. To skip it,
+run `HUSKY=0 npm ci`.
 
 ### Full run (Docker Compose)
 

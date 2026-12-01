@@ -160,6 +160,9 @@ npm run check:fix    # 自動修正
 
 コミット前のフォーマット・lint は、Biome で管理します。`lint-staged` が、ステージされたファイルに
 `biome check --write` を自動で実行します。
+このコミット前のフックは、`web/` で `npm ci` を実行したときに husky が入れます。リポジトリーの
+`core.hooksPath` が `web/.husky/_` になり、`.git/hooks` に置いたフックは使われなくなります。入れたくないときは、
+`HUSKY=0 npm ci` とします。
 
 UI の言語は日本語（`ja`）だけです。`NEXT_PUBLIC_LOCALE` に、廃止した `zh`・`ko` を指定しても、日本語にフォールバックします。
 未設定の `npm run build:static` は日本語です。
