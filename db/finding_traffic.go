@@ -190,7 +190,7 @@ func LockFindingEvidenceTx(tx *sql.Tx, findingID int64, version *int64) error {
 
 func InsertEvidenceSnapshotTx(tx *sql.Tx, s TrafficEvidenceSnapshot) error {
 	if s.ID != TrafficSnapshotID(s) {
-		return errors.New("证据快照元数据哈希不匹配")
+		return locale.AgentError("证据快照元数据哈希不匹配", "証跡スナップショットのメタデータハッシュが一致しません")
 	}
 	// The ID was computed over the normalized form; store those same bytes.
 	id := s.ID

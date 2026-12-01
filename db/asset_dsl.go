@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // Expr is one leaf DSL clause.
@@ -207,14 +209,14 @@ func (p *dslParser) parseAtom() (*astNode, error) {
 			return nil, err
 		}
 		if p.peek().kind != tkRP {
-			return nil, fmt.Errorf("DSL 语法错误：缺少右括号 ')'")
+			return nil, locale.AgentError("DSL 语法错误：缺少右括号 ')'", "DSL 構文エラー：閉じ括弧 ')' がありません")
 		}
 		p.consume()
 		return node, nil
 	case tkEOF:
-		return nil, fmt.Errorf("DSL 语法错误：表达式不完整")
+		return nil, locale.AgentError("DSL 语法错误：表达式不完整", "DSL 構文エラー：式が不完全です")
 	default:
-		return nil, fmt.Errorf("DSL 语法错误：意外的 token '%s'", t.kind)
+		return nil, locale.AgentErrorf("DSL 语法错误：意外的 token '%s'", "DSL 構文エラー：予期しないトークン '%s' です", t.kind)
 	}
 }
 
@@ -244,7 +246,7 @@ func ParseDSL(s string) (*astNode, error) {
 		return nil, err
 	}
 	if p.peek().kind != tkEOF {
-		return nil, fmt.Errorf("DSL 语法错误：意外的内容 '%s'", p.peek().kind)
+		return nil, locale.AgentErrorf("DSL 语法错误：意外的内容 '%s'", "DSL 構文エラー：予期しない内容 '%s' です", p.peek().kind)
 	}
 	return node, nil
 }
@@ -316,7 +318,7 @@ func (b *whereBuilder) buildLeaf(e Expr) (string, error) {
 	if f == "task_id" {
 		n, err := strconv.ParseInt(e.Value, 10, 64)
 		if err != nil {
-			return "", fmt.Errorf("task_id 需要整数值: %s", e.Value)
+			return "", locale.AgentErrorf("task_id 需要整数值: %s", "task_id には整数を指定してください: %s", e.Value)
 		}
 		return b.next(n) + " = ANY(task_ids)", nil
 	}
@@ -325,7 +327,7 @@ func (b *whereBuilder) buildLeaf(e Expr) (string, error) {
 	if f == "company_id" {
 		n, err := strconv.ParseInt(e.Value, 10, 64)
 		if err != nil {
-			return "", fmt.Errorf("company_id 需要整数值: %s", e.Value)
+			return "", locale.AgentErrorf("company_id 需要整数值: %s", "company_id には整数を指定してください: %s", e.Value)
 		}
 		return "company_id = " + b.next(n), nil
 	}
@@ -334,14 +336,14 @@ func (b *whereBuilder) buildLeaf(e Expr) (string, error) {
 	if col, ok := knownNumericFields[f]; ok {
 		n, err := strconv.Atoi(e.Value)
 		if err != nil {
-			return "", fmt.Errorf("字段 %s 需要整数值: %s", f, e.Value)
+			return "", locale.AgentErrorf("字段 %s 需要整数值: %s", "フィールド %s には整数を指定してください: %s", f, e.Value)
 		}
 		op := e.Op
 		if op == "==" {
 			op = "="
 		}
 		if op != "=" && op != "!=" && op != ">" && op != ">=" && op != "<" && op != "<=" {
-			return "", fmt.Errorf("字段 %s 不支持运算符 %s", f, e.Op)
+			return "", locale.AgentErrorf("字段 %s 不支持运算符 %s", "フィールド %s は演算子 %s に対応していません", f, e.Op)
 		}
 		return fmt.Sprintf("%s %s %s", col, op, b.next(n)), nil
 	}
@@ -357,7 +359,7 @@ func (b *whereBuilder) buildLeaf(e Expr) (string, error) {
 			p := b.next("%" + e.Value + "%")
 			return "EXISTS (SELECT 1 FROM unnest(" + col + ") t(v) WHERE v ILIKE " + p + ")", nil
 		default:
-			return "", fmt.Errorf("数组字段 %s 不支持运算符 %s", f, e.Op)
+			return "", locale.AgentErrorf("数组字段 %s 不支持运算符 %s", "配列フィールド %s は演算子 %s に対応していません", f, e.Op)
 		}
 	}
 
@@ -371,11 +373,11 @@ func (b *whereBuilder) buildLeaf(e Expr) (string, error) {
 		case "!=":
 			return col + " NOT ILIKE " + b.next("%"+e.Value+"%"), nil
 		default:
-			return "", fmt.Errorf("字符串字段 %s 不支持运算符 %s", f, e.Op)
+			return "", locale.AgentErrorf("字符串字段 %s 不支持运算符 %s", "文字列フィールド %s は演算子 %s に対応していません", f, e.Op)
 		}
 	}
 
-	return "", fmt.Errorf("未知字段: %s", f)
+	return "", locale.AgentErrorf("未知字段: %s", "不明なフィールドです: %s", f)
 }
 
 func buildDSLWhere(node *astNode) (string, []any, error) {

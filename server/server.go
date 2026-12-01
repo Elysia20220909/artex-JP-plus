@@ -2019,7 +2019,7 @@ func (s *Server) taskScopeAdd(w http.ResponseWriter, r *http.Request) {
 	taskID, _ := strconv.ParseInt(t.ID, 10, 64)
 	ts, err := as.AddAgentScope(taskID, body.Kind, body.Value, body.Reason, "manual")
 	if err != nil {
-		writeErr(w, 400, err.Error())
+		writeErr(w, 400, locale.Display(err))
 		return
 	}
 	writeJSON(w, 200, ts)

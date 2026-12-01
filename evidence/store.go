@@ -7,7 +7,6 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"log"
@@ -20,6 +19,10 @@ import (
 	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/traffic"
 )
+
+// アーカイブの復元で見つかったスナップショットのハッシュ不一致は、アーカイブ処理の失敗として
+// 画面とログにだけ出る（エージェントの道具からは呼ばれない）。
+var errArchivedSnapshotHashMismatch = errors.New(locale.T("アーカイブの証跡スナップショットのメタデータハッシュが一致しません"))
 
 type Store struct {
 	DB      *db.DB
@@ -53,7 +56,7 @@ func verifyFile(path, hash string, length int64) error {
 		return err
 	}
 	if n != length || hex.EncodeToString(h.Sum(nil)) != hash {
-		return fmt.Errorf("证据正文校验失败: %s", hash)
+		return locale.AgentErrorf("证据正文校验失败: %s", "証跡本文の検証に失敗しました: %s", hash)
 	}
 	return nil
 }
@@ -77,10 +80,10 @@ func (s *Store) writeBody(r io.Reader, expectedLength int64, expectedHash string
 	}
 	hash = hex.EncodeToString(h.Sum(nil))
 	if n != expectedLength {
-		return "", fmt.Errorf("正文不完整: 预期 %d 字节，读取 %d 字节", expectedLength, n)
+		return "", locale.AgentErrorf("正文不完整: 预期 %d 字节，读取 %d 字节", "本文が不完全です: 想定 %d バイト、読み込み %d バイト", expectedLength, n)
 	}
 	if expectedHash != "" && expectedHash != hash {
-		return "", errors.New("原始流量正文哈希不匹配")
+		return "", locale.AgentError("原始流量正文哈希不匹配", "元のトラフィック本文のハッシュが一致しません")
 	}
 	if err = f.Sync(); err != nil {
 		return "", err
@@ -318,7 +321,7 @@ func (s *Store) WithInstalledSnapshots(ctx context.Context, snapshots []db.Traff
 	return s.DB.WithEvidenceTx(ctx, func(*sql.Tx) error {
 		for _, v := range snapshots {
 			if v.ID != db.TrafficSnapshotID(v) {
-				return errors.New("归档证据快照元数据哈希不匹配")
+				return errArchivedSnapshotHashMismatch
 			}
 			for _, body := range []struct {
 				hash   string
