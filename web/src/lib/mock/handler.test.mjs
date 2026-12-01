@@ -360,3 +360,42 @@ test("the judgment exam returns the last graded run and grades a new one once pe
   assert.equal((await get("/llm/profiles/1/judgment")).run.result.score, 4);
   await assert.rejects(post("/llm/profiles/1/judgment", { request_id: "x" }), /invalid request id/);
 });
+
+test("mock notification channels persist mute_containment and deliveries distinguish containment notices", async () => {
+  const { channels } = await get("/notify/channels");
+  assert.ok(channels.length >= 2, "demo channels");
+  assert.ok(
+    channels.some((c) => c.filter?.mute_containment === true),
+    "a demo channel with containment notices turned off",
+  );
+  assert.ok(
+    channels.some((c) => !c.filter?.mute_containment),
+    "a demo channel with containment notices on by default",
+  );
+
+  // PATCH toggles mute_containment and keeps it when patching enabled without filter.
+  const target = channels.find((c) => !c.filter?.mute_containment);
+  await mockHandle("PATCH", `/notify/channels/${target.id}`, JSON.stringify({ filter: { ...target.filter, mute_containment: true } }));
+  await mockHandle("PATCH", `/notify/channels/${target.id}`, JSON.stringify({ enabled: false }));
+  const afterPatch = (await get("/notify/channels")).channels.find((c) => c.id === target.id);
+  assert.equal(afterPatch.filter.mute_containment, true);
+  assert.equal(afterPatch.enabled, false);
+
+  // Send history includes both findings and containment notices, and supports event_kind filtering.
+  const all = await get("/notify/deliveries?page=1&page_size=50");
+  assert.equal(typeof all.total, "number");
+  assert.ok(all.deliveries.some((d) => d.event_kind === "finding_created" && d.severity !== ""));
+  const quarantined = all.deliveries.find((d) => d.event_kind === "task_quarantined");
+  const cooled = all.deliveries.find((d) => d.event_kind === "task_cooldown");
+  assert.ok(quarantined, "demo history includes a task_quarantined notice");
+  assert.ok(cooled, "demo history includes a task_cooldown notice");
+  for (const notice of [quarantined, cooled]) {
+    assert.equal(notice.severity, "", "containment notices carry no finding severity");
+    assert.equal(notice.finding_id, "0", "containment notices are not tied to a finding");
+    assert.ok(notice.title, "containment notices carry a task title");
+  }
+
+  const onlyQuarantine = await get("/notify/deliveries?event_kind=task_quarantined");
+  assert.ok(onlyQuarantine.deliveries.length >= 1);
+  assert.ok(onlyQuarantine.deliveries.every((d) => d.event_kind === "task_quarantined"));
+});

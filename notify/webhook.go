@@ -36,6 +36,10 @@ func (webhookChannel) DestinationKeys() []string { return []string{"url"} }
 
 // webhookDefaultTemplate 是未填模板时的兜底请求体：一个直白的 JSON 结构，
 // 覆盖绝大多数「收一条 JSON 入库」的自建接收端。
+//
+// "event" is written only for a containment notice (task_quarantined / task_cooldown). A finding's
+// body stays exactly what receivers built before the key parse
+// (TestWebhookDefaultTemplateKeepsFindingBodyUnchanged).
 const webhookDefaultTemplate = `{
   "title": {{json .Title}},
   "batch": {{.Batch}},
@@ -51,6 +55,9 @@ const webhookDefaultTemplate = `{
       "summary": {{json $it.Summary}},
       "assets": {{json $it.Assets}},
       "detail_url": {{json $it.DetailURL}}
+{{- if $it.Event}},
+      "event": {{json $it.Event}}
+{{- end}}
     }
 {{- end}}
   ]
