@@ -236,6 +236,7 @@ type Manager struct {
 	enrich      *enrich.Engine         // engine-side asset auto-completion (DNS/HTTP)
 	interceptor *intercept.Interceptor // user-configured tool-call interception rules
 	containment *containment.Policy
+	notices     containmentNotices // queue for quarantine and cooldown notices (RFC 0005)
 	forbiddenMu sync.RWMutex
 	onForbidden func(t *Task, tool, reason string)
 
@@ -397,7 +398,7 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	if err := pg.EnsureLLMUsageTable(); err != nil {
 		log.Printf("[llmusage] create table: %v", err)
 	}
-	m := &Manager{dir: dir, pg: pg, assets: pg.Assets(), tasks: map[string]*Task{}, interceptor: intercept.New(pg)}
+	m := &Manager{dir: dir, pg: pg, notices: pg, assets: pg.Assets(), tasks: map[string]*Task{}, interceptor: intercept.New(pg)}
 	if !DefenseOnly {
 		limits, err := containment.FromEnv(os.Getenv)
 		if err != nil {

@@ -9,6 +9,7 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/notify"
 )
 
 // Quarantine (RFC 0005, stage 5a). A task whose agent tried a forbidden operation stops, and
@@ -65,6 +66,8 @@ func (s *Server) quarantineTask(t *Task, tool, reason string) {
 	if _, err := s.applyTaskControlWithCause(t, "pause", agent.AbortQuarantined); err != nil {
 		s.cancelTaskChat(t.ID, agent.AbortQuarantined)
 	}
+	// Last, once the task is stopped: a notice that cannot be queued changes none of the above.
+	s.m.announceContainment(t, notify.EventTaskQuarantined, quarantineCategory(tool))
 }
 
 // releaseTask lifts the quarantine and lets the task run again. Only a person's request

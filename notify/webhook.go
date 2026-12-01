@@ -80,6 +80,8 @@ type webhookItem struct {
 	ToStatus      string
 	// StatusLabel 是状态变更的可读描述，如「待处理 → 已修复」；非状态变更时为空。
 	StatusLabel string
+	// Event is task_quarantined / task_cooldown for a containment notice; empty for a finding.
+	Event string
 }
 
 func (webhookChannel) Validate(cfg map[string]any) error {
@@ -210,12 +212,13 @@ func newWebhookTemplateData(m Message) webhookTemplateData {
 			Name:          it.Name,
 			VulnClass:     it.VulnClass,
 			Severity:      it.Severity,
-			SeverityLabel: SeverityLabel(it.Severity),
+			SeverityLabel: it.Label(),
 			Summary:       it.Summary,
 			Assets:        append([]string{}, it.Assets...),
 			DetailURL:     it.DetailURL,
 			FromStatus:    it.FromStatus,
 			ToStatus:      it.ToStatus,
+			Event:         it.Event,
 		}
 		if it.IsStatusChange() {
 			wi.StatusLabel = StatusLabel(it.FromStatus) + " → " + StatusLabel(it.ToStatus)

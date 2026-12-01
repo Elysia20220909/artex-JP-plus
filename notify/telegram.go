@@ -156,9 +156,9 @@ const telegramReservedRunes = 160
 // telegramBatchLine 渲染汇总里的一条（未转义，由调用方统一转义）。
 func telegramBatchLine(it Item, idx int) string {
 	if a := assetLine(it.Assets, maxAssetsShown); a != "" {
-		return fmt.Sprintf("%d. %s · %s — %s", idx, SeverityLabel(it.Severity), it.Title(), a)
+		return fmt.Sprintf("%d. %s · %s — %s", idx, it.Label(), it.Title(), a)
 	}
-	return fmt.Sprintf("%d. %s · %s", idx, SeverityLabel(it.Severity), it.Title())
+	return fmt.Sprintf("%d. %s · %s", idx, it.Label(), it.Title())
 }
 
 // telegramBatchTitle 渲染汇总消息的标题行。条数用的是**本条实际包含**的条数，
