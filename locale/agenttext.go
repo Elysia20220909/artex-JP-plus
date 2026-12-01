@@ -15,7 +15,9 @@ import (
 //   - Error() は、渡した原文をそのまま返す。道具の結果・ログ・errors.Is の判定は従来と同じになる。
 //   - Display(err) は、画面用の日本語を返す。HTTP ハンドラーは writeErr(w, code, locale.Display(err)) と書く。
 //
-// 原文を 1 バイトでも変えると、locale/agenttext_golden_test.go（目録 testdata/agent_text.golden）が落ちる。
+// 目録 testdata/agent_text.golden にある原文（#14 の残り）を 1 バイトでも変えると、
+// locale/agenttext_golden_test.go が落ちる。目録にない原文は、テストで固定していない。
+// 第 1 引数（エージェント側）にかなを書いたときも、同じテストファイルが落ちる。
 
 // agentTextError は、エージェント向けの原文と画面向けの日本語の両方を持つエラーである。
 type agentTextError struct {
