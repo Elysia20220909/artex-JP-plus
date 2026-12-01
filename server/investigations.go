@@ -44,7 +44,8 @@ func (s *Server) registerInvestigations(mux *http.ServeMux) {
 func investigationError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, db.ErrInvestigationRunNotFound), errors.Is(err, db.ErrInvestigationNotFound), errors.Is(err, db.ErrFindingNotFound), errors.Is(err, db.ErrSecuritySourceNotFound):
-		writeErr(w, 404, err.Error())
+		// db.ErrFindingNotFound はエージェントにも返るので、原文と表示用の日本語を別に持つ（locale.AgentError）。
+		writeErr(w, 404, locale.Display(err))
 	case errors.Is(err, db.ErrInvestigationRunInactive), errors.Is(err, db.ErrDefenseConflict), errors.Is(err, db.ErrTaskArchiveState):
 		writeErr(w, 409, locale.T("脆弱性の根拠・ログ接続またはタスクの状態が変更されました。再読み込みしてから、もう一度調査してください"))
 	case errors.Is(err, db.ErrDefenseInvalid), errors.Is(err, securitysource.ErrInvalid):

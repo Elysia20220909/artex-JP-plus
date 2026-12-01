@@ -11,13 +11,17 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/notify"
 )
 
+// 下の三つの値と NormalizeTrafficRefs のエラーは、画面（server の evidenceError・investigationError）と
+// エージェントの道具の結果（bind_finding_traffic・get_finding_traffic・report_finding）の両方に返る。
+// locale.AgentError で、Error()（エージェント側）は原文のまま、画面の文言だけを日本語にする。
 var (
-	ErrEvidenceConflict = errors.New("流量证据已变更，请刷新后重试")
-	ErrFindingNotFound  = errors.New("漏洞不存在")
-	ErrEvidenceNotFound = errors.New("流量证据不存在")
+	ErrEvidenceConflict = locale.AgentError("流量证据已变更，请刷新后重试", "トラフィック証跡が変更されました。再読み込みしてから、もう一度お試しください")
+	ErrFindingNotFound  = locale.AgentError("漏洞不存在", "脆弱性が見つかりません")
+	ErrEvidenceNotFound = locale.AgentError("流量证据不存在", "トラフィック証跡が見つかりません")
 )
 
 // This lock covers the evidence filesystem as well as its SQL references. All
@@ -51,13 +55,13 @@ func NormalizeTrafficRefs(refs []TrafficRef) ([]TrafficRef, error) {
 	for _, ref := range refs {
 		ref.TrafficID = strings.TrimSpace(ref.TrafficID)
 		if ref.TrafficID == "" {
-			return nil, errors.New("traffic_id 不能为空")
+			return nil, locale.AgentError("traffic_id 不能为空", "traffic_id は必須です")
 		}
 		if ref.Role == "" {
 			ref.Role = "supporting"
 		}
 		if !ValidTrafficRole(ref.Role) {
-			return nil, fmt.Errorf("无效的流量用途 %q", ref.Role)
+			return nil, locale.AgentErrorf("无效的流量用途 %q", "トラフィック証跡の用途 %q は正しくありません", ref.Role)
 		}
 		if !seen[ref.TrafficID] {
 			out = append(out, ref)
