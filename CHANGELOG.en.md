@@ -14,6 +14,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - RFC 0004 now records two of its remaining limits as accepted, with the reasons and the conditions for revisiting them: the runner is shared between tasks, and there is a gap between the file tools' check and the moment they open the file.
 - Limit: the recording proxy (HTTP and HTTPS) does not check the address it connects to yet. When an allow rule covers them, a command in the runner can still reach `postgres` and the other services, or the server's loopback, through the recording proxy. RFC 0004 lists this under its remaining limits; a separate change will fix it.
 
+### A size limit for task archives (#98)
+
+- **A task archive is now refused as a whole when what it packs adds up to more than 64 GiB.** The limit used to be 128 TiB, the same as the safety ceiling on the restore side. In the runner setup, sparse files and hard links, which use almost no disk, could stretch packing time and the disk that restore uses.
+- The count covers everything packed, not only the workspace: transcripts, recorded traffic, evidence and so on. A sparse file counts at its apparent size, and each name of a hard-linked file counts again. When an archive is refused, the reason shows in the archive list, the task stays unarchived, and its files are put back where they were.
+- The limit is a fixed value, not a setting. Archives larger than 64 GiB made earlier still restore as before.
+
 ### Rule evaluation and case saving no longer crash the mock preview
 
 - **In the mock preview, pressing "suggest a candidate from the tuning logs" or "compare on independent data" on the Closed-loop page, or "prepare and save file evidence" on the Defensive page, showed "This page couldn't load".** The mock answered these with `{ ok: true }`, and the pages read that as an evaluation or case result.
