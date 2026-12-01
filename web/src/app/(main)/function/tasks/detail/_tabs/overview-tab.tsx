@@ -42,6 +42,7 @@ import type {
   TaskNode,
   TaskScopeRow,
 } from "@/lib/types";
+import { TASK_INTERCEPT_RULES_CHANGED } from "../containment";
 
 // token 数を短く表記する（12345 → 12.3k、2000000 → 2M）。
 function fmtTokens(n: number): string {
@@ -1075,6 +1076,9 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
 
   React.useEffect(() => {
     void load();
+    const reload = () => void load();
+    window.addEventListener(TASK_INTERCEPT_RULES_CHANGED, reload);
+    return () => window.removeEventListener(TASK_INTERCEPT_RULES_CHANGED, reload);
   }, [load]);
 
   async function add() {
@@ -1140,9 +1144,12 @@ function TaskInterceptRulesCard({ taskId }: { taskId: string }) {
 
   async function toggle(r: AssetInterceptRule) {
     setRules((prev) => prev.map((x) => (x.id === r.id ? { ...x, enabled: !x.enabled } : x)));
+    setErr("");
     try {
       await api.toggleTaskInterceptRule(taskId, r.id, !r.enabled);
-    } catch {
+    } catch (e) {
+      // e.g. switching on an allow rule for a public target whose ownership is not verified yet
+      setErr((e as Error).message);
       await load();
     }
   }

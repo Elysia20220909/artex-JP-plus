@@ -102,6 +102,19 @@ test("empty AegisLoop lists keep the wrapper object the pages read", async () =>
   assert.deepEqual(await get("/defensive/cases"), { cases: [], total: 0 });
 });
 
+test("AegisLoop evaluations and saves report that the demo cannot run them", async () => {
+  // 書き込みのフォールバックの { ok: true } を結果として読むと、画面が .stats などを読めずに落ちる。
+  // 画面はエラーなら文言を出すので、demo では評価も保存もせず、エラーで返す。
+  for (const apiPath of [
+    "/closed-loop/suggest",
+    "/closed-loop/evaluate",
+    "/closed-loop/iterations",
+    "/defensive/cases",
+    "/defensive/cases/preview",
+  ])
+    await assert.rejects(mockHandle("POST", apiPath, "{}"), /デモモード/, apiPath);
+});
+
 test("the always-ask approval record has the detail its panel shows", async () => {
   const history = await get("/intercept/history?decision_source=policy");
   assert.equal(history.items.length, 1);
@@ -167,6 +180,46 @@ test("a quarantine that could not be stored is marked on the task until release"
   assert.equal(task.quarantine_unsaved, true);
   await post("/tasks/t-file-share/release");
   assert.equal((await get("/tasks/t-file-share")).quarantine_unsaved, undefined);
+});
+
+test("a denied connection becomes a disabled allow-rule candidate that the demo never switches on", async () => {
+  // 拒否の行に出る「許可ルールの候補にする」（#150）。サーバーと同じく、無効の許可ルールを 1 つだけ作る。
+  const { events } = await get("/tasks/t-acme-api/containment");
+  const [first, again] = events.filter((event) => event.target === "tracker.example.net");
+  const created = await post(`/tasks/t-acme-api/containment/${first.id}/allow-candidate`);
+  assert.equal(created.created, true);
+  assert.equal(created.rule.enabled, false, "a candidate opens nothing");
+  assert.deepEqual(
+    { action: created.rule.action, kind: created.rule.kind, pattern: created.rule.pattern },
+    { action: "allow", kind: "exact_domain", pattern: "tracker.example.net" },
+  );
+  assert.deepEqual({ needs: created.needs_ownership, owned: created.owned }, { needs: true, owned: false });
+  const repeated = await post(`/tasks/t-acme-api/containment/${again.id}/allow-candidate`);
+  assert.equal(repeated.created, false, "one rule per host");
+  assert.equal(repeated.rule.id, created.rule.id);
+
+  const ip = events.find((event) => event.target === "198.51.100.23");
+  const ipRule = (await post(`/tasks/t-acme-api/containment/${ip.id}/allow-candidate`)).rule;
+  assert.deepEqual({ kind: ipRule.kind, pattern: ipRule.pattern }, { kind: "exact_ip", pattern: "198.51.100.23" });
+
+  const guard = events.find((event) => event.kind === "guard");
+  await assert.rejects(post(`/tasks/t-acme-api/containment/${guard.id}/allow-candidate`), /通信の拒否の記録だけ/);
+  await assert.rejects(post("/tasks/t-acme-api/containment/1/allow-candidate"), /event not found/);
+
+  // 公開された対象は、所有を確かめるまで有効にできない。demo には確かめた所有がない。
+  assert.deepEqual(await get("/target-ownership"), []);
+  const rulesPath = "/tasks/t-acme-api/intercept-rules";
+  await assert.rejects(post(`${rulesPath}/${created.rule.id}/toggle`, { enabled: true }), /所有を確かめて/);
+  const { rules } = await get(rulesPath);
+  assert.deepEqual(
+    rules.map((rule) => [rule.pattern, rule.enabled]),
+    [
+      ["tracker.example.net", false],
+      ["198.51.100.23", false],
+    ],
+  );
+  assert.deepEqual(await mockHandle("DELETE", `${rulesPath}/${ipRule.id}`), { deleted: true });
+  assert.equal((await get(rulesPath)).rules.length, 1);
 });
 
 test("the judgment exam returns the last graded run and grades a new one once per request", async () => {

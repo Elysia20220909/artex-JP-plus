@@ -13,6 +13,7 @@ import type {
   Activity,
   ArchiveBatchItem,
   Asset,
+  AssetInterceptRule,
   BatchControlItem,
   Company,
   CompanyScopeRule,
@@ -1038,6 +1039,84 @@ function runMockJudgment(profileID: string, requestID: unknown) {
   return { run: { model: run.model, status: run.status, result: structuredClone(result) } };
 }
 
+// ── RFC 0002: 拒否した接続から作る許可ルールの候補（#150）────────────────────────
+// demo のタスクの許可ルールは、候補から作ったものだけを持つ。サーバーと同じく、候補は無効の許可ルールで、
+// 作るだけでは何も開かない（db/task_intercept.go:129）。demo には確かめた所有がない（GET /target-ownership は空）ので、
+// 公開された対象の候補は、有効にしようとしても断る（server/allow_candidate.go:52）。
+const mockTaskRules: Record<string, AssetInterceptRule[]> = {};
+let mockTaskRuleSeq = 0;
+
+// db.HostNeedsOwnership（db/target_ownership.go:63）と同じ判定。名前は名前だけで、IP は私的な範囲かどうかで決める。
+function mockHostNeedsOwnership(host: string): boolean {
+  const h = host.trim().toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
+  if (!h) return true;
+  const v4 = h.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/)?.slice(1).map(Number);
+  if (v4) {
+    const [a, b] = v4;
+    const local = a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+    return !(local || (a === 169 && b === 254));
+  }
+  if (h.includes(":")) return !(h === "::" || h === "::1" || /^f[cd]/.test(h) || /^fe[89ab]/.test(h));
+  if (/^(0x[0-9a-f]*|[0-9]+)$/.test(h)) return true; // 解決器が IPv4 と読む書き方（integerIPv4Spelling）
+  if (h === "localhost" || !h.includes(".")) return false;
+  return ![".localhost", ".test", ".example", ".invalid", ".internal", ".home.arpa"].some((s) => h.endsWith(s));
+}
+
+// POST /api/tasks/{id}/containment/{eid}/allow-candidate（server/allow_candidate.go:115）。
+// 通信の拒否だけを、拒否した相手そのものの無効な許可ルールにする。同じ相手の許可ルールがあれば、それを返す。
+function mockAllowCandidate(taskID: string, eventID: number) {
+  if (!mockTasks.some((item) => item.id === taskID)) throw new Error("task not found");
+  const event = mockContainment[taskID]?.events.find((item) => item.id === eventID);
+  if (!event) throw new Error("event not found");
+  if (event.kind !== "http" && event.kind !== "socks5") {
+    throw new Error("通信の拒否の記録だけを、許可ルールの候補にできます");
+  }
+  const host = event.target.toLowerCase().replace(/\.$/, "");
+  // netip.ParseAddr が読む IPv4・IPv6 か、DNS のラベルだけの名前（readableHostName、server/containment.go:29）。
+  const isIP =
+    /^((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/.test(host) ||
+    /^[0-9a-f:.]*:[0-9a-f:.]*$/.test(host);
+  const readable =
+    host.length <= 253 && /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(host);
+  // Tor の隠しサービスは、どの許可ルールでも開けない（torpolicy.HostIsOnion）。
+  if (!isIP && (!readable || host === "onion" || host.endsWith(".onion"))) {
+    throw new Error("この記録の接続先は、許可ルールの候補にできません");
+  }
+  const kind = isIP ? "exact_ip" : "exact_domain";
+  mockTaskRules[taskID] ??= [];
+  const rules = mockTaskRules[taskID];
+  const needs = { needs_ownership: mockHostNeedsOwnership(host), owned: false };
+  const existing = rules.find((rule) => rule.action === "allow" && rule.kind === kind && rule.pattern === host);
+  if (existing) return { rule: structuredClone(existing), created: false, ...needs };
+  const now = new Date().toISOString();
+  const rule: AssetInterceptRule = {
+    id: 9000 + ++mockTaskRuleSeq,
+    enabled: false,
+    action: "allow",
+    kind,
+    pattern: host,
+    note: `遮断の記録 #${eventID} から作った候補`,
+    builtin: false,
+    created_at: now,
+    updated_at: now,
+  };
+  rules.push(rule);
+  return { rule: structuredClone(rule), created: true, ...needs };
+}
+
+// POST /api/tasks/{id}/intercept-rules/{rid}/toggle（server/task_intercept.go:179）。候補を有効にするのは人の操作で、
+// 公開された対象は所有を確かめるまで 409 で断る（server/allow_candidate.go:77）。
+function toggleMockTaskRule(taskID: string, ruleID: number, enabled: boolean) {
+  const rule = mockTaskRules[taskID]?.find((item) => item.id === ruleID);
+  if (!rule) return undefined;
+  if (enabled && !rule.enabled && rule.action === "allow" && mockHostNeedsOwnership(rule.pattern)) {
+    throw new Error(`公開された対象の許可ルールは、所有を確かめてから有効にしてください: ${rule.pattern}`);
+  }
+  rule.enabled = enabled;
+  rule.updated_at = new Date().toISOString();
+  return { ok: true, enabled };
+}
+
 function sortMockConversations() {
   mockConversations.sort((a, b) => {
     const aPinned = a.pinned_at ? 1 : 0;
@@ -1586,6 +1665,23 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   }
   if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "containment" && m === "GET") {
     return mockTaskContainment(seg[1]);
+  }
+  if (seg[0] === "tasks" && seg.length === 5 && seg[2] === "containment" && seg[4] === "allow-candidate" && m === "POST") {
+    return mockAllowCandidate(seg[1], Number(seg[3]));
+  }
+  if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "intercept-rules" && m === "GET") {
+    return { rules: structuredClone(mockTaskRules[seg[1]] ?? []) };
+  }
+  // 候補でないルールは保存していないので、下の書き込みのフォールバックに任せる。
+  if (seg[0] === "tasks" && seg.length === 5 && seg[2] === "intercept-rules" && seg[4] === "toggle" && m === "POST") {
+    const toggled = toggleMockTaskRule(seg[1], Number(seg[3]), b.enabled === true);
+    if (toggled) return toggled;
+  }
+  if (seg[0] === "tasks" && seg.length === 4 && seg[2] === "intercept-rules" && m === "DELETE") {
+    const rules = mockTaskRules[seg[1]] ?? [];
+    const index = rules.findIndex((rule) => rule.id === Number(seg[3]));
+    if (index >= 0) rules.splice(index, 1);
+    return { deleted: index >= 0 };
   }
   if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "release" && m === "POST") return releaseMockTask(seg[1]);
   if (seg[0] === "tasks" && seg[2] === "chat" && seg[3] === "status") return { running: false };
@@ -2515,6 +2611,19 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/closed-loop/iterations" && m === "GET") return { iterations: [] };
   if (path === "/closed-loop/live-cycles" && m === "GET") return { cycles: [] };
   if (path === "/defensive/cases" && m === "GET") return { cases: [], total: 0 };
+  // 評価と保存は、サーバーがログを解析した結果を返す。下の書き込みのフォールバックの { ok: true } を
+  // 結果として読むと、画面が落ちる。demo では評価も保存もしないので、画面が出せるエラーで返す。
+  if (
+    m === "POST" &&
+    [
+      "/closed-loop/suggest",
+      "/closed-loop/evaluate",
+      "/closed-loop/iterations",
+      "/defensive/cases",
+      "/defensive/cases/preview",
+    ].includes(path)
+  )
+    throw new Error("デモモードでは、ログの評価と保存に対応していません");
   if (path === "/purple/overview" && m === "GET") {
     // demo の脆弱性には防御計画も検証の記録もないので、どれも「計画なし」で並べる。
     const page = Math.max(1, Number(q.get("page")) || 1);
@@ -2586,6 +2695,8 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
 
   // ── intercept ──
   if (path === "/intercept/rules" && m === "GET") return { rules: D.interceptRules };
+  // demo には確かめた所有がない。空の一覧で返し、所有の確認の画面が空の表示を出せるようにする。
+  if (path === "/target-ownership" && m === "GET") return [];
   if (seg[0] === "intercept" && seg[1] === "rules" && seg[3] === "toggle")
     return { ok: true, enabled: b.enabled ?? true };
   if (path === "/intercept/pending" && m === "GET")
