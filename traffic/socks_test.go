@@ -196,10 +196,10 @@ func stubServerNetworks(t *testing.T, nets func() ([]*net.IPNet, error)) {
 
 // With a runner, the networks the server is on (the control network with postgres and the
 // server itself, and any other network attached to it) are never a target, even when an allow
-// rule covers the address. Addresses outside them are still dialed.
+// rule covers the address.
 func TestSOCKSRefusesTheServersNetworksEvenWhenAllowed(t *testing.T) {
-	const inside, outside = "10.99.0.5", "10.100.0.5"
-	f := newSOCKSFixture(t, inside, outside)
+	const inside = "10.99.0.5"
+	f := newSOCKSFixture(t, inside)
 	_, sandbox, _ := net.ParseCIDR("172.31.255.0/24")
 	f.tr.SetSandboxNet(sandbox)
 	_, control, _ := net.ParseCIDR("10.99.0.0/16")
@@ -207,8 +207,52 @@ func TestSOCKSRefusesTheServersNetworksEvenWhenAllowed(t *testing.T) {
 	if ip, err := f.tr.socksTarget(7, inside); err == nil {
 		t.Errorf("%s is on the server's control network, but the gate would dial %v", inside, ip)
 	}
+}
+
+// The check against the server's networks does not shut the gate: an allowed address outside
+// them is still dialed.
+func TestSOCKSStillDialsAllowedAddressesOutsideTheServersNetworks(t *testing.T) {
+	const outside = "10.100.0.5"
+	f := newSOCKSFixture(t, outside)
+	_, sandbox, _ := net.ParseCIDR("172.31.255.0/24")
+	f.tr.SetSandboxNet(sandbox)
+	_, control, _ := net.ParseCIDR("10.99.0.0/16")
+	stubServerNetworks(t, func() ([]*net.IPNet, error) { return []*net.IPNet{control, sandbox}, nil })
 	if ip, err := f.tr.socksTarget(7, outside); err != nil || !ip.Equal(net.ParseIP(outside)) {
 		t.Errorf("%s (allowed, outside the server's networks): %v, %v; want it dialed", outside, ip, err)
+	}
+}
+
+// The interfaces are read for each connection: a network attached while the server runs
+// (docker network connect) is refused from the next connection on.
+func TestSOCKSRereadsTheServersNetworksForEachConnection(t *testing.T) {
+	const target = "10.99.0.5"
+	f := newSOCKSFixture(t, target)
+	_, sandbox, _ := net.ParseCIDR("172.31.255.0/24")
+	f.tr.SetSandboxNet(sandbox)
+	_, attached, _ := net.ParseCIDR("10.99.0.0/16")
+	nets := []*net.IPNet{sandbox}
+	stubServerNetworks(t, func() ([]*net.IPNet, error) { return nets, nil })
+	if ip, err := f.tr.socksTarget(7, target); err != nil || !ip.Equal(net.ParseIP(target)) {
+		t.Fatalf("%s (allowed, before its network is attached): %v, %v; want it dialed", target, ip, err)
+	}
+	nets = []*net.IPNet{sandbox, attached}
+	if ip, err := f.tr.socksTarget(7, target); err == nil {
+		t.Errorf("%s is on a network attached to the server since the last connection, but the gate would dial %v", target, ip)
+	}
+}
+
+// Under a runner the server is always on some network (at least the runner's). An empty list
+// means the interfaces could not be read properly, so the gate connects to nothing rather than
+// treating every address as outside the server's networks.
+func TestSOCKSRefusesWhenTheServerSeemsToBeOnNoNetwork(t *testing.T) {
+	const target = "10.100.0.5"
+	f := newSOCKSFixture(t, target)
+	_, sandbox, _ := net.ParseCIDR("172.31.255.0/24")
+	f.tr.SetSandboxNet(sandbox)
+	stubServerNetworks(t, func() ([]*net.IPNet, error) { return nil, nil })
+	if ip, err := f.tr.socksTarget(7, target); err == nil {
+		t.Errorf("the server's interfaces show no network, but the gate would dial %v", ip)
 	}
 }
 
