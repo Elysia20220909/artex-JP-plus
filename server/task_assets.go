@@ -21,11 +21,11 @@ var (
 func writeTaskAssetError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, db.ErrTaskAssetInvalid):
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeErr(w, http.StatusBadRequest, locale.Display(err))
 	case errors.Is(err, db.ErrTaskAssetTaskNotFound), errors.Is(err, db.ErrTaskAssetAssetNotFound):
-		writeErr(w, http.StatusNotFound, err.Error())
+		writeErr(w, http.StatusNotFound, locale.Display(err))
 	default:
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeErr(w, http.StatusInternalServerError, locale.Display(err))
 	}
 }
 
