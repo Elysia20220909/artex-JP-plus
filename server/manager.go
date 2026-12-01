@@ -68,9 +68,10 @@ type Task struct {
 	DeadlineAt           int64                  `json:"deadline_at,omitempty"`
 	Store                *pgdb.ExplorationStore `json:"-"`
 	Guard                *guard.Guard           `json:"-"`
-	// quarantined holds the reason while the task is quarantined (RFC 0005): an agent of
-	// the task tried a forbidden operation, and only a person lets the task run again.
-	quarantined atomic.Pointer[string]
+	// quarantined is set while the task is quarantined (RFC 0005): an agent of the task
+	// tried a forbidden operation, or kept being refused, and only a person lets the task
+	// run again.
+	quarantined atomic.Pointer[taskQuarantine]
 	// quarantineUnsaved is set while the quarantine is held only in memory: storing it
 	// failed, so a restart would lift it (RFC 0005, "障害時の振る舞いと復旧").
 	quarantineUnsaved atomic.Bool
@@ -971,10 +972,18 @@ func taskFromPG(pt *pgdb.Task, store *pgdb.ExplorationStore, ic *intercept.Inter
 
 // QuarantineReason reports whether the task is quarantined, and why.
 func (t *Task) QuarantineReason() (string, bool) {
-	if r := t.quarantined.Load(); r != nil {
-		return *r, true
+	if q := t.quarantined.Load(); q != nil {
+		return q.reason, true
 	}
 	return "", false
+}
+
+// QuarantineCause names what quarantined the task (quarantineCause*), or "" when it is not.
+func (t *Task) QuarantineCause() string {
+	if q := t.quarantined.Load(); q != nil {
+		return q.cause
+	}
+	return ""
 }
 
 // QuarantineUnsaved reports whether the task's quarantine could not be stored, so that a
@@ -983,12 +992,14 @@ func (t *Task) QuarantineUnsaved() bool { return t.quarantineUnsaved.Load() }
 
 // restoreQuarantine gives a task reloaded at start-up the quarantine it had. quarantines and
 // readErr are what reading the stored quarantines returned.
-func (t *Task) restoreQuarantine(id int64, quarantines map[int64]string, readErr error) {
-	if reason, ok := quarantines[id]; ok {
-		t.quarantined.Store(&reason)
+func (t *Task) restoreQuarantine(id int64, quarantines map[int64]pgdb.TaskQuarantine, readErr error) {
+	if stored, ok := quarantines[id]; ok {
+		t.quarantined.Store(newTaskQuarantine(stored.Tool, stored.Reason))
 	} else if readErr != nil { // which tasks are quarantined is unknown: none may run
-		unreadable := locale.T("隔離の記録を読めませんでした")
-		t.quarantined.Store(&unreadable)
+		t.quarantined.Store(&taskQuarantine{
+			cause:  quarantineCauseRecordUnreadable,
+			reason: locale.T("隔離の記録を読めませんでした"),
+		})
 	}
 }
 

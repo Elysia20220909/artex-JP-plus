@@ -22,6 +22,7 @@ export interface Task {
   paused?: boolean;
   quarantined?: boolean; // RFC 0005: stopped until a person releases it
   quarantine_reason?: string;
+  quarantine_cause?: "forbidden_call" | "repeated_denials" | "record_unreadable";
   quarantine_unsaved?: boolean; // the quarantine is not stored; a server restart lifts it
   queued?: boolean;
   active?: boolean;

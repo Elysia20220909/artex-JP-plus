@@ -186,6 +186,11 @@ func intentSummaryOf(n *db.Node) string {
 
 func (s *Server) applyIntentControl(ctx context.Context, t *Task, iid int64, action, reason, mode string) (intentControlResult, error) {
 	out := intentControlResult{ID: iid}
+	if action == "resume" {
+		if _, quarantined := t.QuarantineReason(); quarantined {
+			return out, quarantineRefusal(t)
+		}
+	}
 	node, err := t.Store.GetNode(iid)
 	if err != nil {
 		return out, err

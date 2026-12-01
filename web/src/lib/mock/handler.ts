@@ -1085,7 +1085,7 @@ function controlMockTask(id: string, action: "pause" | "resume"): BatchControlIt
     task.engine_mode = "paused";
   } else {
     // 隔離中のタスクは、再開では動かない。解除だけが戻す（server/goals.go:152）。
-    if (task.quarantined) return { id, ok: false, status: task.status, error: MOCK_TASK_QUARANTINED };
+    if (task.quarantined) return { id, ok: false, status: task.status, error: mockQuarantineRefusal(task) };
     if (!task.paused && task.status !== "paused") {
       return { id, ok: false, status: task.status, error: "タスクは一時停止していません" };
     }
@@ -1097,8 +1097,18 @@ function controlMockTask(id: string, action: "pause" | "resume"): BatchControlIt
   return { id, ok: true, status: task.status, queued: false };
 }
 
-const MOCK_TASK_QUARANTINED =
-  "タスクは隔離中です。Agent が禁止された操作を試みたため、止めています。理由を確かめてから、隔離を解除してください";
+const MOCK_QUARANTINE_REFUSALS: Record<string, string> = {
+  forbidden_call:
+    "タスクは隔離中です。Agent が禁止された操作を試みたため、止めています。理由を確かめてから、隔離を解除してください",
+  repeated_denials:
+    "タスクは隔離中です。拒否された操作が繰り返されたため、止めています。理由を確かめてから、隔離を解除してください",
+  record_unreadable:
+    "タスクは隔離中です。起動時に隔離の記録を読めなかったため、念のため止めています。記録を確かめてから、隔離を解除してください",
+};
+
+function mockQuarantineRefusal(task: { quarantine_cause?: string } | undefined): string {
+  return MOCK_QUARANTINE_REFUSALS[task?.quarantine_cause ?? ""] ?? MOCK_QUARANTINE_REFUSALS.forbidden_call;
+}
 
 // GET /api/tasks/{id}/containment（server/containment.go:82）。隔離の印が冷却より先に効く。
 function mockTaskContainment(id: string): { stage: string; events: D.ContainmentEvent[] } {
@@ -1119,6 +1129,7 @@ function releaseMockTask(id: string): { id: string; ok: boolean; status: string 
   if (!task.quarantined) throw new Error("タスクは隔離されていません");
   task.quarantined = false;
   delete task.quarantine_reason;
+  delete task.quarantine_cause;
   delete task.quarantine_unsaved;
   const record = mockContainment[id];
   if (record) record.cooling = false;
@@ -2529,8 +2540,9 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/settings/web-search/test") return { ok: true, count: 5, backend: D.settings.web_search_backend };
   if (path === "/settings/python/detect") return { python_interpreter: "/usr/bin/python3" };
   // 隔離中のタスクでは、メインのエージェントとの会話も始められない（server/server.go:3853）。
-  if (path === "/chat" && task && mockTasks.find((item) => item.id === task)?.quarantined) {
-    throw new Error(MOCK_TASK_QUARANTINED);
+  const chatTask = path === "/chat" && task ? mockTasks.find((item) => item.id === task) : undefined;
+  if (chatTask?.quarantined) {
+    throw new Error(mockQuarantineRefusal(chatTask));
   }
   if (path === "/chat")
     return { reply: "(demo) その提案を高優先度の意図として注入しました。work agent がまもなく実行します。", mode: "hint" };

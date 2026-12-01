@@ -88,7 +88,7 @@ func (g *Guard) preToolUse(ctx context.Context, ev hook.Event) hook.Result {
 	if reason, blocked := torFloor(ev.ToolName, cmd, ev.Input); blocked {
 		// 拒否も監査ログに残す（Command 付き）。g.block は allow を記録しないので、
 		// 一つの呼び出しにつき記録は block の 1 行だけになる。
-		g.forbidden(ev.ToolName, reason)
+		g.forbidden(ev.ToolName, torQuarantineReason)
 		return g.block(ev.ToolName, systemBlockMessage(reason), cmd)
 	}
 	// ファイルの道具の範囲（RFC 0004 の 3c）。パスの誤りは悪用と限らないので、隔離には回さない。
@@ -140,6 +140,21 @@ func shellCommand(ev hook.Event) string {
 // 別のツールへ替えて迂回せず、直結または設定済みの出口プロキシを使うこと」。
 const torBlockReason = "不允许经由或针对匿名网络（Tor / .onion）的操作：授权测试必须可追溯来源。" +
 	"请勿更换端口或工具绕过，改用直连或已配置的出口代理"
+
+// torQuarantineReason は、Tor の拒否で隔離したタスクの理由として、人に見せる文言である
+// （RFC 0005）。エージェントへ返る torBlockReason とは別に持つ。隔離の理由はエージェントへ
+// 返らない（タスクの API・ログ・隔離の表に残るだけ）。
+var torQuarantineReason = locale.T("匿名化ネットワーク（Tor / .onion）を経由する、または対象とする操作を試みました。許可された診断は、出どころを追跡できなければなりません")
+
+// ReasonForDisplay は、保存された隔離の理由を、人に見せる文言にする。以前の版は Tor の拒否の
+// 原文（torBlockReason）をそのまま隔離の理由として保存していたので、それだけを日本語に置き
+// 換える。ほかの理由（人が書いたルールの文面など）は、そのまま返す。
+func ReasonForDisplay(reason string) string {
+	if reason == torBlockReason {
+		return torQuarantineReason
+	}
+	return reason
+}
 
 // isNetworkTool は、URL を宛先として外へ接続する（シェル以外の）ツールかを返す。
 // .onion の検査はこれらの入力の "url" にだけ掛ける。所見の記録など、文章として

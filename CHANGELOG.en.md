@@ -8,6 +8,8 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+- Task quarantine now distinguishes a forbidden call, repeated denials, and unreadable records. The operator sees Tor reasons in Japanese. The server refuses execution while quarantined and prevents archives from losing a quarantine (RFC 0005, #146).
+
 ### Per-channel mute, send-history badges, and default Webhook `event` key for containment notices (RFC 0005)
 
 - **Each notification channel can now turn off task quarantine and cooldown notices without affecting vulnerability notifications.** The default stays on (`filter.mute_containment: false`), so existing channels and unparseable filter JSON keep receiving containment notices as before. Turning the channel switch off in the UI or saving `filter.mute_containment: true` through the API skips containment deliveries for that channel during server-side fan-out (`FanOutPendingEvents`), while finding deliveries continue unchanged. Because the option lives in the existing `notification_channels.filter` JSONB column, no database schema migration is needed ([RFC 0005](docs/rfcs/0005-task-quarantine.md), Japanese).

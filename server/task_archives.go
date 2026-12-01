@@ -135,6 +135,15 @@ func (s *Server) archiveTask(job *pgdb.TaskArchive) (runErr error) {
 	if err := s.drainTaskSideQuestions(drainCtx, taskID); err != nil {
 		return err
 	}
+	// Admission and running agents are drained. Serialize the durability check and
+	// unloading with quarantine persistence, including jobs queued before a hold.
+	if live, ok := s.m.Task(taskID); ok {
+		live.quarantineMu.Lock()
+		defer live.quarantineMu.Unlock()
+		if live.archiveWouldLoseQuarantine() {
+			return errors.New(errTaskArchiveQuarantineUnsaved)
+		}
+	}
 	task, err := s.m.pg.GetTask(job.TaskID)
 	if err != nil {
 		return err
@@ -398,7 +407,11 @@ func (s *Server) loadRestoredTask(taskID int64) {
 		return
 	}
 	lifecycle := restored.lifecycleSnapshot()
-	if lifecycle.Paused {
+	// As at start-up (restoreTaskRuntimes): archive keeps the quarantine row, and a restored
+	// quarantined task stays stopped even if it had finished and so was not paused.
+	if _, quarantined := restored.QuarantineReason(); quarantined {
+		s.engine.Pause(id, quarantineAbortCause(restored.QuarantineCause()))
+	} else if lifecycle.Paused {
 		s.engine.Pause(id, agent.AbortPausedOnReload)
 	}
 	if !isTerminalStatus(lifecycle.Status) {
@@ -478,10 +491,20 @@ func (s *Server) getTaskArchive(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, item)
 }
 
+func (t *Task) archiveWouldLoseQuarantine() bool {
+	return t.QuarantineUnsaved() || t.QuarantineCause() == quarantineCauseRecordUnreadable
+}
+
+var errTaskArchiveQuarantineUnsaved = locale.T("隔離の保存を確認できないため、アーカイブできません。データベースの状態を確認してください")
+
 func (s *Server) queueTaskArchive(w http.ResponseWriter, r *http.Request) {
 	id, ok := canonicalTaskID(r.PathValue("id"))
 	if !ok {
 		writeErr(w, 400, locale.T("タスク id が正しくありません"))
+		return
+	}
+	if t, ok := s.m.Task(id); ok && t.archiveWouldLoseQuarantine() {
+		writeErr(w, http.StatusConflict, errTaskArchiveQuarantineUnsaved)
 		return
 	}
 	numeric, _ := strconv.ParseInt(id, 10, 64)
@@ -544,6 +567,10 @@ func (s *Server) queueTaskArchivesBatch(w http.ResponseWriter, r *http.Request) 
 	for _, item := range parsed {
 		if !item.valid {
 			items = append(items, archiveBatchItem{ID: item.id, Error: locale.T("タスク id が正しくありません")})
+			continue
+		}
+		if t, ok := s.m.Task(item.id); ok && t.archiveWouldLoseQuarantine() {
+			items = append(items, archiveBatchItem{ID: item.id, Error: errTaskArchiveQuarantineUnsaved})
 			continue
 		}
 		ids = append(ids, item.id)

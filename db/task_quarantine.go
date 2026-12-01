@@ -13,21 +13,27 @@ func (d *DB) ClearTaskQuarantine(taskID int64) error {
 	return err
 }
 
-// TaskQuarantines returns the reason of every quarantined task, by task id.
-func (d *DB) TaskQuarantines() (map[int64]string, error) {
-	rows, err := d.Query(`SELECT task_id, reason FROM task_quarantines`)
+// TaskQuarantine is one stored quarantine.
+type TaskQuarantine struct {
+	Tool   string // the refused tool, or "containment" for the stage 5b count of refusals
+	Reason string
+}
+
+// TaskQuarantines returns every stored quarantine, by task id.
+func (d *DB) TaskQuarantines() (map[int64]TaskQuarantine, error) {
+	rows, err := d.Query(`SELECT task_id, tool, reason FROM task_quarantines`)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[int64]string{}
+	out := map[int64]TaskQuarantine{}
 	for rows.Next() {
 		var id int64
-		var reason string
-		if err := rows.Scan(&id, &reason); err != nil {
+		var q TaskQuarantine
+		if err := rows.Scan(&id, &q.Tool, &q.Reason); err != nil {
 			return nil, err
 		}
-		out[id] = reason
+		out[id] = q
 	}
 	return out, rows.Err()
 }

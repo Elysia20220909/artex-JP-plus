@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/traffic"
 )
 
@@ -48,6 +49,7 @@ type TaskDTO struct {
 	Paused             bool               `json:"paused"`
 	Quarantined        bool               `json:"quarantined"` // RFC 0005: stopped until a person releases it
 	QuarantineReason   string             `json:"quarantine_reason,omitempty"`
+	QuarantineCause    string             `json:"quarantine_cause,omitempty"`   // forbidden_call | repeated_denials | record_unreadable
 	QuarantineUnsaved  bool               `json:"quarantine_unsaved,omitempty"` // the quarantine is not stored; a restart lifts it
 	Queued             bool               `json:"queued"`
 	Tokens             TokenTotalDTO      `json:"tokens"` // whole-task token consumption
@@ -112,11 +114,17 @@ func taskDTO(t *Task, status string) TaskDTO {
 		sourceIDs = append(sourceIDs, i64s(id))
 	}
 	profileIDs := append(make([]int64, 0, len(llmState.ProfileIDs)), llmState.ProfileIDs...)
-	quarantineReason, quarantined := t.QuarantineReason()
+	q := t.quarantined.Load()
+	var quarantineReason, quarantineCause string
+	if q != nil {
+		quarantineReason = guard.ReasonForDisplay(q.reason)
+		quarantineCause = q.cause
+	}
 	return TaskDTO{
-		Quarantined:        quarantined,
+		Quarantined:        q != nil,
 		QuarantineReason:   quarantineReason,
-		QuarantineUnsaved:  quarantined && t.QuarantineUnsaved(),
+		QuarantineCause:    quarantineCause,
+		QuarantineUnsaved:  q != nil && t.QuarantineUnsaved(),
 		ID:                 t.ID,
 		ExplorationID:      t.ExpID,
 		Name:               lifecycle.Name,
