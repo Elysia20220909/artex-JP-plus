@@ -3,7 +3,7 @@ name: artex-purple-lab
 
 services:
   juice-shop:
-    image: bkimminich/juice-shop:v20.2.0@sha256:8739101ade29358abb5469ee66ae78e582c97ed0a5543a4ad102e5fa5193526b
+    image: bkimminich/juice-shop:v20.4.0@sha256:9bbaecc41791f00b002bc65931cc5ff355fbdb941fa72b06558c18dace43197b
     networks: [backend]
     mem_limit: 768m
     cpus: 1
@@ -41,7 +41,7 @@ services:
     restart: unless-stopped
 
   splunk:
-    image: splunk/splunk:10.4.3@sha256:cc3a3efe2509fa31f67d4aa20dde7118886babf9a0930f197ef996d513c44834
+    image: splunk/splunk:10.6.1.1@sha256:2a7cf9d2e8a2226773a9fac95b5e0e2cc8752496abfb134a21bdf8f67c9ee44d
     platform: linux/amd64
     hostname: purple-lab-splunk
     environment:
@@ -69,7 +69,7 @@ services:
     restart: unless-stopped
 
   collector:
-    image: python:3.13-alpine@sha256:2d9aefe2fef018a7eb2c13064c89c71929800fd2e5dccdbf52ea5da5bb8d929a
+    image: python:3.15-alpine@sha256:0f9552bb28711333da16915ec146f5e6bb44a7fdac9ced15dc17c2e0206346dd
     init: true
     command: [python, /app/collector.py]
     environment:
