@@ -308,11 +308,11 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 			return a.TaskTimeoutWrapupMaxTurns, true
 		}
 		// RFC 0004 の 3d：ランナーを使う構成でだけ、タスクのブラウザー MCP に認証情報を渡す。
-		var taskBrowser func(int64) (string, string)
+		var taskBrowser func(int64) (string, string, string)
 		if SandboxNet != nil {
-			taskBrowser = func(taskID int64) (string, string) {
+			taskBrowser = func(taskID int64) (string, string, string) {
 				id := strconv.FormatInt(taskID, 10)
-				return m.TaskProxyAddr(id), filepath.Join(m.dir, "tasks", id)
+				return m.TaskProxyAddr(id), m.dir, filepath.Join(m.dir, "tasks", id)
 			}
 		}
 		wireAgentAugment(m.pg, s.skillDir, s.hostTools, taskBrowser) // 可见 skills/MCP + 流量/编排 host 工具装配进 agent 工具集

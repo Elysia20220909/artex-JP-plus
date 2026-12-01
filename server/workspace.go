@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"unicode/utf8"
 
+	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/locale"
 )
 
@@ -61,7 +62,7 @@ func (s *Server) openWorkspace(w http.ResponseWriter) *os.Root {
 
 // runnerWritableDirs are the folders of the data dir that the runner container mounts read-write
 // (docker-compose.runner.yml, RFC 0004). Its processes can plant links there.
-var runnerWritableDirs = []string{"tasks", "sessions", ".tools"}
+var runnerWritableDirs = agent.RunnerWritableDirs
 
 // workspaceRoot opens the root that rel is resolved in, and returns rel's path inside it. A path
 // into a runner folder is resolved inside that folder, so that a link planted there leads no

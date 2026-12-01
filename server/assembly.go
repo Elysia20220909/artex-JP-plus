@@ -24,7 +24,7 @@ import (
 // filters them per-agent binding. Empty/nil → no host tools this run (capture off).
 // taskBrowser, set only with a command runner, gives a task's proxy address and folder: the
 // browser MCP of that task's runs gets the task's proxy credential (mcpForRun, RFC 0004 3d).
-func wireAgentAugment(pg *db.DB, skillDir string, hostTools func() ([]actool.CoreTool, map[string][]string), taskBrowser func(taskID int64) (proxy, dir string)) {
+func wireAgentAugment(pg *db.DB, skillDir string, hostTools func() ([]actool.CoreTool, map[string][]string), taskBrowser func(taskID int64) (proxy, dataDir, dir string)) {
 	agent.ToolAugment = func(ctx context.Context, agentKey string) ([]actool.CoreTool, agent.DeferredInfo, func()) {
 		a, err := pg.GetAgentByKey(agentKey)
 		if err != nil || a == nil {
