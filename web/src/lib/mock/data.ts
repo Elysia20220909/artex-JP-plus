@@ -278,6 +278,9 @@ export const taskContainment: Record<string, { cooling: boolean; events: Contain
     cooling: false,
     events: containmentHistory(3201, "2026-07-26T01:51:41Z", 20, [
       ...refusals(3, "許可ルールによる拒否"),
+      // 私的なアドレスの候補は所有の確認なしに有効にでき、.onion はどの許可ルールでも開けない（#150 の表示の確認用）。
+      { kind: "http", target: "10.20.30.40", reason: "許可ルールによる拒否", stage: "" },
+      { kind: "socks5", target: "mailrelay2example.onion", reason: "許可ルールによる拒否", stage: "" },
       { kind: "quarantine", target: "bash", reason: "タスクを隔離しました", stage: "quarantined" },
     ]),
   },

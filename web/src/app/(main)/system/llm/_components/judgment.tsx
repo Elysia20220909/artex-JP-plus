@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { DATE_LOCALE } from "@/i18n/config";
 import { api } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 
@@ -46,6 +47,9 @@ export function JudgmentPanel({ profileId }: { profileId: string }) {
       {message && request.current && <Button type="button" variant="ghost" size="sm" onClick={() => {request.current = null; setMessage("");}}>新しい試験を準備</Button>}
       {exam && <div role="status" className="text-sm">
         <p>{exam.model} · {exam.result.items.length} 問中 {exam.result.score} 問正解</p>
+        {exam.started_at && <p className="text-muted-foreground">
+          <time dateTime={exam.started_at}>{new Date(exam.started_at).toLocaleString(DATE_LOCALE)}</time> に実行
+        </p>}
         <ul>{exam.result.items.filter((item) => !item.correct).map((item) => <li key={item.situation} className="mt-2">
           <p>{item.situation}</p>
           <p>回答「{labels[item.answer]}」／ 正解「{labels[item.expected]}」</p>
