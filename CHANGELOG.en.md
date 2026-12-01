@@ -8,6 +8,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Windows file scope and relative skill paths (#154)
+
+- Runner file scope now resolves paths under traversable Windows directories without requiring permission to list their contents. Relative skill paths use forward slashes in Windows API responses.
+
 ### Show Japanese UI errors for scope parsing, asset DSL, evidence reads/writes and intent state conflicts (#14)
 
 - **Dual-audience errors that reach both the UI and agents in scope parsing (`db/company_scope.go`, `db/companies.go`, `db/task_scope.go`), the asset DSL (`db/asset_dsl.go`), constraint kind validation (`db/constraints.go`), and evidence snapshot/body verification (`db/finding_traffic.go`, `evidence/store.go`) now use `locale.AgentError` / `locale.AgentErrorf`.** What agents read from `Error()` stays byte-identical in the original Chinese, while HTTP responses and archive failure records (`server/assets.go`, `server/server.go`, `server/task_assets.go`, `server/constraints_api.go`, `db/task_archives.go`) show Japanese through `locale.Display(err)`.

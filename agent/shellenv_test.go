@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -21,10 +22,19 @@ func runShell(t *testing.T, command string) string {
 		t.Fatalf("Bash tool: %v", err)
 	}
 	out, _ := json.Marshal(res)
-	if !strings.Contains(string(out), "done") {
-		t.Fatalf("Bash tool did not run the command: %s", out)
+	if res.IsError || !strings.Contains(string(out), "done") {
+		t.Fatal("shell command failed or did not emit its completion marker")
 	}
 	return string(out)
+}
+
+// dumpEnvCommand は、norma の Bash ツールが使うシェル（Linux/macOS は bash、Windows は
+// PowerShell）で全環境変数を出力したあと done を出すコマンドを返す。
+func dumpEnvCommand() string {
+	if runtime.GOOS == "windows" {
+		return `Get-ChildItem Env: | ForEach-Object { "$($_.Name)=$($_.Value)" }; Write-Output done`
+	}
+	return "env; echo done"
 }
 
 // エージェントのシェルは、サーバー自身の秘密（DB の接続文字列、API キーなど）を受け取らない。
@@ -33,7 +43,7 @@ func TestShellEnvHidesServerSecrets(t *testing.T) {
 	for _, k := range []string{"ARTEX_PG_DSN", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "PGPASSWORD", "DATABASE_URL", "SOME_SERVICE_TOKEN", "SOME_CLIENT_SECRET", "SOME_DB_PASSWORD"} {
 		t.Setenv(k, marker)
 	}
-	if out := runShell(t, "env; echo done"); strings.Contains(out, marker) {
+	if out := runShell(t, dumpEnvCommand()); strings.Contains(out, marker) {
 		t.Error("the agent's shell can read a server secret from its environment")
 	}
 }
@@ -41,7 +51,11 @@ func TestShellEnvHidesServerSecrets(t *testing.T) {
 // 秘密でない変数はそのまま届く。PATH が無いと、診断ツールを起動できない。
 func TestShellEnvKeepsOrdinaryVariables(t *testing.T) {
 	t.Setenv("SHELLENV_ORDINARY", "ordinary-value")
-	out := runShell(t, `echo "[$SHELLENV_ORDINARY]"; test -n "$PATH" && echo done`)
+	cmd := `echo "[$SHELLENV_ORDINARY]"; test -n "$PATH" && echo done`
+	if runtime.GOOS == "windows" {
+		cmd = `Write-Output "[$env:SHELLENV_ORDINARY]"; if ($env:PATH) { Write-Output done }`
+	}
+	out := runShell(t, cmd)
 	if !strings.Contains(out, "[ordinary-value]") {
 		t.Errorf("an ordinary variable must reach the shell: %s", out)
 	}
@@ -53,7 +67,7 @@ func TestShellEnvKeepList(t *testing.T) {
 	t.Setenv("OTHER_API_KEY", "dropped-value")
 	t.Setenv("ARTEX_AGENT_ENV_KEEP", " shodan_api_key , ARTEX_PG_DSN")
 	t.Setenv("ARTEX_PG_DSN", "dsn-value")
-	out := runShell(t, "env; echo done")
+	out := runShell(t, dumpEnvCommand())
 	if !strings.Contains(out, "kept-value") {
 		t.Error("a key named in ARTEX_AGENT_ENV_KEEP must reach the shell")
 	}

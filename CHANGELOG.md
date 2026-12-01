@@ -9,6 +9,10 @@
 
 ## [Unreleased]
 
+### Windows でのファイル範囲判定とスキル相対パス（#154）
+
+- 親フォルダーの一覧取得が許可されていない Windows 環境でも、ランナー用のファイル範囲を設定できます。スキル相対パスは Windows の API 応答でも `/` 区切りになります。
+
 ### 範囲の解析・資産の DSL・証跡の読み書き・意図状態の衝突で、画面のエラー文言を日本語にする（#14）
 
 - **画面とエージェントの両方に返るエラーのうち、範囲の解析（`db/company_scope.go`・`db/companies.go`・`db/task_scope.go`）、資産の DSL（`db/asset_dsl.go`）、制約の種別検証（`db/constraints.go`）、証跡スナップショットと本文の検証（`db/finding_traffic.go`・`evidence/store.go`）を `locale.AgentError` / `locale.AgentErrorf` に切り替えました。** エージェントが読む `Error()` は原文の中国語を 1 バイトも変えず、HTTP の応答とアーカイブ失敗記録（`server/assets.go`・`server/server.go`・`server/task_assets.go`・`server/constraints_api.go`・`db/task_archives.go`）では `locale.Display(err)` で日本語を出します。
