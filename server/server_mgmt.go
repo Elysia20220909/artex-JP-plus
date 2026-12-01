@@ -195,6 +195,11 @@ func (s *Server) abortTaskDelete(taskID string) {
 			keepPaused = false
 		}
 	}
+	if s.m != nil {
+		if task, ok := s.m.Task(taskID); ok && task.quarantined.Load() != nil {
+			keepPaused = true
+		}
+	}
 	s.engine.AbortDelete(taskID, keepPaused)
 }
 

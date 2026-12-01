@@ -8,6 +8,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Quarantine reason distinctions and server-side limits while quarantined (RFC 0005, #146)
+
+- **Task quarantine now distinguishes a forbidden call, repeated denials, and unreadable records.** The operator sees Tor reasons in Japanese. The server refuses execution while quarantined and prevents archives from losing a quarantine.
+
 ### Windows file scope and relative skill paths (#154)
 
 - Runner file scope now resolves paths under traversable Windows directories without requiring permission to list their contents. Relative skill paths use forward slashes in Windows API responses.

@@ -1222,6 +1222,9 @@ func (e *Engine) runDetachedIntent(ctx context.Context, t *Task, intentID int64,
 			e.decInflight(t.ID)
 		}
 	}()
+	if _, quarantined := t.QuarantineReason(); quarantined {
+		return quarantineRefusal(t)
+	}
 	_, worker := e.snapshotFor(t)
 	if worker == nil {
 		return errors.New(errDetachedWorkerNotReady)

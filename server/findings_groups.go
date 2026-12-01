@@ -146,6 +146,10 @@ func (s *Server) deepenFinding(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.engine.decInflight(t.ID)
+	if _, quarantined := t.QuarantineReason(); quarantined {
+		writeErr(w, 409, quarantineRefusal(t).Error())
+		return
+	}
 
 	audit := db.Activity{
 		Worker:  "system",

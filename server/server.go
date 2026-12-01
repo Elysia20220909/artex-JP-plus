@@ -380,7 +380,7 @@ func (s *Server) restoreTaskRuntimes() {
 			log.Printf("[engine] task %s 重置 %d 个残留 running 意图为 open", t.ID, n)
 		}
 		if _, quarantined := t.QuarantineReason(); quarantined {
-			s.engine.Pause(t.ID, agent.AbortQuarantined)
+			s.engine.Pause(t.ID, quarantineAbortCause(t.QuarantineCause()))
 		} else if lifecycle.Paused {
 			s.engine.Pause(t.ID, agent.AbortPausedOnReload)
 		}
@@ -1228,7 +1228,9 @@ func (s *Server) setActive(w http.ResponseWriter, r *http.Request) {
 	// resume the engine for the opened task (idempotent — no-op if already running).
 	// 排队中的任务:仅设为活跃可查看,不启动引擎(维持并发上限,由 reconcile 补位)。
 	if t, ok := s.m.Task(req.ID); ok && !t.lifecycleSnapshot().Queued {
-		s.engine.Run(s.ctx, t)
+		if _, quarantined := t.QuarantineReason(); !quarantined {
+			s.engine.Run(s.ctx, t)
+		}
 	}
 	writeJSON(w, 200, map[string]any{"active": req.ID})
 }
@@ -1330,6 +1332,10 @@ func (s *Server) rerunIntent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.engine.decInflight(t.ID)
+	if _, quarantined := t.QuarantineReason(); quarantined {
+		writeErr(w, 409, quarantineRefusal(t).Error())
+		return
+	}
 	before, err := t.Store.GetNode(iid)
 	if err != nil {
 		writeErr(w, 500, err.Error())
@@ -1369,6 +1375,10 @@ func (s *Server) rerunBlocked(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.engine.decInflight(t.ID)
+	if _, quarantined := t.QuarantineReason(); quarantined {
+		writeErr(w, 409, quarantineRefusal(t).Error())
+		return
+	}
 	intents, err := t.Store.ListByKind(db.KindIntent, 1000000)
 	if err != nil {
 		writeErr(w, 500, err.Error())
@@ -3854,7 +3864,7 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 	// under chatMu: quarantineTask cancels the running turn under the same lock.
 	if _, quarantined := t.QuarantineReason(); quarantined {
 		s.chatMu.Unlock()
-		writeErr(w, 409, errTaskQuarantined)
+		writeErr(w, 409, quarantineRefusal(t).Error())
 		return
 	}
 	ctx, cancel := context.WithCancelCause(s.ctx)

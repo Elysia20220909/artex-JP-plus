@@ -153,12 +153,13 @@ test("a cooling task reports its stage and its refusals, newest first", async ()
 test("a quarantined task refuses resume and runs again only after release", async () => {
   const task = await get("/tasks/t-mail-gw");
   assert.equal(task.quarantined, true);
+  assert.equal(task.quarantine_cause, "forbidden_call");
   assert.ok(task.quarantine_reason, "quarantine_reason");
   assert.equal((await get("/tasks/t-mail-gw/containment")).stage, "quarantined");
-  await assert.rejects(post("/tasks/t-mail-gw/control", { action: "resume" }), /隔離中/);
+  await assert.rejects(post("/tasks/t-mail-gw/control", { action: "resume" }), /禁止された操作を試みた/);
   const batch = await post("/tasks/control/batch", { action: "resume", task_ids: ["t-mail-gw"] });
   assert.equal(batch.items[0].ok, false);
-  await assert.rejects(post("/chat?task=t-mail-gw", { message: "続けて" }), /隔離中/);
+  await assert.rejects(post("/chat?task=t-mail-gw", { message: "続けて" }), /禁止された操作を試みた/);
 
   assert.deepEqual(await post("/tasks/t-mail-gw/release"), { id: "t-mail-gw", ok: true, status: "running" });
   assert.ok((await post("/chat?task=t-mail-gw", { message: "続けて" })).reply, "the chat opens again after release");
@@ -178,9 +179,28 @@ test("a quarantined task refuses resume and runs again only after release", asyn
 test("a quarantine that could not be stored is marked on the task until release", async () => {
   const task = await get("/tasks/t-file-share");
   assert.equal(task.quarantined, true);
+  assert.equal(task.quarantine_cause, "repeated_denials");
   assert.equal(task.quarantine_unsaved, true);
+  // 5b repeated denials must not falsely claim a forbidden operation was attempted.
+  const ctrl = await post("/tasks/t-file-share/control", { action: "resume" }).catch((err) => err);
+  assert.ok(ctrl instanceof Error, "resume on 5b quarantined task must reject");
+  assert.match(ctrl.message, /繰り返/);
+  assert.doesNotMatch(ctrl.message, /禁止された操作を試みた/);
+  const chatErr = await post("/chat?task=t-file-share", { message: "続けて" }).catch((err) => err);
+  assert.ok(chatErr instanceof Error, "chat on 5b quarantined task must reject");
+  assert.match(chatErr.message, /繰り返/);
+  assert.doesNotMatch(chatErr.message, /禁止された操作を試みた/);
   await post("/tasks/t-file-share/release");
-  assert.equal((await get("/tasks/t-file-share")).quarantine_unsaved, undefined);
+  const released = await get("/tasks/t-file-share");
+  assert.equal(released.quarantine_unsaved, undefined);
+  assert.equal(released.quarantine_cause, undefined);
+});
+
+test("quarantine detail and release dialog copy do not claim forbidden call for all causes", async () => {
+  const { readFileSync } = await import("node:fs");
+  const ja = JSON.parse(readFileSync(new URL("../../../messages/ja.json", import.meta.url), "utf8"));
+  assert.doesNotMatch(ja.taskDetail.control.quarantined, /禁止された操作を試みた/);
+  assert.doesNotMatch(ja.taskDetail.control.releaseDesc, /禁止された操作を試みた/);
 });
 
 test("a denied connection becomes a disabled allow-rule candidate that the demo never switches on", async () => {
