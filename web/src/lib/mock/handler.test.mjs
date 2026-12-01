@@ -102,6 +102,19 @@ test("empty AegisLoop lists keep the wrapper object the pages read", async () =>
   assert.deepEqual(await get("/defensive/cases"), { cases: [], total: 0 });
 });
 
+test("AegisLoop evaluations and saves report that the demo cannot run them", async () => {
+  // 書き込みのフォールバックの { ok: true } を結果として読むと、画面が .stats などを読めずに落ちる。
+  // 画面はエラーなら文言を出すので、demo では評価も保存もせず、エラーで返す。
+  for (const apiPath of [
+    "/closed-loop/suggest",
+    "/closed-loop/evaluate",
+    "/closed-loop/iterations",
+    "/defensive/cases",
+    "/defensive/cases/preview",
+  ])
+    await assert.rejects(mockHandle("POST", apiPath, "{}"), /デモモード/, apiPath);
+});
+
 test("the always-ask approval record has the detail its panel shows", async () => {
   const history = await get("/intercept/history?decision_source=policy");
   assert.equal(history.items.length, 1);

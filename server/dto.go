@@ -48,6 +48,7 @@ type TaskDTO struct {
 	Paused             bool               `json:"paused"`
 	Quarantined        bool               `json:"quarantined"` // RFC 0005: stopped until a person releases it
 	QuarantineReason   string             `json:"quarantine_reason,omitempty"`
+	QuarantineUnsaved  bool               `json:"quarantine_unsaved,omitempty"` // the quarantine is not stored; a restart lifts it
 	Queued             bool               `json:"queued"`
 	Tokens             TokenTotalDTO      `json:"tokens"` // whole-task token consumption
 	GoalsTotal         int                `json:"goals_total"`
@@ -115,6 +116,7 @@ func taskDTO(t *Task, status string) TaskDTO {
 	return TaskDTO{
 		Quarantined:        quarantined,
 		QuarantineReason:   quarantineReason,
+		QuarantineUnsaved:  quarantined && t.QuarantineUnsaved(),
 		ID:                 t.ID,
 		ExplorationID:      t.ExpID,
 		Name:               lifecycle.Name,
