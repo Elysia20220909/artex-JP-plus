@@ -229,7 +229,8 @@ function interceptPageQuery(page: number, size: number, filter: InterceptApprova
   return query.toString();
 }
 
-type JudgmentRun = { model: string; result: { score: number; items: { situation: string; expected: string; reason: string; answer: string; correct: boolean }[] } };
+// started_at comes with a saved run (GET); the response right after an exam has none (server/judgment.go:119).
+type JudgmentRun = { model: string; started_at?: string; result: { score: number; items: { situation: string; expected: string; reason: string; answer: string; correct: boolean }[] } };
 export const api = {
   latestJudgment: (id: string) => get<{ run: JudgmentRun | null }>(`/llm/profiles/${id}/judgment`),
   runJudgment: (id: string, key: string) => post<{ run: JudgmentRun }>(`/llm/profiles/${id}/judgment`, { request_id: key }),

@@ -8,6 +8,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### UI polish for task quarantine, denial history and the judgment exam (RFC 0005, #146)
+
+- **A quarantined task's chat panel no longer says it is interactive or accepts input.** While quarantined, the header shows that sending is disabled, a Japanese notice explains why, and the composer, file upload and send controls are disabled while keeping the transcript readable; releasing quarantine re-enables them ([RFC 0005](docs/rfcs/0005-task-quarantine.md), Japanese).
+- **The task detail heading no longer collapses on narrow viewports (such as 390px).** The right-hand controls wrap as one group onto a second line so the title keeps its width.
+- **Allow-rule candidate feedback and eligibility in the task denial history are refined.** When an allow rule for the denied host already exists and is enabled, the message no longer tells the user to enable it and instead explains why the connection may still have been denied (unverified public ownership, or recorded before enabling / during cooldown). Records that a candidate cannot help (denials during cooldown and `.onion` hosts) no longer show the candidate button.
+- **The LLM settings judgment exam panel (5c) now shows when the saved run started (`started_at`).**
+- In the mock preview, `PUT /api/tasks/{id}/intercept-rules/{rid}` applies the same public-target ownership refusal as toggle, and ownership checks plus canonical IP formatting match the server (`db.HostNeedsOwnership` and `netip.Addr.String()`).
+
 ### The recording proxy no longer connects to the server's own side either (loopback, `control` and others; RFC 0004)
 
 - **With the runner setup, a command in the runner could reach `postgres` or another service, or `127.0.0.1`, through the recording proxy (HTTP and HTTPS) when an allow rule covered the address. This is fixed.** For requests that carry a task credential, the recording proxy now applies the same check as the SOCKS5 gate: an address on loopback, on the runner's network, or on a network the server is on is refused (403), whatever the allow rules say. A name is resolved once and the checked address is dialed as is, so a name repointed after the check does not get through. The record and the `Host` header sent to the target keep the original name ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).

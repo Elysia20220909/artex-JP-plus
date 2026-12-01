@@ -489,7 +489,9 @@ function WorkerAssetBadge({ assets }: { assets: IntentAsset[] }) {
   );
 }
 
-export function SessionsTab({ taskId }: { taskId: string }) {
+// quarantined: while a task is quarantined the server refuses every main-agent message
+// (RFC 0005, server/server.go:3853), so the composer is disabled with the reason; the transcript stays readable.
+export function SessionsTab({ taskId, quarantined = false }: { taskId: string; quarantined?: boolean }) {
   const t = useTranslations("sessions");
   const approvalFocus = useApprovalFocus({ taskId });
   const [selectedSessionId, setActiveId] = React.useState(MAIN_ID);
@@ -559,7 +561,7 @@ export function SessionsTab({ taskId }: { taskId: string }) {
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
   async function pickFiles(files: FileList | null) {
-    if (!files || files.length === 0) return;
+    if (quarantined || !files || files.length === 0) return;
     setUploading(true);
     try {
       const r = await api.chatUpload("task", taskId, Array.from(files));
@@ -1511,6 +1513,7 @@ export function SessionsTab({ taskId }: { taskId: string }) {
   }
 
   function send() {
+    if (quarantined) return;
     const text = input.trim();
     const atts = attachments;
     if (side.handleCommand(text, () => setInput(""))) return;
@@ -1538,6 +1541,7 @@ export function SessionsTab({ taskId }: { taskId: string }) {
   }
 
   function sendWorkerChat() {
+    if (quarantined) return;
     const intentId = active.intent_id;
     const message = workerMessage.trim();
     if (side.handleCommand(message, () => setWorkerMessage(""))) return;
@@ -1861,7 +1865,12 @@ export function SessionsTab({ taskId }: { taskId: string }) {
                     {fmtDuration(runDuration)}
                   </span>
                 )}
-                {isMain && <span>{t("header.interactive")}</span>}
+                {isMain &&
+                  (quarantined ? (
+                    <span className="text-destructive">{t("header.quarantined")}</span>
+                  ) : (
+                    <span>{t("header.interactive")}</span>
+                  ))}
               </div>
             </div>
             {(() => {
@@ -1963,6 +1972,11 @@ export function SessionsTab({ taskId }: { taskId: string }) {
                     ))}
                   </div>
                 )}
+                {quarantined && (
+                  <p role="status" className="mb-2 text-xs text-destructive">
+                    {t("composer.quarantinedNotice")}
+                  </p>
+                )}
                 <input
                   ref={fileInputRef}
                   type="file"
@@ -1975,9 +1989,15 @@ export function SessionsTab({ taskId }: { taskId: string }) {
                     inputGroup
                     rows={1}
                     aria-label={t("composer.mainAria")}
-                    placeholder={mainBusy ? t("composer.mainBusyPlaceholder") : t("composer.mainPlaceholder")}
+                    placeholder={
+                      quarantined
+                        ? t("composer.quarantinedPlaceholder")
+                        : mainBusy
+                          ? t("composer.mainBusyPlaceholder")
+                          : t("composer.mainPlaceholder")
+                    }
                     value={input}
-                    disabled={sending}
+                    disabled={sending || quarantined}
                     onValueChange={setInput}
                     onKeyDown={(e) => {
                       if (!shouldSubmitOnKey(e, sendMode)) return;
@@ -1991,13 +2011,13 @@ export function SessionsTab({ taskId }: { taskId: string }) {
                       size="icon-xs"
                       variant="ghost"
                       onClick={() => fileInputRef.current?.click()}
-                      disabled={mainBusy || uploading}
+                      disabled={mainBusy || uploading || quarantined}
                       title={t("composer.uploadTitle")}
                       aria-label={t("composer.uploadTitle")}
                     >
                       {uploading ? <Loader2Icon className="animate-spin" /> : <PaperclipIcon />}
                     </InputGroupButton>
-                    {mainBusy && isBtwCommand(input) && (
+                    {!quarantined && mainBusy && isBtwCommand(input) && (
                       <InputGroupButton size="icon-xs" onClick={send} aria-label={t("composer.sideQuestion")}>
                         <ArrowUpIcon />
                       </InputGroupButton>
@@ -2020,7 +2040,7 @@ export function SessionsTab({ taskId }: { taskId: string }) {
                         size="icon-xs"
                         variant="default"
                         onClick={send}
-                        disabled={(!input.trim() && attachments.length === 0) || sending}
+                        disabled={(!input.trim() && attachments.length === 0) || sending || quarantined}
                         title={t("composer.sendTitle")}
                         aria-label={t("composer.sendTitle")}
                       >
@@ -2030,7 +2050,8 @@ export function SessionsTab({ taskId }: { taskId: string }) {
                   </InputGroupAddon>
                 </InputGroup>
               </div>
-            ) : active.role === "worker" &&
+            ) : !quarantined &&
+              active.role === "worker" &&
               !active.inherited &&
               (active.status === "running" || active.status === "paused") ? (
               <div className="border-t p-3">
