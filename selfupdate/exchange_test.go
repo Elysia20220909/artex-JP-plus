@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"runtime"
 	"testing"
+
+	"github.com/Autumn-27/artex/egresstest"
 )
 
 const exchangeTestChildEnv = "ARTEX_EXCHANGE_TEST_CHILD"
@@ -21,7 +23,7 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(0)
 	}
-	os.Exit(m.Run())
+	os.Exit(egresstest.Run(m))
 }
 
 func exchangePaths(t *testing.T) Paths {

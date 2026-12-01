@@ -14,6 +14,11 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - RFC 0004 now records two of its remaining limits as accepted, with the reasons and the conditions for revisiting them: the runner is shared between tasks, and there is a gap between the file tools' check and the moment they open the file.
 - Limit: the recording proxy (HTTP and HTTPS) does not check the address it connects to yet. When an allow rule covers them, a command in the runner can still reach `postgres` and the other services, or the server's loopback, through the recording proxy. RFC 0004 lists this under its remaining limits; a separate change will fix it.
 
+### Rule evaluation and case saving no longer crash the mock preview
+
+- **In the mock preview, pressing "suggest a candidate from the tuning logs" or "compare on independent data" on the Closed-loop page, or "prepare and save file evidence" on the Defensive page, showed "This page couldn't load".** The mock answered these with `{ ok: true }`, and the pages read that as an evaluation or case result.
+- The mock has no server that can evaluate or save, so these actions now show "デモモードでは、ログの評価と保存に対応していません" (the demo mode does not support evaluating or saving logs) on the page. Behavior with a real server is unchanged.
+
 ### What the server creates in the runner folders no longer follows links the runner plants (RFC 0004)
 
 - **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a runner command that replaced a run folder with a link made the server create the run folder, the script of a script custom tool, or the browser MCP config file (which holds the task's proxy credential) where the link pointed. This is fixed.** What the server creates inside `tasks`, `sessions` or `.tools` now stays inside that folder ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
@@ -55,10 +60,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 - **The three "Screenshots" images in `README.md` and `README.en.md` (assessment status, findings, chat) are re-captured from the current Japanese UI.** They used to be captures of the former Korean UI, with a note saying they had not been re-rendered.
 - The new images are in `screenshots/ja/` and show the mock preview's demo data. The earlier images (`screenshots/ko/`) are kept but no longer used by the docs.
+
 ### The Closed-loop page opens in the mock preview of the default build
 
 - **In the mock preview of the default (defense-only) build, the Closed-loop page showed "This page couldn't load".** The mock answered the list of evaluation records with an empty array, not the shape the page reads (`{ iterations: [] }`). In the build that includes attack simulation, the same page crashed when its "log rule evaluation" tab was opened.
 - The lists of evaluation records, improvement cycles and investigation cases now come back as empty data in the shape the pages read.
+
 ### `web` dependencies updated
 
 - `postcss` is now 8.5.31 and `nanoid` 3.3.20 (both pinned through `overrides` in `package.json`).

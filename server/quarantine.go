@@ -20,6 +20,15 @@ var (
 	errTaskNotQuarantined = locale.T("タスクは隔離されていません")
 )
 
+// quarantineSummary is what the activity record and the containment record say about a new
+// quarantine. When it could not be stored, they say so: a restart lifts it.
+func quarantineSummary(saveErr error) string {
+	if saveErr != nil {
+		return "タスクを隔離しました。隔離を保存できません。再起動すると隔離が外れます"
+	}
+	return "タスクを隔離しました"
+}
+
 // quarantineTask stops t. It is what the task's guard calls for a forbidden call
 // (Manager.SetOnForbidden), from inside the agent's own run.
 func (s *Server) quarantineTask(t *Task, tool, reason string) {
@@ -36,15 +45,21 @@ func (s *Server) quarantineTask(t *Task, tool, reason string) {
 	// Stop the run first. From here the task cannot run again, whatever fails below.
 	s.engine.Pause(t.ID, agent.AbortQuarantined)
 	log.Printf(locale.T("[quarantine] タスク #%s を隔離しました（%s）: %s"), t.ID, tool, reason)
-	if id, err := strconv.ParseInt(t.ID, 10, 64); err != nil {
-		log.Printf("[quarantine] task %s: %v", t.ID, err)
-	} else if err := s.m.PG().SetTaskQuarantine(id, tool, reason); err != nil {
-		log.Printf(locale.T("[quarantine] タスク #%s の隔離を保存できません。再起動すると隔離が外れます: %v"), t.ID, err)
+	id, idErr := strconv.ParseInt(t.ID, 10, 64)
+	saveErr := idErr
+	if idErr == nil {
+		saveErr = s.m.PG().SetTaskQuarantine(id, tool, reason)
 	}
-	if id, err := strconv.ParseInt(t.ID, 10, 64); err == nil && s.m.containment != nil {
-		s.m.recordContainment(id, "quarantine", tool, "タスクを隔離しました", "quarantined")
+	if saveErr != nil {
+		// Held in memory only. The task state shows it, since a restart lifts it.
+		t.quarantineUnsaved.Store(true)
+		log.Printf(locale.T("[quarantine] タスク #%s の隔離を保存できません。再起動すると隔離が外れます: %v"), t.ID, saveErr)
 	}
-	s.engine.emitActivity(t, db.Activity{Kind: "task_quarantined", Summary: "タスクを隔離しました", Tool: tool})
+	summary := quarantineSummary(saveErr)
+	if idErr == nil && s.m.containment != nil {
+		s.m.recordContainment(id, "quarantine", tool, summary, "quarantined")
+	}
+	s.engine.emitActivity(t, db.Activity{Kind: "task_quarantined", Summary: summary, Tool: tool})
 	// The stored pause shows the task as stopped and frees its slot. A task that is already
 	// paused or finished needs neither.
 	if _, err := s.applyTaskControlWithCause(t, "pause", agent.AbortQuarantined); err != nil {
@@ -71,6 +86,7 @@ func (s *Server) releaseTask(t *Task) error {
 		s.m.containment.Release(id)
 	}
 	t.quarantined.Store(nil)
+	t.quarantineUnsaved.Store(false)
 	log.Printf(locale.T("[quarantine] タスク #%s の隔離を解除しました"), t.ID)
 	if _, err := s.applyTaskControl(t, "resume"); err != nil {
 		// Not paused in the database (the pause was never stored, or the task had finished):
