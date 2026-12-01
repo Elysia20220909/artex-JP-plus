@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Per-channel mute, send-history badges, and default Webhook `event` key for containment notices (RFC 0005)
+
+- **Each notification channel can now turn off task quarantine and cooldown notices without affecting vulnerability notifications.** The default stays on (`filter.mute_containment: false`), so existing channels and unparseable filter JSON keep receiving containment notices as before. Turning the channel switch off in the UI or saving `filter.mute_containment: true` through the API skips containment deliveries for that channel during server-side fan-out (`FanOutPendingEvents`), while finding deliveries continue unchanged. Because the option lives in the existing `notification_channels.filter` JSONB column, no database schema migration is needed ([RFC 0005](docs/rfcs/0005-task-quarantine.md), Japanese).
+- **The notification send history now distinguishes containment notices from vulnerability findings.** Containment rows (`task_quarantined` and `task_cooldown`, which have no finding severity) render dedicated badges instead of a blank severity pill, fall back to `#<task_id>` for unnamed tasks, and can be filtered by event kind. The mock preview also ships demo channels and deliveries covering both findings and containment notices.
+- **The default generic Webhook template now adds `items[].event` (`task_quarantined` or `task_cooldown`) on containment notices only.** Finding payloads remain byte-for-byte identical to before so existing receivers stay compatible. Payloads still carry no refused commands, rule text, request bodies, or credentials.
+
 ### UI polish for task quarantine, denial history and the judgment exam (RFC 0005, #146)
 
 - **A quarantined task's chat panel no longer says it is interactive or accepts input.** While quarantined, the header shows that sending is disabled, a Japanese notice explains why, and the composer, file upload and send controls are disabled while keeping the transcript readable; releasing quarantine re-enables them ([RFC 0005](docs/rfcs/0005-task-quarantine.md), Japanese).

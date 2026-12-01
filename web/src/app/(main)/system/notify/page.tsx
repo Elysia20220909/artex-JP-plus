@@ -17,14 +17,14 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
-import type { NotificationChannel, NotificationFilter, NotificationMeta } from "@/lib/types";
+import type { NotificationChannel, NotificationMeta } from "@/lib/types";
 
 import {
+  buildChannelFilter,
   CHANNEL_FIELDS,
   type ChannelForm,
   emptyForm,
-  parseIDs,
-  parseKeywords,
+  formFromChannel,
   parseKV,
   SEVERITY_OPTIONS,
 } from "./_components/channel-fields";
@@ -91,23 +91,7 @@ export default function NotifyPage() {
   function openEdit(ch: NotificationChannel) {
     setEditing(ch);
     // filter 在后端是 Go 结构体，永远序列化成对象（不会是 null），所以不需要兜底。
-    const f = ch.filter;
-    setForm({
-      name: ch.name,
-      kind: ch.kind,
-      mode: ch.mode,
-      enabled: ch.enabled,
-      ratePerMin: String(ch.rate_per_min),
-      // 后端回显的 config 里凭据是掩码值；原样放进表单，提交时原样送回，
-      // 后端据此保留库中原值。
-      config: { ...ch.config },
-      minSeverity: f.min_severity ?? "",
-      includeText: (f.vulnclass_include ?? []).join("\n"),
-      excludeText: (f.vulnclass_exclude ?? []).join("\n"),
-      taskIDsText: (f.task_ids ?? []).join(","),
-      assetIDsText: (f.asset_ids ?? []).join(","),
-      onStatusChange: f.on_status_change ?? false,
-    });
+    setForm(formFromChannel(ch));
     setOpen(true);
   }
 
@@ -156,17 +140,6 @@ export default function NotifyPage() {
     return out;
   }
 
-  function buildFilter(): NotificationFilter {
-    return {
-      min_severity: form.minSeverity || undefined,
-      vulnclass_include: parseKeywords(form.includeText),
-      vulnclass_exclude: parseKeywords(form.excludeText),
-      task_ids: parseIDs(form.taskIDsText),
-      asset_ids: parseIDs(form.assetIDsText),
-      on_status_change: form.onStatusChange,
-    };
-  }
-
   async function saveForm() {
     if (!form.name.trim()) {
       toast.error(t("toast.nameRequired"));
@@ -180,7 +153,7 @@ export default function NotifyPage() {
         mode: form.mode,
         enabled: form.enabled,
         config: buildConfig(),
-        filter: buildFilter(),
+        filter: buildChannelFilter(form),
         rate_per_min: form.ratePerMin.trim() === "" ? undefined : Number(form.ratePerMin),
       };
       if (editing) {
@@ -575,6 +548,17 @@ export default function NotifyPage() {
                       aria-label={t("aria.statusChange")}
                     />
                     {t("filter.onStatusChange")}
+                  </div>
+                  <div className="grid gap-1">
+                    <div className="flex items-center gap-2 text-sm">
+                      <Switch
+                        checked={!form.muteContainment}
+                        onCheckedChange={(v) => setF({ muteContainment: !v })}
+                        aria-label={t("aria.containmentNotice")}
+                      />
+                      {t("filter.containmentNotice")}
+                    </div>
+                    <p className="text-muted-foreground text-xs">{t("filter.containmentNoticeHint")}</p>
                   </div>
                 </div>
               </div>

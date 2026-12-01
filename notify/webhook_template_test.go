@@ -2,6 +2,7 @@ package notify
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
 	"sort"
 	"strings"
@@ -104,5 +105,64 @@ func TestTemplateCanOnlyProduceJSON(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), locale.T("正しい JSON")) {
 		t.Errorf("错误信息应说明是 JSON 问题，得到 %v", err)
+	}
+}
+
+// webhookDefaultTemplateBeforeEvent is the default template as it was before containment notices
+// carried an "event" key. Receivers built against it must keep getting the same body for findings.
+const webhookDefaultTemplateBeforeEvent = `{
+  "title": {{json .Title}},
+  "batch": {{.Batch}},
+  "count": {{.Count}},
+  "items": [
+{{- range $i, $it := .Items}}
+{{- if $i}},{{end}}
+    {
+      "finding_id": {{$it.FindingID}},
+      "name": {{json $it.Name}},
+      "vulnclass": {{json $it.VulnClass}},
+      "severity": {{json $it.Severity}},
+      "summary": {{json $it.Summary}},
+      "assets": {{json $it.Assets}},
+      "detail_url": {{json $it.DetailURL}}
+    }
+{{- end}}
+  ]
+}`
+
+// The default template adds "event" only to a containment notice, so a finding's body stays
+// byte for byte what existing receivers already parse.
+func TestWebhookDefaultTemplateKeepsFindingBodyUnchanged(t *testing.T) {
+	for name, m := range map[string]Message{"single": singleMsg(), "batch": batchMsg(3)} {
+		got, err := renderWebhookBody("", m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := renderWebhookBody(webhookDefaultTemplateBeforeEvent, m)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("%s: the default body for findings changed:\n got: %s\nwant: %s", name, got, want)
+		}
+	}
+}
+
+// A receiver of the default template can tell a containment notice from a finding by "event".
+func TestWebhookDefaultTemplateMarksContainmentEvent(t *testing.T) {
+	for _, kind := range []string{EventTaskQuarantined, EventTaskCooldown} {
+		body, err := renderWebhookBody("", Message{Items: []Item{{Event: kind, Name: "task", Summary: "reason"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got struct {
+			Items []map[string]any `json:"items"`
+		}
+		if err := json.Unmarshal([]byte(body), &got); err != nil {
+			t.Fatalf("default body is not JSON: %v\n%s", err, body)
+		}
+		if len(got.Items) != 1 || got.Items[0]["event"] != kind {
+			t.Errorf("%s: default body does not carry the event: %s", kind, body)
+		}
 	}
 }

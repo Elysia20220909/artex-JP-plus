@@ -239,6 +239,10 @@
       "observed": "観測",
       "tombstoned": "破棄"
     },
+    "notifyEvent": {
+      "task_cooldown": "通信の冷却",
+      "task_quarantined": "タスクの隔離"
+    },
     "severity": {
       "critical": "緊急",
       "high": "高",
@@ -3554,7 +3558,8 @@
       "globalSwitch": "通知送信の全体スイッチ",
       "enable": "使用",
       "delete": "削除",
-      "statusChange": "状態変更を受信"
+      "statusChange": "状態変更を受信",
+      "containmentNotice": "タスクの隔離・冷却を通知"
     },
     "toast": {
       "loadConfigFailed": "通知の設定を読み込めませんでした：{msg}",
@@ -3637,7 +3642,9 @@
       "taskIds": "タスク ID を限定",
       "assetIds": "資産 ID を限定",
       "idsHint": "タスク/資産を空にすると制限しません。値を入れると、脆弱性との共通部分が必要です。",
-      "onStatusChange": "脆弱性の対応状況が変わったときも送信（リアルタイムモードのみ）"
+      "onStatusChange": "脆弱性の対応状況が変わったときも送信（リアルタイムモードのみ）",
+      "containmentNotice": "タスクの隔離・冷却も通知する",
+      "containmentNoticeHint": "既定はオンです。オフにすると、このチャンネルでは隔離と冷却の通知だけを止め、脆弱性の通知はこれまでどおり送ります。深刻度などの条件は隔離・冷却には掛かりません（タスク ID の限定だけ適用されます）。"
     },
     "severityOpt": {
       "all": "制限なし",
@@ -3656,6 +3663,7 @@
       "taskCount": "タスク {n}件",
       "assetCount": "資産 {n}件",
       "statusChange": "状態変更を含む",
+      "muteContainment": "隔離・冷却は通知しない",
       "all": "すべての脆弱性"
     },
     "field": {
@@ -3701,7 +3709,7 @@
         },
         "body_template": {
           "label": "リクエスト本文のテンプレート",
-          "help": "空欄なら組み込みの既定テンプレートを使います。変数：'{{.Title}} {{.Batch}} {{.Count}} {{.HomeURL}} {{.SentAt}}'、そして range .Items の下の .Name/.VulnClass/.Severity/.Summary/.Assets/.DetailURL/.StatusLabel。文字列を入れるときは、'{{.Xxx}}' ではなく '{{json .Xxx}}' を使ってください。そうしないと、タイトル内の引用符が JSON を壊します。"
+          "help": "空欄なら組み込みの既定テンプレートを使います（隔離・冷却の通知には item.event が付きます）。変数：'{{.Title}} {{.Batch}} {{.Count}} {{.HomeURL}} {{.SentAt}}'、そして range .Items の下の .Name/.VulnClass/.Severity/.Summary/.Assets/.DetailURL/.StatusLabel/.Event。文字列を入れるときは、'{{.Xxx}}' ではなく '{{json .Xxx}}' を使ってください。そうしないと、タイトル内の引用符が JSON を壊します。"
         }
       },
       "telegram": {
@@ -3749,10 +3757,17 @@
       "resendFailed": "再送信に失敗しました：{msg}",
       "allChannels": "すべてのチャンネル",
       "allStates": "すべての状態",
+      "allKinds": "すべての種類",
+      "eventKind": {
+        "finding_created": "新規脆弱性",
+        "finding_status_changed": "状態変更",
+        "task_quarantined": "タスクの隔離",
+        "task_cooldown": "通信の冷却"
+      },
       "refresh": "再読み込み",
       "totalCount": "全 {total}件",
       "colTime": "時刻",
-      "colFinding": "脆弱性",
+      "colFinding": "通知内容",
       "colChannel": "チャンネル",
       "colState": "状態",
       "colAttempts": "試行",

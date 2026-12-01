@@ -50,3 +50,27 @@ func TestContainmentItemLabelIsNotASeverity(t *testing.T) {
 		t.Errorf("markdown does not show the containment label: %q", body)
 	}
 }
+
+// A channel can turn off containment notices only (mute_containment). The finding filters still
+// work as before on that channel: muting is about task events, not findings.
+func TestContainmentNoticesCanBeMutedPerChannel(t *testing.T) {
+	muted := ParseFilter([]byte(`{"mute_containment":true,"task_ids":[7]}`))
+	for _, kind := range []string{EventTaskQuarantined, EventTaskCooldown} {
+		if Match(muted, Snapshot{Kind: kind, TaskID: 7}) {
+			t.Errorf("%s reached a channel that turned containment notices off (even when task_ids matched)", kind)
+		}
+	}
+	if !Match(muted, Snapshot{Kind: EventFindingCreated, Severity: "high", TaskID: 7}) {
+		t.Error("turning containment notices off also dropped a finding")
+	}
+}
+
+// Containment notices stay on unless a channel turns them off: channels saved before the option
+// existed, an empty filter, and a filter that cannot be parsed all still hear of a quarantine.
+func TestContainmentNoticesAreOnByDefault(t *testing.T) {
+	for _, raw := range []string{``, `{}`, `{"min_severity":"critical","on_status_change":false}`, `{"mute_containment":false}`, `{not json`} {
+		if !Match(ParseFilter([]byte(raw)), Snapshot{Kind: EventTaskQuarantined, TaskID: 7}) {
+			t.Errorf("filter %q dropped a quarantine notice; the default must be on", raw)
+		}
+	}
+}
