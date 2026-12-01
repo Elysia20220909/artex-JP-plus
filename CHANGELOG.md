@@ -9,6 +9,13 @@
 
 ## [Unreleased]
 
+### 範囲の解析・資産の DSL・証跡の読み書き・意図状態の衝突で、画面のエラー文言を日本語にする（#14）
+
+- **画面とエージェントの両方に返るエラーのうち、範囲の解析（`db/company_scope.go`・`db/companies.go`・`db/task_scope.go`）、資産の DSL（`db/asset_dsl.go`）、制約の種別検証（`db/constraints.go`）、証跡スナップショットと本文の検証（`db/finding_traffic.go`・`evidence/store.go`）を `locale.AgentError` / `locale.AgentErrorf` に切り替えました。** エージェントが読む `Error()` は原文の中国語を 1 バイトも変えず、HTTP の応答とアーカイブ失敗記録（`server/assets.go`・`server/server.go`・`server/task_assets.go`・`server/constraints_api.go`・`db/task_archives.go`）では `locale.Display(err)` で日本語を出します。
+- 会社範囲の行ごとの検証エラー（`parseScopeInputs`）はエラー値のまま HTTP 境界まで運び、エージェントの `add_company_scope`（`AddScope`）には従来の原文を、画面の `scope_errors` / `errors` には日本語を返します。同じ経路の `.onion` 拒否と入力長上限・無効ルール拒否（`ErrOnionScope`・`CompanyScopeValidationError`）も同じく分離しました。
+- **画面とログにだけ出てエージェントには返らない 4 個のエラー文言を、直接日本語にしました。** タスク資産の範囲登録（`db/task_assets.go` の 2 個。内側の範囲解析エラーも `locale.Display` で日本語表示）、アーカイブ復元時のスナップショット検証（`evidence/store.go` の `WithInstalledSnapshots`）、意図状態遷移の衝突（`server/engine.go` の `transitionIntentState`）です。
+- 残り：`traffic/*` のエラー（両方 7 個・画面またはログ 23 個）は別 PR で進め、バイナリ本文のプレースホルダ（`[二进制正文，%d 字节；请下载查看]`）は別途分離します。エージェント専用の 35 個は方針どおり原文のままです。
+
 ### 隔離と冷却の通知に、チャンネルごとの停止設定・送信記録の印・Webhook の `event` 項目を足す（RFC 0005）
 
 - **通知チャンネルごとに、タスクの隔離と冷却の通知だけを止められるようになりました。** 既定はオン（`filter.mute_containment: false`）で、既存のチャンネルや壊れたフィルター JSON でも、これまでどおり隔離と冷却の通知を送ります。チャンネルの設定画面のスイッチをオフにするか API で `filter.mute_containment: true` を保存すると、振り分け（`FanOutPendingEvents`）の段階でそのチャンネルへの隔離・冷却の通知だけを止め、脆弱性の通知はそのまま送ります。既存の `notification_channels.filter`（JSONB）に保存するため、テーブルの列追加や移行は不要です（[RFC 0005](docs/rfcs/0005-task-quarantine.md)）。

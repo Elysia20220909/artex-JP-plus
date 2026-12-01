@@ -8,6 +8,8 @@ import (
 	"net"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Autumn-27/artex/locale"
 )
 
 // =====================================================================
@@ -63,9 +65,37 @@ const (
 
 // CompanyScopeValidationError identifies a client-correctable scope error.
 // Storage and transaction failures are returned as ordinary errors instead.
-type CompanyScopeValidationError struct{ Message string }
+type CompanyScopeValidationError struct {
+	Message string
+	err     error
+}
 
 func (e *CompanyScopeValidationError) Error() string { return e.Message }
+
+func (e *CompanyScopeValidationError) Unwrap() error { return e.err }
+
+func newCompanyScopeValidationError(err error) *CompanyScopeValidationError {
+	return &CompanyScopeValidationError{Message: err.Error(), err: err}
+}
+
+func errorStrings(errs []error) []string {
+	if len(errs) == 0 {
+		return nil
+	}
+	out := make([]string, len(errs))
+	for i, err := range errs {
+		out[i] = err.Error()
+	}
+	return out
+}
+
+func addScopeRecomputeAttributionErr(err error) error {
+	return locale.AgentErrorf("重新计算企业归属失败: %w", "会社の帰属の再計算に失敗しました: %w", err)
+}
+
+func updateScopeRecomputeAttributionErr(err error) error {
+	return locale.AgentErrorf("重新计算企业归属失败: %w", "会社の帰属の再計算に失敗しました: %w", err)
+}
 
 // ValidateCompanyScopeInputBounds applies request-wide limits before parsing.
 // Store methods call it again so non-HTTP callers cannot bypass the limits.
@@ -73,9 +103,11 @@ func (e *CompanyScopeValidationError) Error() string { return e.Message }
 func ValidateCompanyScopeInputBounds(inputs []ScopeInput) error {
 	for i, input := range inputs {
 		if utf8.RuneCountInString(input.Value) > MaxCompanyScopeRawRunes {
-			return &CompanyScopeValidationError{Message: fmt.Sprintf(
-				"企业范围第 %d 条原始值过长: 最多 %d 个字符", i+1, MaxCompanyScopeRawRunes,
-			)}
+			return newCompanyScopeValidationError(locale.AgentErrorf(
+				"企业范围第 %d 条原始值过长: 最多 %d 个字符",
+				"会社範囲の %d 件目の入力値が長すぎます: 最大 %d 文字までです",
+				i+1, MaxCompanyScopeRawRunes,
+			))
 		}
 	}
 	return nil
@@ -119,7 +151,7 @@ RETURNING id, (xmax = 0)`, name, nkey, logoVal).Scan(&id, &created)
 // committed atomically. Invalid inputs retain the legacy partial-validation
 // contract and are reported without preventing valid rules from being stored.
 func (s *CompanyStore) CreateCompanyWithScope(name, logo string, inputs []ScopeInput, reason string) (
-	id int64, added, skipped, invalid int, validationErrors []string, err error,
+	id int64, added, skipped, invalid int, validationErrors []error, err error,
 ) {
 	if err := ValidateCompanyScopeInputBounds(inputs); err != nil {
 		return 0, 0, 0, 0, nil, err
@@ -330,16 +362,17 @@ func (s *CompanyStore) AddScope(companyID int64, lines []string, reason string) 
 // CIDR/IP/ICP/domain/keyword classification used by AddScope.
 func (s *CompanyStore) AddScopeInputs(companyID int64, inputs []ScopeInput, reason string) (added, skipped, invalid int, errors []string) {
 	added, skipped, invalid, validationErrors, err := s.AddScopeInputsChecked(companyID, inputs, reason)
+	out := errorStrings(validationErrors)
 	if err != nil {
-		validationErrors = append(validationErrors, err.Error())
+		out = append(out, err.Error())
 	}
-	return added, skipped, invalid, validationErrors
+	return added, skipped, invalid, out
 }
 
 // AddScopeInputsChecked inserts structured scope rules while keeping input
 // validation separate from storage and transaction errors.
 func (s *CompanyStore) AddScopeInputsChecked(companyID int64, inputs []ScopeInput, reason string) (
-	added, skipped, invalid int, validationErrors []string, err error,
+	added, skipped, invalid int, validationErrors []error, err error,
 ) {
 	if err := ValidateCompanyScopeInputBounds(inputs); err != nil {
 		return 0, 0, 0, nil, err
@@ -372,7 +405,7 @@ func (s *CompanyStore) AddScopeInputsChecked(companyID int64, inputs []ScopeInpu
 	if needsAttribution {
 		warning, err := recomputeAttributionTx(tx)
 		if err != nil {
-			return 0, 0, invalid, errors, fmt.Errorf("重新计算企业归属失败: %w", err)
+			return 0, 0, invalid, errors, addScopeRecomputeAttributionErr(err)
 		}
 		logAttributionWarning(warning)
 	}
@@ -382,13 +415,13 @@ func (s *CompanyStore) AddScopeInputsChecked(companyID int64, inputs []ScopeInpu
 	return added, skipped, invalid, errors, nil
 }
 
-func parseScopeInputs(inputs []ScopeInput) (rules []ParsedScope, invalid int, validationErrors []string) {
+func parseScopeInputs(inputs []ScopeInput) (rules []ParsedScope, invalid int, validationErrors []error) {
 	rules = make([]ParsedScope, 0, len(inputs))
 	for _, input := range inputs {
 		rule, err := ParseScopeInput(input)
 		if err != nil {
 			invalid++
-			validationErrors = append(validationErrors, fmt.Sprintf("%s: %v", input.Value, err))
+			validationErrors = append(validationErrors, locale.AgentErrorf("%s: %w", "%s: %w", input.Value, err))
 			continue
 		}
 		rules = append(rules, rule)
@@ -399,14 +432,18 @@ func parseScopeInputs(inputs []ScopeInput) (rules []ParsedScope, invalid int, va
 func validateParsedScopeBounds(rules []ParsedScope) error {
 	for i, rule := range rules {
 		if utf8.RuneCountInString(rule.Raw) > MaxCompanyScopeRawRunes {
-			return &CompanyScopeValidationError{Message: fmt.Sprintf(
-				"企业范围第 %d 条原始值过长: 最多 %d 个字符", i+1, MaxCompanyScopeRawRunes,
-			)}
+			return newCompanyScopeValidationError(locale.AgentErrorf(
+				"企业范围第 %d 条原始值过长: 最多 %d 个字符",
+				"会社範囲の %d 件目の入力値が長すぎます: 最大 %d 文字までです",
+				i+1, MaxCompanyScopeRawRunes,
+			))
 		}
 		if utf8.RuneCountInString(rule.Value) > MaxCompanyScopeValueRunes {
-			return &CompanyScopeValidationError{Message: fmt.Sprintf(
-				"企业范围第 %d 条规范化值过长: 最多 %d 个字符", i+1, MaxCompanyScopeValueRunes,
-			)}
+			return newCompanyScopeValidationError(locale.AgentErrorf(
+				"企业范围第 %d 条规范化值过长: 最多 %d 个字符",
+				"会社範囲の %d 件目の正規化後の値が長すぎます: 最大 %d 文字までです",
+				i+1, MaxCompanyScopeValueRunes,
+			))
 		}
 	}
 	return nil
@@ -653,25 +690,28 @@ func (s *CompanyStore) UpdateScope(companyID int64, lines []string, reason strin
 // UpdateScopeInputs replaces all rules with a structured set.
 func (s *CompanyStore) UpdateScopeInputs(companyID int64, inputs []ScopeInput, reason string) (added, invalid int, errs []string) {
 	added, invalid, validationErrors, err := s.UpdateScopeInputsChecked(companyID, inputs, reason)
+	out := errorStrings(validationErrors)
 	if err != nil {
-		validationErrors = append(validationErrors, err.Error())
+		out = append(out, err.Error())
 	}
-	return added, invalid, validationErrors
+	return added, invalid, out
 }
 
 // UpdateScopeInputsChecked replaces all rules while separating validation
 // feedback from storage and transaction failures.
 func (s *CompanyStore) UpdateScopeInputsChecked(companyID int64, inputs []ScopeInput, reason string) (
-	added, invalid int, validationErrors []string, err error,
+	added, invalid int, validationErrors []error, err error,
 ) {
 	if err := ValidateCompanyScopeInputBounds(inputs); err != nil {
 		return 0, 0, nil, err
 	}
 	rules, invalid, errs := parseScopeInputs(inputs)
 	if invalid > 0 {
-		return 0, invalid, errs, &CompanyScopeValidationError{Message: fmt.Sprintf(
-			"企业范围包含 %d 条无效规则，未覆盖原有范围", invalid,
-		)}
+		return 0, invalid, errs, newCompanyScopeValidationError(locale.AgentErrorf(
+			"企业范围包含 %d 条无效规则，未覆盖原有范围",
+			"会社範囲に %d 件の無効なルールが含まれているため、既存の範囲は上書きしませんでした",
+			invalid,
+		))
 	}
 	if err := validateParsedScopeBounds(rules); err != nil {
 		return 0, invalid, errs, err
@@ -698,7 +738,7 @@ func (s *CompanyStore) UpdateScopeInputsChecked(companyID int64, inputs []ScopeI
 	// detach scope-derived assets or expose a lower-precedence company match.
 	warning, err := recomputeAttributionTx(tx)
 	if err != nil {
-		return 0, invalid, errs, fmt.Errorf("重新计算企业归属失败: %w", err)
+		return 0, invalid, errs, updateScopeRecomputeAttributionErr(err)
 	}
 	logAttributionWarning(warning)
 	if err := tx.Commit(); err != nil {

@@ -2,11 +2,11 @@ package db
 
 import (
 	"database/sql"
-	"fmt"
 	"net"
 	"strconv"
 	"strings"
 
+	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/torpolicy"
 )
 
@@ -150,6 +150,14 @@ func (s *AssetStore) AddAutoScope(taskID int64, assetType, domain, rawURL, ip st
 	return nil
 }
 
+func companyNotFoundScopeErr(value string) error {
+	return locale.AgentErrorf(
+		"company 不存在: %s（先用 list_companies 确认，或建好企业）",
+		"会社が見つかりません: %s（先に会社一覧を確認するか、会社を作成してください）",
+		value,
+	)
+}
+
 // AddAgentScope parses a (kind,value) pair and records it as task scope.
 // source is "agent" when called from an LLM tool, "manual" from the UI.
 // company: value = company name or id (must already exist). root_domain/subdomain:
@@ -160,24 +168,23 @@ func (s *AssetStore) AddAgentScope(taskID int64, kind, value, reason, source str
 	}
 	ts := TaskScope{TaskID: taskID, Kind: kind, Source: source, Reason: reason}
 	if taskID <= 0 {
-		return ts, fmt.Errorf("需要 task_id")
+		return ts, locale.AgentError("需要 task_id", "task_id は必須です")
 	}
 	value = strings.TrimSpace(value)
 	if value == "" {
-		return ts, fmt.Errorf("value 不能为空")
+		return ts, locale.AgentError("value 不能为空", "value は空にできません")
 	}
 	// .onion は所有も許可も証明できない対象なので、スコープに入れない（固定の床。
 	// docs/whitehat-policy.md §2-1 許可の原則、package torpolicy）。企業（company）は
-	// ホストではなく ID/名前なので検査しない。このエラーはエージェントの add_scope にも
-	// 返るため、同関数の他のエラーと同じく原文（中国語）で書く。意味: 「.onion
-	// （Tor の秘匿サービス）はスコープに追加できない。所有や許可を確認できないため」。
+	// ホストではなく ID/名前なので検査しない。ErrOnionScope は locale.AgentError で、
+	// エージェントには原文を、画面には日本語を返す。
 	if kind != "company" && torpolicy.HostIsOnion(value) {
 		return ts, ErrOnionScope
 	}
 	switch kind {
 	case "company":
 		if s.company == nil {
-			return ts, fmt.Errorf("company store 未启用")
+			return ts, locale.AgentError("company store 未启用", "会社ストアが有効になっていません")
 		}
 		var comp *Company
 		var err error
@@ -190,7 +197,7 @@ func (s *AssetStore) AddAgentScope(taskID int64, kind, value, reason, source str
 			return ts, err
 		}
 		if comp == nil {
-			return ts, fmt.Errorf("company 不存在: %s（先用 list_companies 确认，或建好企业）", value)
+			return ts, companyNotFoundScopeErr(value)
 		}
 		ts.CompanyID = &comp.ID
 	case "root_domain":
@@ -200,13 +207,13 @@ func (s *AssetStore) AddAgentScope(taskID int64, kind, value, reason, source str
 			root = d
 		}
 		if root == "" {
-			return ts, fmt.Errorf("无效根域: %s", value)
+			return ts, locale.AgentErrorf("无效根域: %s", "無効なルートドメインです: %s", value)
 		}
 		ts.Domain = root
 	case "subdomain":
 		d := DomainKey(stripHostPort(value))
 		if d == "" {
-			return ts, fmt.Errorf("无效子域: %s", value)
+			return ts, locale.AgentErrorf("无效子域: %s", "無効なサブドメインです: %s", value)
 		}
 		ts.Domain = d
 	case "ip", "cidr":
@@ -218,10 +225,10 @@ func (s *AssetStore) AddAgentScope(taskID int64, kind, value, reason, source str
 			ts.Kind = "cidr"
 		}
 		if v == "" {
-			return ts, fmt.Errorf("无效 ip/cidr: %s", value)
+			return ts, locale.AgentErrorf("无效 ip/cidr: %s", "無効な IP / CIDR です: %s", value)
 		}
 		if _, _, err := net.ParseCIDR(v); err != nil {
-			return ts, fmt.Errorf("无效 ip/cidr: %s", value)
+			return ts, locale.AgentErrorf("无效 ip/cidr: %s", "無効な IP / CIDR です: %s", value)
 		}
 		ts.Net = v
 	case "icp", "keyword":
@@ -231,7 +238,11 @@ func (s *AssetStore) AddAgentScope(taskID int64, kind, value, reason, source str
 		}
 		ts.Value = parsed.Value
 	default:
-		return ts, fmt.Errorf("不支持的 kind: %s（company/root_domain/subdomain/ip/cidr/icp/keyword）", kind)
+		return ts, locale.AgentErrorf(
+			"不支持的 kind: %s（company/root_domain/subdomain/ip/cidr/icp/keyword）",
+			"対応していない kind です: %s（company/root_domain/subdomain/ip/cidr/icp/keyword）",
+			kind,
+		)
 	}
 	if err := s.upsertTaskScope(ts); err != nil {
 		return ts, err

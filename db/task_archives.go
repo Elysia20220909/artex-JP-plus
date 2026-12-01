@@ -435,7 +435,7 @@ func (d *DB) FailTaskArchiveJob(id int64, activeState string, cause error) error
 	}
 	message := "unknown archive failure"
 	if cause != nil {
-		message = cause.Error()
+		message = locale.Display(cause)
 	}
 	_, err := d.Exec(`UPDATE task_archives SET state=$2,phase='failed',error=$3 WHERE id=$1`, id, failed, message)
 	return err

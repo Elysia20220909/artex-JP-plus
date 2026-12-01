@@ -77,22 +77,21 @@ const (
 
 var errWorkControlConflict = errors.New("work control conflict")
 
-// 下の四つの定数は、controlIntent（HTTP ハンドラー）と sendWorkerMessage（意図への介入）が writeErr で
+// 下の五つの定数は、controlIntent（HTTP ハンドラー）と sendWorkerMessage（意図への介入）が writeErr で
 // 利用者にそのまま見せるタスク制御のエラー文言である。ControlWork の戻りエラーは
 // applyIntentControl（task_control.go）→ controlIntent（server.go）→ writeErr 409 となり、
 // runDetachedIntent の戻りエラーは sendWorkerMessage（intent_intervention.go）→ writeErr で利用者の画面に
-// 出る。どちらの経路もエージェントツール（actool）の入力に届かないので日本語にする。反対に
+// 出る。transitionIntentState の衝突文言もログと pause・cancel 時の ControlWork（writeErr 409）にだけ出る。
+// どの経路もエージェントツール（actool）の入力に届かないので日本語にする。反対に
 // 同じファイルの SteerWork・KillWork（steer_work・kill_work ツールの結果）の文言は頭脳入力なので、
-// 性能のドリフトを防ぐため原文を保つ（各箇所のコメントを参照）。transitionIntentState の衝突文言は
-// 原文のままだが、ログだけには留まらない。runIntent の pause と cancel の経路では、その戻りエラーが
-// completeWork から ControlWork の戻りエラーになり、上の経路で writeErr 409 として利用者に見える
-// （transitionIntentState のコメントを参照）。意図がもう paused 状態ではないという再開の衝突文言は task_control.go
-// の errIntentCtrlStateConflictFmt を再利用し、出所を一つに保つ。
+// 性能のドリフトを防ぐため原文を保つ（各箇所のコメントを参照）。意図がもう paused 状態ではないという
+// 再開の衝突文言は task_control.go の errIntentCtrlStateConflictFmt を再利用し、出所を一つに保つ。
 var (
-	errWorkControlNoRunningWorkFmt = locale.T("%w: 意図 %d には実行中の Worker がありません(すでに終了しているか、まだ割り当てられていない可能性があります)")
-	errWorkControlBusyFmt          = locale.T("%w: 意図 %d には、すでに %s の制御が進行中です")
-	errWorkControlWaitFmt          = locale.T("意図 %d の %s の締めくくりを待っている間にエラーが発生しました: %w")
-	errDetachedWorkerNotReady      = locale.T("Worker はまだ準備できていません")
+	errWorkControlNoRunningWorkFmt      = locale.T("%w: 意図 %d には実行中の Worker がありません(すでに終了しているか、まだ割り当てられていない可能性があります)")
+	errWorkControlBusyFmt               = locale.T("%w: 意図 %d には、すでに %s の制御が進行中です")
+	errWorkControlWaitFmt               = locale.T("意図 %d の %s の締めくくりを待っている間にエラーが発生しました: %w")
+	errDetachedWorkerNotReady           = locale.T("Worker はまだ準備できていません")
+	errIntentStateTransitionConflictFmt = locale.T("%w: 意図 %d はもう %s の状態ではありません")
 )
 
 // retryableWorkerModelError excludes errors already handled by the task router.
@@ -504,11 +503,11 @@ func transitionIntentState(store *db.ExplorationStore, intentID int64, expected,
 		return err
 	}
 	if !changed {
-		// この CAS 衝突エラーを使うのは runIntent だけで、多くの呼び出しは log.Printf に残すだけである。
-		// ただし pause と cancel の経路では、エラーを controlErr として completeWork に渡すので、
+		// この CAS 衝突エラーを使うのは runIntent だけで、多くの呼び出しは log.Printf に残す。
+		// pause と cancel の経路では controlErr として completeWork に渡され、
 		// ControlWork → applyIntentControl → controlIntent の writeErr 409 で利用者の画面に出る。
-		// エージェントツール（actool）には出ない。文言は今のところ原文のままである。
-		return fmt.Errorf("%w: 意图 %d 不再是 %s 状态", db.ErrIntentStateConflict, intentID, expected)
+		// エージェントツール（actool）には届かないので日本語にする。
+		return fmt.Errorf(errIntentStateTransitionConflictFmt, db.ErrIntentStateConflict, intentID, expected)
 	}
 	return nil
 }

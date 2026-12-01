@@ -35,6 +35,16 @@ var (
 	taskAssetSourceTaskSummary = locale.T("タスクの説明または目標から初期化")
 )
 
+// displayErrors は、画面の JSON 応答（scope_errors / errors）に並べるエラー値を
+// それぞれ locale.Display で表示用の文言へ変える。
+func displayErrors(errs []error) []string {
+	out := make([]string, len(errs))
+	for i, err := range errs {
+		out[i] = locale.Display(err)
+	}
+	return out
+}
+
 func decodeCompanyMutationRequest(w http.ResponseWriter, r *http.Request, value any) bool {
 	r.Body = http.MaxBytesReader(w, r.Body, maxCompanyMutationBodyBytes)
 	if err := json.NewDecoder(r.Body).Decode(value); err != nil {
@@ -129,7 +139,7 @@ func (s *Server) createCompany(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := db.ValidateCompanyScopeInputBounds(req.Scope); err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeErr(w, http.StatusBadRequest, locale.Display(err))
 		return
 	}
 	id, added, skipped, invalid, scopeErrs, err := cs.CreateCompanyWithScope(req.Name, req.Logo, req.Scope, "api")
@@ -140,10 +150,10 @@ func (s *Server) createCompany(w http.ResponseWriter, r *http.Request) {
 		}
 		var validationErr *db.CompanyScopeValidationError
 		if errors.As(err, &validationErr) {
-			writeErr(w, http.StatusBadRequest, validationErr.Error())
+			writeErr(w, http.StatusBadRequest, locale.Display(validationErr))
 			return
 		}
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeErr(w, http.StatusInternalServerError, locale.Display(err))
 		return
 	}
 	out := map[string]any{
@@ -154,7 +164,7 @@ func (s *Server) createCompany(w http.ResponseWriter, r *http.Request) {
 		"scope_invalid": invalid,
 	}
 	if len(scopeErrs) > 0 {
-		out["scope_errors"] = scopeErrs
+		out["scope_errors"] = displayErrors(scopeErrs)
 	}
 	writeJSON(w, 201, out)
 }
@@ -215,11 +225,11 @@ func (s *Server) addCompanyScope(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := db.ValidateCompanyScopeInputBounds(req.Scope); err != nil {
-		writeErr(w, http.StatusBadRequest, err.Error())
+		writeErr(w, http.StatusBadRequest, locale.Display(err))
 		return
 	}
 	var added, skipped, invalid int
-	var errs []string
+	var errs []error
 	var mutationErr error
 	if req.Reset {
 		added, invalid, errs, mutationErr = cs.UpdateScopeInputsChecked(id, req.Scope, req.Reason)
@@ -233,10 +243,10 @@ func (s *Server) addCompanyScope(w http.ResponseWriter, r *http.Request) {
 		}
 		var validationErr *db.CompanyScopeValidationError
 		if errors.As(mutationErr, &validationErr) {
-			writeErr(w, http.StatusBadRequest, validationErr.Error())
+			writeErr(w, http.StatusBadRequest, locale.Display(validationErr))
 			return
 		}
-		writeErr(w, http.StatusInternalServerError, mutationErr.Error())
+		writeErr(w, http.StatusInternalServerError, locale.Display(mutationErr))
 		return
 	}
 	out := map[string]any{
@@ -245,7 +255,7 @@ func (s *Server) addCompanyScope(w http.ResponseWriter, r *http.Request) {
 		"invalid": invalid,
 	}
 	if len(errs) > 0 {
-		out["errors"] = errs
+		out["errors"] = displayErrors(errs)
 	}
 	// Reported separately from errors: this is pre-existing bad data, not a fault
 	// in the submitted rules, but the operator still has to see it or those assets
@@ -360,7 +370,7 @@ func (s *Server) listAssets(w http.ResponseWriter, r *http.Request) {
 
 	if dsl := q.Get("dsl"); dsl != "" {
 		if err := db.ValidateDSL(dsl); err != nil {
-			writeErr(w, http.StatusBadRequest, err.Error())
+			writeErr(w, http.StatusBadRequest, locale.Display(err))
 			return
 		}
 		// task_id scopes the DSL search to a task's assets (the task detail
@@ -396,7 +406,7 @@ func (s *Server) listAssets(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err != nil {
-		writeErr(w, http.StatusInternalServerError, err.Error())
+		writeErr(w, http.StatusInternalServerError, locale.Display(err))
 		return
 	}
 	writeJSON(w, 200, map[string]any{
