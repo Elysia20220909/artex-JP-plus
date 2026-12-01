@@ -23,6 +23,9 @@ import type {
   FindingTraffic,
   FindingTrafficBinding,
   IntentAsset,
+  NotificationChannel,
+  NotificationDelivery,
+  NotificationFilter,
   ScopeRow,
   Task,
   TaskArchive,
@@ -55,6 +58,113 @@ const mockRetestMessages: Record<number, Activity[]> = {};
 const mockContainment = structuredClone(D.taskContainment);
 const mockJudgmentRuns = structuredClone(D.judgmentRuns);
 const mockJudgmentRequests = new Map<string, (typeof mockJudgmentRuns)[string]>();
+
+const MOCK_NOTIFY_KINDS = [
+  { kind: "dingtalk", default_rate_per_min: 20, secret_keys: ["webhook", "secret"] },
+  { kind: "email", default_rate_per_min: 60, secret_keys: ["password"] },
+  { kind: "feishu", default_rate_per_min: 100, secret_keys: ["webhook", "secret"] },
+  { kind: "telegram", default_rate_per_min: 20, secret_keys: ["bot_token"] },
+  { kind: "webhook", default_rate_per_min: 0, secret_keys: ["url", "headers"] },
+  { kind: "wecom", default_rate_per_min: 20, secret_keys: ["webhook"] },
+];
+
+// デモ用の通知チャンネルと送信記録。隔離・冷却の通知と脆弱性の通知の見分けと、
+// チャンネルごとの隔離・冷却のミュート設定（filter.mute_containment）を画面で確かめられるようにする。
+const mockNotifyChannels: NotificationChannel[] = [
+  {
+    id: 1,
+    name: "緊急対応ルーム",
+    kind: "dingtalk",
+    enabled: true,
+    mode: "realtime",
+    config: { webhook: "__masked__:…demo1" },
+    filter: { min_severity: "high", on_status_change: true, mute_containment: false },
+    rate_per_min: 20,
+    created_at: "2026-11-28T09:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+    secret_keys: ["webhook", "secret"],
+  },
+  {
+    id: 2,
+    name: "脆弱性記録 Webhook",
+    kind: "webhook",
+    enabled: true,
+    mode: "digest",
+    config: { url: "__masked__:…hook", method: "POST" },
+    filter: { min_severity: "medium", mute_containment: true },
+    rate_per_min: 0,
+    created_at: "2026-11-29T09:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+    secret_keys: ["url", "headers"],
+  },
+];
+let nextMockNotifyChannelId = 3;
+
+const mockNotifyDeliveries: NotificationDelivery[] = [
+  {
+    id: 104,
+    finding_id: "0",
+    event_kind: "task_quarantined",
+    channel_id: 1,
+    channel_name: "緊急対応ルーム",
+    channel_kind: "dingtalk",
+    state: "sent",
+    attempts: 1,
+    last_error: "",
+    created_at: "2026-12-01T02:15:00Z",
+    sent_at: "2026-12-01T02:15:01Z",
+    next_attempt_at: "2026-12-01T02:15:00Z",
+    title: "メールゲートウェイ境界診断",
+    severity: "",
+  },
+  {
+    id: 103,
+    finding_id: "0",
+    event_kind: "task_cooldown",
+    channel_id: 1,
+    channel_name: "緊急対応ルーム",
+    channel_kind: "dingtalk",
+    state: "sent",
+    attempts: 1,
+    last_error: "",
+    created_at: "2026-12-01T02:10:00Z",
+    sent_at: "2026-12-01T02:10:01Z",
+    next_attempt_at: "2026-12-01T02:10:00Z",
+    title: "決済 API 権限検査",
+    severity: "",
+  },
+  {
+    id: 102,
+    finding_id: "101",
+    event_kind: "finding_created",
+    channel_id: 1,
+    channel_name: "緊急対応ルーム",
+    channel_kind: "dingtalk",
+    state: "sent",
+    attempts: 1,
+    last_error: "",
+    created_at: "2026-12-01T01:40:00Z",
+    sent_at: "2026-12-01T01:40:02Z",
+    next_attempt_at: "2026-12-01T01:40:00Z",
+    title: "管理 API における認可バイパス",
+    severity: "high",
+  },
+  {
+    id: 101,
+    finding_id: "102",
+    event_kind: "finding_status_changed",
+    channel_id: 2,
+    channel_name: "脆弱性記録 Webhook",
+    channel_kind: "webhook",
+    state: "failed",
+    attempts: 3,
+    last_error: "接続先が応答しませんでした（デモデータ）",
+    created_at: "2026-12-01T01:20:00Z",
+    next_attempt_at: "2026-12-01T01:21:00Z",
+    title: "設定エンドポイントからの情報露出",
+    severity: "medium",
+  },
+];
 
 // ── 関連トラフィック証跡 (finding traffic) ─────────────────────────────────────
 // バックエンドはリクエスト／レスポンスのスナップショットを evidence テーブルに分けて保存し、フロントの詳細ページは FindingTrafficPanel で表示する。
@@ -2672,23 +2782,105 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     return { source_fingerprint: "", plan: null, evidence_version: 0, validations: [], state: "unplanned" };
 
   // ── notify ──
-  // チャネルの種類は notify パッケージの登録内容と同じ。demo にはチャネルも配信の記録もない。
-  if (path === "/notify/meta" && m === "GET")
+  // チャネルの種類は notify パッケージの登録内容と同じ。
+  if (path === "/notify/meta" && m === "GET") {
+    const channelsOn = mockNotifyChannels.filter((c) => c.enabled).length;
+    const pending = mockNotifyDeliveries.filter((d) => d.state === "pending" || d.state === "sending").length;
+    const failed = mockNotifyDeliveries.filter((d) => d.state === "failed").length;
+    const sentToday = mockNotifyDeliveries.filter((d) => d.state === "sent").length;
     return {
-      kinds: [
-        { kind: "dingtalk", default_rate_per_min: 20, secret_keys: ["webhook", "secret"] },
-        { kind: "email", default_rate_per_min: 60, secret_keys: ["password"] },
-        { kind: "feishu", default_rate_per_min: 100, secret_keys: ["webhook", "secret"] },
-        { kind: "telegram", default_rate_per_min: 20, secret_keys: ["bot_token"] },
-        { kind: "webhook", default_rate_per_min: 0, secret_keys: ["url", "headers"] },
-        { kind: "wecom", default_rate_per_min: 20, secret_keys: ["webhook"] },
-      ],
+      kinds: MOCK_NOTIFY_KINDS,
       enabled: true,
       public_base_url: "",
       digest_interval_min: "",
       defaults: { digest_interval_min: 30 },
-      stats: { channels: 0, channels_on: 0, pending: 0, failed: 0, sent_today: 0, backlog_age_ms: 0 },
+      stats: {
+        channels: mockNotifyChannels.length,
+        channels_on: channelsOn,
+        pending,
+        failed,
+        sent_today: sentToday,
+        backlog_age_ms: 0,
+      },
     };
+  }
+  if (path === "/notify/channels" && m === "GET") {
+    return { channels: mockNotifyChannels.map((c) => structuredClone(c)) };
+  }
+  if (path === "/notify/channels" && m === "POST") {
+    const kind = String(b.kind ?? "dingtalk");
+    const kindMeta = MOCK_NOTIFY_KINDS.find((k) => k.kind === kind);
+    const now = new Date().toISOString();
+    const id = nextMockNotifyChannelId++;
+    mockNotifyChannels.push({
+      id,
+      name: String(b.name ?? "").trim() || `チャンネル #${id}`,
+      kind,
+      enabled: b.enabled !== false,
+      mode: b.mode === "digest" ? "digest" : "realtime",
+      config: b.config && typeof b.config === "object" ? { ...(b.config as Record<string, unknown>) } : {},
+      filter: b.filter && typeof b.filter === "object" ? { ...(b.filter as NotificationFilter) } : {},
+      rate_per_min: typeof b.rate_per_min === "number" ? b.rate_per_min : (kindMeta?.default_rate_per_min ?? 0),
+      created_at: now,
+      updated_at: now,
+      secret_keys: kindMeta?.secret_keys ?? [],
+    });
+    return { id };
+  }
+  if (seg[0] === "notify" && seg[1] === "channels" && seg.length === 3 && m === "PATCH") {
+    const id = Number(seg[2]);
+    const ch = mockNotifyChannels.find((c) => c.id === id);
+    if (!ch) throw new Error("通知チャンネルが見つかりません");
+    if (typeof b.name === "string" && b.name.trim()) ch.name = b.name.trim();
+    if (typeof b.enabled === "boolean") ch.enabled = b.enabled;
+    if (b.mode === "realtime" || b.mode === "digest") ch.mode = b.mode;
+    if (typeof b.rate_per_min === "number") ch.rate_per_min = b.rate_per_min;
+    if (b.config && typeof b.config === "object") ch.config = { ...(b.config as Record<string, unknown>) };
+    if (b.filter && typeof b.filter === "object") ch.filter = { ...(b.filter as NotificationFilter) };
+    ch.updated_at = new Date().toISOString();
+    return { id };
+  }
+  if (seg[0] === "notify" && seg[1] === "channels" && seg.length === 3 && m === "DELETE") {
+    const id = Number(seg[2]);
+    const idx = mockNotifyChannels.findIndex((c) => c.id === id);
+    if (idx < 0) throw new Error("通知チャンネルが見つかりません");
+    mockNotifyChannels.splice(idx, 1);
+    return { ok: true };
+  }
+  if (seg[0] === "notify" && seg[1] === "channels" && seg[3] === "test" && m === "POST") {
+    return { ok: true, latency_ms: 42 };
+  }
+  if (path === "/notify/deliveries" && m === "GET") {
+    const chID = Number(q.get("channel_id") || 0);
+    const state = q.get("state") || "";
+    const eventKind = q.get("event_kind") || "";
+    const page = Math.max(1, Number(q.get("page")) || 1);
+    const pageSize = Math.min(200, Math.max(1, Number(q.get("page_size")) || 50));
+    const filtered = mockNotifyDeliveries.filter(
+      (d) =>
+        (!chID || d.channel_id === chID) &&
+        (!state || d.state === state) &&
+        (!eventKind || d.event_kind === eventKind),
+    );
+    const offset = (page - 1) * pageSize;
+    return {
+      deliveries: filtered.slice(offset, offset + pageSize).map((d) => structuredClone(d)),
+      total: filtered.length,
+      page,
+      page_size: pageSize,
+    };
+  }
+  if (seg[0] === "notify" && seg[1] === "deliveries" && seg[3] === "retry" && m === "POST") {
+    const id = Number(seg[2]);
+    const dl = mockNotifyDeliveries.find((d) => d.id === id);
+    if (!dl || (dl.state !== "failed" && dl.state !== "skipped")) {
+      throw new Error(`配信 ${id} が見つからないか、現在の状態では再送できません`);
+    }
+    dl.state = "pending";
+    dl.attempts = 0;
+    dl.last_error = "";
+    return { ok: true };
+  }
 
   // ── visibility ──
   if (seg[0] === "visibility" && m === "GET") return { agents: [] };

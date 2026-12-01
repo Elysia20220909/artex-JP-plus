@@ -456,3 +456,177 @@ func TestDigestDefersContainmentNoticesBeyondTheTickBudget(t *testing.T) {
 		t.Fatalf("after the second tick %d messages; want %d", hook.count(), want)
 	}
 }
+
+// A channel that turns containment notices off (filter.mute_containment, set through the API) gets
+// no delivery for a quarantine or a cooldown, while it still gets findings. A channel saved without
+// the option keeps getting them: the default is on. The fan-out decides this, so nothing is sent.
+func TestContainmentNoticeSkipsChannelsThatMuteIt(t *testing.T) {
+	f := newNotifyFixture(t)
+	onID := f.createChannel(t, map[string]any{
+		"name": "containment default", "kind": notify.KindDingTalk,
+		"config": map[string]any{"webhook": "https://example.com/on"},
+	})
+	mutedID := f.createChannel(t, map[string]any{
+		"name": "containment muted", "kind": notify.KindDingTalk,
+		"config": map[string]any{"webhook": "https://example.com/muted"},
+		"filter": map[string]any{"mute_containment": true},
+	})
+	r := f.request("GET", "/api/notify/channels", "")
+	if r.Code != 200 || !strings.Contains(r.Body.String(), `"mute_containment":true`) {
+		t.Fatalf("the API does not return the muted option: %d %s", r.Code, r.Body)
+	}
+
+	ctx := context.Background()
+	for _, kind := range []string{notify.EventTaskQuarantined, notify.EventTaskCooldown} {
+		snap := containmentSnapshot(kind, f.taskID, "web scan", containmentReasonRepeatedDenials, time.Now())
+		if _, err := f.pg.AddNotificationEvent(ctx, kind, 0, snap); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.record(t, "muted channel finding", "high")
+	if _, _, err := f.pg.FanOutPendingEvents(ctx, 500); err != nil {
+		t.Fatal(err)
+	}
+
+	count := func(chID int64, containment bool) int {
+		t.Helper()
+		var n int
+		err := f.pg.QueryRow(`SELECT count(*) FROM notification_deliveries d JOIN notification_events e ON e.id=d.event_id
+WHERE d.channel_id=$1 AND (e.kind IN ($2,$3)) = $4`, chID, notify.EventTaskQuarantined, notify.EventTaskCooldown, containment).Scan(&n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if got := count(onID, true); got != 2 {
+		t.Errorf("default channel got %d containment deliveries; want 2 (on by default)", got)
+	}
+	if got := count(mutedID, true); got != 0 {
+		t.Errorf("muted channel got %d containment deliveries; want 0", got)
+	}
+	if got := count(mutedID, false); got != 1 {
+		t.Errorf("muted channel got %d finding deliveries; want 1 (muting is for containment only)", got)
+	}
+
+	// PATCHing enabled without filter must preserve mute_containment=true.
+	r = f.request("PATCH", "/api/notify/channels/"+strconv.FormatInt(mutedID, 10), `{"enabled":true}`)
+	if r.Code != 200 {
+		t.Fatalf("PATCH enabled failed: %d %s", r.Code, r.Body)
+	}
+	if !notify.ParseFilter(f.channel(t, mutedID).Filter).MuteContainment {
+		t.Error("PATCH without filter cleared mute_containment")
+	}
+
+	// PATCHing filter.mute_containment=true on the default channel stops future containment notices.
+	r = f.request("PATCH", "/api/notify/channels/"+strconv.FormatInt(onID, 10), `{"filter":{"mute_containment":true}}`)
+	if r.Code != 200 {
+		t.Fatalf("PATCH filter failed: %d %s", r.Code, r.Body)
+	}
+	snap := containmentSnapshot(notify.EventTaskQuarantined, f.taskID, "web scan", containmentReasonForbiddenCall, time.Now())
+	if _, err := f.pg.AddNotificationEvent(ctx, snap.Kind, 0, snap); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := f.pg.FanOutPendingEvents(ctx, 500); err != nil {
+		t.Fatal(err)
+	}
+	if got := count(onID, true); got != 2 {
+		t.Errorf("channel muted via PATCH still received another containment delivery: got %d; want 2", got)
+	}
+}
+
+// Delivery history DTOs for containment notices keep event_kind, leave severity empty and
+// finding_id zero, and fall back to "#<task_id>" when the task has no name so the history row
+// never shows an anonymous blank title.
+func TestContainmentDeliveryDTOMarksKindAndNamesUnnamedTask(t *testing.T) {
+	at := time.Date(2026, 12, 1, 0, 30, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		kind      string
+		taskName  string
+		wantTitle string
+	}{
+		{notify.EventTaskQuarantined, "web scan", "web scan"},
+		{notify.EventTaskCooldown, "", "#42"},
+	} {
+		snap := containmentSnapshot(tc.kind, 42, tc.taskName, containmentReasonForbiddenCall, at)
+		raw, err := json.Marshal(snap)
+		if err != nil {
+			t.Fatal(err)
+		}
+		dto := toNotifyDeliveryDTO(&db.NotificationDelivery{
+			ID:        1,
+			FindingID: 0,
+			EventKind: tc.kind,
+			Snapshot:  raw,
+		})
+		if dto.EventKind != tc.kind || dto.Severity != "" || dto.FindingID != 0 {
+			t.Errorf("%s: dto = %+v", tc.kind, dto)
+		}
+		if dto.Title != tc.wantTitle {
+			t.Errorf("%s: dto.Title = %q; want %q", tc.kind, dto.Title, tc.wantTitle)
+		}
+	}
+}
+
+// Channel DTOs expose mute_containment (default false for old/empty filters, true when muted).
+func TestNotifyChannelDTORoundTripsMuteContainment(t *testing.T) {
+	enabled := true
+	def := toNotifyChannelDTO(&db.NotificationChannel{
+		ID: 1, Name: "default", Kind: notify.KindDingTalk, Enabled: &enabled, Filter: json.RawMessage(`{}`),
+	})
+	if def.Filter.MuteContainment {
+		t.Error("default channel DTO has MuteContainment=true; want false")
+	}
+	muted := toNotifyChannelDTO(&db.NotificationChannel{
+		ID: 2, Name: "muted", Kind: notify.KindDingTalk, Enabled: &enabled, Filter: json.RawMessage(`{"mute_containment":true}`),
+	})
+	if !muted.Filter.MuteContainment {
+		t.Error("muted channel DTO lost MuteContainment=true")
+	}
+}
+
+// A containment notice sent through the default webhook channel carries "event" and never leaks
+// refused commands, rule text, request bodies, or credentials.
+func TestContainmentWebhookDefaultTemplateCarriesEventAndNoSecrets(t *testing.T) {
+	t.Setenv(notify.AllowLocalTargetsEnv, "1")
+	hook := newFakeWebhook(t)
+	ch, ok := notify.Get(notify.KindWebhook)
+	if !ok {
+		t.Fatal("webhook channel not registered")
+	}
+	at := time.Date(2026, 12, 1, 0, 30, 0, 0, time.UTC)
+	for _, kind := range []string{notify.EventTaskQuarantined, notify.EventTaskCooldown} {
+		snap := containmentSnapshot(kind, 7, "web scan", quarantineCategory("Bash"), at)
+		raw, err := json.Marshal(snap)
+		if err != nil {
+			t.Fatal(err)
+		}
+		msg, err := (&Notifier{}).renderSingle(context.Background(), &db.NotificationDelivery{
+			ID: 1, Snapshot: raw, EventKind: kind,
+		}, "https://artex.example")
+		if err != nil {
+			t.Fatalf("%s: %v", kind, err)
+		}
+		cfg := map[string]any{
+			"url":     hook.URL,
+			"headers": map[string]any{"Authorization": "Bearer secret-header-token-do-not-echo"},
+		}
+		if _, err := ch.Send(context.Background(), cfg, msg); err != nil {
+			t.Fatalf("%s: Send: %v", kind, err)
+		}
+		body := hook.last(t)
+		bodyJSON, _ := json.Marshal(body)
+		for _, forbidden := range []string{"secret-header-token", "rm -rf", "Authorization"} {
+			if strings.Contains(string(bodyJSON), forbidden) {
+				t.Errorf("%s: webhook body leaked %q: %s", kind, forbidden, bodyJSON)
+			}
+		}
+		items, ok := body["items"].([]any)
+		if !ok || len(items) != 1 {
+			t.Fatalf("%s: unexpected items: %s", kind, bodyJSON)
+		}
+		item := items[0].(map[string]any)
+		if item["event"] != kind || item["severity"] != "" || item["finding_id"] != float64(0) {
+			t.Errorf("%s: item = %v", kind, item)
+		}
+	}
+}

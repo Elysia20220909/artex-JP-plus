@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Per-channel mute, send-history badges, and default Webhook `event` key for containment notices (RFC 0005)
+
+- **Each notification channel can now turn off task quarantine and cooldown notices without affecting vulnerability notifications.** The default stays on (`filter.mute_containment: false`), so existing channels and unparseable filter JSON keep receiving containment notices as before. Turning the channel switch off in the UI or saving `filter.mute_containment: true` through the API skips containment deliveries for that channel during server-side fan-out (`FanOutPendingEvents`), while finding deliveries continue unchanged. Because the option lives in the existing `notification_channels.filter` JSONB column, no database schema migration is needed ([RFC 0005](docs/rfcs/0005-task-quarantine.md), Japanese).
+- **The notification send history now distinguishes containment notices from vulnerability findings.** Containment rows (`task_quarantined` and `task_cooldown`, which have no finding severity) render dedicated badges instead of a blank severity pill, fall back to `#<task_id>` for unnamed tasks, and can be filtered by event kind. The mock preview also ships demo channels and deliveries covering both findings and containment notices.
+- **The default generic Webhook template now adds `items[].event` (`task_quarantined` or `task_cooldown`) on containment notices only.** Finding payloads remain byte-for-byte identical to before so existing receivers stay compatible. Payloads still carry no refused commands, rule text, request bodies, or credentials.
+
 ### Take the fixed versions of the Go standard library and `cross-spawn`
 
 - **CI and releases now build with Go 1.26.11 (`toolchain go1.26.11` in `go.mod`).** Up to Go 1.26.10, `net/http` has a problem that can crash an HTTP/1 server (GO-2026-6859 / CVE-2026-97054). When the body goes over its limit, `MaxBytesReader` writes `Connection: close` to the response headers without synchronization. If a handler reads the body while it writes another header, the two race and the server panics.

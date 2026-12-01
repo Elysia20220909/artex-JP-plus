@@ -1369,6 +1369,7 @@ CREATE TABLE IF NOT EXISTS notification_channels (
     --   task_ids/asset_ids 空数组=不限；非空则须交集非空
     --   vulnclass_include/exclude 关键词数组(大小写不敏感子串)；include 空=全收
     --   on_status_change   bool，仅 realtime 模式有意义
+    --   mute_containment   bool，true=隔離と冷却の通知（task_quarantined / task_cooldown）だけを送らない（既定 false=送る）
     filter       JSONB NOT NULL DEFAULT '{}',
     -- 每分钟投递上限；0=不限流。默认 20 对齐钉钉/企微官方硬限。
     -- 超限不丢消息，只把投递推迟到下一个 tick。
