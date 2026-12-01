@@ -17,6 +17,18 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - `web`: `cross-spawn` is now pinned to 7.1.2 (through `overrides` in `package.json`). Version 7.0.6, used by the `shadcn` CLI, lets an argument inject a command when a batch file runs on Windows (GHSA-ghv9-86vm-4v8m, severity: critical). 7.1.1 adds a further fix of the same kind, and 7.1.2 fixes batch files that the earlier fix broke. Only the `shadcn` CLI, which developers run by hand, uses `cross-spawn`; it is not part of the build output.
 - Both were published less than 14 days ago. They are security fixes, so they are taken outside the 14-day wait (`.github/dependabot.yml`). `cross-spawn` 7.1.2 was published on 2026-11-29 and the Go 1.27.4 image on 2026-11-24.
 
+### The SOCKS5 gate no longer connects to the networks the server is on (`control` and others; RFC 0004)
+
+- **With the runner setup (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a command in the runner could reach `postgres` or another service through the SOCKS5 gate when an allow rule covered its address. This is fixed.** The gate refuses any address on a network the server's interfaces are on, whatever the allow rules say. The ranges come from the interfaces, so there is no new setting. When the interfaces cannot be read, the gate connects to nothing ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- RFC 0004 now records two of its remaining limits as accepted, with the reasons and the conditions for revisiting them: the runner is shared between tasks, and there is a gap between the file tools' check and the moment they open the file.
+- Limit: the recording proxy (HTTP and HTTPS) does not check the address it connects to yet. When an allow rule covers them, a command in the runner can still reach `postgres` and the other services, or the server's loopback, through the recording proxy. RFC 0004 lists this under its remaining limits; a separate change will fix it.
+
+### A size limit for task archives (#98)
+
+- **A task archive is now refused as a whole when what it packs adds up to more than 64 GiB.** The limit used to be 128 TiB, the same as the safety ceiling on the restore side. In the runner setup, sparse files and hard links, which use almost no disk, could stretch packing time and the disk that restore uses.
+- The count covers everything packed, not only the workspace: transcripts, recorded traffic, evidence and so on. A sparse file counts at its apparent size, and each name of a hard-linked file counts again. When an archive is refused, the reason shows in the archive list, the task stays unarchived, and its files are put back where they were.
+- The limit is a fixed value, not a setting. Archives larger than 64 GiB made earlier still restore as before.
+
 ### Rule evaluation and case saving no longer crash the mock preview
 
 - **In the mock preview, pressing "suggest a candidate from the tuning logs" or "compare on independent data" on the Closed-loop page, or "prepare and save file evidence" on the Defensive page, showed "This page couldn't load".** The mock answered these with `{ ok: true }`, and the pages read that as an evaluation or case result.
@@ -63,10 +75,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 - **The three "Screenshots" images in `README.md` and `README.en.md` (assessment status, findings, chat) are re-captured from the current Japanese UI.** They used to be captures of the former Korean UI, with a note saying they had not been re-rendered.
 - The new images are in `screenshots/ja/` and show the mock preview's demo data. The earlier images (`screenshots/ko/`) are kept but no longer used by the docs.
+
 ### The Closed-loop page opens in the mock preview of the default build
 
 - **In the mock preview of the default (defense-only) build, the Closed-loop page showed "This page couldn't load".** The mock answered the list of evaluation records with an empty array, not the shape the page reads (`{ iterations: [] }`). In the build that includes attack simulation, the same page crashed when its "log rule evaluation" tab was opened.
 - The lists of evaluation records, improvement cycles and investigation cases now come back as empty data in the shape the pages read.
+
 ### `web` dependencies updated
 
 - `postcss` is now 8.5.31 and `nanoid` 3.3.20 (both pinned through `overrides` in `package.json`).

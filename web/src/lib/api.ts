@@ -319,6 +319,11 @@ export const api = {
   controlTask: (id: string, action: "pause" | "resume") =>
     post<{ id: string; paused: boolean; queued: boolean; status: string }>(`/tasks/${id}/control`, { action }),
   taskContainment: (id: string) => get<{ stage: string; events: { id: number; time: string; kind: string; target: string; reason: string; stage: string }[] }>(`/tasks/${id}/containment`),
+  // RFC 0002: saves a denied host as a disabled allow rule; enabling it stays a separate, explicit step.
+  taskAllowCandidate: (id: string, eventId: number) =>
+    post<{ rule: AssetInterceptRule; created: boolean; needs_ownership: boolean; owned: boolean }>(
+      `/tasks/${id}/containment/${eventId}/allow-candidate`,
+    ),
   releaseTask: (id: string) => post<{ id: string; ok: boolean; status: string }>(`/tasks/${id}/release`, {}),
   controlTasksBatch: (taskIds: string[], action: "pause" | "resume") =>
     post<{ items: BatchControlItem[] }>("/tasks/control/batch", { task_ids: taskIds, action }),
