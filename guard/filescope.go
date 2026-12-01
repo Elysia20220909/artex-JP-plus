@@ -160,7 +160,7 @@ func foldKey(k string) string {
 func resolveExisting(p string) (string, error) {
 	rest := ""
 	for cur := p; ; {
-		real, err := filepath.EvalSymlinks(cur)
+		real, err := evalSymlinks(cur)
 		if err == nil {
 			return filepath.Join(real, rest), nil
 		}

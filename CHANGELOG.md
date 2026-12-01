@@ -9,6 +9,10 @@
 
 ## [Unreleased]
 
+### Windows でのファイル範囲判定とスキル相対パス（#154）
+
+- 親フォルダーの一覧取得が許可されていない Windows 環境でも、ランナー用のファイル範囲を設定できます。スキル相対パスは Windows の API 応答でも `/` 区切りになります。
+
 ### 隔離と冷却の通知に、チャンネルごとの停止設定・送信記録の印・Webhook の `event` 項目を足す（RFC 0005）
 
 - **通知チャンネルごとに、タスクの隔離と冷却の通知だけを止められるようになりました。** 既定はオン（`filter.mute_containment: false`）で、既存のチャンネルや壊れたフィルター JSON でも、これまでどおり隔離と冷却の通知を送ります。チャンネルの設定画面のスイッチをオフにするか API で `filter.mute_containment: true` を保存すると、振り分け（`FanOutPendingEvents`）の段階でそのチャンネルへの隔離・冷却の通知だけを止め、脆弱性の通知はそのまま送ります。既存の `notification_channels.filter`（JSONB）に保存するため、テーブルの列追加や移行は不要です（[RFC 0005](docs/rfcs/0005-task-quarantine.md)）。
