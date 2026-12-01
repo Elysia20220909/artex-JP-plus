@@ -8,6 +8,15 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Take the fixed versions of the Go standard library and `cross-spawn`
+
+- **CI and releases now build with Go 1.26.11 (`toolchain go1.26.11` in `go.mod`).** Up to Go 1.26.10, `net/http` has a problem that can crash an HTTP/1 server (GO-2026-6859 / CVE-2026-97054). When the body goes over its limit, `MaxBytesReader` writes `Connection: close` to the response headers without synchronization. If a handler reads the body while it writes another header, the two race and the server panics.
+- `actions/setup-go` installs the version on the `toolchain` line of `go.mod` when there is one. The `go` line (1.26.10) is unchanged, so a local Go 1.26.10 still builds with `GOTOOLCHAIN=local`. A binary built that way does not contain the fix.
+- The Go image in `Dockerfile.local` moves from `golang:1.27.3-bookworm` to `golang:1.27.4-bookworm` (pinned by digest). 1.27.3 has the same problem.
+- The server uses `MaxBytesReader` in 20 API handlers. As far as a search of the code shows, each one reads the whole body before it writes the response, and none writes headers while the body is being read.
+- `web`: `cross-spawn` is now pinned to 7.1.2 (through `overrides` in `package.json`). Version 7.0.6, used by the `shadcn` CLI, lets an argument inject a command when a batch file runs on Windows (GHSA-ghv9-86vm-4v8m, severity: critical). 7.1.1 adds a further fix of the same kind, and 7.1.2 fixes batch files that the earlier fix broke. Only the `shadcn` CLI, which developers run by hand, uses `cross-spawn`; it is not part of the build output.
+- Both were published less than 14 days ago. They are security fixes, so they are taken outside the 14-day wait (`.github/dependabot.yml`). `cross-spawn` 7.1.2 was published on 2026-11-29 and the Go 1.27.4 image on 2026-11-24.
+
 ### The SOCKS5 gate no longer connects to the networks the server is on (`control` and others; RFC 0004)
 
 - **With the runner setup (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a command in the runner could reach `postgres` or another service through the SOCKS5 gate when an allow rule covered its address. This is fixed.** The gate refuses any address on a network the server's interfaces are on, whatever the allow rules say. The ranges come from the interfaces, so there is no new setting. When the interfaces cannot be read, the gate connects to nothing ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
