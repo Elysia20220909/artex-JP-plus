@@ -69,6 +69,7 @@ func (s *sink) ServerConnected(c *mproxy.ConnContext) {
 }
 func (s *sink) ClientDisconnected(c *mproxy.ClientConn) {
 	addr := c.Conn.RemoteAddr().String()
+	s.t.checked.Delete(addr)
 	if v, ok := s.t.clients.Load(addr); ok {
 		stream := v.(*httpStream)
 		if stream.client != c.Conn {

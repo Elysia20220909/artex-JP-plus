@@ -524,3 +524,29 @@ func TestRecordingProxyLeavesRequestsWithoutATaskCredentialAlone(t *testing.T) {
 		t.Errorf("hits %d, want 1", svc.hits.Load())
 	}
 }
+
+// Holding the dial to the checked address does not change what is recorded or sent: the record
+// and the target's Host header keep the name the client asked for.
+func TestRecordingProxyRecordsTheNameNotTheCheckedAddress(t *testing.T) {
+	ip := hostIPv4(t)
+	var host atomic.Value
+	svc := newCountingServer(t, listenOn(t, ip), false, func(w http.ResponseWriter, r *http.Request) {
+		host.Store(r.Host)
+		io.WriteString(w, "target")
+	})
+	serverNetworksWithout(t, ip)
+	const name = "app.artex-test.invalid"
+	stubLookup(t, map[string]string{name: ip.String()})
+	p := newOwnSideProxy(t, name)
+	authority := net.JoinHostPort(name, portOf(t, svc.Listener.Addr().String()))
+	if got := getVia(proxyClient(t, p.tagged), "http://"+authority+"/page"); got != http.StatusOK {
+		t.Fatalf("GET through the proxy: status %d, want 200", got)
+	}
+	if got, _ := host.Load().(string); got != authority {
+		t.Errorf("the target saw Host %q, want %q", got, authority)
+	}
+	rows, err := p.tr.Search("", 0, 5)
+	if err != nil || len(rows) != 1 || rows[0].URL != "http://"+authority+"/page" {
+		t.Errorf("recorded %+v (%v), want one row for http://%s/page", rows, err, authority)
+	}
+}
