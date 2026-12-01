@@ -840,6 +840,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("DELETE /api/tasks/{id}/constraints/{cid}", s.deleteConstraint) // 约束管理:删除约束
 	mux.HandleFunc("POST /api/tasks/{id}/control", s.control)
 	mux.HandleFunc("GET /api/tasks/{id}/containment", s.taskContainment)
+	// RFC 0002: saves a recorded denied connection as a disabled allow rule (a candidate)
+	mux.HandleFunc("POST /api/tasks/{id}/containment/{eid}/allow-candidate", s.taskAllowCandidate)
 	mux.HandleFunc("POST /api/tasks/{id}/release", s.releaseQuarantine) // RFC 0005: a person lifts a quarantine
 	mux.HandleFunc("PUT /api/tasks/{id}/llm", s.updateTaskLLMProfiles)
 	mux.HandleFunc("GET /api/tasks/{id}/llm/resolution", s.taskLLMResolutionHandler)
