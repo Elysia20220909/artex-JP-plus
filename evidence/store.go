@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/traffic"
 )
 
@@ -249,7 +250,7 @@ func (s *Store) OpenBody(snapshot db.TrafficEvidenceSnapshot, side string) (*os.
 	if side == "response" {
 		hash, length = snapshot.RespHash, snapshot.RespLen
 	} else if side != "request" {
-		return nil, 0, errors.New("side 必须为 request 或 response")
+		return nil, 0, locale.AgentError("side 必须为 request 或 response", "side は request か response を指定してください")
 	}
 	path, err := hashPath(s.Dir, hash)
 	if err != nil {

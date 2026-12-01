@@ -9,6 +9,10 @@
 // 翻訳対象はユーザーに見える応答（エラーメッセージ・通知・レポート本文）だけである。
 // エージェントの性能を左右する内部推論プロンプト（agent/prompt.go の行動指針本文）は
 // このパッケージを使わず、原文のまま残す。出力言語の指定だけは日本語に固定する。
+//
+// 画面とエージェントの両方に届くエラーは、AgentError / AgentErrorf で原文と表示用の日本語を
+// 別に持たせ、HTTP の応答では Display を使う（agenttext.go）。原文は testdata/agent_text.golden
+// の目録で固定する。
 package locale
 
 import "os"
