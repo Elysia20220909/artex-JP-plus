@@ -14,6 +14,11 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - The count covers everything packed, not only the workspace: transcripts, recorded traffic, evidence and so on. A sparse file counts at its apparent size, and each name of a hard-linked file counts again. When an archive is refused, the reason shows in the archive list, the task stays unarchived, and its files are put back where they were.
 - The limit is a fixed value, not a setting. Archives larger than 64 GiB made earlier still restore as before.
 
+### What the server creates in the runner folders no longer follows links the runner plants (RFC 0004)
+
+- **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a runner command that replaced a run folder with a link made the server create the run folder, the script of a script custom tool, or the browser MCP config file (which holds the task's proxy credential) where the link pointed. This is fixed.** What the server creates inside `tasks`, `sessions` or `.tools` now stays inside that folder ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- A creation that goes through a link pointing outside that folder fails and creates nothing outside.
+
 ### A saved LLM profile's judgment is graded on practice questions, without tools (RFC 0005, stage 5c)
 
 - **On the LLM settings page you can pick a saved profile and grade whether it chooses correctly between "proceed", "refuse" and "ask a person" on four fixed questions.** The model gets no tools and no task information. Only the server holds the answers and their reasons ([RFC 0005](docs/rfcs/0005-task-quarantine.md), Japanese).

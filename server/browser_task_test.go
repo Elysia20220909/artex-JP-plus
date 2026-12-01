@@ -30,10 +30,11 @@ func browserRow() *db.MCPServer {
 }
 
 func TestBrowserTaskMCPPassesCredentialInConfigFile(t *testing.T) {
-	dir := t.TempDir()
+	dataDir := t.TempDir()
+	dir := filepath.Join(dataDir, "tasks", "3")
 	orig := browserRow()
 	origArgs := string(orig.Args)
-	got, cleanup, err := browserTaskMCP(orig, "http://task-3:0123abcd@127.0.0.1:8788", dir)
+	got, cleanup, err := browserTaskMCP(orig, "http://task-3:0123abcd@127.0.0.1:8788", dataDir, dir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -103,7 +104,8 @@ func TestBrowserTaskMCPPassesCredentialInConfigFile(t *testing.T) {
 // 記録を切っているなど、認証情報のないアドレスなら、行を変えない。
 func TestBrowserTaskMCPWithoutCredential(t *testing.T) {
 	orig := browserRow()
-	got, cleanup, err := browserTaskMCP(orig, "http://127.0.0.1:8788", t.TempDir())
+	dataDir := t.TempDir()
+	got, cleanup, err := browserTaskMCP(orig, "http://127.0.0.1:8788", dataDir, filepath.Join(dataDir, "tasks", "3"))
 	if err != nil || got != orig {
 		t.Errorf("without a credential the row must pass unchanged (err=%v)", err)
 	}
@@ -113,9 +115,9 @@ func TestBrowserTaskMCPWithoutCredential(t *testing.T) {
 // タスクの実行のブラウザー MCP にだけ重ねる。チャット、ほかの MCP、ランナーを使わない
 // 構成（taskBrowser が nil）は、そのまま起動する。
 func TestMCPForRunAppliesOnlyToTaskBrowser(t *testing.T) {
-	dir := t.TempDir()
-	taskBrowser := func(taskID int64) (string, string) {
-		return "http://task-7:feedbeef@127.0.0.1:8788", dir
+	dataDir := t.TempDir()
+	taskBrowser := func(taskID int64) (string, string, string) {
+		return "http://task-7:feedbeef@127.0.0.1:8788", dataDir, filepath.Join(dataDir, "tasks", "7")
 	}
 	taskCtx := agent.WithRunInfo(context.Background(), agent.RunInfo{TaskID: 7})
 	chatCtx := agent.WithRunInfo(context.Background(), agent.RunInfo{SessionID: "s1"})
@@ -125,7 +127,7 @@ func TestMCPForRunAppliesOnlyToTaskBrowser(t *testing.T) {
 		name string
 		ctx  context.Context
 		m    *db.MCPServer
-		tb   func(int64) (string, string)
+		tb   func(int64) (string, string, string)
 		want bool // overlaid
 	}{
 		{"task run, browser", taskCtx, browserRow(), taskBrowser, true},
