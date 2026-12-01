@@ -123,3 +123,28 @@ func splitContainmentDeliveries(deliveries []*db.NotificationDelivery) (findings
 	}
 	return findings, notices
 }
+
+// containmentNoticeBudget splits a digest tick's containment notices into those sent now and
+// those left for a later tick, oldest first.
+//
+// Each notice is its own message, sent in series with the batch under the lease the claim took,
+// so a digest tick keeps the realtime path's two limits:
+//
+//   - Lease: at most notifyMaxSendsPerChannelPerTick sends per tick, the batch message included
+//     (see TestNotifyTickBudgetFitsWithinLease). Otherwise a second process on the same database
+//     could reclaim the rows after the lease runs out and send them twice.
+//   - Rate: one token per message. step() already took one token for the tick (digestTickPlan);
+//     it pays for the batch, or for the first notice when the tick has no batch. Every other
+//     notice takes its own token here.
+func (n *Notifier) containmentNoticeBudget(ch *db.NotificationChannel, notices []*db.NotificationDelivery, hasBatch bool, now time.Time) (send, later []*db.NotificationDelivery) {
+	limit, prepaid := notifyMaxSendsPerChannelPerTick, 1
+	if hasBatch {
+		limit, prepaid = notifyMaxSendsPerChannelPerTick-1, 0
+	}
+	want := min(len(notices), limit)
+	allow := min(want, prepaid)
+	if want > allow {
+		allow += n.takeTokens(ch.ID, ch.RatePerMin, want-allow, now)
+	}
+	return notices[:allow], notices[allow:]
+}

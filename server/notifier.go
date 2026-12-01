@@ -82,6 +82,7 @@ var (
 	errDeliveryChannelKindUnregistered = locale.T("登録されていないチャンネルの種類です: %q")
 	errDeliverySnapshotUnrenderable    = locale.T("イベントのスナップショットを解釈できず、この脆弱性をメッセージにできませんでした")
 	errDeliveryChannelLengthCapped     = locale.T("このメッセージがチャンネルの長さの上限に達したため、先頭の%d件だけ送信し、残りは次のバッチに回します")
+	errDeliveryTickBudgetReached       = locale.T("この回に送れる通知の数の上限に達したため、次の回に送ります")
 	errDeliveryNoDeliveredCount        = locale.T("チャンネルが送信件数を報告しませんでした(delivered=%d)")
 	errDeliveryRetryExhausted          = locale.T("%d回再試行しても失敗しました: %s")
 	errDeliverySnapshotEmpty           = locale.T("配信項目 #%d のイベントのスナップショットが空です")
@@ -253,7 +254,15 @@ func (n *Notifier) stepDigest(ctx context.Context, ch *db.NotificationChannel, a
 	}
 	// Task containment notices (RFC 0005) are not findings: each goes out as its own message
 	// instead of being counted under the batch's "new vulnerabilities" heading.
+	// They are sent in series under the same lease and rate limit as the batch, so one tick sends
+	// only as many as its budget allows; the rest go back to the queue for the next tick.
 	deliveries, notices := splitContainmentDeliveries(deliveries)
+	notices, later := n.containmentNoticeBudget(ch, notices, len(deliveries) > 0, time.Now())
+	if len(later) > 0 {
+		if err := n.pg.DeferDeliveries(ctx, deliveryIDs(later), errDeliveryTickBudgetReached); err != nil {
+			log.Printf("[notify] failed to requeue containment notices channel=%d ids=%v: %v", ch.ID, deliveryIDs(later), err)
+		}
+	}
 	for _, dl := range notices {
 		msg, err := n.renderSingle(ctx, dl, baseURL)
 		if err != nil {

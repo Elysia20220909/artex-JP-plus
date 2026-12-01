@@ -164,6 +164,74 @@ func TestDigestKeepsContainmentNoticesOutOfBatches(t *testing.T) {
 	}
 }
 
+func quarantineDeliveries(n int) []*db.NotificationDelivery {
+	out := make([]*db.NotificationDelivery, n)
+	for i := range out {
+		out[i] = &db.NotificationDelivery{ID: int64(i + 1), EventKind: notify.EventTaskQuarantined}
+	}
+	return out
+}
+
+// A digest tick sends each containment notice as its own message, in series, under one lease.
+// The tick must stay inside the same send budget as the realtime path
+// (notifyMaxSendsPerChannelPerTick, derived from notifyLease), or a second process on the same
+// database can reclaim the rows after the lease runs out and send them again.
+func TestDigestContainmentNoticesFitTheTickBudget(t *testing.T) {
+	n := &Notifier{buckets: map[int64]*notifyBucket{}}
+	ch := &db.NotificationChannel{ID: 1} // no rate limit: only the lease budget applies
+	now := time.Now()
+	for _, tc := range []struct {
+		name     string
+		hasBatch bool
+		wantSend int
+	}{
+		// The batch message is one of the tick's sends.
+		{"with a batch", true, notifyMaxSendsPerChannelPerTick - 1},
+		{"notices only", false, notifyMaxSendsPerChannelPerTick},
+	} {
+		notices := quarantineDeliveries(8)
+		send, later := n.containmentNoticeBudget(ch, notices, tc.hasBatch, now)
+		if len(send) != tc.wantSend || len(send)+len(later) != len(notices) {
+			t.Fatalf("%s: send %d, later %d; want send %d of %d", tc.name, len(send), len(later), tc.wantSend, len(notices))
+		}
+		sends := len(send)
+		if tc.hasBatch {
+			sends++
+		}
+		if worst := time.Duration(sends) * notifySendTimeout; worst >= notifyLease {
+			t.Errorf("%s: worst case %v of sends does not fit the %v lease", tc.name, worst, notifyLease)
+		}
+		// The oldest notices go first; the rest keep their order for the next tick.
+		if send[0].ID != 1 || later[0].ID != int64(len(send)+1) {
+			t.Errorf("%s: order changed: send %v, later %v", tc.name, deliveryIDs(send), deliveryIDs(later))
+		}
+	}
+	if send, later := n.containmentNoticeBudget(ch, nil, true, now); len(send)+len(later) != 0 {
+		t.Errorf("no notices: send %d, later %d", len(send), len(later))
+	}
+}
+
+// Every notice is its own HTTP request, so each takes a token from the channel's rate limit.
+// step() has already taken one token for the tick; it pays for the batch message, or for the
+// first notice when the tick has no batch.
+func TestDigestContainmentNoticesTakeRateTokens(t *testing.T) {
+	n := &Notifier{buckets: map[int64]*notifyBucket{}}
+	ch := &db.NotificationChannel{ID: 7, RatePerMin: 3}
+	now := time.Now()
+	if got := n.takeTokens(ch.ID, ch.RatePerMin, 1, now); got != 1 { // step()'s token for the tick
+		t.Fatalf("tick token: got %d", got)
+	}
+	send, later := n.containmentNoticeBudget(ch, quarantineDeliveries(4), true, now)
+	if len(send) != 2 || len(later) != 2 {
+		t.Fatalf("with a batch and 2 tokens left: send %d, later %d; want 2 and 2", len(send), len(later))
+	}
+	// The bucket is now empty: only the tick's own token is left to spend.
+	send, later = n.containmentNoticeBudget(ch, quarantineDeliveries(2), false, now)
+	if len(send) != 1 || len(later) != 1 {
+		t.Fatalf("notices only with an empty bucket: send %d, later %d; want 1 and 1", len(send), len(later))
+	}
+}
+
 // The rest needs PostgreSQL (quarantineFixture skips without it); CI runs it.
 
 func TestCooldownAndQuarantineAreQueuedForChannels(t *testing.T) {
@@ -338,5 +406,53 @@ func TestDigestSendsContainmentNoticeOnItsOwn(t *testing.T) {
 	}
 	if !strings.Contains(batch, locale.T("新規脆弱性 2件")) {
 		t.Errorf("the batch counts the notice as a finding:\n%s", batch)
+	}
+}
+
+// End to end: a burst of notices on a digest channel is sent over several ticks. One tick sends
+// at most notifyMaxSendsPerChannelPerTick messages (the batch included); the rest go back to the
+// queue without using up a retry.
+func TestDigestDefersContainmentNoticesBeyondTheTickBudget(t *testing.T) {
+	f := newNotifyFixture(t)
+	hook := newFakeWebhook(t)
+	chID := f.createChannel(t, map[string]any{
+		"name": "digest burst", "kind": notify.KindDingTalk, "mode": db.NotifyModeDigest,
+		"config": map[string]any{"webhook": hook.URL},
+	})
+	ctx := context.Background()
+	f.record(t, "digest finding", "high")
+	const notices = notifyMaxSendsPerChannelPerTick + 1
+	for i := 0; i < notices; i++ {
+		snap := containmentSnapshot(notify.EventTaskQuarantined, f.taskID, "web scan", containmentReasonForbiddenCall, time.Now())
+		if _, err := f.pg.AddNotificationEvent(ctx, snap.Kind, 0, snap); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := f.pg.FanOutPendingEvents(ctx, 500); err != nil {
+		t.Fatal(err)
+	}
+	f.agePendingBatch(t, chID)
+	f.n.stepDigest(ctx, f.channel(t, chID), 50, "")
+	if hook.count() != notifyMaxSendsPerChannelPerTick {
+		t.Fatalf("one tick sent %d messages; want %d", hook.count(), notifyMaxSendsPerChannelPerTick)
+	}
+	left, _, err := f.pg.ListNotificationDeliveries(ctx, db.NotificationDeliveryFilter{
+		ChannelID: chID, State: db.NotifyStatePending, EventKind: notify.EventTaskQuarantined,
+	}, 1, 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := notices - (notifyMaxSendsPerChannelPerTick - 1); len(left) != want {
+		t.Fatalf("%d notices wait for the next tick; want %d", len(left), want)
+	}
+	for _, dl := range left {
+		if dl.Attempts != 0 {
+			t.Errorf("deferred notice %d used a retry: attempts=%d", dl.ID, dl.Attempts)
+		}
+	}
+	// The next tick sends the rest.
+	f.n.stepDigest(ctx, f.channel(t, chID), 50, "")
+	if want := notifyMaxSendsPerChannelPerTick + len(left); hook.count() != want {
+		t.Fatalf("after the second tick %d messages; want %d", hook.count(), want)
 	}
 }

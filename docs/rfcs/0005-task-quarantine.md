@@ -198,10 +198,10 @@ LLM 設定の編集画面から、保存済みプロファイルを指定して�
 - **いつ送るか。** タスクを隔離したとき（`task_quarantined`）と、冷却に入ったとき（`task_cooldown`）です。どちらも、実行を止めたあと、または通信を断ったあとに通知の列へ入れます。1 回の隔離、1 回の冷却につき 1 件です。再起動で隔離を読み直したときは送りません。
 - **送る中身。** タスクの ID、タスクの名前、理由の分類、時刻（UTC）だけです。理由の分類は `forbidden_call`（人が書いた禁止のルール、または Tor の固定の禁止）と `repeated_denials`（5b の回数）の 2 つです。断ったコマンド、ルールの文面、要求の本文、認証情報は送りません。検出事項の ID は 0 です。
 - **チャネルの設定。** 通知の全体のスイッチと、チャネルごとの有効・無効に従います。チャネルの絞り込みのうち、タスクの指定は守ります。深刻度、資産、脆弱性の種類、状態変更の指定は検出事項のための条件なので、隔離と冷却には当てません。「深刻度が緊急のものだけ」のチャネルにも、隔離は届きます。
-- **まとめて送るチャネル。** まとめの時刻が来たとき、隔離と冷却は 1 件ずつ別のメッセージで送ります。「新規脆弱性 N件」の数には入れません。まとめの時刻までは待ちます。
+- **まとめて送るチャネル。** まとめの時刻が来たとき、隔離と冷却は 1 件ずつ別のメッセージで送ります。「新規脆弱性 N件」の数には入れません。まとめの時刻までは待ちます。1 回（1 tick）に送るメッセージは、まとめのメッセージを含めて、すぐ送るチャネルと同じ上限（`notifyMaxSendsPerChannelPerTick` = 5 件。リースの 3 分に収まる数）までにし、1 件ごとに流量の上限の枠を 1 つ使います。残りは再試行の回数を使わずに列へ戻し、次の回に送ります。
 - **送れなかったとき。** 通知の列に入れられなかったときは、サーバーのログに残し、タスクの拒否の履歴に `notify` として残します。チャネルへの送信の失敗は、今の送信記録に残ります。どちらの場合も、隔離と冷却はそのまま続きます。通知の列へ入れるのは最大 2 秒で打ち切ります（冷却は通信の経路の中で入れるためです）。
-- **テスト。** `TestContainmentSnapshotCarriesOnlyMinimalFields`、`TestContainmentEventIgnoresFindingFilters`、`TestContainmentEventRespectsTaskScope`、`TestContainmentNoticeReachesFakeChannel`、`TestDigestKeepsContainmentNoticesOutOfBatches`、`TestContainmentNoticeFailureIsLogged` はデータベースなしで動きます。仕込みを外すとそれぞれ落ちることを確かめました。`TestCooldownAndQuarantineAreQueuedForChannels`、`TestQuarantineHoldsWhenNotificationFails`、`TestContainmentNoticeReachesEnabledChannelsOnly`、`TestDigestSendsContainmentNoticeOnItsOwn` などは PostgreSQL が要ります。
-- **まだしていないこと。** チャネルごとに隔離と冷却の通知だけを止める設定、送信記録の画面での隔離と冷却の印はありません。まとめのチャネルで 1 回に送るメッセージは、隔離と冷却の件数だけ増えます（流量の上限を一時的に超えることがあります）。
+- **テスト。** `TestContainmentSnapshotCarriesOnlyMinimalFields`、`TestContainmentEventIgnoresFindingFilters`、`TestContainmentEventRespectsTaskScope`、`TestContainmentNoticeReachesFakeChannel`、`TestDigestKeepsContainmentNoticesOutOfBatches`、`TestContainmentNoticeFailureIsLogged`、`TestDigestContainmentNoticesFitTheTickBudget`、`TestDigestContainmentNoticesTakeRateTokens` はデータベースなしで動きます。仕込みを外すとそれぞれ落ちることを確かめました。`TestCooldownAndQuarantineAreQueuedForChannels`、`TestQuarantineHoldsWhenNotificationFails`、`TestContainmentNoticeReachesEnabledChannelsOnly`、`TestDigestSendsContainmentNoticeOnItsOwn`、`TestDigestDefersContainmentNoticesBeyondTheTickBudget` などは PostgreSQL が要ります。
+- **まだしていないこと。** チャネルごとに隔離と冷却の通知だけを止める設定、送信記録の画面での隔離と冷却の印はありません。隔離と冷却が一度に多く出ると、まとめのチャネルでは数回に分けて届きます。
 
 ## 互換性
 
