@@ -3085,6 +3085,7 @@
     "header": {
       "sourceTask": "出典タスク #{id} · 読み取り専用の記録",
       "interactive": "操作できます",
+      "quarantined": "隔離中のため送信できません",
       "runDurationTitle": "実行時間（最初のステップ → 最後のステップ）",
       "olderHistoryTitle": "上にスクロールして以前の記録を読み込む",
       "olderHistoryLabel": "↑ 以前の記録"
@@ -3107,6 +3108,8 @@
       "mainAria": "メインエージェントにメッセージを送る",
       "mainBusyPlaceholder": "メインエージェントが実行中です。/btw で質問できます…",
       "mainPlaceholder": "メインエージェントにメッセージを送る。@ で脆弱性・資産などを引用…",
+      "quarantinedPlaceholder": "隔離中のため送信できません",
+      "quarantinedNotice": "このタスクは隔離中のため、メインエージェントにメッセージを送れません。これまでの記録は読めます。上の「隔離を解除」で理由を確かめてから解除すると、また送れるようになります。",
       "uploadTitle": "ファイルをアップロード",
       "sideQuestion": "ちょっと質問を送信",
       "stopTitle": "現在の実行を停止",

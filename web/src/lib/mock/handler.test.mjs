@@ -25,6 +25,7 @@ registerHooks({
   },
 });
 const { mockHandle } = await import("./handler.ts");
+const { allowCandidateRule, hostNeedsOwnership } = await import("./ownership.ts");
 
 const get = (apiPath) => mockHandle("GET", apiPath);
 
@@ -220,6 +221,121 @@ test("a denied connection becomes a disabled allow-rule candidate that the demo 
   );
   assert.deepEqual(await mockHandle("DELETE", `${rulesPath}/${ipRule.id}`), { deleted: true });
   assert.equal((await get(rulesPath)).rules.length, 1);
+});
+
+test("saving a stored candidate refuses to switch it on for a public host, like its toggle", async () => {
+  // PUT /tasks/{id}/intercept-rules/{rid}（server/task_intercept.go:120）も、toggle と同じ所有の確認を通る。
+  const { events } = await get("/tasks/t-acme-api/containment");
+  const denied = events.find((event) => event.target === "login.example.org");
+  const { rule } = await post(`/tasks/t-acme-api/containment/${denied.id}/allow-candidate`);
+  const rulePath = `/tasks/t-acme-api/intercept-rules/${rule.id}`;
+  const put = (body) => mockHandle("PUT", rulePath, JSON.stringify(body));
+  const saved = { action: "allow", kind: "exact_domain", pattern: rule.pattern, note: "確認中" };
+
+  await assert.rejects(put({ ...saved, enabled: true }), /所有を確かめて/);
+  await assert.rejects(put({ ...saved, kind: "exact_url", pattern: "https://login.example.org/", enabled: true }), /所有を確かめて/);
+  const stored = () => get("/tasks/t-acme-api/intercept-rules").then(({ rules }) => rules.find((r) => r.id === rule.id));
+  assert.deepEqual([(await stored()).enabled, (await stored()).note], [false, rule.note], "a refused save changes nothing");
+
+  const kept = await put({ ...saved, enabled: false });
+  assert.deepEqual([kept.enabled, kept.note], [false, "確認中"], "a save that leaves it off goes through");
+  await assert.rejects(put({ ...saved, pattern: " ", enabled: false }), /パターンを入力/);
+  await assert.rejects(put({ ...saved, kind: "exact_ip", enabled: false }), /exact_ip/);
+
+  // サーバーは次の形で判定するので、名前を持てない相手に直せば有効にできる。
+  const internal = await put({ ...saved, pattern: "login.internal", enabled: true });
+  assert.deepEqual([internal.pattern, internal.enabled], ["login.internal", true]);
+  await mockHandle("DELETE", rulePath);
+});
+
+test("the demo judges ownership exactly as db.HostNeedsOwnership does", () => {
+  // 答えは db.HostNeedsOwnership を実際に呼んで確かめたもの（db/target_ownership_test.go の表を含む）。
+  const cases = {
+    "example.com": true,
+    "APP.Example.COM.": true,
+    "example.com:8443": true,
+    "8.8.8.8": true,
+    "192.0.2.1": true,
+    "100.64.0.1": true,
+    "172.15.0.1": true,
+    "172.32.0.1": true,
+    "2001:4860::8888": true,
+    "[2001:4860::8888]": true,
+    "10.1.2.3": false,
+    "172.16.0.1": false,
+    "192.168.1.10": false,
+    "127.0.0.1": false,
+    "169.254.169.254": false,
+    "::1": false,
+    "0:0:0:0:0:0:0:1": false,
+    "[::1]:8080": false,
+    "fd00::1": false,
+    "FD00::1": false,
+    "fc00::1": false,
+    "fe80::1": false,
+    "febf::1": false,
+    "fec0::1": true,
+    "fe8::1": true,
+    "ff02::1": true,
+    // 未指定のアドレスは 0.0.0.0 と :: だけで、0.0.0.0/8 のほかのアドレスは公開として扱う。
+    "0.0.0.0": false,
+    "::": false,
+    "0.1.2.3": true,
+    // IPv4 射影の IPv6 は、その IPv4 の種類で決まる。
+    "::ffff:10.0.0.1": false,
+    "::ffff:a00:1": false,
+    "::ffff:127.0.0.1": false,
+    "::ffff:169.254.1.1": false,
+    "::ffff:0.0.0.0": false,
+    "[::ffff:192.168.0.1]:80": false,
+    "::ffff:8.8.8.8": true,
+    "::1.2.3.4": true,
+    // 先頭にゼロのある IPv4 はアドレスとして読まず、点のある名前として扱う。
+    "010.0.0.1": true,
+    "256.1.1.1": true,
+    "1.2.3": true,
+    "::ffff:1.2.3": true,
+    "134744072": true,
+    "0x7f000001": true,
+    deadbeef: false,
+    "1::2::3": false,
+    "fe80::1%eth0": false,
+    localhost: false,
+    "app.localhost": false,
+    "juice-shop.test": false,
+    "db.internal": false,
+    "nas.home.arpa": false,
+    "purple-lab-splunk": false,
+  };
+  for (const [host, want] of Object.entries(cases)) assert.equal(hostNeedsOwnership(host), want, host);
+});
+
+test("a candidate stores the denied address the way netip writes it", () => {
+  // server/allow_candidate.go:41 は netip.ParseAddr(host).String() を保存する。答えは netip で確かめたもの。
+  const rule = (target, kind = "socks5") => allowCandidateRule({ kind, target });
+  const cases = {
+    "203.0.113.9": "203.0.113.9",
+    "0:0:0:0:0:0:0:1": "::1",
+    "2001:0DB8::0001": "2001:db8::1",
+    "2001:db8:0:0:1:0:0:1": "2001:db8::1:0:0:1",
+    "1:0:0:2:0:0:0:3": "1:0:0:2::3",
+    "0:0:1:0:0:1:0:0": "::1:0:0:1:0:0",
+    "1:0:2:0:3:0:4:0": "1:0:2:0:3:0:4:0",
+    "1:2:3:4:5:6:7::": "1:2:3:4:5:6:7:0",
+    "::ffff:a00:1": "::ffff:10.0.0.1",
+    "0:0:0:0:0:ffff:1.2.3.4": "::ffff:1.2.3.4",
+    "::1.2.3.4": "::102:304",
+    "::": "::",
+  };
+  for (const [target, pattern] of Object.entries(cases)) {
+    assert.deepEqual(rule(target), { kind: "exact_ip", pattern }, target);
+  }
+  assert.deepEqual(rule("API.Example.COM.", "http"), { kind: "exact_domain", pattern: "api.example.com" });
+  assert.deepEqual(rule("010.0.0.1"), { kind: "exact_domain", pattern: "010.0.0.1" }, "netip does not read it");
+  for (const target of ["fe80::1%eth0", "abc.onion", "onion", "bad_host", "(invalid)", ":::"]) {
+    assert.throws(() => rule(target), /候補にできません/, target);
+  }
+  assert.throws(() => rule("bash", "guard"), /通信の拒否の記録だけ/);
 });
 
 test("the judgment exam returns the last graded run and grades a new one once per request", async () => {
