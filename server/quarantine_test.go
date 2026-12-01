@@ -64,6 +64,9 @@ func TestForbiddenCallQuarantinesOnlyThatTask(t *testing.T) {
 	if !s.engine.IsPaused(bad.ID) || !bad.lifecycleSnapshot().Paused {
 		t.Errorf("the task still runs: engine paused=%v, persisted paused=%v", s.engine.IsPaused(bad.ID), bad.lifecycleSnapshot().Paused)
 	}
+	if bad.QuarantineUnsaved() {
+		t.Error("a stored quarantine is reported as unsaved")
+	}
 	if isQuarantined(other) || s.engine.IsPaused(other.ID) {
 		t.Error("a task that did nothing was stopped")
 	}
@@ -144,11 +147,15 @@ func TestQuarantinedTaskCannotBeResumed(t *testing.T) {
 func TestOnlyReleaseLiftsQuarantine(t *testing.T) {
 	m, s, bad, _ := quarantineFixture(t)
 	call(bad, "Bash", forbidden)
+	bad.quarantineUnsaved.Store(true) // as if a first save had failed; the release stores the lift
 	if err := s.releaseTask(bad); err != nil {
 		t.Fatal(err)
 	}
 	if isQuarantined(bad) || s.engine.IsPaused(bad.ID) {
 		t.Errorf("after release: quarantined=%v, engine paused=%v", isQuarantined(bad), s.engine.IsPaused(bad.ID))
+	}
+	if bad.QuarantineUnsaved() {
+		t.Error("the unsaved mark outlived the release")
 	}
 	if all, err := m.PG().TaskQuarantines(); err != nil {
 		t.Fatal(err)
@@ -201,7 +208,8 @@ func TestQuarantineSurvivesRestart(t *testing.T) {
 	}
 }
 
-// Test 5: when the quarantine cannot be stored, the task stops all the same.
+// Test 5: when the quarantine cannot be stored, the task stops all the same, and the task
+// state shows that the quarantine is lost at restart (RFC 0005, "障害時の振る舞いと復旧").
 func TestQuarantineStopsTaskEvenIfItCannotBeStored(t *testing.T) {
 	m, s, bad, _ := quarantineFixture(t)
 	m.PG().Close() // every write below fails
@@ -212,6 +220,9 @@ func TestQuarantineStopsTaskEvenIfItCannotBeStored(t *testing.T) {
 	s.quarantineTask(bad, "Bash", "forbidden (the database is unreachable)")
 	if !isQuarantined(bad) || !s.engine.IsPaused(bad.ID) {
 		t.Errorf("the task runs on: quarantined=%v, engine paused=%v", isQuarantined(bad), s.engine.IsPaused(bad.ID))
+	}
+	if !bad.QuarantineUnsaved() || !taskDTO(bad, "paused").QuarantineUnsaved {
+		t.Error("the task state does not show that the quarantine was not stored")
 	}
 	s.engine.Resume(bad)
 	if !s.engine.IsPaused(bad.ID) {

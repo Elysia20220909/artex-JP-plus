@@ -71,6 +71,10 @@ type Task struct {
 	// quarantined holds the reason while the task is quarantined (RFC 0005): an agent of
 	// the task tried a forbidden operation, and only a person lets the task run again.
 	quarantined atomic.Pointer[string]
+	// quarantineUnsaved is set while the quarantine is held only in memory: storing it
+	// failed, so a restart would lift it (RFC 0005, "障害時の振る舞いと復旧").
+	quarantineUnsaved atomic.Bool
+
 	notify      chan struct{}
 	lifecycleMu sync.RWMutex
 	llmMu       sync.RWMutex
@@ -972,6 +976,21 @@ func (t *Task) QuarantineReason() (string, bool) {
 	return "", false
 }
 
+// QuarantineUnsaved reports whether the task's quarantine could not be stored, so that a
+// restart would lift it.
+func (t *Task) QuarantineUnsaved() bool { return t.quarantineUnsaved.Load() }
+
+// restoreQuarantine gives a task reloaded at start-up the quarantine it had. quarantines and
+// readErr are what reading the stored quarantines returned.
+func (t *Task) restoreQuarantine(id int64, quarantines map[int64]string, readErr error) {
+	if reason, ok := quarantines[id]; ok {
+		t.quarantined.Store(&reason)
+	} else if readErr != nil { // which tasks are quarantined is unknown: none may run
+		unreadable := locale.T("隔離の記録を読めませんでした")
+		t.quarantined.Store(&unreadable)
+	}
+}
+
 // SetOnForbidden registers what follows a forbidden call by an agent of a task (see
 // guard.SetOnForbidden). Set it before any task runs.
 func (m *Manager) SetOnForbidden(fn func(t *Task, tool, reason string)) {
@@ -1247,12 +1266,7 @@ func (m *Manager) LoadExisting() []*Task {
 			continue
 		}
 		t := m.watch(taskFromPG(pt, m.pg.Exploration(pt.ExplorationID), m.interceptor))
-		if reason, ok := quarantines[pt.ID]; ok {
-			t.quarantined.Store(&reason)
-		} else if qerr != nil { // which tasks are quarantined is unknown: none may run
-			unreadable := locale.T("隔離の記録を読めませんでした")
-			t.quarantined.Store(&unreadable)
-		}
+		t.restoreQuarantine(pt.ID, quarantines, qerr)
 		m.tasks[id] = t
 		loaded = append(loaded, t)
 	}
