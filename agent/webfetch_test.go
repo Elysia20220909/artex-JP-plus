@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"io"
 	"net"
@@ -136,5 +138,54 @@ func TestWebFetchStillWorksThroughAWorkingProxy(t *testing.T) {
 
 	if viaProxy.Load() != 1 || hits.Load() != 1 || !strings.Contains(out, "reached the target directly") {
 		t.Fatalf("viaProxy=%d hits=%d, output: %s", viaProxy.Load(), hits.Load(), out)
+	}
+}
+
+// サーバーが、対象への接続をすでに持っていても、プロキシを通さない取り直しには使わせない。
+// HTTP/2 の接続が残っていると、Go は Transport.Proxy を呼ばずにその接続を使う。印の見張りは
+// Proxy にあるので、既定の Transport では HTTP/2 を使わないようにしている（webfetch.go）。
+func TestWebFetchDoesNotBypassTheProxyOverAPooledConnection(t *testing.T) {
+	var hits atomic.Int32
+	target := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.Write([]byte("reached the target directly"))
+	}))
+	target.EnableHTTP2 = true
+	target.StartTLS()
+	t.Cleanup(target.Close)
+
+	// 既定の Transport が、対象の証明書を信頼するようにする（接続を残すため）。HTTP/2 を使う設定
+	// （NextProtos）が入っていれば、それは残す。
+	tr := http.DefaultTransport.(*http.Transport)
+	tr.CloseIdleConnections()
+	if _, err := http.Get("http://127.0.0.1:1/"); err == nil { // Transport の初期化を済ませる
+		t.Fatal("port 1 answered")
+	}
+	old := tr.TLSClientConfig
+	cfg := old.Clone()
+	if cfg == nil {
+		cfg = &tls.Config{}
+	}
+	pool := x509.NewCertPool()
+	pool.AddCert(target.Certificate())
+	cfg.RootCAs = pool
+	tr.TLSClientConfig = cfg
+	t.Cleanup(func() { tr.TLSClientConfig = old; tr.CloseIdleConnections() })
+
+	// 印のない要求（プロキシのない WebSearch、HTTP の MCP など）が、接続を残す。
+	resp, err := http.Get(target.URL + "/prime")
+	if err != nil {
+		t.Fatalf("prime: %v", err)
+	}
+	io.Copy(io.Discard, resp.Body)
+	resp.Body.Close()
+	if hits.Load() != 1 {
+		t.Fatalf("prime did not reach the target: hits=%d", hits.Load())
+	}
+
+	out := fetch(t, refusingProxy(t).URL, target.URL+"/eof")
+
+	if n := hits.Load() - 1; n != 0 {
+		t.Fatalf("the refused target was reached %d more time(s) over the pooled %s connection; output: %s", n, resp.Proto, out)
 	}
 }
