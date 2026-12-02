@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### WebFetch no longer reconnects to the target without the recording proxy (#177)
+
+- **Fixed: after the recording proxy refused a request or the connection dropped, the agent's WebFetch reconnected to the target directly, without the proxy.** That retry skipped the allow rules and the ownership check and left no record. A URL containing a word such as `eof` was enough to reach a target the proxy had refused.
+- The cause is the retry in the WebFetch tool of the norma dependency. norma is left unchanged; requests that a proxied WebFetch sends without the proxy are now refused (`agent/webfetch.go`). The agent gets an English error saying that WebFetch does not retry without the proxy.
+- WebFetch in setups with no proxy configured, and traffic other than WebFetch (LLM calls, notifications and so on), are unchanged.
+
 ### Show Japanese UI errors for traffic reads, deletion and recovery (#14)
 
 - **The seven dual-audience traffic errors (evidence reads in `traffic/evidence.go`, `Get` and `blobPath` in `traffic/traffic.go`) now use `locale.AgentError` / `locale.AgentErrorf`.** What agent tools (`traffic_get`, `traffic_blob`, `bind_finding_traffic`, `report_finding`) read from `Error()` stays byte-identical, while HTTP responses (`/api/traffic/exchange`, `/api/traffic/blob`, the evidence API) show Japanese through `locale.Display`.

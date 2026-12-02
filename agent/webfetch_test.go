@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -105,5 +106,35 @@ func TestWebFetchDoesNotBypassTheProxyWhenTheURLLooksLikeAProxyError(t *testing.
 
 	if n := conns.Load(); n != 0 {
 		t.Fatalf("the refused target got %d connection(s) without the proxy; output: %s", n, out)
+	}
+}
+
+// プロキシが働いているときは、これまでどおりプロキシを通して届く（見張りが、通す側を止めない）。
+func TestWebFetchStillWorksThroughAWorkingProxy(t *testing.T) {
+	target, hits := countingTarget(t)
+	var viaProxy atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		viaProxy.Add(1)
+		out, err := http.NewRequest(r.Method, r.URL.String(), nil)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		resp, err := http.DefaultTransport.RoundTrip(out)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadGateway)
+			return
+		}
+		defer resp.Body.Close()
+		w.WriteHeader(resp.StatusCode)
+		io.Copy(w, resp.Body)
+	}))
+	t.Cleanup(proxy.Close)
+
+	// 127.0.0.1 あての要求は、Go がプロキシを使わない。名前で呼んで、プロキシを通す。
+	out := fetch(t, proxy.URL, strings.Replace(target.URL, "127.0.0.1", "localhost.", 1)+"/page")
+
+	if viaProxy.Load() != 1 || hits.Load() != 1 || !strings.Contains(out, "reached the target directly") {
+		t.Fatalf("viaProxy=%d hits=%d, output: %s", viaProxy.Load(), hits.Load(), out)
 	}
 }
