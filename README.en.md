@@ -578,6 +578,8 @@ The changes that the Korean edition and this Japanese edition add on top of upst
 
 This project is distributed under the **GNU Affero General Public License v3.0 (AGPL-3.0)**. The full terms are in the [LICENSE](LICENSE) file at the repository root. Only the English original has legal effect. An unofficial Japanese reference translation is in [LICENSE.ja.md](LICENSE.ja.md).
 
+The code in `webfetch/` is copied, with changes, from part of [norma](https://github.com/Autumn-27/norma) (Copyright 2026 Autumn-27, Apache License 2.0). The full Apache License 2.0 text is in [webfetch/LICENSE-APACHE-2.0](webfetch/LICENSE-APACHE-2.0).
+
 Anyone is free to use, modify, and distribute it, but **derivative works must also be released under AGPL-3.0.** In particular, if you modify this project and **provide it to users over a network (e.g., as an online service), you must make the corresponding complete source code available to those users.** The Korean edition and this Japanese edition likewise keep AGPL-3.0.
 
 > ⚠️ **Important:** an open-source license itself does not restrict how the software may be used. The "Usage restrictions" and "Disclaimer" below are an additional covenant and a serious notice that the original author requires of users — please observe them.

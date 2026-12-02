@@ -575,6 +575,8 @@ flowchart TB
 
 このプロジェクトは **GNU Affero General Public License v3.0（AGPL-3.0）** で配布されます。全条項は、リポジトリーのルートにある [LICENSE](LICENSE) ファイルにあります。法的な効力を持つのは、英語の原文だけです。日本語の参考訳（非公式）は、[LICENSE.ja.md](LICENSE.ja.md) にあります。
 
+`webfetch/` のコードは、[norma](https://github.com/Autumn-27/norma)（Copyright 2026 Autumn-27、Apache License 2.0）の一部を写して変えたものです。Apache License 2.0 の全文は [webfetch/LICENSE-APACHE-2.0](webfetch/LICENSE-APACHE-2.0) にあります。
+
 誰でも自由に使用・改変・配布できますが、**派生物も同じく AGPL-3.0 で公開する必要があります。**特に、このプロジェクトを改変して**ネットワークを通じて（例：オンラインサービスとして配布して）ユーザーに提供する場合は、そのユーザーに、対応する完全なソースコードを公開しなければなりません。**この韓国語版と日本語版も、AGPL-3.0 をそのまま維持します。
 
 > ⚠️ **重要：**オープンソースライセンス自体は、ソフトウェアの使用目的を制限しません。下の「使用の制限」と「免責」は、原作者がユーザーに追加で求める取り決めであり、厳粛な告知ですので、必ず守ってください。

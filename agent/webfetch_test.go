@@ -206,7 +206,8 @@ func TestWebFetchIsBuiltOnlyByWebFetchTool(t *testing.T) {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || filepath.Base(path) == "webfetch.go" {
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") ||
+			path == filepath.Join("..", "agent", "webfetch.go") || path == filepath.Join("..", "webfetch", "webfetch.go") {
 			return nil
 		}
 		src, err := os.ReadFile(path)

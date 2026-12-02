@@ -1,9 +1,14 @@
 // Package webfetch は、エージェントの WebFetch の道具です。
 //
-// github.com/Autumn-27/norma v0.4.4 の tool/webfetch.go（Apache License 2.0）を写したものです。
-// 変えたのは 1 点だけです。norma は、プロキシを通した取得が特定のエラーで失敗すると、プロキシを
+// github.com/Autumn-27/norma v0.4.4 の tool/webfetch.go を写したものです（Copyright 2026 Autumn-27、
+// Apache License 2.0。全文は、このフォルダーの LICENSE-APACHE-2.0）。artex で変えたのは 2 点です。
+//
+// 1 つ目。norma は、プロキシを通した取得が特定のエラーで失敗すると、プロキシを
 // 通さずに取り直します。取り直しは記録プロキシの判定（許可ルール、所有の確認、サーバー自身の側の
 // アドレス）を通らず、記録にも残りません（#177）。ここでは、その取り直しを外しています。
+//
+// 2 つ目。norma は、プロキシのアドレスを読めないと、プロキシなしとして直接つなぎます。ここでは、
+// 設定したアドレスを使えないときは取得せず、エラーを返します。
 //
 // 道具の名前、説明、引数、出力は、norma のものと同じに保ちます（エージェントが読むため）。
 // equivalence_test.go が、norma の道具と突き合わせて確かめます。norma を上げたときにこのテストが
@@ -144,7 +149,17 @@ func webFetchRunner(cfg Config) func(context.Context, json.RawMessage, *actool.T
 	// norma は、ここでプロキシを通さないクライアントも作り、取得に失敗すると取り直す。
 	// artex では作らない。プロキシを設定したら、通信はすべてそこを通す。
 	client := newFetchClient(cfg)
+	// プロキシを設定したのに使えないときは、直接つながずに断る（norma は、何も言わずに直接つなぐ）。
+	proxyErr := ""
+	if cfg.Proxy != "" {
+		if pu, err := url.Parse(cfg.Proxy); err != nil || pu.Host == "" {
+			proxyErr = "Error: WebFetch is set to use a proxy, but the proxy address is not usable; nothing was fetched"
+		}
+	}
 	return func(ctx context.Context, input json.RawMessage, _ *actool.ToolContext) (actool.Result, error) {
+		if proxyErr != "" {
+			return actool.Errorf(proxyErr), nil
+		}
 		var in struct {
 			URL     string `json:"url"`
 			Extract bool   `json:"extract"`

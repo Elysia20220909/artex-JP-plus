@@ -2,12 +2,17 @@ package webfetch
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
 	actool "github.com/Autumn-27/norma/tool"
@@ -24,9 +29,18 @@ const page = `<!doctype html><html><head><title>Shop</title><meta name="generato
 <form action="/login" method="post"><input type="hidden" name="csrf" value="t0k"><input name="user"><input type="password" name="pw"></form>
 <table><tr><th>a</th><th>b</th></tr><tr><td>1</td><td>2</td></tr></table></body></html>`
 
+// userAgents は、fixture に届いた要求の User-Agent を、届いた順に持つ。
+var userAgents struct {
+	sync.Mutex
+	seen []string
+}
+
 func fixture(t *testing.T) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		userAgents.Lock()
+		userAgents.seen = append(userAgents.seen, r.UserAgent())
+		userAgents.Unlock()
 		w.Header().Set("Server", "acme-httpd")
 		w.Header().Set("X-Powered-By", "Acme/1.2")
 		switch r.URL.Path {
@@ -95,6 +109,48 @@ func TestOutputIsByteIdenticalToNormas(t *testing.T) {
 	} {
 		if got, want := call(t, ours, input), call(t, theirs, input); got != want {
 			t.Errorf("%s: output differs from norma's\n ours: %.300s\nnorma: %.300s", name, got, want)
+		}
+	}
+}
+
+// 対象に名乗る User-Agent も、norma と同じ。配布している検知ルールが、この値を見ている。
+func TestUserAgentIsTheSameAsNormas(t *testing.T) {
+	srv := fixture(t)
+	userAgents.Lock()
+	userAgents.seen = nil
+	userAgents.Unlock()
+	input := `{"url":"` + srv.URL + `/api"}`
+	call(t, New(Config{}), input)
+	call(t, actool.NewWebFetch(actool.WebFetchConfig{}), input)
+
+	userAgents.Lock()
+	defer userAgents.Unlock()
+	if len(userAgents.seen) != 2 || userAgents.seen[0] == "" || userAgents.seen[0] != userAgents.seen[1] {
+		t.Fatalf("User-Agent: ours and norma's = %q", userAgents.seen)
+	}
+}
+
+// 写した元のファイルが変わったら、落とす。上の突き合わせは、用意した入力でしか比べないので、
+// norma を上げたときに、比べていない所の変更を見落とす。落ちたら、norma の差分を webfetch.go に
+// 取り込み（取り直しは入れない）、下の値を新しくする。
+func TestNormaSourceIsTheVersionThisWasCopiedFrom(t *testing.T) {
+	fn := runtime.FuncForPC(reflect.ValueOf(actool.NewWebFetch).Pointer())
+	if fn == nil {
+		t.Skip("cannot locate norma's source")
+	}
+	src, _ := fn.FileLine(fn.Entry())
+	want := map[string]string{
+		"webfetch.go": "6fd787bae9636da90e212f91e14619dc9b3eb2260fecf8b221c422c75e7cd1fb",
+		"helpers.go":  "e600c5f3ad1b95cf035501164887c9df6e69cbc77b45857968d67d7425ae2fda",
+	}
+	for name, sum := range want {
+		b, err := os.ReadFile(filepath.Join(filepath.Dir(src), name))
+		if err != nil {
+			t.Skipf("norma's source is not readable here (%v); the check runs where the module cache is", err)
+		}
+		got := sha256.Sum256(b)
+		if hex.EncodeToString(got[:]) != sum {
+			t.Errorf("norma's tool/%s changed since v0.4.4: re-diff it against webfetch/webfetch.go, then update this hash", name)
 		}
 	}
 }
