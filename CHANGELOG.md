@@ -9,6 +9,13 @@
 
 ## [Unreleased]
 
+### WebFetch が、記録プロキシを通さずに対象へつなぎ直さないようにする（#177）
+
+- **エージェントの WebFetch が、記録プロキシに断られたり、通信が切れたりしたあと、プロキシを通さずに対象へ直接つなぎ直す問題を直しました。** つなぎ直しは、許可ルールと所有の確認を通らず、記録にも残りませんでした。URL に `eof` などの語を含めるだけで、断られた対象にも届きました。
+- 原因は、依存ライブラリ norma の WebFetch の取り直しです。取り直しを外す設定が norma にないので、WebFetch の道具を artex の側で持ち、取り直しを外しました（`webfetch` パッケージ。norma v0.4.4 の写しです）。道具の名前、説明、引数、出力は、norma のものと同じです。
+- プロキシのアドレスを設定したのに使えないときは、直接つながずにエラーを返します（norma は、何も言わずに直接つなぎます）。
+- プロキシを通した取得が失敗したときは、そのエラーがそのままエージェントに返ります。プロキシを設定していない構成の WebFetch は変わりません。
+
 ### トラフィックの読み出し・削除・復旧で、画面のエラー文言を日本語にする（#14）
 
 - **画面とエージェントの両方に返るトラフィックのエラー 7 個（`traffic/evidence.go` の証跡の読み出し、`traffic/traffic.go` の `Get`・`blobPath`）を `locale.AgentError` / `locale.AgentErrorf` に切り替えました。** エージェントの道具（`traffic_get`・`traffic_blob`・`bind_finding_traffic`・`report_finding`）が読む `Error()` は原文のまま 1 バイトも変えず、HTTP の応答（`/api/traffic/exchange`・`/api/traffic/blob`・証跡の API）だけが `locale.Display` で日本語を返します。
