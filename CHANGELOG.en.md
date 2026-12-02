@@ -8,6 +8,13 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Show Japanese UI errors for traffic reads, deletion and recovery (#14)
+
+- **The seven dual-audience traffic errors (evidence reads in `traffic/evidence.go`, `Get` and `blobPath` in `traffic/traffic.go`) now use `locale.AgentError` / `locale.AgentErrorf`.** What agent tools (`traffic_get`, `traffic_blob`, `bind_finding_traffic`, `report_finding`) read from `Error()` stays byte-identical, while HTTP responses (`/api/traffic/exchange`, `/api/traffic/blob`, the evidence API) show Japanese through `locale.Display`.
+- **Twenty-three error messages that reach only the UI or logs (traffic deletion, staging, recovery and compaction) are now Japanese directly.** They appear in delete API responses, archive failure records and the startup recovery log, and are never called from agent tools.
+- **The binary body placeholder for evidence previews is Japanese in the UI only.** The value returned to the agent tool (`get_finding_traffic`) keeps the original text (`[二进制正文，%d 字节；请下载查看]`); the HTTP handlers swap in the display text just before responding. The original text is now in the inventory (`locale/testdata/agent_text.golden`).
+- Remaining: agent-only strings stay in the original language as planned. Log-only strings outside the inventory (`log.Printf` in `traffic/*`, the startup recovery callback in `server/manager.go`) are also unchanged here.
+
 ### Quarantine reason distinctions and server-side limits while quarantined (RFC 0005, #146)
 
 - **Task quarantine now distinguishes a forbidden call, repeated denials, and unreadable records.** The operator sees Tor reasons in Japanese. The server refuses execution while quarantined and prevents archives from losing a quarantine.
@@ -21,7 +28,7 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - **Dual-audience errors that reach both the UI and agents in scope parsing (`db/company_scope.go`, `db/companies.go`, `db/task_scope.go`), the asset DSL (`db/asset_dsl.go`), constraint kind validation (`db/constraints.go`), and evidence snapshot/body verification (`db/finding_traffic.go`, `evidence/store.go`) now use `locale.AgentError` / `locale.AgentErrorf`.** What agents read from `Error()` stays byte-identical in the original Chinese, while HTTP responses and archive failure records (`server/assets.go`, `server/server.go`, `server/task_assets.go`, `server/constraints_api.go`, `db/task_archives.go`) show Japanese through `locale.Display(err)`.
 - Per-line company scope validation errors (`parseScopeInputs`) stay typed error values across the DB/server boundary so the agent `add_company_scope` (`AddScope`) tool keeps the original text while the UI `scope_errors` / `errors` fields show Japanese. `.onion` rejections and scope length/invalid-rule validation errors (`ErrOnionScope`, `CompanyScopeValidationError`) on the same path are split in the same way.
 - **Four error messages that reach only the UI or logs, never agents, are now Japanese directly:** task asset scope registration (`db/task_assets.go`, 2 messages, with inner scope errors formatted via `locale.Display`), archived evidence snapshot hash verification (`evidence/store.go` `WithInstalledSnapshots`), and intent state transition conflicts (`server/engine.go` `transitionIntentState`).
-- Remaining: `traffic/*` errors (7 dual-audience and 23 UI/log-only) are deferred to a follow-up PR, and the binary body placeholder (`[二进制正文，%d 字节；请下载查看]`) requires a separate non-error split. The 35 agent-only strings stay in the original language as planned.
+- The `traffic/*` errors (7 dual-audience and 23 UI/log-only) and the binary body placeholder are handled in the entry above. The 35 agent-only strings stay in the original language as planned.
 
 ### Per-channel mute, send-history badges, and default Webhook `event` key for containment notices (RFC 0005)
 

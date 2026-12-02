@@ -1,0 +1,179 @@
+package server
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/evidence"
+	"github.com/Autumn-27/artex/traffic"
+)
+
+func openTestTraffic(t *testing.T) *traffic.Traffic {
+	t.Helper()
+	tr, err := traffic.Open(filepath.Join(t.TempDir(), "traffic"), "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { tr.Close() })
+	return tr
+}
+
+func insertTestExchange(t *testing.T, tr *traffic.Traffic, id, host string) {
+	t.Helper()
+	if _, err := tr.DB().Exec(`INSERT INTO exchanges(id,ts,host,method,url_template,url,status,content_type,req_len,resp_len,path)
+VALUES(?,?,?,?,?,?,?,?,?,?,?)`, id, 1, host, "GET", "/", "http://"+host+"/", 200, "text/html", 0, 0, ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// トラフィックの本文と blob の読み出しのエラーは、エージェントの道具（traffic_get・traffic_blob）にも
+// 返る。HTTP の応答（/api/traffic/exchange・/api/traffic/blob）は画面に日本語を出し、同じエラーの
+// Error()（道具の結果）は原文のまま変えない。PostgreSQL は使わない。
+func TestTrafficReadHTTPErrorsShowJapaneseWhileAgentTextStays(t *testing.T) {
+	tr := openTestTraffic(t)
+	insertTestExchange(t, tr, "1-0001", "nobody.example.com")
+	s := &Server{m: &Manager{traffic: tr}}
+	absent := strings.Repeat("ab", 32)
+
+	_, _, getErr := tr.Get("1-0001")
+	_, _, invalidErr := tr.Blob("not-a-hash")
+	_, _, absentErr := tr.Blob(absent)
+	for _, c := range []struct {
+		label   string
+		handler func(http.ResponseWriter, *http.Request)
+		target  string
+		err     error
+		agent   string
+	}{
+		{"exchange_without_body", s.getTrafficExchange, "/api/traffic/exchange?id=1-0001", getErr, "exchange 1-0001 无正文记录"},
+		{"blob_hash_invalid", s.getTrafficBlob, "/api/traffic/blob?hash=not-a-hash", invalidErr, "非法的 blob hash"},
+		{"blob_absent", s.getTrafficBlob, "/api/traffic/blob?hash=" + absent, absentErr, "blob " + absent + " 不存在"},
+	} {
+		if c.err == nil {
+			t.Fatalf("%s: エラーを期待しましたが nil でした", c.label)
+		}
+		if got := c.err.Error(); got != c.agent {
+			t.Errorf("%s: Error() = %q, エージェント向けの原文 %q から変わっています", c.label, got, c.agent)
+		}
+		rec := httptest.NewRecorder()
+		c.handler(rec, httptest.NewRequest(http.MethodGet, c.target, nil))
+		assertHTTPJapaneseError(t, c.label, rec, http.StatusNotFound)
+	}
+}
+
+// 証跡として読み出すときのトラフィック側のエラーも、evidenceError（HTTP の応答）では日本語になる。
+func TestEvidenceErrorShowsJapaneseForTrafficReadErrors(t *testing.T) {
+	consume := func(traffic.EvidenceExchange) error { return nil }
+	var missing *traffic.Traffic
+	unavailable := missing.ReadEvidence(context.Background(), nil, consume)
+	notRecorded := openTestTraffic(t).ReadEvidence(context.Background(), []string{"no-such-id"}, consume)
+	for _, c := range []struct {
+		label string
+		err   error
+		agent string
+	}{
+		{"store_unavailable", unavailable, "流量录制存储不可用"},
+		{"traffic_not_recorded", notRecorded, "流量 no-such-id: sql: no rows in result set"},
+	} {
+		if c.err == nil {
+			t.Fatalf("%s: エラーを期待しましたが nil でした", c.label)
+		}
+		if got := c.err.Error(); got != c.agent {
+			t.Errorf("%s: Error() = %q, エージェント向けの原文 %q から変わっています", c.label, got, c.agent)
+		}
+		rec := httptest.NewRecorder()
+		evidenceError(rec, c.err)
+		assertHTTPJapaneseError(t, c.label, rec, http.StatusUnprocessableEntity)
+	}
+}
+
+// トラフィックの削除 API の失敗は、画面にだけ出る。日本語で返す。
+func TestTrafficDeleteHTTPErrorsAreJapanese(t *testing.T) {
+	tr := openTestTraffic(t)
+	insertTestExchange(t, tr, "1-0001", "a.example.com")
+	if _, err := tr.DB().Exec(`CREATE TRIGGER fail_index BEFORE DELETE ON exchanges
+BEGIN SELECT RAISE(ABORT, 'forced delete failure'); END`); err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{m: &Manager{traffic: tr}}
+	for _, c := range []struct {
+		label   string
+		handler func(http.ResponseWriter, *http.Request)
+		req     *http.Request
+	}{
+		{"delete_by_host", s.deleteTraffic, httptest.NewRequest(http.MethodDelete, "/api/traffic?host=example", nil)},
+		{"delete_hosts", s.deleteTrafficHosts, httptest.NewRequest(http.MethodDelete, "/api/traffic/hosts", strings.NewReader(`{"hosts":["a.example.com"]}`))},
+		{"delete_all", s.deleteAllTraffic, httptest.NewRequest(http.MethodDelete, "/api/traffic/all", nil)},
+	} {
+		rec := httptest.NewRecorder()
+		c.handler(rec, c.req)
+		msg := assertHTTPJapaneseError(t, c.label, rec, http.StatusInternalServerError)
+		// SQLite の文言を除いた、こちらで付けた部分が日本語であること。
+		own, _, _ := strings.Cut(msg, ": ")
+		assertJapaneseError(t, c.label, own)
+		if !containsKana(own) {
+			t.Errorf("%s: 画面の文言にかながありません: %q", c.label, own)
+		}
+	}
+}
+
+// バイナリ本文のプレースホルダは、エラーではなく JSON の本文として、画面とエージェントの両方に届く。
+// readEvidencePreview が返す値（get_finding_traffic の道具の結果になる）は原文のまま変えず、
+// HTTP の応答に載せる前の displayEvidencePreview だけが日本語に差し替える。DB は使わない。
+func TestEvidenceBinaryPlaceholderSplitsAgentAndDisplayText(t *testing.T) {
+	dir := t.TempDir()
+	store := &evidence.Store{Dir: dir}
+	writeBody := func(body []byte) db.TrafficEvidenceSnapshot {
+		sum := sha256.Sum256(body)
+		hash := hex.EncodeToString(sum[:])
+		path := filepath.Join(dir, "blobs", hash[:2], hash+".bin")
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return db.TrafficEvidenceSnapshot{RespHash: hash, RespLen: int64(len(body))}
+	}
+
+	binary := []byte{0x89, 'P', 'N', 'G', 0x00, 0x01, 0x02}
+	agent, err := readEvidencePreview(store, writeBody(binary), "response", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !agent.Binary {
+		t.Fatal("NUL を含む本文は、バイナリと判定されるはずです")
+	}
+	if want := fmt.Sprintf("[二进制正文，%d 字节；请下载查看]", len(binary)); agent.Content != want {
+		t.Fatalf("エージェントに返る Content = %q, 原文 %q から変わっています", agent.Content, want)
+	}
+	shown := displayEvidencePreview(agent)
+	assertJapaneseError(t, "binary_placeholder", shown.Content)
+	if !containsKana(shown.Content) {
+		t.Errorf("画面の文言にかながありません: %q", shown.Content)
+	}
+	if !strings.Contains(shown.Content, fmt.Sprint(len(binary))) {
+		t.Errorf("画面の文言にバイト数（%d）がありません: %q", len(binary), shown.Content)
+	}
+	shown.Content = agent.Content
+	if shown != agent {
+		t.Errorf("Content 以外が変わっています: %+v, want %+v", shown, agent)
+	}
+
+	text, err := readEvidencePreview(store, writeBody([]byte("plain 本文")), "response", 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := displayEvidencePreview(text); got != text {
+		t.Errorf("テキストの本文は変えません: %+v, want %+v", got, text)
+	}
+}
