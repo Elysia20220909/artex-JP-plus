@@ -150,7 +150,7 @@ func (s *Server) admitTaskWhen(t *Task, mode string, requirePaused bool) (queued
 	}
 	defer s.engine.decInflight(t.ID)
 	if _, quarantined := t.QuarantineReason(); quarantined {
-		return false, errors.New(errTaskQuarantined)
+		return false, quarantineRefusal(t)
 	}
 	lifecycle := t.lifecycleSnapshot()
 	if requirePaused {
@@ -348,6 +348,9 @@ func (s *Server) reconcileConcurrency() {
 		// Keep FIFO order, but do not consume a concurrency slot for a task
 		// whose explicit chain/global provider is unavailable. It will be retried
 		// after the user configures or resets its LLM chain.
+		if _, quarantined := task.QuarantineReason(); quarantined {
+			continue
+		}
 		if lifecycle.Paused || (enabled && !s.engine.ReadyFor(task)) {
 			continue
 		}

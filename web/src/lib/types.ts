@@ -22,6 +22,7 @@ export interface Task {
   paused?: boolean;
   quarantined?: boolean; // RFC 0005: stopped until a person releases it
   quarantine_reason?: string;
+  quarantine_cause?: "forbidden_call" | "repeated_denials" | "record_unreadable";
   quarantine_unsaved?: boolean; // the quarantine is not stored; a server restart lifts it
   queued?: boolean;
   active?: boolean;
@@ -964,6 +965,7 @@ export interface NotificationFilter {
   vulnclass_include?: string[]; // 空=全收；非空则要求漏洞类型命中任一关键词（大小写不敏感子串）
   vulnclass_exclude?: string[]; // 命中任一关键词即排除（排除优先于包含）
   on_status_change?: boolean; // 是否也接收漏洞处置状态变更事件
+  mute_containment?: boolean; // true=隔離・冷却の通知（task_quarantined / task_cooldown）だけを送らない（既定 false=送る）
 }
 
 // NotificationChannel 是一个渠道实例。config 的字段随 kind 而异，
@@ -1011,7 +1013,7 @@ export interface NotificationMeta {
 export interface NotificationDelivery {
   id: number;
   finding_id: string;
-  event_kind: string; // finding_created | finding_status_changed
+  event_kind: string; // finding_created | finding_status_changed | task_quarantined | task_cooldown
   channel_id: number;
   channel_name: string;
   channel_kind: string;

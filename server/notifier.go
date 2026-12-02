@@ -82,6 +82,7 @@ var (
 	errDeliveryChannelKindUnregistered = locale.T("登録されていないチャンネルの種類です: %q")
 	errDeliverySnapshotUnrenderable    = locale.T("イベントのスナップショットを解釈できず、この脆弱性をメッセージにできませんでした")
 	errDeliveryChannelLengthCapped     = locale.T("このメッセージがチャンネルの長さの上限に達したため、先頭の%d件だけ送信し、残りは次のバッチに回します")
+	errDeliveryTickBudgetReached       = locale.T("この回に送れる通知の数の上限に達したため、次の回に送ります")
 	errDeliveryNoDeliveredCount        = locale.T("チャンネルが送信件数を報告しませんでした(delivered=%d)")
 	errDeliveryRetryExhausted          = locale.T("%d回再試行しても失敗しました: %s")
 	errDeliverySnapshotEmpty           = locale.T("配信項目 #%d のイベントのスナップショットが空です")
@@ -249,6 +250,28 @@ func (n *Notifier) stepDigest(ctx context.Context, ch *db.NotificationChannel, a
 	channel, cfg, ok := n.adapt(ch)
 	if !ok {
 		_ = n.pg.FailDeliveries(ctx, deliveryIDs(deliveries), fmt.Sprintf(errDeliveryChannelKindUnregistered, ch.Kind))
+		return
+	}
+	// Task containment notices (RFC 0005) are not findings: each goes out as its own message
+	// instead of being counted under the batch's "new vulnerabilities" heading.
+	// They are sent in series under the same lease and rate limit as the batch, so one tick sends
+	// only as many as its budget allows; the rest go back to the queue for the next tick.
+	deliveries, notices := splitContainmentDeliveries(deliveries)
+	notices, later := n.containmentNoticeBudget(ch, notices, len(deliveries) > 0, time.Now())
+	if len(later) > 0 {
+		if err := n.pg.DeferDeliveries(ctx, deliveryIDs(later), errDeliveryTickBudgetReached); err != nil {
+			log.Printf("[notify] failed to requeue containment notices channel=%d ids=%v: %v", ch.ID, deliveryIDs(later), err)
+		}
+	}
+	for _, dl := range notices {
+		msg, err := n.renderSingle(ctx, dl, baseURL)
+		if err != nil {
+			_ = n.pg.FailDeliveries(ctx, []int64{dl.ID}, err.Error())
+			continue
+		}
+		n.send(ctx, channel, cfg, msg, []*db.NotificationDelivery{dl})
+	}
+	if len(deliveries) == 0 {
 		return
 	}
 	msg, included, err := n.renderBatch(ctx, deliveries, baseURL, int(window.Minutes()))
@@ -445,6 +468,9 @@ func (n *Notifier) renderBatch(ctx context.Context, deliveries []*db.Notificatio
 
 // itemFor 把事件快照渲染成待推送条目，顺带解析资产名与详情回链。
 func (n *Notifier) itemFor(ctx context.Context, snap notify.Snapshot, baseURL string) (notify.Item, error) {
+	if notify.IsContainmentEvent(snap.Kind) {
+		return containmentItem(snap, baseURL), nil
+	}
 	assets, err := n.pg.NotificationAssetNames(ctx, snap.AssetIDs)
 	if err != nil {
 		// 资产名解析失败不该阻止推送：读不到名字比收不到通知轻得多，

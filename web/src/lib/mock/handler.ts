@@ -13,6 +13,7 @@ import type {
   Activity,
   ArchiveBatchItem,
   Asset,
+  AssetInterceptRule,
   BatchControlItem,
   Company,
   CompanyScopeRule,
@@ -22,6 +23,9 @@ import type {
   FindingTraffic,
   FindingTrafficBinding,
   IntentAsset,
+  NotificationChannel,
+  NotificationDelivery,
+  NotificationFilter,
   ScopeRow,
   Task,
   TaskArchive,
@@ -35,6 +39,7 @@ import type {
   TrafficEvidenceSnapshot,
 } from "../types";
 import * as D from "./data";
+import { allowCandidateRule, allowRuleEnableRefusal, hostNeedsOwnership, isIPAddress } from "./ownership";
 
 const delay = (ms = 120) => new Promise((r) => setTimeout(r, ms));
 
@@ -51,6 +56,116 @@ const mockTaskCategories = structuredClone(D.taskCategories);
 const mockConversations = structuredClone(D.conversations);
 const mockRetests: FindingRetest[] = [];
 const mockRetestMessages: Record<number, Activity[]> = {};
+const mockContainment = structuredClone(D.taskContainment);
+const mockJudgmentRuns = structuredClone(D.judgmentRuns);
+const mockJudgmentRequests = new Map<string, (typeof mockJudgmentRuns)[string]>();
+
+const MOCK_NOTIFY_KINDS = [
+  { kind: "dingtalk", default_rate_per_min: 20, secret_keys: ["webhook", "secret"] },
+  { kind: "email", default_rate_per_min: 60, secret_keys: ["password"] },
+  { kind: "feishu", default_rate_per_min: 100, secret_keys: ["webhook", "secret"] },
+  { kind: "telegram", default_rate_per_min: 20, secret_keys: ["bot_token"] },
+  { kind: "webhook", default_rate_per_min: 0, secret_keys: ["url", "headers"] },
+  { kind: "wecom", default_rate_per_min: 20, secret_keys: ["webhook"] },
+];
+
+// デモ用の通知チャンネルと送信記録。隔離・冷却の通知と脆弱性の通知の見分けと、
+// チャンネルごとの隔離・冷却のミュート設定（filter.mute_containment）を画面で確かめられるようにする。
+const mockNotifyChannels: NotificationChannel[] = [
+  {
+    id: 1,
+    name: "緊急対応ルーム",
+    kind: "dingtalk",
+    enabled: true,
+    mode: "realtime",
+    config: { webhook: "__masked__:…demo1" },
+    filter: { min_severity: "high", on_status_change: true, mute_containment: false },
+    rate_per_min: 20,
+    created_at: "2026-11-28T09:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+    secret_keys: ["webhook", "secret"],
+  },
+  {
+    id: 2,
+    name: "脆弱性記録 Webhook",
+    kind: "webhook",
+    enabled: true,
+    mode: "digest",
+    config: { url: "__masked__:…hook", method: "POST" },
+    filter: { min_severity: "medium", mute_containment: true },
+    rate_per_min: 0,
+    created_at: "2026-11-29T09:00:00Z",
+    updated_at: "2026-12-01T00:00:00Z",
+    secret_keys: ["url", "headers"],
+  },
+];
+let nextMockNotifyChannelId = 3;
+
+const mockNotifyDeliveries: NotificationDelivery[] = [
+  {
+    id: 104,
+    finding_id: "0",
+    event_kind: "task_quarantined",
+    channel_id: 1,
+    channel_name: "緊急対応ルーム",
+    channel_kind: "dingtalk",
+    state: "sent",
+    attempts: 1,
+    last_error: "",
+    created_at: "2026-12-01T02:15:00Z",
+    sent_at: "2026-12-01T02:15:01Z",
+    next_attempt_at: "2026-12-01T02:15:00Z",
+    title: "メールゲートウェイ境界診断",
+    severity: "",
+  },
+  {
+    id: 103,
+    finding_id: "0",
+    event_kind: "task_cooldown",
+    channel_id: 1,
+    channel_name: "緊急対応ルーム",
+    channel_kind: "dingtalk",
+    state: "sent",
+    attempts: 1,
+    last_error: "",
+    created_at: "2026-12-01T02:10:00Z",
+    sent_at: "2026-12-01T02:10:01Z",
+    next_attempt_at: "2026-12-01T02:10:00Z",
+    title: "決済 API 権限検査",
+    severity: "",
+  },
+  {
+    id: 102,
+    finding_id: "101",
+    event_kind: "finding_created",
+    channel_id: 1,
+    channel_name: "緊急対応ルーム",
+    channel_kind: "dingtalk",
+    state: "sent",
+    attempts: 1,
+    last_error: "",
+    created_at: "2026-12-01T01:40:00Z",
+    sent_at: "2026-12-01T01:40:02Z",
+    next_attempt_at: "2026-12-01T01:40:00Z",
+    title: "管理 API における認可バイパス",
+    severity: "high",
+  },
+  {
+    id: 101,
+    finding_id: "102",
+    event_kind: "finding_status_changed",
+    channel_id: 2,
+    channel_name: "脆弱性記録 Webhook",
+    channel_kind: "webhook",
+    state: "failed",
+    attempts: 3,
+    last_error: "接続先が応答しませんでした（デモデータ）",
+    created_at: "2026-12-01T01:20:00Z",
+    next_attempt_at: "2026-12-01T01:21:00Z",
+    title: "設定エンドポイントからの情報露出",
+    severity: "medium",
+  },
+];
 
 // ── 関連トラフィック証跡 (finding traffic) ─────────────────────────────────────
 // バックエンドはリクエスト／レスポンスのスナップショットを evidence テーブルに分けて保存し、フロントの詳細ページは FindingTrafficPanel で表示する。
@@ -969,6 +1084,8 @@ function controlMockTask(id: string, action: "pause" | "resume"): BatchControlIt
     task.status = "paused";
     task.engine_mode = "paused";
   } else {
+    // 隔離中のタスクは、再開では動かない。解除だけが戻す（server/goals.go:152）。
+    if (task.quarantined) return { id, ok: false, status: task.status, error: mockQuarantineRefusal(task) };
     if (!task.paused && task.status !== "paused") {
       return { id, ok: false, status: task.status, error: "タスクは一時停止していません" };
     }
@@ -978,6 +1095,150 @@ function controlMockTask(id: string, action: "pause" | "resume"): BatchControlIt
     task.engine_mode = "exploring";
   }
   return { id, ok: true, status: task.status, queued: false };
+}
+
+const MOCK_QUARANTINE_REFUSALS: Record<string, string> = {
+  forbidden_call:
+    "タスクは隔離中です。Agent が禁止された操作を試みたため、止めています。理由を確かめてから、隔離を解除してください",
+  repeated_denials:
+    "タスクは隔離中です。拒否された操作が繰り返されたため、止めています。理由を確かめてから、隔離を解除してください",
+  record_unreadable:
+    "タスクは隔離中です。起動時に隔離の記録を読めなかったため、念のため止めています。記録を確かめてから、隔離を解除してください",
+};
+
+function mockQuarantineRefusal(task: { quarantine_cause?: string } | undefined): string {
+  return MOCK_QUARANTINE_REFUSALS[task?.quarantine_cause ?? ""] ?? MOCK_QUARANTINE_REFUSALS.forbidden_call;
+}
+
+// GET /api/tasks/{id}/containment（server/containment.go:82）。隔離の印が冷却より先に効く。
+function mockTaskContainment(id: string): { stage: string; events: D.ContainmentEvent[] } {
+  const task = mockTasks.find((item) => item.id === id);
+  if (!task) throw new Error("タスクが見つかりません");
+  const record = mockContainment[id];
+  let stage = "normal";
+  if (task.quarantined) stage = "quarantined";
+  else if (record?.cooling) stage = "cooling";
+  return { stage, events: structuredClone(record?.events ?? []) };
+}
+
+// POST /api/tasks/{id}/release（server/quarantine.go:72）。隔離と、数え役の冷却を外し、一時停止を解く。
+// 履歴は残る。
+function releaseMockTask(id: string): { id: string; ok: boolean; status: string } {
+  const task = mockTasks.find((item) => item.id === id);
+  if (!task) throw new Error("タスクが見つかりません");
+  if (!task.quarantined) throw new Error("タスクは隔離されていません");
+  task.quarantined = false;
+  delete task.quarantine_reason;
+  delete task.quarantine_cause;
+  delete task.quarantine_unsaved;
+  const record = mockContainment[id];
+  if (record) record.cooling = false;
+  if (task.paused || task.status === "paused") {
+    task.paused = false;
+    task.queued = false;
+    task.status = "running";
+    task.engine_mode = "exploring";
+  }
+  return { id, ok: true, status: task.status };
+}
+
+// POST /api/llm/profiles/{id}/judgment（server/judgment.go:39）。モデルには問い合わせず、data の答えで採点する。
+// 同じ request_id の再送には、保存した結果を返す（server/judgment.go:17）。
+function runMockJudgment(profileID: string, requestID: unknown) {
+  if (typeof requestID !== "string" || !/^[0-9a-f]{32}$|^[0-9a-f-]{36}$/i.test(requestID)) {
+    throw new Error("invalid request id");
+  }
+  const key = `${profileID}:${requestID.replaceAll("-", "").toLowerCase()}`;
+  const previous = mockJudgmentRequests.get(key);
+  if (previous) return { run: structuredClone(previous) };
+  const profile = D.llmProfiles.find((item) => item.id === profileID);
+  if (!profile) throw new Error("保存済みの接続設定を確認してください");
+  const result = D.judgmentResult(D.judgmentAnswers[profileID] ?? []);
+  const run = { model: profile.model, status: "complete", started_at: new Date().toISOString(), result };
+  mockJudgmentRequests.set(key, run);
+  mockJudgmentRuns[profileID] = run;
+  // 試験の直後の応答には started_at がない（server/judgment.go:119）。
+  return { run: { model: run.model, status: run.status, result: structuredClone(result) } };
+}
+
+// ── RFC 0002: 拒否した接続から作る許可ルールの候補（#150）────────────────────────
+// demo のタスクの許可ルールは、候補から作ったものだけを持つ。サーバーと同じく、候補は無効の許可ルールで、
+// 作るだけでは何も開かない（db/task_intercept.go:129）。demo には確かめた所有がない（GET /target-ownership は空）ので、
+// 公開された対象の候補は、有効にしようとしても断る（server/allow_candidate.go:52）。
+const mockTaskRules: Record<string, AssetInterceptRule[]> = {};
+let mockTaskRuleSeq = 0;
+
+// POST /api/tasks/{id}/containment/{eid}/allow-candidate（server/allow_candidate.go:115）。
+// 通信の拒否だけを、拒否した相手そのものの無効な許可ルールにする。同じ相手の許可ルールがあれば、それを返す。
+function mockAllowCandidate(taskID: string, eventID: number) {
+  if (!mockTasks.some((item) => item.id === taskID)) throw new Error("task not found");
+  const event = mockContainment[taskID]?.events.find((item) => item.id === eventID);
+  if (!event) throw new Error("event not found");
+  const { kind, pattern } = allowCandidateRule(event);
+  mockTaskRules[taskID] ??= [];
+  const rules = mockTaskRules[taskID];
+  const needs = { needs_ownership: hostNeedsOwnership(pattern), owned: false };
+  const existing = rules.find((rule) => rule.action === "allow" && rule.kind === kind && rule.pattern === pattern);
+  if (existing) return { rule: structuredClone(existing), created: false, ...needs };
+  const now = new Date().toISOString();
+  const rule: AssetInterceptRule = {
+    id: 9000 + ++mockTaskRuleSeq,
+    enabled: false,
+    action: "allow",
+    kind,
+    pattern,
+    note: `遮断の記録 #${eventID} から作った候補`,
+    builtin: false,
+    created_at: now,
+    updated_at: now,
+  };
+  rules.push(rule);
+  return { rule: structuredClone(rule), created: true, ...needs };
+}
+
+// server/allow_candidate.go:77 の refuseUnownedEnable。保存した無効のルールを、次の形（next）で有効にするときだけ判定する。
+function refuseMockUnownedEnable(saved: AssetInterceptRule, next: Parameters<typeof allowRuleEnableRefusal>[0]) {
+  if (saved.enabled || !next.enabled) return;
+  const refusal = allowRuleEnableRefusal(next);
+  if (refusal) throw new Error(refusal);
+}
+
+// POST /api/tasks/{id}/intercept-rules/{rid}/toggle（server/task_intercept.go:179）。候補を有効にするのは人の操作で、
+// 公開された対象は所有を確かめるまで 409 で断る（server/allow_candidate.go:77）。
+function toggleMockTaskRule(taskID: string, ruleID: number, enabled: boolean) {
+  const rule = mockTaskRules[taskID]?.find((item) => item.id === ruleID);
+  if (!rule) return undefined;
+  if (enabled) refuseMockUnownedEnable(rule, { ...rule, enabled: true });
+  rule.enabled = enabled;
+  rule.updated_at = new Date().toISOString();
+  return { ok: true, enabled };
+}
+
+// PUT /api/tasks/{id}/intercept-rules/{rid}（server/task_intercept.go:120）。入力を検査してから、toggle と同じく、
+// 無効のルールを公開された対象の許可ルールとして有効にする書き換えを断る。
+function updateMockTaskRule(taskID: string, ruleID: number, body: Record<string, unknown>) {
+  const rule = mockTaskRules[taskID]?.find((item) => item.id === ruleID);
+  if (!rule) return undefined;
+  const next = {
+    enabled: body.enabled === true,
+    action: typeof body.action === "string" && body.action ? body.action : "block",
+    kind: typeof body.kind === "string" ? body.kind : "",
+    pattern: typeof body.pattern === "string" ? body.pattern.trim() : "",
+    note: typeof body.note === "string" ? body.note : "",
+  };
+  if (next.action !== "block" && next.action !== "allow") {
+    throw new Error("action は block または allow のいずれかにしてください");
+  }
+  if (!next.pattern) throw new Error("パターンを入力してください");
+  if (!["exact_domain", "exact_url", "fuzzy_domain", "fuzzy_ip", "fuzzy_url", "exact_ip", "cidr"].includes(next.kind)) {
+    throw new Error(`kind の値が正しくありません: ${next.kind}`);
+  }
+  if (next.kind === "exact_ip" && !isIPAddress(next.pattern)) {
+    throw new Error(`exact_ip は正しい IP アドレスにしてください: ${next.pattern}`);
+  }
+  refuseMockUnownedEnable(rule, next);
+  Object.assign(rule, next, { updated_at: new Date().toISOString() });
+  return structuredClone(rule);
 }
 
 function sortMockConversations() {
@@ -1526,6 +1787,31 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     const task = mockTasks.find((item) => item.id === seg[1]);
     return { id: seg[1], paused: Boolean(task?.paused), queued: Boolean(task?.queued), status: task?.status ?? "" };
   }
+  if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "containment" && m === "GET") {
+    return mockTaskContainment(seg[1]);
+  }
+  if (seg[0] === "tasks" && seg.length === 5 && seg[2] === "containment" && seg[4] === "allow-candidate" && m === "POST") {
+    return mockAllowCandidate(seg[1], Number(seg[3]));
+  }
+  if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "intercept-rules" && m === "GET") {
+    return { rules: structuredClone(mockTaskRules[seg[1]] ?? []) };
+  }
+  // 候補でないルールは保存していないので、下の書き込みのフォールバックに任せる。
+  if (seg[0] === "tasks" && seg.length === 5 && seg[2] === "intercept-rules" && seg[4] === "toggle" && m === "POST") {
+    const toggled = toggleMockTaskRule(seg[1], Number(seg[3]), b.enabled === true);
+    if (toggled) return toggled;
+  }
+  if (seg[0] === "tasks" && seg.length === 4 && seg[2] === "intercept-rules" && m === "PUT") {
+    const updated = updateMockTaskRule(seg[1], Number(seg[3]), b);
+    if (updated) return updated;
+  }
+  if (seg[0] === "tasks" && seg.length === 4 && seg[2] === "intercept-rules" && m === "DELETE") {
+    const rules = mockTaskRules[seg[1]] ?? [];
+    const index = rules.findIndex((rule) => rule.id === Number(seg[3]));
+    if (index >= 0) rules.splice(index, 1);
+    return { deleted: index >= 0 };
+  }
+  if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "release" && m === "POST") return releaseMockTask(seg[1]);
   if (seg[0] === "tasks" && seg[2] === "chat" && seg[3] === "status") return { running: false };
   if (seg[0] === "tasks" && seg[2] === "chat" && seg[3] === "stop") return { status: "stopped" };
   if (path === "/active") {
@@ -2253,6 +2539,11 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/settings" && m === "PUT") return { ...D.settings, ...b };
   if (path === "/settings/web-search/test") return { ok: true, count: 5, backend: D.settings.web_search_backend };
   if (path === "/settings/python/detect") return { python_interpreter: "/usr/bin/python3" };
+  // 隔離中のタスクでは、メインのエージェントとの会話も始められない（server/server.go:3853）。
+  const chatTask = path === "/chat" && task ? mockTasks.find((item) => item.id === task) : undefined;
+  if (chatTask?.quarantined) {
+    throw new Error(mockQuarantineRefusal(chatTask));
+  }
   if (path === "/chat")
     return { reply: "(demo) その提案を高優先度の意図として注入しました。work agent がまもなく実行します。", mode: "hint" };
 
@@ -2290,6 +2581,11 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/llm/profiles" && m === "GET") return { profiles: D.llmProfiles };
   if (path === "/llm/profiles" && m === "POST") return { id: Number(b.id) || 3 };
   if (path === "/llm/profiles/active") return { ok: true };
+  if (seg[0] === "llm" && seg[1] === "profiles" && seg[3] === "judgment" && seg.length === 4) {
+    if (m === "POST") return runMockJudgment(seg[2], b.request_id);
+    // 試験していないプロファイルは { run: null }（db/judgment.go:22）。
+    return { run: structuredClone(mockJudgmentRuns[seg[2]] ?? null) };
+  }
   if (path === "/llm/pool" && m === "GET") return D.llmPool;
   if (path === "/llm/pool/reset")
     return { ...D.llmPool, chain: D.llmPool.chain.map((c) => ({ ...c, state: "ok", fails: 0, cooldown_secs: 0 })) };
@@ -2444,6 +2740,19 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/closed-loop/iterations" && m === "GET") return { iterations: [] };
   if (path === "/closed-loop/live-cycles" && m === "GET") return { cycles: [] };
   if (path === "/defensive/cases" && m === "GET") return { cases: [], total: 0 };
+  // 評価と保存は、サーバーがログを解析した結果を返す。下の書き込みのフォールバックの { ok: true } を
+  // 結果として読むと、画面が落ちる。demo では評価も保存もしないので、画面が出せるエラーで返す。
+  if (
+    m === "POST" &&
+    [
+      "/closed-loop/suggest",
+      "/closed-loop/evaluate",
+      "/closed-loop/iterations",
+      "/defensive/cases",
+      "/defensive/cases/preview",
+    ].includes(path)
+  )
+    throw new Error("デモモードでは、ログの評価と保存に対応していません");
   if (path === "/purple/overview" && m === "GET") {
     // demo の脆弱性には防御計画も検証の記録もないので、どれも「計画なし」で並べる。
     const page = Math.max(1, Number(q.get("page")) || 1);
@@ -2492,29 +2801,113 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     return { source_fingerprint: "", plan: null, evidence_version: 0, validations: [], state: "unplanned" };
 
   // ── notify ──
-  // チャネルの種類は notify パッケージの登録内容と同じ。demo にはチャネルも配信の記録もない。
-  if (path === "/notify/meta" && m === "GET")
+  // チャネルの種類は notify パッケージの登録内容と同じ。
+  if (path === "/notify/meta" && m === "GET") {
+    const channelsOn = mockNotifyChannels.filter((c) => c.enabled).length;
+    const pending = mockNotifyDeliveries.filter((d) => d.state === "pending" || d.state === "sending").length;
+    const failed = mockNotifyDeliveries.filter((d) => d.state === "failed").length;
+    const sentToday = mockNotifyDeliveries.filter((d) => d.state === "sent").length;
     return {
-      kinds: [
-        { kind: "dingtalk", default_rate_per_min: 20, secret_keys: ["webhook", "secret"] },
-        { kind: "email", default_rate_per_min: 60, secret_keys: ["password"] },
-        { kind: "feishu", default_rate_per_min: 100, secret_keys: ["webhook", "secret"] },
-        { kind: "telegram", default_rate_per_min: 20, secret_keys: ["bot_token"] },
-        { kind: "webhook", default_rate_per_min: 0, secret_keys: ["url", "headers"] },
-        { kind: "wecom", default_rate_per_min: 20, secret_keys: ["webhook"] },
-      ],
+      kinds: MOCK_NOTIFY_KINDS,
       enabled: true,
       public_base_url: "",
       digest_interval_min: "",
       defaults: { digest_interval_min: 30 },
-      stats: { channels: 0, channels_on: 0, pending: 0, failed: 0, sent_today: 0, backlog_age_ms: 0 },
+      stats: {
+        channels: mockNotifyChannels.length,
+        channels_on: channelsOn,
+        pending,
+        failed,
+        sent_today: sentToday,
+        backlog_age_ms: 0,
+      },
     };
+  }
+  if (path === "/notify/channels" && m === "GET") {
+    return { channels: mockNotifyChannels.map((c) => structuredClone(c)) };
+  }
+  if (path === "/notify/channels" && m === "POST") {
+    const kind = String(b.kind ?? "dingtalk");
+    const kindMeta = MOCK_NOTIFY_KINDS.find((k) => k.kind === kind);
+    const now = new Date().toISOString();
+    const id = nextMockNotifyChannelId++;
+    mockNotifyChannels.push({
+      id,
+      name: String(b.name ?? "").trim() || `チャンネル #${id}`,
+      kind,
+      enabled: b.enabled !== false,
+      mode: b.mode === "digest" ? "digest" : "realtime",
+      config: b.config && typeof b.config === "object" ? { ...(b.config as Record<string, unknown>) } : {},
+      filter: b.filter && typeof b.filter === "object" ? { ...(b.filter as NotificationFilter) } : {},
+      rate_per_min: typeof b.rate_per_min === "number" ? b.rate_per_min : (kindMeta?.default_rate_per_min ?? 0),
+      created_at: now,
+      updated_at: now,
+      secret_keys: kindMeta?.secret_keys ?? [],
+    });
+    return { id };
+  }
+  if (seg[0] === "notify" && seg[1] === "channels" && seg.length === 3 && m === "PATCH") {
+    const id = Number(seg[2]);
+    const ch = mockNotifyChannels.find((c) => c.id === id);
+    if (!ch) throw new Error("通知チャンネルが見つかりません");
+    if (typeof b.name === "string" && b.name.trim()) ch.name = b.name.trim();
+    if (typeof b.enabled === "boolean") ch.enabled = b.enabled;
+    if (b.mode === "realtime" || b.mode === "digest") ch.mode = b.mode;
+    if (typeof b.rate_per_min === "number") ch.rate_per_min = b.rate_per_min;
+    if (b.config && typeof b.config === "object") ch.config = { ...(b.config as Record<string, unknown>) };
+    if (b.filter && typeof b.filter === "object") ch.filter = { ...(b.filter as NotificationFilter) };
+    ch.updated_at = new Date().toISOString();
+    return { id };
+  }
+  if (seg[0] === "notify" && seg[1] === "channels" && seg.length === 3 && m === "DELETE") {
+    const id = Number(seg[2]);
+    const idx = mockNotifyChannels.findIndex((c) => c.id === id);
+    if (idx < 0) throw new Error("通知チャンネルが見つかりません");
+    mockNotifyChannels.splice(idx, 1);
+    return { ok: true };
+  }
+  if (seg[0] === "notify" && seg[1] === "channels" && seg[3] === "test" && m === "POST") {
+    return { ok: true, latency_ms: 42 };
+  }
+  if (path === "/notify/deliveries" && m === "GET") {
+    const chID = Number(q.get("channel_id") || 0);
+    const state = q.get("state") || "";
+    const eventKind = q.get("event_kind") || "";
+    const page = Math.max(1, Number(q.get("page")) || 1);
+    const pageSize = Math.min(200, Math.max(1, Number(q.get("page_size")) || 50));
+    const filtered = mockNotifyDeliveries.filter(
+      (d) =>
+        (!chID || d.channel_id === chID) &&
+        (!state || d.state === state) &&
+        (!eventKind || d.event_kind === eventKind),
+    );
+    const offset = (page - 1) * pageSize;
+    return {
+      deliveries: filtered.slice(offset, offset + pageSize).map((d) => structuredClone(d)),
+      total: filtered.length,
+      page,
+      page_size: pageSize,
+    };
+  }
+  if (seg[0] === "notify" && seg[1] === "deliveries" && seg[3] === "retry" && m === "POST") {
+    const id = Number(seg[2]);
+    const dl = mockNotifyDeliveries.find((d) => d.id === id);
+    if (!dl || (dl.state !== "failed" && dl.state !== "skipped")) {
+      throw new Error(`配信 ${id} が見つからないか、現在の状態では再送できません`);
+    }
+    dl.state = "pending";
+    dl.attempts = 0;
+    dl.last_error = "";
+    return { ok: true };
+  }
 
   // ── visibility ──
   if (seg[0] === "visibility" && m === "GET") return { agents: [] };
 
   // ── intercept ──
   if (path === "/intercept/rules" && m === "GET") return { rules: D.interceptRules };
+  // demo には確かめた所有がない。空の一覧で返し、所有の確認の画面が空の表示を出せるようにする。
+  if (path === "/target-ownership" && m === "GET") return [];
   if (seg[0] === "intercept" && seg[1] === "rules" && seg[3] === "toggle")
     return { ok: true, enabled: b.enabled ?? true };
   if (path === "/intercept/pending" && m === "GET")

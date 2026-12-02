@@ -5,6 +5,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	pgdb "github.com/Autumn-27/artex/db"
 )
 
 // RFC 0005, "障害時の振る舞いと復旧". These tests need no database.
@@ -22,7 +24,7 @@ func TestRestartQuarantinesEveryTaskWhenStoredQuarantinesUnreadable(t *testing.T
 	}
 	// A stored reason is kept even when the read reported an error with it.
 	kept := &Task{}
-	kept.restoreQuarantine(1, map[int64]string{1: "rm -rf"}, readErr)
+	kept.restoreQuarantine(1, map[int64]pgdb.TaskQuarantine{1: {Tool: "Bash", Reason: "rm -rf"}}, readErr)
 	if reason, _ := kept.QuarantineReason(); reason != "rm -rf" {
 		t.Errorf("stored reason replaced: %q", reason)
 	}
@@ -30,7 +32,7 @@ func TestRestartQuarantinesEveryTaskWhenStoredQuarantinesUnreadable(t *testing.T
 
 // When the quarantines are read, only the stored ones come back.
 func TestRestartRestoresOnlyStoredQuarantines(t *testing.T) {
-	stored := map[int64]string{1: "rm -rf"}
+	stored := map[int64]pgdb.TaskQuarantine{1: {Tool: "Bash", Reason: "rm -rf"}}
 	held, free := &Task{}, &Task{}
 	held.restoreQuarantine(1, stored, nil)
 	free.restoreQuarantine(2, stored, nil)
@@ -45,8 +47,7 @@ func TestRestartRestoresOnlyStoredQuarantines(t *testing.T) {
 // A quarantine that could not be stored is lost at restart, so the task state says so.
 func TestUnsavedQuarantineIsShownInTaskState(t *testing.T) {
 	task := &Task{ID: "7"}
-	reason := "rm -rf"
-	task.quarantined.Store(&reason)
+	task.quarantined.Store(newTaskQuarantine("Bash", "rm -rf"))
 	if dto := taskDTO(task, "paused"); dto.QuarantineUnsaved {
 		t.Fatal("a stored quarantine is reported as unsaved")
 	}

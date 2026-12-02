@@ -80,7 +80,7 @@ func markdownTitle(m Message) string {
 		return locale.T("脆弱性の通知")
 	}
 	it := m.Items[0]
-	return fmt.Sprintf("[%s] %s", SeverityLabel(it.Severity), OneLine(it.Title(), 0))
+	return fmt.Sprintf("[%s] %s", it.Label(), OneLine(it.Title(), 0))
 }
 
 // markdownBody 渲染消息正文，返回正文与**实际写入的条目数**。
@@ -167,7 +167,7 @@ func markdownBatchIntro(m Message, items []Item, total int) string {
 // 单行化 + 转义。回链是管理员配置的 public_base_url 拼出来的，不是不可信内容，
 // 且必须是可点的链接，所以原样输出。
 func writeItem(b *strings.Builder, it Item, prefix string, single bool) {
-	line := fmt.Sprintf("%s**%s · %s**", prefix, SeverityLabel(it.Severity), markdownText(it.Title(), 0))
+	line := fmt.Sprintf("%s**%s · %s**", prefix, it.Label(), markdownText(it.Title(), 0))
 	if !single {
 		// 汇总模式：单行呈现，资产与摘要压缩后跟在后面。
 		var extras []string

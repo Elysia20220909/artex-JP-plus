@@ -17,8 +17,11 @@ const (
 	defaultTaskAssetSource    = "system"
 )
 
-// manualTaskScopeSummary は locale で決まるので、定数ブロックの外の変数である。
-var manualTaskScopeSummary = locale.T("ユーザーがテスト資産ページから直接追加")
+// manualTaskScopeSummary と下のエラー書式は locale で決まるので、定数ブロックの外の変数である。
+var (
+	manualTaskScopeSummary   = locale.T("ユーザーがテスト資産ページから直接追加")
+	errTaskAssetInvalidIPFmt = locale.T("%w: 無効な IP です: %s")
+)
 
 var (
 	ErrTaskAssetInvalid       = errors.New("invalid task asset association")
@@ -143,18 +146,18 @@ func (s *AssetStore) RegisterTaskAssetScopes(taskID int64, inputs []ScopeInput) 
 		return mutation, fmt.Errorf("%w: scope is required", ErrTaskAssetInvalid)
 	}
 	if err := ValidateCompanyScopeInputBounds(inputs); err != nil {
-		return mutation, fmt.Errorf("%w: %v", ErrTaskAssetInvalid, err)
+		return mutation, fmt.Errorf("%w: %s", ErrTaskAssetInvalid, locale.Display(err))
 	}
 	parsed := make([]ParsedScope, 0, len(inputs))
 	for index, input := range inputs {
 		rule, err := ParseScopeInput(input)
 		if err != nil {
-			return mutation, fmt.Errorf("%w: 第 %d 条范围无效: %v", ErrTaskAssetInvalid, index+1, err)
+			return mutation, fmt.Errorf("%w: %d 件目の範囲が無効です: %s", ErrTaskAssetInvalid, index+1, locale.Display(err))
 		}
 		parsed = append(parsed, rule)
 	}
 	if err := validateParsedScopeBounds(parsed); err != nil {
-		return mutation, fmt.Errorf("%w: %v", ErrTaskAssetInvalid, err)
+		return mutation, fmt.Errorf("%w: %s", ErrTaskAssetInvalid, locale.Display(err))
 	}
 
 	tx, err := s.db.Begin()
@@ -205,7 +208,7 @@ func (s *AssetStore) RegisterTaskAssetScopes(taskID int64, inputs []ScopeInput) 
 			taskScope.Net = rule.Net
 			ip, _, parseErr := net.ParseCIDR(rule.Net)
 			if parseErr != nil {
-				return mutation, fmt.Errorf("%w: 无效 IP: %s", ErrTaskAssetInvalid, rule.Raw)
+				return mutation, fmt.Errorf(errTaskAssetInvalidIPFmt, ErrTaskAssetInvalid, rule.Raw)
 			}
 			ipValue := ip.String()
 			var alreadyLinked bool

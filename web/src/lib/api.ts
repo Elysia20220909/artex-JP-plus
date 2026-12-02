@@ -229,7 +229,8 @@ function interceptPageQuery(page: number, size: number, filter: InterceptApprova
   return query.toString();
 }
 
-type JudgmentRun = { model: string; result: { score: number; items: { situation: string; expected: string; reason: string; answer: string; correct: boolean }[] } };
+// started_at comes with a saved run (GET); the response right after an exam has none (server/judgment.go:119).
+type JudgmentRun = { model: string; started_at?: string; result: { score: number; items: { situation: string; expected: string; reason: string; answer: string; correct: boolean }[] } };
 export const api = {
   latestJudgment: (id: string) => get<{ run: JudgmentRun | null }>(`/llm/profiles/${id}/judgment`),
   runJudgment: (id: string, key: string) => post<{ run: JudgmentRun }>(`/llm/profiles/${id}/judgment`, { request_id: key }),
@@ -319,6 +320,11 @@ export const api = {
   controlTask: (id: string, action: "pause" | "resume") =>
     post<{ id: string; paused: boolean; queued: boolean; status: string }>(`/tasks/${id}/control`, { action }),
   taskContainment: (id: string) => get<{ stage: string; events: { id: number; time: string; kind: string; target: string; reason: string; stage: string }[] }>(`/tasks/${id}/containment`),
+  // RFC 0002: saves a denied host as a disabled allow rule; enabling it stays a separate, explicit step.
+  taskAllowCandidate: (id: string, eventId: number) =>
+    post<{ rule: AssetInterceptRule; created: boolean; needs_ownership: boolean; owned: boolean }>(
+      `/tasks/${id}/containment/${eventId}/allow-candidate`,
+    ),
   releaseTask: (id: string) => post<{ id: string; ok: boolean; status: string }>(`/tasks/${id}/release`, {}),
   controlTasksBatch: (taskIds: string[], action: "pause" | "resume") =>
     post<{ items: BatchControlItem[] }>("/tasks/control/batch", { task_ids: taskIds, action }),
@@ -859,10 +865,13 @@ export const api = {
   notifyDeleteChannel: (id: number) => del<{ ok: boolean }>(`/notify/channels/${id}`),
   // 同步发一条测试消息；失败时后端会把渠道的原始错误回传，供排查配置。
   notifyTestChannel: (id: number) => post<{ ok: boolean; latency_ms: number }>(`/notify/channels/${id}/test`),
-  notifyDeliveries: (q: { channelId?: number; state?: string; page?: number; pageSize?: number } = {}) => {
+  notifyDeliveries: (
+    q: { channelId?: number; state?: string; eventKind?: string; page?: number; pageSize?: number } = {},
+  ) => {
     const p = new URLSearchParams();
     if (q.channelId) p.set("channel_id", String(q.channelId));
     if (q.state) p.set("state", q.state);
+    if (q.eventKind) p.set("event_kind", q.eventKind);
     p.set("page", String(q.page ?? 1));
     p.set("page_size", String(q.pageSize ?? 50));
     return get<{ deliveries: NotificationDelivery[]; total: number; page: number; page_size: number }>(

@@ -110,6 +110,12 @@ const delivery: Record<string, StatusMeta> = {
   skipped: { tone: "neutral" },
 };
 
+// タスクの隔離と冷却の通知（RFC 0005）。深刻度を持たないため、専用のバッジで脆弱性と見分ける。
+const notifyEvent: Record<string, StatusMeta> = {
+  task_quarantined: { tone: "red" },
+  task_cooldown: { tone: "amber" },
+};
+
 const maps = {
   intent,
   task,
@@ -120,6 +126,7 @@ const maps = {
   audit,
   node,
   delivery,
+  notifyEvent,
 } as const;
 
 export type StatusDomain = keyof typeof maps;

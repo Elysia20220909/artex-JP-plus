@@ -43,12 +43,18 @@ test("cross-origin reconnect uses a fresh header and the last event ID", { timeo
     snapshots.push(event.data);
     token = "second-fixture";
   });
-  await new Promise((resolve) => {
+  // eventsource 5 は Node で再接続の待ちタイマーを unref() する。fetch をモックしたこのテストでは、
+  // 再接続を待つ間にイベントループを生かすものがほかになく、Node 22 のテストランナーは
+  // 再接続より先にテストを打ち切る。参照を持つ見張りのタイマーでループを生かし、
+  // 再接続が来なければ、打ち切りではなく失敗として報告する。
+  let watchdog;
+  await new Promise((resolve, reject) => {
+    watchdog = setTimeout(() => reject(new Error("the stream did not reconnect")), 2500);
     source.addEventListener("cleared", () => {
       source.close();
       resolve();
     });
-  });
+  }).finally(() => clearTimeout(watchdog));
   assert.deepEqual(snapshots, ["first", "second"]);
   assert.equal(fetch.mock.callCount(), 2);
   const [initial, resumed] = fetch.mock.calls.map(({ arguments: args }) => {

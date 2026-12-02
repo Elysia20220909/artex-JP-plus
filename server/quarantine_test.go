@@ -35,6 +35,9 @@ func quarantineFixture(t *testing.T) (m *Manager, s *Server, bad, other *Task) {
 		_, _ = m.DeleteTask(bad.ID, DeleteTaskOptions{})
 		_, _ = m.DeleteTask(other.ID, DeleteTaskOptions{})
 	})
+	// Containment notices go to a local recorder, not to the shared notification queue
+	// (TestQuarantineNoticeIsStoredInNotificationQueue covers the queue).
+	m.notices = &recordingNotices{}
 	s = newAdmissionTestServer(m, nil)
 	m.SetOnForbidden(s.quarantineTask)
 	return m, s, bad, other
