@@ -3394,7 +3394,8 @@ func (s *Server) getTrafficExchange(w http.ResponseWriter, r *http.Request) {
 	}
 	req, resp, err := tr.Get(id)
 	if err != nil {
-		writeErr(w, 404, err.Error())
+		// 本文の読み出しのエラーは、エージェントの道具（traffic_get）にも返る。画面には表示用の日本語を出す。
+		writeErr(w, 404, locale.Display(err))
 		return
 	}
 	writeJSON(w, 200, map[string]any{"req": req, "resp": resp})
@@ -3417,7 +3418,8 @@ func (s *Server) getTrafficBlob(w http.ResponseWriter, r *http.Request) {
 	}
 	f, size, err := tr.Blob(hash)
 	if err != nil {
-		writeErr(w, 404, err.Error())
+		// blob のエラーは、エージェントの道具（traffic_blob）にも返る。画面には表示用の日本語を出す。
+		writeErr(w, 404, locale.Display(err))
 		return
 	}
 	defer f.Close()

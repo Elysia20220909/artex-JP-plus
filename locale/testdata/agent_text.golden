@@ -80,6 +80,7 @@ server/engine.go	agent	"意图 %d 当前没有运行中的 work（可能已结�
 server/engine.go	agent	"意图 %d 当前没有运行中的 work（可能已结束或未被领取）"
 server/finding_traffic.go	both	"offset / length 不能为负数"
 server/finding_traffic.go	both	"offset 超出正文长度"
+server/finding_traffic.go	both	"[二进制正文，%d 字节；请下载查看]"
 server/finding_workflow.go	agent	"finding_id 必须为独立漏洞记录 ID；不是探索节点 ID"
 server/finding_workflow.go	agent	"%w：finding_id=%d。证据工具使用独立漏洞记录 ID，请从 list_task_findings / get_task_node_detail 的 finding_id 字段读取；不要传 id / finding_node_id"
 server/finding_workflow.go	agent	"任务不存在"

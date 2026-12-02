@@ -9,6 +9,14 @@
 
 ## [Unreleased]
 
+### トラフィックの読み出し・削除・復旧で、画面のエラー文言を日本語にする（#14）
+
+- **画面とエージェントの両方に返るトラフィックのエラー 7 個（`traffic/evidence.go` の証跡の読み出し、`traffic/traffic.go` の `Get`・`blobPath`）を `locale.AgentError` / `locale.AgentErrorf` に切り替えました。** エージェントの道具（`traffic_get`・`traffic_blob`・`bind_finding_traffic`・`report_finding`）が読む `Error()` は原文のまま 1 バイトも変えず、HTTP の応答（`/api/traffic/exchange`・`/api/traffic/blob`・証跡の API）だけが `locale.Display` で日本語を返します。
+- **画面とログにだけ出る 23 個のエラー文言（トラフィックの削除・退避・復旧・圧縮）を、直接日本語にしました。** 出る場所は、トラフィックの削除 API の応答、タスクの削除の応答（失敗時のエラーと、削除後の後始末に失敗したときの `cleanup_warning`）、アーカイブの失敗の記録と警告、起動時の復旧のログ、サーバーのログです。圧縮と領域の回収の 5 個は、サーバーのログにだけ出ます。エージェントの道具からは呼ばれず、そのことをテスト（`traffic/agentreach_test.go`）が見張ります。
+- 同じログの行や起動時のメッセージの中で言語が混ざらないよう、圧縮と回収のエラーを包むログ 2 行（`traffic/traffic.go`）と、起動時の復旧のコールバックのエラー 1 個（`server/manager.go`）も日本語にしました。
+- **証跡のバイナリ本文のプレースホルダを、画面だけ日本語にしました。** エージェントの道具（`get_finding_traffic`）に返る値は原文（`[二进制正文，%d 字节；请下载查看]`）のまま保ち、HTTP の応答に載せる直前で表示用の文言に差し替えます。原文は目録（`locale/testdata/agent_text.golden`）に加えました。
+- 残り：エージェント専用の文言は、方針どおり原文のままです。目録の対象外のログの文言（`traffic/*` のほかの `log.Printf`）も、今回は変えていません。
+
 ### 隔離理由の区別と、隔離中の操作制限（RFC 0005・#146）
 
 - **タスクの隔離理由を、禁止操作・拒否の繰り返し・記録の読み取り失敗に応じて表示します。** Tor の隔離理由を日本語にし、隔離中の再実行と、隔離を保持できないアーカイブをサーバーで拒否します。
@@ -22,7 +30,7 @@
 - **画面とエージェントの両方に返るエラーのうち、範囲の解析（`db/company_scope.go`・`db/companies.go`・`db/task_scope.go`）、資産の DSL（`db/asset_dsl.go`）、制約の種別検証（`db/constraints.go`）、証跡スナップショットと本文の検証（`db/finding_traffic.go`・`evidence/store.go`）を `locale.AgentError` / `locale.AgentErrorf` に切り替えました。** エージェントが読む `Error()` は原文の中国語を 1 バイトも変えず、HTTP の応答とアーカイブ失敗記録（`server/assets.go`・`server/server.go`・`server/task_assets.go`・`server/constraints_api.go`・`db/task_archives.go`）では `locale.Display(err)` で日本語を出します。
 - 会社範囲の行ごとの検証エラー（`parseScopeInputs`）はエラー値のまま HTTP 境界まで運び、エージェントの `add_company_scope`（`AddScope`）には従来の原文を、画面の `scope_errors` / `errors` には日本語を返します。同じ経路の `.onion` 拒否と入力長上限・無効ルール拒否（`ErrOnionScope`・`CompanyScopeValidationError`）も同じく分離しました。
 - **画面とログにだけ出てエージェントには返らない 4 個のエラー文言を、直接日本語にしました。** タスク資産の範囲登録（`db/task_assets.go` の 2 個。内側の範囲解析エラーも `locale.Display` で日本語表示）、アーカイブ復元時のスナップショット検証（`evidence/store.go` の `WithInstalledSnapshots`）、意図状態遷移の衝突（`server/engine.go` の `transitionIntentState`）です。
-- 残り：`traffic/*` のエラー（両方 7 個・画面またはログ 23 個）は別 PR で進め、バイナリ本文のプレースホルダ（`[二进制正文，%d 字节；请下载查看]`）は別途分離します。エージェント専用の 35 個は方針どおり原文のままです。
+- `traffic/*` のエラー（両方 7 個・画面またはログ 23 個）とバイナリ本文のプレースホルダは、上の項目で対応しました。エージェント専用の 35 個は方針どおり原文のままです。
 
 ### 隔離と冷却の通知に、チャンネルごとの停止設定・送信記録の印・Webhook の `event` 項目を足す（RFC 0005）
 

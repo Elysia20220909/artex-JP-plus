@@ -25,9 +25,10 @@ import (
 // （toolGetFindingTraffic）には届かないので日本語に訳す。反対に
 // readEvidencePreview の offset/length の検証エラーは、画面とエージェントの両方に返るので、
 // locale.AgentError で Error()（頭脳入力）を原文のまま保ち、画面（evidenceError の
-// locale.Display）だけを日本語にする。バイナリ本文のプレースホルダと
-// roTool("get_finding_traffic") のツール説明は、エージェントが読む頭脳入力なので原文を
-// 保つ（各箇所のコメントを参照、F16 頭脳境界の系）。
+// locale.Display）だけを日本語にする。バイナリ本文のプレースホルダも両方に返るので、
+// readEvidencePreview が返す値は原文のまま保ち、HTTP の応答に載せる前の displayEvidencePreview
+// だけが日本語に差し替える。roTool("get_finding_traffic") のツール説明は、エージェントが読む
+// 頭脳入力なので原文を保つ（各箇所のコメントを参照、F16 頭脳境界の系）。
 var (
 	errFindingTrafficInheritedReadonly  = locale.T("継承した脆弱性は読み取り専用のため、出典タスクで修正してください")
 	errFindingTrafficSelectRequired     = locale.T("トラフィックを選択してください")
@@ -261,7 +262,7 @@ type evidencePreview struct {
 // ツールの結果（actool.Errorf・body の内容）として戻され頭脳入力になるので、性能ドリフトを
 // 避けるため中国語の原文を保つ（F16 頭脳境界の系）。二つのエラーは locale.AgentError で表示用の
 // 日本語を別に持ち、HTTP の応答（evidenceError）だけがそれを使う。プレースホルダは JSON の
-// 本文として画面にも出るが、表示と入力の分離はまだしていない（#14 の残り）。
+// 本文として画面にも出るので、HTTP ハンドラーは displayEvidencePreview を通してから返す。
 var (
 	errEvidenceOffsetNegative = locale.AgentError("offset / length 不能为负数", "offset と length に負の値は指定できません")
 	errEvidenceOffsetBeyond   = locale.AgentError("offset 超出正文长度", "offset が本文の長さを超えています")
@@ -310,6 +311,19 @@ func readEvidencePreview(store *evidence.Store, snapshot db.TrafficEvidenceSnaps
 	return out, nil
 }
 
+// displayEvidencePreview は、画面（HTTP の応答）に出すプレビューを返す。
+//
+// バイナリ本文のプレースホルダはエラーではなく JSON の本文なので、locale.Display では分けられない。
+// readEvidencePreview が返す値（get_finding_traffic の道具の結果、頭脳入力）は原文のまま変えず、
+// HTTP の境界でだけ日本語に差し替える。Binary が true のとき Content は必ずプレースホルダなので、
+// 文言の照合はせず、フラグで判定する。
+func displayEvidencePreview(p evidencePreview) evidencePreview {
+	if p.Binary {
+		p.Content = fmt.Sprintf(locale.T("[バイナリ本文、%d バイト。ダウンロードして確認してください]"), p.Total)
+	}
+	return p
+}
+
 func (s *Server) getFindingTrafficDetail(w http.ResponseWriter, r *http.Request) {
 	id, ok := s.findingTrafficAccess(w, r, false)
 	if !ok {
@@ -331,7 +345,7 @@ func (s *Server) getFindingTrafficDetail(w http.ResponseWriter, r *http.Request)
 		if err != nil {
 			return err
 		}
-		result = map[string]any{"binding": b, "request": req, "response": resp}
+		result = map[string]any{"binding": b, "request": displayEvidencePreview(req), "response": displayEvidencePreview(resp)}
 		return nil
 	})
 	if err != nil {
@@ -391,7 +405,7 @@ func (s *Server) getFindingTrafficBody(w http.ResponseWriter, r *http.Request) {
 		evidenceError(w, err)
 		return
 	}
-	writeJSON(w, 200, preview)
+	writeJSON(w, 200, displayEvidencePreview(preview))
 }
 
 func (s *Server) toolGetFindingTraffic() actool.CoreTool {

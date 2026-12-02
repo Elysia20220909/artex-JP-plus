@@ -417,9 +417,10 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 				if taskID <= 0 {
 					// 起動中のトラフィック復旧コールバックの、内部整合のエラーである。NewManager が
 					// fmt.Errorf("recover traffic delete staging: %w", err) で包み、起動失敗として
-					// 伝えるだけで、writeErr・actool のどの経路にも届かない運用者向けの起動ログなので、
-					// F3b（利用者に見える writeErr）の範囲ではなく原文を保つ（Z2 系）。
-					return false, errors.New("归档流量暂存日志缺少任务 ID")
+					// 伝えるだけで、writeErr・actool のどの経路にも届かない運用者向けの起動ログである。
+					// RecoverHostDeleteStages が作る日本語のエラーと同じ errors.Join に入るので、
+					// 1 つのメッセージの中で言語が混ざらないよう、日本語で書く。
+					return false, errors.New(locale.T("アーカイブ用のトラフィックの退避ジャーナルに、タスク ID がありません"))
 				}
 				task, taskErr := pg.GetTask(taskID)
 				if taskErr != nil {
