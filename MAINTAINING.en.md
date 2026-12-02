@@ -49,7 +49,22 @@ an upstream change touches these assets, **apply it as is, without translating**
   a single record serves two purposes. The case-by-case rationale, the "brain boundary records" in
   `work/DECISIONS-FOR-JIWOO.md`, is a maintainer's working record and is not part of this
   repository. Inside the repository, the code comments at each site (search for "頭脳境界" or
-  "F16") are the pointers.
+  "F16") and the inventory in `locale/testdata/agent_text.golden` described below are the pointers.
+  **Errors** that reach both the UI and agents carry the original text and a Japanese display text
+  separately through `locale.AgentError` / `locale.AgentErrorf`, and HTTP responses use
+  `locale.Display(err)`. `Error()` (the side agents read) keeps the original text. The agent-facing
+  originals handled in #14 (the remainder of #14) are inventoried in
+  `locale/testdata/agent_text.golden`, and changing an inventoried original fails a test. Originals
+  outside the inventory are not pinned by tests, so take care not to change them. Swapping the
+  arguments of `AgentError` and writing kana in the first (agent-side) argument also fails a test.
+  Text that reaches both sides as JSON content rather than as an error (the binary-body placeholder
+  for evidence) keeps the original in the value returned to agents and is replaced with the display
+  value just before it goes into the HTTP response (`displayEvidencePreview` in
+  `server/finding_traffic.go`).
+  Errors that never reach agents (deletion, staging, recovery and compaction in `traffic/`) are
+  written in Japanese directly, without keeping the original. `traffic/agentreach_test.go` guards
+  that agent tools do not call them, so when you add a caller, decide where its error ends up and
+  update the list in that test accordingly.
 - **The original Chinese documents.** `README.zh.md` keeps the original, so that diffing against
   upstream changes stays easy. UI strings are Japanese only and live in `web/messages/ja.json`.
 - **Command, payload, code, URL, identifier, and log originals.** These are the originals needed for

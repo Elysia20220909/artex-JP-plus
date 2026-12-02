@@ -9,10 +9,12 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"log"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Autumn-27/artex/locale"
@@ -261,8 +263,70 @@ func TestIndexMaintenanceErrorsAreJapanese(t *testing.T) {
 	assertDisplayJapanese(t, "reclaimChunk", ownText(reclaimErr.Error()))
 }
 
+// lockedLog は、バックグラウンドの回収と同時に書かれても壊れない、ログの受け皿である。
+type lockedLog struct {
+	mu   sync.Mutex
+	text strings.Builder
+}
+
+func (l *lockedLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.Write(p)
+}
+
+func (l *lockedLog) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.text.String()
+}
+
+// 圧縮（compactIndex）と回収（reclaimChunk）のエラーは、log.Printf で包まれてログにだけ出る。
+// 包む側の文言も日本語にして、1 行の中で日本語と中国語が混ざらないようにする。
+func TestIndexMaintenanceLogLinesAreJapanese(t *testing.T) {
+	tr, _ := openTraffic(t)
+	if !tr.fts {
+		t.Skip("このビルドの SQLite には FTS5 がありません")
+	}
+	// 全文検索インデックスを、ex_fts 列のない普通の表に置き換える。行の削除（rowid の DELETE）は通り、
+	// 統合（INSERT INTO ex_fts(ex_fts, …)）だけが失敗する。
+	if _, err := tr.DB().Exec(`DROP TABLE ex_fts`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tr.DB().Exec(`CREATE TABLE ex_fts(content)`); err != nil {
+		t.Fatal(err)
+	}
+
+	var captured lockedLog
+	previous := log.Writer()
+	log.SetOutput(&captured)
+	t.Cleanup(func() { log.SetOutput(previous) })
+
+	// 圧縮の失敗は、削除の失敗にはしない（ログに出すだけ）。
+	if _, _, err := tr.DeleteAll(); err != nil {
+		t.Fatalf("DeleteAll: %v", err)
+	}
+	tr.reclaim()
+	tr.reaping.Wait()
+
+	var lines []string
+	for _, line := range strings.Split(captured.String(), "\n") {
+		if _, text, ok := strings.Cut(line, "[traffic] "); ok {
+			lines = append(lines, text)
+		}
+	}
+	if len(lines) != 2 {
+		t.Fatalf("ログは 2 行（圧縮と回収）のはずが %d 行です: %q", len(lines), lines)
+	}
+	for i, text := range lines {
+		assertDisplayJapanese(t, fmt.Sprintf("log[%d]", i), ownText(text))
+		localetest.Assert(t, fmt.Sprintf("log[%d] の全体", i), strings.TrimSuffix(text, "\r"))
+	}
+}
+
 // trafficDisplayOnlyFuncs は、エラーが画面（HTTP の削除 API の応答・アーカイブの失敗の記録）か
-// ログにだけ出る関数である。どれもエージェントの道具（Traffic.Tools）からは呼ばれない。
+// ログにだけ出る関数である。どれもエージェントの道具（Traffic.Tools）からは呼ばれない
+// （agentreach_test.go が見張る）。
 var trafficDisplayOnlyFuncs = []string{
 	"DeleteHost", "DeleteAll", "compactIndex", "deleteWhere", "stageTreesForArchive",
 	"stageDeleteHostsExact", "RecoverHostDeleteStages", "rollbackLocked", "Commit", "reclaimChunk",

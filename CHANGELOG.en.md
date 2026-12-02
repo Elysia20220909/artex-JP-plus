@@ -11,9 +11,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 ### Show Japanese UI errors for traffic reads, deletion and recovery (#14)
 
 - **The seven dual-audience traffic errors (evidence reads in `traffic/evidence.go`, `Get` and `blobPath` in `traffic/traffic.go`) now use `locale.AgentError` / `locale.AgentErrorf`.** What agent tools (`traffic_get`, `traffic_blob`, `bind_finding_traffic`, `report_finding`) read from `Error()` stays byte-identical, while HTTP responses (`/api/traffic/exchange`, `/api/traffic/blob`, the evidence API) show Japanese through `locale.Display`.
-- **Twenty-three error messages that reach only the UI or logs (traffic deletion, staging, recovery and compaction) are now Japanese directly.** They appear in delete API responses, archive failure records and the startup recovery log, and are never called from agent tools.
+- **Twenty-three error messages that reach only the UI or logs (traffic deletion, staging, recovery and compaction) are now Japanese directly.** They appear in traffic delete API responses, task delete responses (the error on failure, and `cleanup_warning` when cleanup fails after the deletion), archive failure records and warnings, the startup recovery log, and the server log. The five compaction and space-reclamation messages appear only in the server log. None of them is called from agent tools, and a test (`traffic/agentreach_test.go`) now guards that.
+- So that one log line or startup message does not mix languages, the two log lines that wrap compaction and reclamation errors (`traffic/traffic.go`) and the one error returned by the startup recovery callback (`server/manager.go`) are Japanese as well.
 - **The binary body placeholder for evidence previews is Japanese in the UI only.** The value returned to the agent tool (`get_finding_traffic`) keeps the original text (`[二进制正文，%d 字节；请下载查看]`); the HTTP handlers swap in the display text just before responding. The original text is now in the inventory (`locale/testdata/agent_text.golden`).
-- Remaining: agent-only strings stay in the original language as planned. Log-only strings outside the inventory (`log.Printf` in `traffic/*`, the startup recovery callback in `server/manager.go`) are also unchanged here.
+- Remaining: agent-only strings stay in the original language as planned. Log-only strings outside the inventory (the other `log.Printf` calls in `traffic/*`) are also unchanged here.
 
 ### Quarantine reason distinctions and server-side limits while quarantined (RFC 0005, #146)
 

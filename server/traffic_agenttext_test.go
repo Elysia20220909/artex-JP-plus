@@ -7,10 +7,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -227,5 +231,117 @@ func TestFindingTrafficHTTPShowsJapaneseBinaryPlaceholder(t *testing.T) {
 	}
 	if strings.Contains(result.Flatten(), "バイナリ本文") {
 		t.Errorf("エージェントの道具の結果に、画面の日本語が混ざっています: %s", result.Flatten())
+	}
+}
+
+// parseServerFile は、このパッケージの Go のファイルを構文木として読む。
+func parseServerFile(t *testing.T, name string) *ast.File {
+	t.Helper()
+	file, err := parser.ParseFile(token.NewFileSet(), name, nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatalf("%s を読めません: %v", name, err)
+	}
+	return file
+}
+
+// serverFuncDecl は、名前の合う関数（メソッドを含む）の宣言を返す。
+func serverFuncDecl(t *testing.T, file *ast.File, name string) *ast.FuncDecl {
+	t.Helper()
+	for _, decl := range file.Decls {
+		if fn, ok := decl.(*ast.FuncDecl); ok && fn.Name.Name == name && fn.Body != nil {
+			return fn
+		}
+	}
+	t.Fatalf("関数 %s が見つかりません。名前が変わったら、このテストも直してください", name)
+	return nil
+}
+
+// 起動時のトラフィックの復旧で、コールバックが返すエラーは、RecoverHostDeleteStages の日本語の
+// エラーと同じ errors.Join に入り、起動の失敗のログにだけ出る。同じ 1 つのメッセージの中で言語が
+// 混ざらないよう、日本語で書く。NewManager は PostgreSQL が要るので、文言をソースから確かめる。
+func TestTrafficRecoveryCallbackErrorIsJapanese(t *testing.T) {
+	newManager := serverFuncDecl(t, parseServerFile(t, "manager.go"), "NewManager")
+	checked := 0
+	ast.Inspect(newManager.Body, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if sel, ok := call.Fun.(*ast.SelectorExpr); !ok || sel.Sel.Name != "RecoverHostDeleteStages" {
+			return true
+		}
+		ast.Inspect(call, func(inner ast.Node) bool {
+			made, ok := inner.(*ast.CallExpr)
+			if !ok || len(made.Args) == 0 {
+				return true
+			}
+			sel, ok := made.Fun.(*ast.SelectorExpr)
+			if !ok || !(sel.Sel.Name == "New" || sel.Sel.Name == "Errorf" || sel.Sel.Name == "T") {
+				return true
+			}
+			lit, ok := made.Args[0].(*ast.BasicLit)
+			if !ok || lit.Kind != token.STRING {
+				return true
+			}
+			text, err := strconv.Unquote(lit.Value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			checked++
+			assertJapaneseError(t, "recover_callback", text)
+			if !containsKana(text) {
+				t.Errorf("かながありません: %q", text)
+			}
+			return true
+		})
+		return false
+	})
+	if checked == 0 {
+		t.Fatal("復旧のコールバックが作るエラーの文言が見つかりません")
+	}
+}
+
+// identCount は、fn の本体（中のクロージャーを含む）に name という識別子が何回出るかを返す。
+func identCount(fn *ast.FuncDecl, name string) int {
+	count := 0
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		if id, ok := n.(*ast.Ident); ok && id.Name == name {
+			count++
+		}
+		return true
+	})
+	return count
+}
+
+// バイナリ本文のプレースホルダの差し替え（displayEvidencePreview）は、HTTP の境界にだけ置く。
+//
+//   - エージェントの道具（toolGetFindingTraffic）は、差し替えを通さない。通すと、頭脳の入力に
+//     日本語が混ざる。
+//   - HTTP ハンドラーは、読んだプレビュー（readEvidencePreview）を、すべて差し替えてから返す。
+//
+// ハンドラーを実際に動かすテスト（TestFindingTrafficHTTPShowsJapaneseBinaryPlaceholder）は
+// PostgreSQL が要るので、配線そのものをソースから確かめる。
+func TestEvidencePlaceholderSwapStaysOnHTTPBoundary(t *testing.T) {
+	file := parseServerFile(t, "finding_traffic.go")
+
+	tool := serverFuncDecl(t, file, "toolGetFindingTraffic")
+	if identCount(tool, "readEvidencePreview") == 0 {
+		t.Fatal("toolGetFindingTraffic が readEvidencePreview を使っていません。読み方が変わったら、このテストも直してください")
+	}
+	if n := identCount(tool, "displayEvidencePreview"); n != 0 {
+		t.Errorf("toolGetFindingTraffic が displayEvidencePreview を %d 回使っています。"+
+			"エージェントの道具の結果には、原文のプレースホルダをそのまま返してください", n)
+	}
+
+	for _, name := range []string{"getFindingTrafficDetail", "getFindingTrafficBody"} {
+		handler := serverFuncDecl(t, file, name)
+		read, shown := identCount(handler, "readEvidencePreview"), identCount(handler, "displayEvidencePreview")
+		if read == 0 {
+			t.Fatalf("%s が readEvidencePreview を使っていません。読み方が変わったら、このテストも直してください", name)
+		}
+		if shown != read {
+			t.Errorf("%s は readEvidencePreview を %d 回、displayEvidencePreview を %d 回使っています。"+
+				"HTTP の応答に載せるプレビューは、すべて displayEvidencePreview を通してください", name, read, shown)
+		}
 	}
 }
