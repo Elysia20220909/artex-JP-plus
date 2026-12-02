@@ -195,6 +195,11 @@ func (s *Server) abortTaskDelete(taskID string) {
 			keepPaused = false
 		}
 	}
+	if s.m != nil {
+		if task, ok := s.m.Task(taskID); ok && task.quarantined.Load() != nil {
+			keepPaused = true
+		}
+	}
 	s.engine.AbortDelete(taskID, keepPaused)
 }
 
@@ -1598,12 +1603,12 @@ func skillRelPath(file string) (string, string) {
 		return "", "invalid path: must be relative with no empty segments"
 	}
 	// 4. Normalize and final safety re-check after Clean.
-	//    filepath.Clean removes redundant separators and resolves single dots.
+	//    Skill paths are returned in URLs and JSON, with slashes on every OS.
 	clean := filepath.Clean(file)
 	if clean == "." || filepath.IsAbs(clean) || strings.HasPrefix(clean, "..") {
 		return "", "invalid path"
 	}
-	return clean, ""
+	return filepath.ToSlash(clean), ""
 }
 
 // walkSkillFiles returns all files under root (relative to root), sorted,

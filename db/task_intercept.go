@@ -2,6 +2,7 @@ package db
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 )
 
@@ -119,4 +120,39 @@ VALUES ($1,$2,$3,$4,$5,$6)`, taskID, r.Enabled, normalizeRuleAction(r.Action), r
 		}
 	}
 	return nil
+}
+
+// CreateAllowCandidate saves a disabled allow rule for kind/pattern under a task, unless the task
+// already has an allow rule for the same kind and pattern (enabled or not); it returns that rule
+// and whether it was added. The task row stays locked until commit, so the same request sent twice
+// adds one rule. A disabled rule changes no gate decision (RFC 0002: a candidate opens nothing).
+func (s *AssetStore) CreateAllowCandidate(taskID int64, kind, pattern, note string) (AssetInterceptRule, bool, error) {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return AssetInterceptRule{}, false, err
+	}
+	defer tx.Rollback() //nolint:errcheck
+	var locked int64
+	if err := tx.QueryRow(`SELECT id FROM tasks WHERE id=$1 FOR UPDATE`, taskID).Scan(&locked); err != nil {
+		return AssetInterceptRule{}, false, err
+	}
+	existing, err := scanTaskInterceptRule(tx.QueryRow(`SELECT `+taskInterceptRuleCols+` FROM task_intercept_rules
+WHERE task_id=$1 AND action='allow' AND kind=$2 AND lower(pattern)=lower($3) ORDER BY id LIMIT 1`, taskID, kind, pattern))
+	if err == nil {
+		return existing, false, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return AssetInterceptRule{}, false, err
+	}
+	rule, err := scanTaskInterceptRule(tx.QueryRow(`
+INSERT INTO task_intercept_rules(task_id, enabled, action, kind, pattern, note)
+VALUES ($1,false,'allow',$2,$3,$4)
+RETURNING `+taskInterceptRuleCols, taskID, kind, pattern, note))
+	if err != nil {
+		return AssetInterceptRule{}, false, err
+	}
+	if err := tx.Commit(); err != nil {
+		return AssetInterceptRule{}, false, err
+	}
+	return rule, true, nil
 }

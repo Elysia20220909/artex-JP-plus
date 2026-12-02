@@ -100,6 +100,10 @@ func (s *Server) sendWorkerMessage(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusConflict, errIntentTaskDeleting)
 		return
 	}
+	if _, quarantined := t.QuarantineReason(); quarantined {
+		writeErr(w, http.StatusConflict, quarantineRefusal(t).Error())
+		return
+	}
 	lifecycle := t.lifecycleSnapshot()
 	switch {
 	case lifecycle.Paused || s.engine.IsPaused(t.ID):

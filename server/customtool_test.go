@@ -6,10 +6,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Autumn-27/artex/agent"
 )
 
 func TestRenderTemplateCommand(t *testing.T) {
@@ -80,14 +83,38 @@ func TestShellQuote(t *testing.T) {
 	}
 }
 
+// testPython3 checks for a real interpreter. Windows may resolve python3 to a
+// Microsoft Store alias even when a working interpreter is installed as python.
+func testPython3(t *testing.T) string {
+	t.Helper()
+	found := false
+	for _, name := range []string{"python3", "python"} {
+		p, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		found = true
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		cmd := exec.CommandContext(ctx, p, "-I", "-c", "import sys; print(sys.version_info.major)")
+		cmd.Env = agent.WithoutSecrets(os.Environ())
+		out, err := cmd.Output()
+		cancel()
+		if err == nil && strings.TrimSpace(string(out)) == "3" {
+			return p
+		}
+	}
+	if found {
+		t.Fatal("found a Python command on PATH, but none ran Python 3")
+	}
+	t.Skip("Python 3 unavailable")
+	return ""
+}
+
 // TestExecPython runs a real Python script end-to-end: it must read params from
 // stdin JSON and the mirrored env var, then print — verifying the whole script
 // param-passing path. Skips if no python3.
 func TestExecPython(t *testing.T) {
-	interp, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 unavailable")
-	}
+	interp := testPython3(t)
 	code := `import json,sys,os
 a = json.load(sys.stdin)
 print("stdin_target=" + a["target"])
@@ -191,10 +218,7 @@ func TestHTTPToolTruncatesLargeBody(t *testing.T) {
 
 // 利用者定義のスクリプトは、サーバー自身の秘密（DB の接続文字列など）を環境変数で受け取らない。
 func TestExecPythonDoesNotInheritServerSecrets(t *testing.T) {
-	interp, err := exec.LookPath("python3")
-	if err != nil {
-		t.Skip("python3 unavailable")
-	}
+	interp := testPython3(t)
 	t.Setenv("ARTEX_PG_DSN", "review-marker-not-a-real-dsn")
 	code := `import os
 print("dsn=[" + os.environ.get("ARTEX_PG_DSN","") + "] path_set=" + str(bool(os.environ.get("PATH"))))

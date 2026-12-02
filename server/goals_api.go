@@ -56,6 +56,10 @@ func (s *Server) addGoal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.engine.decInflight(t.ID)
+	if _, quarantined := t.QuarantineReason(); quarantined {
+		writeErr(w, 409, quarantineRefusal(t).Error())
+		return
+	}
 
 	var body struct {
 		Text      string `json:"text"`
@@ -105,6 +109,10 @@ func (s *Server) editGoal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.engine.decInflight(t.ID)
+	if _, quarantined := t.QuarantineReason(); quarantined {
+		writeErr(w, 409, quarantineRefusal(t).Error())
+		return
+	}
 
 	gid, err := strconv.ParseInt(r.PathValue("gid"), 10, 64)
 	if err != nil || gid <= 0 {
@@ -161,6 +169,10 @@ func (s *Server) deleteGoal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer s.engine.decInflight(t.ID)
+	if _, quarantined := t.QuarantineReason(); quarantined {
+		writeErr(w, 409, quarantineRefusal(t).Error())
+		return
+	}
 
 	gid, err := strconv.ParseInt(r.PathValue("gid"), 10, 64)
 	if err != nil || gid <= 0 {

@@ -20,6 +20,8 @@
 //
 // label / help / options[].label 存的是 notifyPage 命名空间下的 i18n 键，
 // placeholder 保留字面值（URL、示例，不翻译）。
+import type { NotificationChannel, NotificationFilter } from "@/lib/types";
+
 export type FieldKind = "text" | "password" | "number" | "select" | "textarea" | "switch" | "kv" | "list";
 export interface FieldDef {
   key: string;
@@ -140,6 +142,7 @@ export type ChannelForm = {
   taskIDsText: string;
   assetIDsText: string;
   onStatusChange: boolean;
+  muteContainment: boolean;
 };
 
 export const emptyForm = (kind: string): ChannelForm => ({
@@ -155,7 +158,41 @@ export const emptyForm = (kind: string): ChannelForm => ({
   taskIDsText: "",
   assetIDsText: "",
   onStatusChange: false,
+  muteContainment: false,
 });
+
+export function formFromChannel(ch: NotificationChannel): ChannelForm {
+  const f = ch.filter;
+  return {
+    name: ch.name,
+    kind: ch.kind,
+    mode: ch.mode,
+    enabled: ch.enabled,
+    ratePerMin: String(ch.rate_per_min),
+    // 后端回显的 config 里凭据是掩码值；原样放进表单，提交时原样送回，
+    // 后端据此保留库中原值。
+    config: { ...ch.config },
+    minSeverity: f.min_severity ?? "",
+    includeText: (f.vulnclass_include ?? []).join("\n"),
+    excludeText: (f.vulnclass_exclude ?? []).join("\n"),
+    taskIDsText: (f.task_ids ?? []).join(","),
+    assetIDsText: (f.asset_ids ?? []).join(","),
+    onStatusChange: f.on_status_change ?? false,
+    muteContainment: f.mute_containment ?? false,
+  };
+}
+
+export function buildChannelFilter(form: ChannelForm): NotificationFilter {
+  return {
+    min_severity: form.minSeverity || undefined,
+    vulnclass_include: parseKeywords(form.includeText),
+    vulnclass_exclude: parseKeywords(form.excludeText),
+    task_ids: parseIDs(form.taskIDsText),
+    asset_ids: parseIDs(form.assetIDsText),
+    on_status_change: form.onStatusChange,
+    mute_containment: form.muteContainment,
+  };
+}
 
 // parseKV 解析「每行 KEY=VALUE」的文本域。
 export function parseKV(text: string): Record<string, string> {

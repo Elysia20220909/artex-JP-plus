@@ -9,16 +9,64 @@ import (
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/notify"
 )
 
 // Quarantine (RFC 0005, stage 5a). A task whose agent tried a forbidden operation stops, and
 // stays stopped until a person releases it. It is not the pause: agents, the admission queue
-// and reruns clear a pause, and none of them may clear this.
+// and reruns clear a pause, and none of them may clear this. The stage 5b count of refusals
+// quarantines through the same path (the tool "containment").
 
-var (
-	errTaskQuarantined    = locale.T("タスクは隔離中です。Agent が禁止された操作を試みたため、止めています。理由を確かめてから、隔離を解除してください")
-	errTaskNotQuarantined = locale.T("タスクは隔離されていません")
+var errTaskNotQuarantined = locale.T("タスクは隔離されていません")
+
+// What quarantined a task. The task API sends it as quarantine_cause, so that the screen says
+// why the task was stopped; only the first is a forbidden operation.
+const (
+	quarantineCauseForbiddenCall    = containmentReasonForbiddenCall   // a deny rule a person wrote, or the Tor floor
+	quarantineCauseRepeatedDenials  = containmentReasonRepeatedDenials // stage 5b: refusals kept coming
+	quarantineCauseRecordUnreadable = "record_unreadable"              // the stored quarantines could not be read at start-up
 )
+
+// quarantineRefusals is what a person is told when a quarantined task is asked to run or to
+// talk (HTTP responses and server logs only; no agent reads it), by cause.
+var quarantineRefusals = map[string]string{
+	quarantineCauseForbiddenCall:    locale.T("タスクは隔離中です。Agent が禁止された操作を試みたため、止めています。理由を確かめてから、隔離を解除してください"),
+	quarantineCauseRepeatedDenials:  locale.T("タスクは隔離中です。拒否された操作が繰り返されたため、止めています。理由を確かめてから、隔離を解除してください"),
+	quarantineCauseRecordUnreadable: locale.T("タスクは隔離中です。起動時に隔離の記録を読めなかったため、念のため止めています。記録を確かめてから、隔離を解除してください"),
+}
+
+// taskQuarantine is a task's quarantine while it holds.
+type taskQuarantine struct {
+	cause  string // quarantineCause*
+	reason string // the guard's reason, or the stage 5b summary
+}
+
+// newTaskQuarantine is the quarantine that tool's refusal, for reason, puts on a task.
+func newTaskQuarantine(tool, reason string) *taskQuarantine {
+	return &taskQuarantine{cause: quarantineCategory(tool), reason: reason}
+}
+
+// quarantineRefusal is the error for a request that a quarantine of t refuses.
+func quarantineRefusal(t *Task) error {
+	text, ok := quarantineRefusals[t.QuarantineCause()]
+	if !ok {
+		text = quarantineRefusals[quarantineCauseForbiddenCall]
+	}
+	return errors.New(text)
+}
+
+// quarantineAbortCause returns the cancellation cause matching why a task was quarantined, so
+// activity traces do not report a forbidden call when stage 5b or an unreadable record stopped it.
+func quarantineAbortCause(cause string) *agent.AbortCause {
+	switch cause {
+	case quarantineCauseRepeatedDenials:
+		return agent.AbortQuarantinedRepeatedDenials
+	case quarantineCauseRecordUnreadable:
+		return agent.AbortQuarantinedRecordUnreadable
+	default:
+		return agent.AbortQuarantined
+	}
+}
 
 // quarantineSummary is what the activity record and the containment record say about a new
 // quarantine. When it could not be stored, they say so: a restart lifts it.
@@ -34,7 +82,8 @@ func quarantineSummary(saveErr error) string {
 func (s *Server) quarantineTask(t *Task, tool, reason string) {
 	t.quarantineMu.Lock()
 	defer t.quarantineMu.Unlock()
-	if !t.quarantined.CompareAndSwap(nil, &reason) {
+	q := newTaskQuarantine(tool, reason)
+	if !t.quarantined.CompareAndSwap(nil, q) {
 		return // already quarantined; the first reason stays
 	}
 	if s.m.containment != nil {
@@ -42,8 +91,9 @@ func (s *Server) quarantineTask(t *Task, tool, reason string) {
 			s.m.containment.Hold(id)
 		}
 	}
+	abortCause := quarantineAbortCause(q.cause)
 	// Stop the run first. From here the task cannot run again, whatever fails below.
-	s.engine.Pause(t.ID, agent.AbortQuarantined)
+	s.engine.Pause(t.ID, abortCause)
 	log.Printf(locale.T("[quarantine] タスク #%s を隔離しました（%s）: %s"), t.ID, tool, reason)
 	id, idErr := strconv.ParseInt(t.ID, 10, 64)
 	saveErr := idErr
@@ -62,9 +112,11 @@ func (s *Server) quarantineTask(t *Task, tool, reason string) {
 	s.engine.emitActivity(t, db.Activity{Kind: "task_quarantined", Summary: summary, Tool: tool})
 	// The stored pause shows the task as stopped and frees its slot. A task that is already
 	// paused or finished needs neither.
-	if _, err := s.applyTaskControlWithCause(t, "pause", agent.AbortQuarantined); err != nil {
-		s.cancelTaskChat(t.ID, agent.AbortQuarantined)
+	if _, err := s.applyTaskControlWithCause(t, "pause", abortCause); err != nil {
+		s.cancelTaskChat(t.ID, abortCause)
 	}
+	// Last, once the task is stopped: a notice that cannot be queued changes none of the above.
+	s.m.announceContainment(t, notify.EventTaskQuarantined, quarantineCategory(tool))
 }
 
 // releaseTask lifts the quarantine and lets the task run again. Only a person's request

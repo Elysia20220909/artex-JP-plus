@@ -16,7 +16,9 @@ import { DATE_LOCALE } from "@/i18n/config";
 import { api } from "@/lib/api";
 import type { NotificationChannel, NotificationDelivery } from "@/lib/types";
 
-// DeliveryList 是投递记录表：可按渠道与状态筛选，失败项可手动重发。
+import { DELIVERY_EVENT_KINDS, deliveryRowMeta } from "./delivery-meta";
+
+// DeliveryList 是投递记录表：可按渠道、状态与事件类型筛选，失败项可手动重发。
 export function DeliveryList({ channels }: { channels: NotificationChannel[] }) {
   const t = useTranslations("notifyPage");
   // 送信状態・深刻度のラベルは、全体で共有する `status` 名前空間から来る（StatusBadge と同じ出典）。
@@ -28,13 +30,14 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
   const [page, setPage] = React.useState(1);
   const [channelID, setChannelID] = React.useState<number | undefined>(undefined);
   const [state, setState] = React.useState<string | undefined>(undefined);
+  const [eventKind, setEventKind] = React.useState<string | undefined>(undefined);
   const [loading, setLoading] = React.useState(false);
   const pageSize = 50;
 
   const load = React.useCallback(() => {
     setLoading(true);
     api
-      .notifyDeliveries({ channelId: channelID, state, page, pageSize })
+      .notifyDeliveries({ channelId: channelID, state, eventKind, page, pageSize })
       .then((r) => {
         setRows(r.deliveries);
         setTotal(r.total);
@@ -42,7 +45,7 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
       .catch((e) => toast.error(t("delivery.loadFailed", { msg: (e as Error).message })))
       .finally(() => setLoading(false));
     // t は安定した参照なので deps に入れなくてもよいが、exhaustive-deps を満たすために含める。
-  }, [channelID, state, page, t]);
+  }, [channelID, state, eventKind, page, t]);
   React.useEffect(() => {
     load();
   }, [load]);
@@ -100,6 +103,25 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
             ))}
           </SelectContent>
         </Select>
+        <Select
+          value={eventKind ?? "all"}
+          onValueChange={(v) => {
+            setPage(1);
+            setEventKind(v === "all" ? undefined : v);
+          }}
+        >
+          <SelectTrigger size="sm" className="w-40">
+            <SelectValue placeholder={t("delivery.allKinds")} />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t("delivery.allKinds")}</SelectItem>
+            {DELIVERY_EVENT_KINDS.map((k) => (
+              <SelectItem key={k} value={k}>
+                {t(`delivery.eventKind.${k}`)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Button size="sm" variant="outline" onClick={load} disabled={loading}>
           <RefreshCwIcon className={loading ? "animate-spin" : ""} /> {t("delivery.refresh")}
         </Button>
@@ -127,38 +149,47 @@ export function DeliveryList({ channels }: { channels: NotificationChannel[] }) 
                 </TableCell>
               </TableRow>
             ) : (
-              rows.map((d) => (
-                <TableRow key={d.id}>
-                  <TableCell className="text-muted-foreground text-xs whitespace-nowrap">
-                    {formatTime(d.created_at)}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center gap-2">
-                      <StatusBadge domain="severity" value={d.severity} />
-                      <span className="truncate text-sm">{d.title || t("delivery.noTitle")}</span>
-                      {d.event_kind === "finding_status_changed" && (
-                        <Badge variant="outline" className="shrink-0">
-                          {t("delivery.statusChanged")}
-                        </Badge>
+              rows.map((d) => {
+                const rowMeta = deliveryRowMeta(d);
+                return (
+                  <TableRow key={d.id}>
+                    <TableCell className="text-muted-foreground text-xs whitespace-nowrap">
+                      {formatTime(d.created_at)}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center gap-2">
+                        {rowMeta.badge && (
+                          <StatusBadge
+                            domain={rowMeta.badge.domain}
+                            value={rowMeta.badge.value}
+                            dot={rowMeta.badge.dot}
+                          />
+                        )}
+                        <span className="truncate text-sm">{d.title || t("delivery.noTitle")}</span>
+                        {rowMeta.isStatusChange && (
+                          <Badge variant="outline" className="shrink-0">
+                            {t("delivery.statusChanged")}
+                          </Badge>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-sm">{d.channel_name}</TableCell>
+                    <TableCell>
+                      <StatusBadge domain="delivery" value={d.state} />
+                    </TableCell>
+                    <TableCell className="text-muted-foreground text-sm">{d.attempts}</TableCell>
+                    <TableCell className="text-muted-foreground max-w-md text-xs break-all">{d.last_error}</TableCell>
+                    <TableCell>
+                      {/* 只有失败/跳过的才给重发入口：已送达的重发会造成重复推送。 */}
+                      {(d.state === "failed" || d.state === "skipped") && (
+                        <Button size="sm" variant="outline" onClick={() => retry(d.id)}>
+                          <RotateCcwIcon /> {t("delivery.resend")}
+                        </Button>
                       )}
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-sm">{d.channel_name}</TableCell>
-                  <TableCell>
-                    <StatusBadge domain="delivery" value={d.state} />
-                  </TableCell>
-                  <TableCell className="text-muted-foreground text-sm">{d.attempts}</TableCell>
-                  <TableCell className="text-muted-foreground max-w-md text-xs break-all">{d.last_error}</TableCell>
-                  <TableCell>
-                    {/* 只有失败/跳过的才给重发入口：已送达的重发会造成重复推送。 */}
-                    {(d.state === "failed" || d.state === "skipped") && (
-                      <Button size="sm" variant="outline" onClick={() => retry(d.id)}>
-                        <RotateCcwIcon /> {t("delivery.resend")}
-                      </Button>
-                    )}
-                  </TableCell>
-                </TableRow>
-              ))
+                    </TableCell>
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>

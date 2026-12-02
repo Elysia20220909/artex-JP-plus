@@ -3,6 +3,7 @@ package server
 import (
 	"archive/tar"
 	"bytes"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -75,7 +76,11 @@ func TestArchivePackerRefusesWhatRestoreCannotExtract(t *testing.T) {
 	if got := len(restoreDir) + 1 + limit; got != 4095 {
 		t.Errorf("restore dir + name at the limit = %d bytes, want 4095 (PATH_MAX without NUL)", got)
 	}
-	newPacker := func() *archivePacker { return &archivePacker{tw: tar.NewWriter(&bytes.Buffer{}), maxName: limit} }
+	// maxBytes is unbounded here, so that the byte case below meets restore's ceiling
+	// (maxArchiveBytes) and not the pack limit (#98), which TestArchivePackerByteLimit covers.
+	newPacker := func() *archivePacker {
+		return &archivePacker{tw: tar.NewWriter(&bytes.Buffer{}), maxName: limit, maxBytes: math.MaxInt64}
+	}
 
 	if err := newPacker().admit(strings.Repeat("a", limit), 0); err != nil {
 		t.Errorf("a path at the limit was refused: %v", err)

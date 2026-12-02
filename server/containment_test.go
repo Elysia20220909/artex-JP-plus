@@ -31,6 +31,9 @@ func TestEgressDenialsCoolAndQuarantineOnlyTheirTask(t *testing.T) {
 	if _, held := task.QuarantineReason(); !held {
 		t.Fatal("repeated requests did not quarantine")
 	}
+	if cause := task.QuarantineCause(); cause != quarantineCauseRepeatedDenials {
+		t.Errorf("quarantine cause = %q, want %q: the screen would say a forbidden call was tried", cause, quarantineCauseRepeatedDenials)
+	}
 	events, err := m.pg.ContainmentEvents(context.Background(), id)
 	if err != nil {
 		t.Fatal(err)

@@ -8,6 +8,68 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Quarantine reason distinctions and server-side limits while quarantined (RFC 0005, #146)
+
+- **Task quarantine now distinguishes a forbidden call, repeated denials, and unreadable records.** The operator sees Tor reasons in Japanese. The server refuses execution while quarantined and prevents archives from losing a quarantine.
+
+### Windows file scope and relative skill paths (#154)
+
+- Runner file scope now resolves paths under traversable Windows directories without requiring permission to list their contents. Relative skill paths use forward slashes in Windows API responses.
+
+### Show Japanese UI errors for scope parsing, asset DSL, evidence reads/writes and intent state conflicts (#14)
+
+- **Dual-audience errors that reach both the UI and agents in scope parsing (`db/company_scope.go`, `db/companies.go`, `db/task_scope.go`), the asset DSL (`db/asset_dsl.go`), constraint kind validation (`db/constraints.go`), and evidence snapshot/body verification (`db/finding_traffic.go`, `evidence/store.go`) now use `locale.AgentError` / `locale.AgentErrorf`.** What agents read from `Error()` stays byte-identical in the original Chinese, while HTTP responses and archive failure records (`server/assets.go`, `server/server.go`, `server/task_assets.go`, `server/constraints_api.go`, `db/task_archives.go`) show Japanese through `locale.Display(err)`.
+- Per-line company scope validation errors (`parseScopeInputs`) stay typed error values across the DB/server boundary so the agent `add_company_scope` (`AddScope`) tool keeps the original text while the UI `scope_errors` / `errors` fields show Japanese. `.onion` rejections and scope length/invalid-rule validation errors (`ErrOnionScope`, `CompanyScopeValidationError`) on the same path are split in the same way.
+- **Four error messages that reach only the UI or logs, never agents, are now Japanese directly:** task asset scope registration (`db/task_assets.go`, 2 messages, with inner scope errors formatted via `locale.Display`), archived evidence snapshot hash verification (`evidence/store.go` `WithInstalledSnapshots`), and intent state transition conflicts (`server/engine.go` `transitionIntentState`).
+- Remaining: `traffic/*` errors (7 dual-audience and 23 UI/log-only) are deferred to a follow-up PR, and the binary body placeholder (`[二进制正文，%d 字节；请下载查看]`) requires a separate non-error split. The 35 agent-only strings stay in the original language as planned.
+
+### Per-channel mute, send-history badges, and default Webhook `event` key for containment notices (RFC 0005)
+
+- **Each notification channel can now turn off task quarantine and cooldown notices without affecting vulnerability notifications.** The default stays on (`filter.mute_containment: false`), so existing channels and unparseable filter JSON keep receiving containment notices as before. Turning the channel switch off in the UI or saving `filter.mute_containment: true` through the API skips containment deliveries for that channel during server-side fan-out (`FanOutPendingEvents`), while finding deliveries continue unchanged. Because the option lives in the existing `notification_channels.filter` JSONB column, no database schema migration is needed ([RFC 0005](docs/rfcs/0005-task-quarantine.md), Japanese).
+- **The notification send history now distinguishes containment notices from vulnerability findings.** Containment rows (`task_quarantined` and `task_cooldown`, which have no finding severity) render dedicated badges instead of a blank severity pill, fall back to `#<task_id>` for unnamed tasks, and can be filtered by event kind. The mock preview also ships demo channels and deliveries covering both findings and containment notices.
+- **The default generic Webhook template now adds `items[].event` (`task_quarantined` or `task_cooldown`) on containment notices only.** Finding payloads remain byte-for-byte identical to before so existing receivers stay compatible. Payloads still carry no refused commands, rule text, request bodies, or credentials.
+
+### UI polish for task quarantine, denial history and the judgment exam (RFC 0005, #146)
+
+- **A quarantined task's chat panel no longer says it is interactive or accepts input.** While quarantined, the header shows that sending is disabled, a Japanese notice explains why, and the composer, file upload and send controls are disabled while keeping the transcript readable; releasing quarantine re-enables them ([RFC 0005](docs/rfcs/0005-task-quarantine.md), Japanese).
+- **The task detail heading no longer collapses on narrow viewports (such as 390px).** The right-hand controls wrap as one group onto a second line so the title keeps its width.
+- **Allow-rule candidate feedback and eligibility in the task denial history are refined.** When an allow rule for the denied host already exists and is enabled, the message no longer tells the user to enable it and instead explains why the connection may still have been denied (unverified public ownership, or recorded before enabling / during cooldown). Records that a candidate cannot help (denials during cooldown and `.onion` hosts) no longer show the candidate button.
+- **The LLM settings judgment exam panel (5c) now shows when the saved run started (`started_at`).**
+- In the mock preview, `PUT /api/tasks/{id}/intercept-rules/{rid}` applies the same public-target ownership refusal as toggle, and ownership checks plus canonical IP formatting match the server (`db.HostNeedsOwnership` and `netip.Addr.String()`).
+
+### The recording proxy no longer connects to the server's own side either (loopback, `control` and others; RFC 0004)
+
+- **With the runner setup, a command in the runner could reach `postgres` or another service, or `127.0.0.1`, through the recording proxy (HTTP and HTTPS) when an allow rule covered the address. This is fixed.** For requests that carry a task credential, the recording proxy now applies the same check as the SOCKS5 gate: an address on loopback, on the runner's network, or on a network the server is on is refused (403), whatever the allow rules say. A name is resolved once and the checked address is dialed as is, so a name repointed after the check does not get through. The record and the `Host` header sent to the target keep the original name ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- Inside an HTTPS tunnel, a request to switch to WebSocket was connected to the inner `Host` header rather than to the tunnel's target. With the runner setup this is now refused; a tunnel to an allowed host could reach hosts outside the allow rules.
+- Requests without a task credential (the chat and others) and setups without the runner are unchanged. These refusals do not count toward the task's refusal count (RFC 0005).
+- Compatibility: with the runner setup and a global egress proxy, the egress proxy is now asked for an address instead of a name, and nothing is connected when the server cannot resolve the name itself.
+
+### Take the fixed versions of the Go standard library and `cross-spawn`
+
+- **CI and releases now build with Go 1.26.11 (`toolchain go1.26.11` in `go.mod`).** Up to Go 1.26.10, `net/http` has a problem that can crash an HTTP/1 server (GO-2026-6859 / CVE-2026-97054). When the body goes over its limit, `MaxBytesReader` writes `Connection: close` to the response headers without synchronization. If a handler reads the body while it writes another header, the two race and the server panics.
+- `actions/setup-go` installs the version on the `toolchain` line of `go.mod` when there is one. The `go` line (1.26.10) is unchanged, so a local Go 1.26.10 still builds with `GOTOOLCHAIN=local`. A binary built that way does not contain the fix.
+- The Go image in `Dockerfile.local` moves from `golang:1.27.3-bookworm` to `golang:1.27.4-bookworm` (pinned by digest). 1.27.3 has the same problem.
+- The server uses `MaxBytesReader` in 20 API handlers. As far as a search of the code shows, each one reads the whole body before it writes the response, and none writes headers while the body is being read.
+- `web`: `cross-spawn` is now pinned to 7.1.2 (through `overrides` in `package.json`). Version 7.0.6, used by the `shadcn` CLI, lets an argument inject a command when a batch file runs on Windows (GHSA-ghv9-86vm-4v8m, severity: critical). 7.1.1 adds a further fix of the same kind, and 7.1.2 fixes batch files that the earlier fix broke. Only the `shadcn` CLI, which developers run by hand, uses `cross-spawn`; it is not part of the build output.
+- Both were published less than 14 days ago. They are security fixes, so they are taken outside the 14-day wait (`.github/dependabot.yml`). `cross-spawn` 7.1.2 was published on 2026-11-29 and the Go 1.27.4 image on 2026-11-24.
+
+### The SOCKS5 gate no longer connects to the networks the server is on (`control` and others; RFC 0004)
+
+- **With the runner setup (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a command in the runner could reach `postgres` or another service through the SOCKS5 gate when an allow rule covered its address. This is fixed.** The gate refuses any address on a network the server's interfaces are on, whatever the allow rules say. The ranges come from the interfaces, so there is no new setting. When the interfaces cannot be read, the gate connects to nothing ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
+- RFC 0004 now records two of its remaining limits as accepted, with the reasons and the conditions for revisiting them: the runner is shared between tasks, and there is a gap between the file tools' check and the moment they open the file.
+- Limit: the recording proxy (HTTP and HTTPS) does not check the address it connects to yet. When an allow rule covers them, a command in the runner can still reach `postgres` and the other services, or the server's loopback, through the recording proxy. RFC 0004 lists this under its remaining limits; a separate change will fix it. (Fixed by the entry above, "The recording proxy no longer connects to the server's own side either".)
+
+### A size limit for task archives (#98)
+
+- **A task archive is now refused as a whole when what it packs adds up to more than 64 GiB.** The limit used to be 128 TiB, the same as the safety ceiling on the restore side. In the runner setup, sparse files and hard links, which use almost no disk, could stretch packing time and the disk that restore uses.
+- The count covers everything packed, not only the workspace: transcripts, recorded traffic, evidence and so on. A sparse file counts at its apparent size, and each name of a hard-linked file counts again. When an archive is refused, the reason shows in the archive list, the task stays unarchived, and its files are put back where they were.
+- The limit is a fixed value, not a setting. Archives larger than 64 GiB made earlier still restore as before.
+
+### Rule evaluation and case saving no longer crash the mock preview
+
+- **In the mock preview, pressing "suggest a candidate from the tuning logs" or "compare on independent data" on the Closed-loop page, or "prepare and save file evidence" on the Defensive page, showed "This page couldn't load".** The mock answered these with `{ ok: true }`, and the pages read that as an evaluation or case result.
+- The mock has no server that can evaluate or save, so these actions now show "デモモードでは、ログの評価と保存に対応していません" (the demo mode does not support evaluating or saving logs) on the page. Behavior with a real server is unchanged.
+
 ### What the server creates in the runner folders no longer follows links the runner plants (RFC 0004)
 
 - **With a runner (`ARTEX_OFFENSIVE=1 ./scripts/local-start.sh`), a runner command that replaced a run folder with a link made the server create the run folder, the script of a script custom tool, or the browser MCP config file (which holds the task's proxy credential) where the link pointed. This is fixed.** What the server creates inside `tasks`, `sessions` or `.tools` now stays inside that folder ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese).
@@ -49,10 +111,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 - **The three "Screenshots" images in `README.md` and `README.en.md` (assessment status, findings, chat) are re-captured from the current Japanese UI.** They used to be captures of the former Korean UI, with a note saying they had not been re-rendered.
 - The new images are in `screenshots/ja/` and show the mock preview's demo data. The earlier images (`screenshots/ko/`) are kept but no longer used by the docs.
+
 ### The Closed-loop page opens in the mock preview of the default build
 
 - **In the mock preview of the default (defense-only) build, the Closed-loop page showed "This page couldn't load".** The mock answered the list of evaluation records with an empty array, not the shape the page reads (`{ iterations: [] }`). In the build that includes attack simulation, the same page crashed when its "log rule evaluation" tab was opened.
 - The lists of evaluation records, improvement cycles and investigation cases now come back as empty data in the shape the pages read.
+
 ### `web` dependencies updated
 
 - `postcss` is now 8.5.31 and `nanoid` 3.3.20 (both pinned through `overrides` in `package.json`).

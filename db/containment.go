@@ -41,3 +41,12 @@ func (d *DB) ContainmentEvents(ctx context.Context, id int64) ([]ContainmentEven
 	}
 	return events, rows.Err()
 }
+
+// ContainmentEvent returns one of a task's recorded denials; sql.ErrNoRows when the task has no
+// event with that id, so another task's record is never read through this task.
+func (d *DB) ContainmentEvent(ctx context.Context, taskID, eventID int64) (ContainmentEvent, error) {
+	var e ContainmentEvent
+	err := d.QueryRowContext(ctx, `SELECT id,created_at,kind,target,reason,stage FROM task_containment_events WHERE task_id=$1 AND id=$2`, taskID, eventID).
+		Scan(&e.ID, &e.Time, &e.Kind, &e.Target, &e.Reason, &e.Stage)
+	return e, err
+}

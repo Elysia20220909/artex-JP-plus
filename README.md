@@ -173,7 +173,7 @@ cd web && npm run dev
 docker compose --env-file .env.local -f docker-compose.local.yml stop
 ```
 
-統合テストは `artex-purple-test` プロジェクトの一時的な DB を使い、終了後にテスト用のコンテナーを片付けます。実際の LLM キーや本番の Splunk アカウントなしで実行できます。`local-start.sh` は、UI の静的ビルドと Go のビルドを行います。[デプロイ・新規チェックアウトの検証手順](docs/release.md)（韓国語）には、機密・本番データを除外する基準と、再現のコマンドをまとめています。
+統合テストは `artex-purple-test` プロジェクトの一時的な DB を使い、終了後にテスト用のコンテナーを片付けます。実際の LLM キーや本番の Splunk アカウントなしで実行できます。`local-start.sh` は、UI の静的ビルドと Go のビルドを行います。[デプロイ・新規チェックアウトの検証手順](docs/release.md)には、機密・本番データを除外する基準と、再現のコマンドをまとめています。
 
 ## 使用の案内と実際の演習の証跡
 

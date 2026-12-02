@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -131,6 +132,8 @@ func toNotifyDeliveryDTO(dl *db.NotificationDelivery) notifyDeliveryDTO {
 	}
 	if snap.Name != "" {
 		dto.Title = snap.Name
+	} else if notify.IsContainmentEvent(dl.EventKind) && snap.TaskID > 0 {
+		dto.Title = "#" + strconv.FormatInt(snap.TaskID, 10)
 	} else {
 		dto.Title = snap.VulnClass
 	}

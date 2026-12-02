@@ -35,6 +35,10 @@ var (
 		locale.T("オーケストレーション Agent が pause_task ツールを呼び出して、このタスクを一時停止しました。今回の Planner/Worker の実行は意図的にキャンセルされ、実行中の意図は frontier(open) に戻ります。再開後に再実行します"))
 	AbortQuarantined = cause("quarantined", locale.T("タスクを隔離しました"),
 		locale.T("このタスクの Agent が、禁止された操作を試みました。プラットフォームがタスクを隔離し、実行中の Planner・Worker・メイン Agent をキャンセルしました。人が解除するまで、タスクは動きません（RFC 0005）"))
+	AbortQuarantinedRepeatedDenials = cause("quarantined", locale.T("タスクを隔離しました"),
+		locale.T("このタスクで拒否された操作が繰り返されたため、プラットフォームがタスクを隔離し、実行中の Planner・Worker・メイン Agent をキャンセルしました。人が解除するまで、タスクは動きません（RFC 0005）"))
+	AbortQuarantinedRecordUnreadable = cause("quarantined", locale.T("タスクを隔離しました"),
+		locale.T("起動時に隔離の記録を読めなかったため、プラットフォームが念のためタスクを隔離し、実行中の Planner・Worker・メイン Agent をキャンセルしました。記録を確かめて人が解除するまで、タスクは動きません（RFC 0005）"))
 	AbortTaskDeleted = cause("task_deleted", locale.T("タスクが削除されました"),
 		locale.T("タスクは削除中（DELETE /api/tasks/{id}）で、削除バリアが、そのタスクで実行中の Planner・Worker・メイン Agent をキャンセルしました。今回の実行結果は、以後使用されません"))
 	AbortPausedOnReload = cause("paused_on_reload", locale.T("バックエンドがタスクの一時停止状態を復元しました"),

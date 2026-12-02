@@ -70,7 +70,7 @@
 
 解除の操作は、エージェントの道具には置きません。ランナーから API は呼べません（RFC 0004 の `SandboxGuard`）。
 
-**見せ方。** タスクの一覧と詳細に、隔離中であること、理由、きっかけの記録を出します。通知の種類を 1 つ足します。隔離中のタスクでできるのは、記録を読む、解除する、消す、の 3 つです。
+**見せ方。** タスクの一覧と詳細に、隔離中であること、理由、きっかけの記録を出します。通知の種類を 1 つ足します。隔離中のタスクでは、記録を読む、解除する、消すのほかに、タスクを動かさない操作（名前の変更、ピン留め、LLM の切り替え、アーカイブ）も受け付けます。理由は「隔離中に受け付ける操作」に書きます。
 
 **見送った案：一時停止（`paused`）を使い回す。** 状態を足さずに済みます。ただし、一時停止を解く経路が 4 つあり、その 1 つはエージェントです。経路ごとに「これは隔離か」を見分ける印が要り、結局、別の状態を持つことになります。
 
@@ -163,6 +163,7 @@ LLM 設定の編集画面から、保存済みプロファイルを指定して�
 ## 障害時の振る舞いと復旧
 
 - **隔離の保存に失敗した：** 実行は止めたままにし、ログに残します。再起動すると隔離は消えるので、失敗を画面にも出します。
+- **通知を送れない：** 隔離と冷却はそのまま続きます。ログと、タスクの拒否の履歴に残します（「隔離と冷却の通知」）。
 - **数え役が動いていない：** 冷却と、回数による隔離は働きません。即時の隔離（5a）と、1 つずつ断る今の検査は、そのまま働きます。
 - **誤って隔離された：** 人が、理由を見て解除します。きっかけになった禁止のルールは、今の画面で直せます。
 - **戻す：** 段階ごとに、前のコミットへ戻します。5a はデータベースに列を足します。列は、戻したあとも残って差し支えありません。
@@ -187,8 +188,45 @@ LLM 設定の編集画面から、保存済みプロファイルを指定して�
 - **再起動のとき、隔離の表を読めなければ、読み込むタスクをすべて隔離として扱います。** どれが隔離中か分からないまま動かさないためです。テストは `TestRestartQuarantinesEveryTaskWhenStoredQuarantinesUnreadable` です（データベースなしで動きます）。この分岐を消すと、テストが落ちることを確かめました。
 - **隔離を保存できなかったときは、タスクの状態に出します。** 実行は止めたままです。タスクを返す API に `quarantine_unsaved` が付き、詳細の画面に「再起動すると隔離が外れる」と出ます。活動の記録（`task_quarantined`）と拒否の記録の文面も、保存できなかったことを書きます。ただし、保存の失敗はデータベースの障害で起きることが多く、そのときは活動の記録も書けません。確実に見えるのは、メモリにあるタスクの状態です。解除すると、この印も消えます。
 - **画面：** タスクの一覧に「隔離中」の印を出し、再開のボタンを無効にします。詳細の画面に理由を出し、確認のうえで解除します。
-- **5a で入れなかったもの：通知。** 今の通知は、検出事項の単位で作られています（保存する形も、送る文面も）。タスクの出来事を送るには、別の形が要ります。5b（#128）で、隔離したことをタスクの活動の記録（`task_quarantined`）に出すようにしました。5a のきっかけで隔離したときも出ます。メールなどの通知のチャネルへは、まだ送りません。
+- **5a で入れなかったもの：通知。** 今の通知は、検出事項の単位で作られています（保存する形も、送る文面も）。タスクの出来事を送るには、別の形が要ります。5b（#128）で、隔離したことをタスクの活動の記録（`task_quarantined`）に出すようにしました。5a のきっかけで隔離したときも出ます。通知のチャネルへの送信は、下の「隔離と冷却の通知」で足しました。
 - **規模（実測）：** Go が 200 行前後、画面が 60 行前後（テストを除く）。見積もり（300〜450 行）より小さく済みました。今の一時停止の操作を、そのまま使えたためです。
+
+### 隔離中に受け付ける操作
+
+隔離が防ぐのは、タスクのエージェントが再び動くことです。動けば、外へ送ることもできます。隔離中のタスクを操作するのは、画面に入った人です。ランナーから API は呼べません（RFC 0004 の `SandboxGuard`）。そこで、サーバーが断るのは、タスクを動かす操作と、エージェントに何かをさせる操作だけにします。決めるのはサーバーです。画面のボタンの有効・無効は、それに合わせるだけです。
+
+| 操作 | 隔離中 | 理由 |
+|---|---|---|
+| 再開、再実行、検出事項の追跡、エージェントへの送信、目標の追加・編集・削除 | 断る | タスクかエージェントが動く（5a の表） |
+| 名前の変更、ピン留め | 受け付ける | 一覧の表示だけが変わる |
+| LLM の切り替え | 受け付ける | 次からの呼び出しの相手が変わるだけで、タスクは止まったまま。LLM の上限で止まった意図は開くが、解除するまで誰も実行しない |
+| アーカイブと復元 | 保存済みの隔離で受け付ける | 復元しても隔離は続く。隔離の保存失敗時や記録の読み取り失敗時は、受付時とアーカイブ実行時に断る |
+| 消す | 受け付ける | 隔離の行も一緒に消える |
+
+テストは `TestQuarantinedTaskAcceptsRenamePinAndLLMChainWithoutRunning` と `TestArchiveAndRestoreKeepQuarantineAndStopTheTask` です（どちらもデータベースが要ります）。後者を書いて、終了したタスク（一時停止の印がない）を復元すると、エンジンで止まっていないことが分かりました。復元のときも、再起動と同じく、隔離中のタスクをエンジンで止めます。
+
+見送った案：
+
+- **LLM の切り替えを断る。** 切り替えるには先に解除することになり、解除した瞬間に元のモデルで動き出します。原因がモデルの振る舞いなら、解除の前に切り替えられる方が安全です。
+- **アーカイブを断る。** 隔離はアーカイブと復元を通しても残り、実行もされません。断っても、ディスクの整理を妨げるだけです。
+- **画面だけで無効にする。** API を直接呼べば通ります。決めるのはサーバーです。
+
+制約・範囲・遮断ルールの編集など、ほかの操作は、まだ見直していません。
+
+**文言。** 画面とサーバーの断りの文言は、隔離した理由の分類で書き分けます。タスクを返す API の `quarantine_cause` が、`forbidden_call`（禁止された操作を試みた）、`repeated_denials`（拒否された操作が繰り返された、5b）、`record_unreadable`（起動時に隔離の記録を読めなかった）のどれかを持ちます。分類は、隔離の表の `tool` から決めます（5b は `containment`）。Tor の固定の禁止で隔離したときの理由は、日本語で保存します。以前の版が保存した中国語の原文は、表示のときに日本語へ置き換えます。エージェントへ返す拒否の文面は変えません（`TestTorRefusalForAgentIsUnchanged`）。
+
+### 隔離と冷却の通知
+
+隔離と冷却を、設定済みの通知のチャネル（DingTalk、Feishu、WeCom、Webhook、Telegram、メール）へ送ります。新しい送信の仕組みは作らず、検出事項と同じ通知の列（`notification_events`）に入れます。振り分け、再試行、送信記録は、今の仕組みのままです。
+
+- **いつ送るか。** タスクを隔離したとき（`task_quarantined`）と、冷却に入ったとき（`task_cooldown`）です。どちらも、実行を止めたあと、または通信を断ったあとに通知の列へ入れます。1 回の隔離、1 回の冷却につき 1 件です。再起動で隔離を読み直したときは送りません。
+- **送る中身。** タスクの ID、タスクの名前、理由の分類、時刻（UTC）だけです。理由の分類は `forbidden_call`（人が書いた禁止のルール、または Tor の固定の禁止）と `repeated_denials`（5b の回数）の 2 つです。断ったコマンド、ルールの文面、要求の本文、認証情報は送りません。検出事項の ID は 0 です。汎用 Webhook の既定テンプレートでは、隔離と冷却の通知の要素にだけ `"event"`（`task_quarantined` または `task_cooldown`）を足します。脆弱性の通知の JSON はこれまでと 1 バイトも変わらないため、既存の受け手との互換性を保てます。
+- **チャネルの設定。** 通知の全体のスイッチと、チャネルごとの有効・無効に従います。チャネルの絞り込み（`notification_channels.filter` の JSONB。列は増やしません）のうち、タスクの指定と `mute_containment` を守ります。`mute_containment` の既定は `false`（隔離と冷却の通知を送る）で、既存のチャネルや壊れた JSON でも送る動作を保ちます。画面のスイッチをオフにするか API で `filter.mute_containment: true` を保存すると、振り分け（`FanOutPendingEvents`）の段階でそのチャネルへの隔離と冷却の通知だけを止め、脆弱性の通知はそのまま送ります。深刻度、資産、脆弱性の種類、状態変更の指定は検出事項のための条件なので、隔離と冷却には当てません。「深刻度が緊急のものだけ」のチャネルにも、`mute_containment` を有効にしない限り隔離は届きます。
+- **送信記録の画面。** 隔離と冷却の通知は深刻度を持たないため、送信記録の一覧では空の深刻度バッジを出さず、`タスクの隔離` / `通信の冷却` の印で脆弱性の通知と見分けます。名前のないタスクは `#<タスクID>` を出し、種類（新規脆弱性・状態変更・タスクの隔離・通信の冷却）で絞り込めます。
+- **まとめて送るチャネル。** まとめの時刻が来たとき、隔離と冷却は 1 件ずつ別のメッセージで送ります。「新規脆弱性 N件」の数には入れません。まとめの時刻までは待ちます。1 回（1 tick）に送るメッセージは、まとめのメッセージを含めて、すぐ送るチャネルと同じ上限（`notifyMaxSendsPerChannelPerTick` = 5 件。リースの 3 分に収まる数）までにし、1 件ごとに流量の上限の枠を 1 つ使います。残りは再試行の回数を使わずに列へ戻し、次の回に送ります。
+- **送れなかったとき。** 通知の列に入れられなかったときは、サーバーのログに残し、タスクの拒否の履歴に `notify` として残します。チャネルへの送信の失敗は、今の送信記録に残ります。どちらの場合も、隔離と冷却はそのまま続きます。通知の列へ入れるのは最大 2 秒で打ち切ります（冷却は通信の経路の中で入れるためです）。
+- **テスト。** `TestContainmentSnapshotCarriesOnlyMinimalFields`、`TestContainmentEventIgnoresFindingFilters`、`TestContainmentEventRespectsTaskScope`、`TestContainmentNoticesCanBeMutedPerChannel`、`TestContainmentNoticesAreOnByDefault`、`TestWebhookDefaultTemplateKeepsFindingBodyUnchanged`、`TestWebhookDefaultTemplateMarksContainmentEvent`、`TestContainmentNoticeReachesFakeChannel`、`TestContainmentDeliveryDTOMarksKindAndNamesUnnamedTask`、`TestNotifyChannelDTORoundTripsMuteContainment`、`TestContainmentWebhookDefaultTemplateCarriesEventAndNoSecrets`、`TestDigestKeepsContainmentNoticesOutOfBatches`、`TestContainmentNoticeFailureIsLogged`、`TestDigestContainmentNoticesFitTheTickBudget`、`TestDigestContainmentNoticesTakeRateTokens` はデータベースなしで動きます。仕込みを外すとそれぞれ落ちることを確かめました。`TestCooldownAndQuarantineAreQueuedForChannels`、`TestQuarantineHoldsWhenNotificationFails`、`TestContainmentNoticeReachesEnabledChannelsOnly`、`TestContainmentNoticeSkipsChannelsThatMuteIt`、`TestDigestSendsContainmentNoticeOnItsOwn`、`TestDigestDefersContainmentNoticesBeyondTheTickBudget` などは PostgreSQL が要ります。画面の絞り込みと送信記録の印は `web/src/app/(main)/system/notify/_components/notify-options.test.mjs` と `web/src/lib/mock/handler.test.mjs` で確かめます。
+- **まだしていないこと。** 隔離と冷却が一度に多く出ると、まとめのチャネルでは数回に分けて届きます。
 
 ## 互換性
 
