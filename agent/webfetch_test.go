@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -73,5 +74,36 @@ func TestWebFetchWithoutAProxyStillReachesTheTarget(t *testing.T) {
 
 	if hits.Load() != 1 || !strings.Contains(out, "reached the target directly") {
 		t.Fatalf("hits=%d, output: %s", hits.Load(), out)
+	}
+}
+
+// refusingProxy は、CONNECT を 403 で断るプロキシ。記録プロキシが、許可の外の対象を断るときと同じ。
+func refusingProxy(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "refused", http.StatusForbidden)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// 断られた HTTPS の対象にも、つなぎ直さない。norma は、エラーの文字列に "eof" などを含むと
+// 取り直す。エラーは URL を含むので、URL に "eof" を入れるだけで条件を満たしていた（#177）。
+func TestWebFetchDoesNotBypassTheProxyWhenTheURLLooksLikeAProxyError(t *testing.T) {
+	proxy := refusingProxy(t)
+	var conns atomic.Int32
+	target := httptest.NewUnstartedServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	target.Config.ConnState = func(_ net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			conns.Add(1)
+		}
+	}
+	target.StartTLS()
+	t.Cleanup(target.Close)
+
+	out := fetch(t, proxy.URL, target.URL+"/eof")
+
+	if n := conns.Load(); n != 0 {
+		t.Fatalf("the refused target got %d connection(s) without the proxy; output: %s", n, out)
 	}
 }
