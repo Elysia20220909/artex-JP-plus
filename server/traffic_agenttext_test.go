@@ -1,9 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -175,5 +177,55 @@ func TestEvidenceBinaryPlaceholderSplitsAgentAndDisplayText(t *testing.T) {
 	}
 	if got := displayEvidencePreview(text); got != text {
 		t.Errorf("テキストの本文は変えません: %+v, want %+v", got, text)
+	}
+}
+
+// 実際の証跡の API を通しても、バイナリ本文のプレースホルダは画面（HTTP の応答）では日本語になり、
+// 同じ本文をエージェントの道具（get_finding_traffic）で読むと原文のまま返る。PostgreSQL が要る。
+func TestFindingTrafficHTTPShowsJapaneseBinaryPlaceholder(t *testing.T) {
+	s, f, req := trafficEvidenceServer(t)
+	body := bytes.Repeat([]byte{0, 255, 65, 66}, 16)
+	seedServerEvidenceFlow(t, s, "binary-placeholder", body)
+	base := fmt.Sprintf("/api/exploration/findings/%d/traffic", f.FindingID)
+	w := req("POST", base, `{"traffic_refs":[{"traffic_id":"binary-placeholder"}]}`)
+	if w.Code != 200 {
+		t.Fatalf("bind: %d %s", w.Code, w.Body)
+	}
+	var list db.FindingTraffic
+	if err := json.Unmarshal(w.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Bindings) != 1 {
+		t.Fatalf("bindings = %d, want 1", len(list.Bindings))
+	}
+	binding := list.Bindings[0].ID
+	agentText := fmt.Sprintf("[二进制正文，%d 字节；请下载查看]", len(body))
+
+	for label, target := range map[string]string{
+		"detail": fmt.Sprintf("%s/%d", base, binding),
+		"body":   fmt.Sprintf("%s/%d/body?side=response", base, binding),
+	} {
+		w := req("GET", target, "")
+		if w.Code != 200 {
+			t.Fatalf("%s: %d %s", label, w.Code, w.Body)
+		}
+		if strings.Contains(w.Body.String(), agentText) {
+			t.Errorf("%s: 画面に原文のプレースホルダが出ています: %s", label, w.Body)
+		}
+		if !strings.Contains(w.Body.String(), "バイナリ本文") {
+			t.Errorf("%s: 画面に日本語のプレースホルダがありません: %s", label, w.Body)
+		}
+	}
+
+	result, err := s.toolGetFindingTraffic().Call(context.Background(),
+		json.RawMessage(fmt.Sprintf(`{"finding_id":"%d","binding_id":"%d","side":"response"}`, f.FindingID, binding)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if result.IsError || !strings.Contains(result.Flatten(), agentText) {
+		t.Errorf("エージェントの道具の結果に、原文のプレースホルダがありません: %s", result.Flatten())
+	}
+	if strings.Contains(result.Flatten(), "バイナリ本文") {
+		t.Errorf("エージェントの道具の結果に、画面の日本語が混ざっています: %s", result.Flatten())
 	}
 }
