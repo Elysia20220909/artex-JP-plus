@@ -6,9 +6,12 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -133,8 +136,7 @@ func TestWebFetchStillWorksThroughAWorkingProxy(t *testing.T) {
 	}))
 	t.Cleanup(proxy.Close)
 
-	// 127.0.0.1 あての要求は、Go がプロキシを使わない。名前で呼んで、プロキシを通す。
-	out := fetch(t, proxy.URL, strings.Replace(target.URL, "127.0.0.1", "localhost.", 1)+"/page")
+	out := fetch(t, proxy.URL, target.URL+"/page")
 
 	if viaProxy.Load() != 1 || hits.Load() != 1 || !strings.Contains(out, "reached the target directly") {
 		t.Fatalf("viaProxy=%d hits=%d, output: %s", viaProxy.Load(), hits.Load(), out)
@@ -142,8 +144,8 @@ func TestWebFetchStillWorksThroughAWorkingProxy(t *testing.T) {
 }
 
 // サーバーが、対象への接続をすでに持っていても、プロキシを通さない取り直しには使わせない。
-// HTTP/2 の接続が残っていると、Go は Transport.Proxy を呼ばずにその接続を使う。印の見張りは
-// Proxy にあるので、既定の Transport では HTTP/2 を使わないようにしている（webfetch.go）。
+// 既定の Transport で取り直しだけを断る直し方は、この場合に破れた。HTTP/2 の接続が残っていると、
+// Go は Transport.Proxy を呼ばずに、その接続を使うためである。いまは取り直しそのものがない。
 func TestWebFetchDoesNotBypassTheProxyOverAPooledConnection(t *testing.T) {
 	var hits atomic.Int32
 	target := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -187,5 +189,38 @@ func TestWebFetchDoesNotBypassTheProxyOverAPooledConnection(t *testing.T) {
 
 	if n := hits.Load() - 1; n != 0 {
 		t.Fatalf("the refused target was reached %d more time(s) over the pooled %s connection; output: %s", n, resp.Proto, out)
+	}
+}
+
+// WebFetch を作るのは webFetchTool だけにする。agentcore の EnableWebFetch や norma の NewWebFetch を
+// 直接使うと、プロキシを通さずに取り直す道具が、エージェントに渡る。
+func TestWebFetchIsBuiltOnlyByWebFetchTool(t *testing.T) {
+	root := filepath.Join("..")
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if n := d.Name(); n == "web" || n == "node_modules" || (strings.HasPrefix(n, ".") && n != "..") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") || filepath.Base(path) == "webfetch.go" {
+			return nil
+		}
+		src, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		for _, banned := range []string{"EnableWebFetch", "NewWebFetch(", "WebFetchProxy", "WebFetchConfig{"} {
+			if strings.Contains(string(src), banned) {
+				t.Errorf("%s uses %s; build WebFetch with webFetchTool, which has no retry without the proxy", path, banned)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }

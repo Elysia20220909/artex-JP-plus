@@ -11,8 +11,8 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 ### WebFetch no longer reconnects to the target without the recording proxy (#177)
 
 - **Fixed: after the recording proxy refused a request or the connection dropped, the agent's WebFetch reconnected to the target directly, without the proxy.** That retry skipped the allow rules and the ownership check and left no record. A URL containing a word such as `eof` was enough to reach a target the proxy had refused.
-- The cause is the retry in the WebFetch tool of the norma dependency. norma is left unchanged; requests that a proxied WebFetch sends without the proxy are now refused (`agent/webfetch.go`). The agent gets an English error saying that WebFetch does not retry without the proxy.
-- WebFetch in setups with no proxy configured, and traffic other than WebFetch (LLM calls, notifications and so on), are unchanged.
+- The cause is the retry in the WebFetch tool of the norma dependency. norma has no setting to turn the retry off, so artex now carries the WebFetch tool itself, without the retry (the `webfetch` package, a copy of norma v0.4.4). The tool's name, description, arguments and output are the same as norma's.
+- When a fetch through the proxy fails, that error is returned to the agent as it is. WebFetch in setups with no proxy configured is unchanged.
 
 ### Show Japanese UI errors for traffic reads, deletion and recovery (#14)
 
