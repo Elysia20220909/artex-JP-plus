@@ -8,6 +8,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Behind a reverse proxy, the login limit is no longer shared by everyone (#186)
+
+- **Added a setting for this problem: behind a reverse proxy, every user shared one login limit, so anyone who could reach the login screen could lock the administrator out without authenticating.** Set the reverse proxies' addresses or CIDR ranges, comma-separated, in the `ARTEX_TRUSTED_PROXIES` environment variable; only for connections from those ranges, attempts are counted per client named in `X-Forwarded-For`.
+- The client is the first address outside the ranges, reading `X-Forwarded-For` from the right. Anything the user wrote sits to the left of it and is not read. When the header is missing, cannot be read, or names only addresses inside the ranges, the address of the connection itself is used.
+- **The default is unchanged.** Without the setting, only the address of the connection itself is used and forwarding headers are not read, as before. A deployment behind a reverse proxy needs the setting ([README](README.en.md)).
+- A value that cannot be read stops the start (host names are not accepted).
+- Grouping IPv6 by /64 and the lockout lengths (five attempts, 30 seconds to 15 minutes) are unchanged. Clients that share an address still share one limit, as before.
+
 ### With a runner, WebFetch in a chat that belongs to no task no longer reaches the outside (#175)
 
 - **Fixed: in the runner setup, WebFetch and HTTP custom tools in a chat that belongs to no task reached outside targets without the allow rules or the ownership check.** Both run inside the server process and went through the recording proxy without a credential, so they were not judged. The chat's commands were already refused (RFC 0004, decision 2).
