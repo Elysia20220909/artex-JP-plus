@@ -16,6 +16,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - What changes: commands no longer read settings that were placed in `/home/artex`. The `pip` and `npm` caches are no longer shared between tasks. `.artex-home` is listed on the workspace screen and is included in task archives (the size limit counts the caches too).
 - What this does not close: it does not give each task its own filesystem in the runner. Other tasks' folders (their `.artex-home` included), `/home/artex` and `/tmp` can still be written by absolute path, as before. Stdio MCP servers keep running with the shared `HOME`. See "コマンドの HOME と TMPDIR を、実行ごとに分ける" and "残る限界" in RFC 0004.
 
+### Hash the admin password with Argon2id (RFC 0007)
+
+- **The admin password hash moves from bcrypt (cost 10) to Argon2id (19 MiB of memory, 2 passes, 1 thread).** If the database leaks, guessing the password costs more.
+- Your current password keeps working. On your next login the server re-hashes the same password. Sessions on other screens stay signed in. Changing the password and `reset-password.sh` still end every session, as before.
+- `reset-password.sh` is used the same way (it writes a bcrypt hash, which is re-hashed on the next login). The password rule (at least 8 characters, at most 72 bytes) and the login attempt limit are unchanged.
+- When the value in the database asks for too much memory or too many passes, or is malformed, the server refuses the login without computing anything. At most 4 hashes are computed at once. When no slot comes free within 3 seconds, the server answers 503 and says it is too busy to check the password.
+- **Before rolling back to an older version:** versions before this change cannot verify Argon2id hashes. After the re-hash, an older version refuses the correct password. Run `./reset-password.sh` to set the password again, and login works.
+
 ### With a runner, WebFetch in a chat that belongs to no task no longer reaches the outside (#175)
 
 - **Fixed: in the runner setup, WebFetch and HTTP custom tools in a chat that belongs to no task reached outside targets without the allow rules or the ownership check.** Both run inside the server process and went through the recording proxy without a credential, so they were not judged. The chat's commands were already refused (RFC 0004, decision 2).
