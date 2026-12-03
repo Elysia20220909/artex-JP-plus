@@ -275,3 +275,36 @@ func TestResetScriptHashIsAccepted(t *testing.T) {
 		t.Fatalf("hash at the script's cost: ok=%v rehash=%v err=%v", ok, rehash, err)
 	}
 }
+
+// A login must not wait for a slot as long as its client is willing to: with
+// every slot taken, the call gives up after slotWait.
+func TestHashingGivesUpAfterSlotWait(t *testing.T) {
+	input := randomInput()
+	hash, err := Hash(t.Context(), input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for range maxConcurrent {
+		slots <- struct{}{}
+	}
+	defer func() {
+		for range maxConcurrent {
+			<-slots
+		}
+	}()
+	// The deadline only keeps a version without the bound from hanging the test.
+	ctx, cancel := context.WithTimeout(t.Context(), 3*slotWait)
+	defer cancel()
+	start := time.Now()
+	ok, _, err := Verify(ctx, hash, input)
+	elapsed := time.Since(start)
+	if ok || !errors.Is(err, ErrBusy) {
+		t.Fatalf("Verify with every slot taken: ok=%v err=%v, want ErrBusy", ok, err)
+	}
+	if elapsed < slotWait*9/10 || elapsed > 2*slotWait {
+		t.Fatalf("Verify gave up after %v, want about %v", elapsed, slotWait)
+	}
+	if ctx.Err() != nil {
+		t.Fatal("the caller's context ended before the wait did")
+	}
+}

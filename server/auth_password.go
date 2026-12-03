@@ -16,14 +16,20 @@ import (
 // hash upgrade (RFC 0007). It holds fingerprints only, never a hash.
 const authCarryoverKey = "auth.session_carryover"
 
+// Tests replace these to stand in for a hasher with no free slot.
+var (
+	hashPassword   = passwordhash.Hash
+	verifyPassword = passwordhash.Verify
+)
+
 // verifyStoredPassword checks password against the stored hash. A stored value
 // that cannot be used refuses every password; the log line names neither.
-func verifyStoredPassword(r *http.Request, stored, password string) (ok, needsRehash bool) {
-	ok, needsRehash, err := passwordhash.Verify(r.Context(), stored, password)
+func verifyStoredPassword(r *http.Request, stored, password string) (ok, needsRehash, busy bool) {
+	ok, needsRehash, err := verifyPassword(r.Context(), stored, password)
 	if errors.Is(err, passwordhash.ErrUnusableHash) {
 		log.Print(locale.T("[auth] 保存されているパスワードのハッシュを読めないため、ログインを断りました。reset-password.sh で再設定してください"))
 	}
-	return ok, needsRehash
+	return ok, needsRehash, false
 }
 
 // upgradePasswordHash replaces a hash that just verified password with one under
@@ -39,7 +45,7 @@ func (s *Server) upgradePasswordHash(r *http.Request, pg *db.DB, old, password s
 	if len(password) > passwordMaxBytes {
 		return old
 	}
-	upgraded, err := passwordhash.Hash(r.Context(), password)
+	upgraded, err := hashPassword(r.Context(), password)
 	if err != nil {
 		return old
 	}

@@ -22,6 +22,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"golang.org/x/crypto/argon2"
 	"golang.org/x/crypto/bcrypt"
@@ -51,6 +52,10 @@ const (
 	// maxConcurrent bounds the Argon2id calls in flight, and so the memory that
 	// unauthenticated logins can claim at once (maxConcurrent × memory).
 	maxConcurrent = 4
+
+	// slotWait is how long a call waits for a hashing slot before giving up
+	// with ErrBusy (RFC 0007).
+	slotWait = 3 * time.Second
 
 	bcryptHashBytes = 60
 

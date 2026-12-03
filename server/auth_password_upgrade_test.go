@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
@@ -10,6 +11,8 @@ import (
 	"testing"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/Autumn-27/artex/passwordhash"
 )
 
 const argon2idPrefix = "$argon2id$v=19$"
@@ -347,5 +350,146 @@ INSERT INTO settings(key, value) VALUES ($1, public.crypt($2, public.gen_salt('b
 	}
 	if !strings.HasPrefix(f.stored(), argon2idPrefix) {
 		t.Fatal("the hash written by the reset was not upgraded on login")
+	}
+}
+
+func (f *passwordUpgradeFixture) carryover() string {
+	f.t.Helper()
+	var value string
+	err := f.store.QueryRow("SELECT value FROM settings WHERE key = $1", authCarryoverKey).Scan(&value)
+	if err != nil && err != sql.ErrNoRows {
+		f.t.Fatal(err)
+	}
+	return value
+}
+
+// The carry-over reaches back one hash only. A session from before an external
+// reset must stay ended when the reset hash is upgraded afterwards.
+func TestUpgradeAfterExternalResetDoesNotReviveEarlierSessions(t *testing.T) {
+	f := newPasswordUpgradeFixture(t)
+	_, beforeReset := f.seedLegacy(rand.Text())
+	password := rand.Text()
+	resetHash, afterReset := f.seedLegacy(password)
+	if f.sessionWorks(beforeReset) {
+		t.Fatal("the session from before the reset works right after it")
+	}
+	if code, token := f.login(password); code != http.StatusOK || !f.sessionWorks(token) {
+		t.Fatalf("login after the reset: %d", code)
+	}
+	if stored := f.stored(); !strings.HasPrefix(stored, argon2idPrefix) || stored == resetHash {
+		t.Fatal("the reset hash was not upgraded")
+	}
+	if f.sessionWorks(beforeReset) {
+		t.Error("the upgrade revived a session from before the reset")
+	}
+	if !f.sessionWorks(afterReset) {
+		t.Error("a session issued under the reset hash ended at the upgrade")
+	}
+}
+
+// The swap is conditional: an upgrade computed from a hash that has since been
+// replaced (a password change or a reset racing the login) must write nothing.
+func TestUpgradeLeavesAReplacedHashAlone(t *testing.T) {
+	f := newPasswordUpgradeFixture(t)
+	password := rand.Text()
+	old, _ := f.seedLegacy(password)
+	replaced, _ := f.seedLegacy(rand.Text())
+	carryoverBefore := f.carryover()
+
+	r := httptest.NewRequest(http.MethodPost, "/api/auth/login", nil)
+	if got := f.s.upgradePasswordHash(r, f.s.m.pg, old, password); got != old {
+		t.Fatal("the upgrade did not return the hash that was verified")
+	}
+	if f.stored() != replaced {
+		t.Fatal("a stale upgrade overwrote the hash that replaced it")
+	}
+	if f.carryover() != carryoverBefore {
+		t.Fatal("a stale upgrade wrote a carry-over")
+	}
+}
+
+// The hash and the carry-over are written together or not at all: a hash
+// upgraded without its carry-over would end every other session.
+func TestUpgradeIsRolledBackWhenCarryoverCannotBeStored(t *testing.T) {
+	f := newPasswordUpgradeFixture(t)
+	password := rand.Text()
+	legacy, earlier := f.seedLegacy(password)
+	if _, err := f.store.Exec(`
+CREATE FUNCTION refuse_carryover_write() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+  IF NEW.key = '` + authCarryoverKey + `' THEN RAISE EXCEPTION 'carry-over is read-only in this test'; END IF;
+  RETURN NEW;
+END $$;
+CREATE TRIGGER refuse_carryover_write BEFORE INSERT OR UPDATE ON settings
+FOR EACH ROW EXECUTE FUNCTION refuse_carryover_write()`); err != nil {
+		t.Fatal(err)
+	}
+	code, token := f.login(password)
+	if code != http.StatusOK || !f.sessionWorks(token) {
+		t.Fatalf("login while the carry-over cannot be written: %d", code)
+	}
+	if f.stored() != legacy {
+		t.Fatal("the hash was upgraded without its carry-over")
+	}
+	if !f.sessionWorks(earlier) {
+		t.Fatal("an earlier session ended although the upgrade did not happen")
+	}
+}
+
+// When no hashing slot frees up in time, the answer is 503: the password was
+// not checked, so it is neither accepted nor called wrong.
+func TestPasswordEndpointsAnswer503WhenHashingIsBusy(t *testing.T) {
+	f := newPasswordUpgradeFixture(t)
+	password := rand.Text()
+	legacy, session := f.seedLegacy(password)
+	restoreVerify, restoreHash := verifyPassword, hashPassword
+	t.Cleanup(func() { verifyPassword, hashPassword = restoreVerify, restoreHash })
+	verifyPassword = func(context.Context, string, string) (bool, bool, error) {
+		return false, false, passwordhash.ErrBusy
+	}
+
+	body := func(w *httptest.ResponseRecorder) string { return w.Body.String() }
+	do := func(path, token string, fields map[string]string) *httptest.ResponseRecorder {
+		t.Helper()
+		encoded, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(string(encoded)))
+		if token != "" {
+			r.Header.Set("Authorization", "Bearer "+token)
+		}
+		w := httptest.NewRecorder()
+		f.handler.ServeHTTP(w, r)
+		return w
+	}
+	for name, w := range map[string]*httptest.ResponseRecorder{
+		"login":           do("/api/auth/login", "", map[string]string{"username": "ARTEX", "password": password}),
+		"change password": do("/api/auth/change-password", session, map[string]string{"old_password": password, "new_password": rand.Text()}),
+	} {
+		if w.Code != http.StatusServiceUnavailable || !strings.Contains(body(w), authErrPasswordBusy) || strings.Contains(body(w), "token") {
+			t.Errorf("%s while hashing is busy: %d %s", name, w.Code, body(w))
+		}
+	}
+	if f.stored() != legacy {
+		t.Fatal("a busy check changed the stored hash")
+	}
+
+	// Verification works again, but the new hash cannot be computed in time.
+	verifyPassword = restoreVerify
+	hashPassword = func(context.Context, string) (string, error) { return "", passwordhash.ErrBusy }
+	if w := do("/api/auth/change-password", session, map[string]string{"old_password": password, "new_password": rand.Text()}); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("change password while the new hash is busy: %d", w.Code)
+	}
+	// The login itself succeeded; only the upgrade is put off.
+	if w := do("/api/auth/login", "", map[string]string{"username": "ARTEX", "password": password}); w.Code != http.StatusOK {
+		t.Errorf("login while the upgrade is busy: %d", w.Code)
+	}
+	if f.stored() != legacy {
+		t.Fatal("the stored hash changed although no new hash could be computed")
+	}
+	f.setStored("")
+	if w := do("/api/auth/init", "", map[string]string{"password": password, "setup_token": testSetupToken}); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("init while hashing is busy: %d", w.Code)
 	}
 }

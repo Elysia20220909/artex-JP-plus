@@ -20,7 +20,6 @@ import (
 	"github.com/golang-jwt/jwt/v5"
 
 	"github.com/Autumn-27/artex/locale"
-	"github.com/Autumn-27/artex/passwordhash"
 )
 
 const (
@@ -57,6 +56,7 @@ var (
 	authErrPasswordTooShort     = locale.T("パスワードは8文字以上にしてください")
 	authErrPasswordTooLong      = locale.T("パスワードは72バイト以下にしてください")
 	authErrTooManyAttempts      = locale.T("試行回数が多すぎます。しばらくしてから、もう一度お試しください")
+	authErrPasswordBusy         = locale.T("サーバーが混み合っていて、パスワードを確認できませんでした。少し待ってから、もう一度お試しください")
 )
 
 // loadOrCreateJWTKey reads the 32-byte signing key from keyDir/jwt.key. keyDir is
@@ -282,7 +282,7 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, msg)
 		return
 	}
-	hash, err := passwordhash.Hash(r.Context(), req.Password)
+	hash, err := hashPassword(r.Context(), req.Password)
 	if err != nil {
 		writeErr(w, 500, authErrPasswordHash)
 		return
@@ -345,13 +345,13 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 	if !allowed {
 		return
 	}
-	if ok, _ := verifyStoredPassword(r, hash, req.OldPassword); !ok {
+	if ok, _, _ := verifyStoredPassword(r, hash, req.OldPassword); !ok {
 		// 403, not 401: the session is still valid, and the web client signs out on 401.
 		writeErr(w, 403, authErrCurrentPasswordWrong)
 		return
 	}
 	s.loginLimiter.reset(clientKey)
-	newHash, err := passwordhash.Hash(r.Context(), req.NewPassword)
+	newHash, err := hashPassword(r.Context(), req.NewPassword)
 	if err != nil {
 		writeErr(w, 500, authErrPasswordHash)
 		return
@@ -399,7 +399,7 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 401, authErrBadCredential)
 		return
 	}
-	ok, needsRehash := verifyStoredPassword(r, hash, req.Password)
+	ok, needsRehash, _ := verifyStoredPassword(r, hash, req.Password)
 	if !ok {
 		writeErr(w, 401, authErrBadCredential)
 		return
