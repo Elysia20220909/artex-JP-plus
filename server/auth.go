@@ -284,7 +284,7 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 	}
 	hash, err := hashPassword(r.Context(), req.Password)
 	if err != nil {
-		writeErr(w, 500, authErrPasswordHash)
+		writeHashError(w, err)
 		return
 	}
 	tok, err := signSessionJWT(s.jwtKey, hash)
@@ -345,7 +345,12 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 	if !allowed {
 		return
 	}
-	if ok, _, _ := verifyStoredPassword(r, hash, req.OldPassword); !ok {
+	ok, _, busy := verifyStoredPassword(r, hash, req.OldPassword)
+	if busy {
+		writePasswordBusy(w)
+		return
+	}
+	if !ok {
 		// 403, not 401: the session is still valid, and the web client signs out on 401.
 		writeErr(w, 403, authErrCurrentPasswordWrong)
 		return
@@ -353,7 +358,7 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 	s.loginLimiter.reset(clientKey)
 	newHash, err := hashPassword(r.Context(), req.NewPassword)
 	if err != nil {
-		writeErr(w, 500, authErrPasswordHash)
+		writeHashError(w, err)
 		return
 	}
 	tok, err := signSessionJWT(s.jwtKey, newHash)
@@ -399,7 +404,11 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 401, authErrBadCredential)
 		return
 	}
-	ok, needsRehash, _ := verifyStoredPassword(r, hash, req.Password)
+	ok, needsRehash, busy := verifyStoredPassword(r, hash, req.Password)
+	if busy {
+		writePasswordBusy(w)
+		return
+	}
 	if !ok {
 		writeErr(w, 401, authErrBadCredential)
 		return

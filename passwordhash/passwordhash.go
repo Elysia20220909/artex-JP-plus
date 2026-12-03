@@ -54,7 +54,9 @@ const (
 	maxConcurrent = 4
 
 	// slotWait is how long a call waits for a hashing slot before giving up
-	// with ErrBusy (RFC 0007).
+	// with ErrBusy. A hash takes tens of milliseconds, so a slot that has not
+	// come free in seconds means the server is saturated, and the caller should
+	// answer rather than hold the request (RFC 0007).
 	slotWait = 3 * time.Second
 
 	bcryptHashBytes = 60
@@ -67,8 +69,9 @@ var (
 	// ErrUnusableHash reports a stored value that is malformed, of an unknown
 	// scheme, or outside the caps. It never matches any password.
 	ErrUnusableHash = errors.New("passwordhash: stored hash is unusable")
-	// ErrBusy reports that the context ended while waiting for a hashing slot.
-	ErrBusy = errors.New("passwordhash: cancelled while waiting")
+	// ErrBusy reports that no hashing slot came free within slotWait, or that
+	// the context ended first. Nothing was computed.
+	ErrBusy = errors.New("passwordhash: no hashing slot available")
 	// ErrPasswordTooLong reports an input over MaxPasswordBytes given to Hash.
 	ErrPasswordTooLong = errors.New("passwordhash: password is too long")
 )
@@ -88,10 +91,22 @@ var current = params{memoryKiB: 19 * 1024, time: 2, threads: 1, keyLen: 32}
 var slots = make(chan struct{}, maxConcurrent)
 
 func acquire(ctx context.Context) error {
+	if ctx.Err() != nil {
+		return ErrBusy
+	}
+	select {
+	case slots <- struct{}{}:
+		return nil
+	default:
+	}
+	timer := time.NewTimer(slotWait)
+	defer timer.Stop()
 	select {
 	case slots <- struct{}{}:
 		return nil
 	case <-ctx.Done():
+		return ErrBusy
+	case <-timer.C:
 		return ErrBusy
 	}
 }
@@ -117,8 +132,8 @@ func Hash(ctx context.Context, password string) (string, error) {
 
 // Verify reports whether password matches stored. needsRehash is set only on a
 // match, when stored is not an Argon2id hash under the current parameters.
-// err is ErrUnusableHash when stored cannot be used, and ErrBusy when ctx ended
-// first; ok is false in both cases.
+// err is ErrUnusableHash when stored cannot be used, and ErrBusy when no slot
+// came free in time; ok is false in both cases.
 func Verify(ctx context.Context, stored, password string) (ok, needsRehash bool, err error) {
 	switch {
 	case strings.HasPrefix(stored, argon2idPrefix):

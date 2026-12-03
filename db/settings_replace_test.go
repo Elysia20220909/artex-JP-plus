@@ -14,7 +14,8 @@ func TestReplaceSettingIfUnchanged(t *testing.T) {
 	if err != nil {
 		t.Skipf("postgres unavailable (%v) — skipping", err)
 	}
-	defer d.Close()
+	// Registered first, so it runs after the cleanup below has used d.
+	t.Cleanup(func() { d.Close() })
 	suffix := strings.ToLower(rand.Text())
 	key, alsoKey := "test.replace."+suffix, "test.replace.also."+suffix
 	t.Cleanup(func() {

@@ -24,12 +24,28 @@ var (
 
 // verifyStoredPassword checks password against the stored hash. A stored value
 // that cannot be used refuses every password; the log line names neither.
+// busy means the password was not checked at all.
 func verifyStoredPassword(r *http.Request, stored, password string) (ok, needsRehash, busy bool) {
 	ok, needsRehash, err := verifyPassword(r.Context(), stored, password)
 	if errors.Is(err, passwordhash.ErrUnusableHash) {
 		log.Print(locale.T("[auth] 保存されているパスワードのハッシュを読めないため、ログインを断りました。reset-password.sh で再設定してください"))
 	}
-	return ok, needsRehash, false
+	return ok, needsRehash, errors.Is(err, passwordhash.ErrBusy)
+}
+
+// writePasswordBusy answers a request whose password could not be checked or
+// hashed because no hashing slot came free: 503, so the client may try again.
+func writePasswordBusy(w http.ResponseWriter) {
+	writeErr(w, http.StatusServiceUnavailable, authErrPasswordBusy)
+}
+
+// writeHashError answers a failed passwordhash.Hash.
+func writeHashError(w http.ResponseWriter, err error) {
+	if errors.Is(err, passwordhash.ErrBusy) {
+		writePasswordBusy(w)
+		return
+	}
+	writeErr(w, 500, authErrPasswordHash)
 }
 
 // upgradePasswordHash replaces a hash that just verified password with one under
