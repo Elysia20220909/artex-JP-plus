@@ -505,6 +505,10 @@ func errLocalHTTPToolTarget(host string) error {
 	return fmt.Errorf("HTTP tools do not connect to local or link-local addresses (%s); an administrator can allow it with %s=1.%s", host, httpToolAllowLocalEnv, httpToolNoRetry)
 }
 
+// httpToolLookupIP resolves a name for checkProxiedHTTPToolTarget. A variable so that a test can
+// count the lookups.
+var httpToolLookupIP = net.DefaultResolver.LookupIP
+
 // checkProxiedHTTPToolTarget is directHTTPToolTransport's address check for a request that goes
 // through a proxy: there the proxy makes the connection, so the host is looked at before sending.
 // A name that does not resolve here passes: some names only the proxy can resolve.
@@ -514,7 +518,7 @@ func checkProxiedHTTPToolTarget(ctx context.Context, host string) error {
 	if os.Getenv(httpToolAllowLocalEnv) == "1" {
 		return nil
 	}
-	ips, _ := net.DefaultResolver.LookupIP(ctx, "ip", host)
+	ips, _ := httpToolLookupIP(ctx, "ip", host)
 	for _, ip := range ips {
 		if notify.IsBlockedDialIP(ip) {
 			return errLocalHTTPToolTarget(host)

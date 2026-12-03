@@ -252,3 +252,45 @@ func TestProxyRefusesTheChatCredential(t *testing.T) {
 		t.Errorf("the task gate was asked %d time(s) about a chat, which has no task", n)
 	}
 }
+
+// ランナーを使う構成では、Proxy-Authorization があるのに読めない要求を、「認証情報なし」として
+// 通さない。認証情報のない要求は、ランナーのネットワークの外からなら判定せずに通すので、
+// 読めない形で名乗れば、チャットやタスクの名前の判定を避けられることになる。どこから来ても
+// 403 で断り、認証は求め直さない。ランナーを使わない構成は、変えない。
+func TestProxyRefusesACredentialItCannotRead(t *testing.T) {
+	tr := &Traffic{addr: "127.0.0.1:8788", proxyKey: []byte("test-key")}
+	tr.SetConnectGate(func(int64, string) error { return nil })
+	_, sandbox, _ := net.ParseCIDR("172.31.255.0/24")
+	tr.SetSandboxNet(sandbox)
+	plain := &Traffic{addr: "127.0.0.1:8788", proxyKey: []byte("test-key")} // ランナーを使わない構成
+	plain.SetConnectGate(func(int64, string) error { return nil })
+	send := func(tr *Traffic, from, header string) (bool, *httptest.ResponseRecorder) {
+		req := httptest.NewRequest("GET", "http://example.test/", nil)
+		req.RemoteAddr = from
+		if header != "" {
+			req.Header.Set("Proxy-Authorization", header)
+		}
+		rec := httptest.NewRecorder()
+		ok, _ := tr.authorize(rec, req)
+		return ok, rec
+	}
+
+	for _, header := range []string{"Basic %%%", "Digest x", "chat"} {
+		for _, from := range []string{"127.0.0.1:40000", "172.31.255.3:40000"} {
+			ok, rec := send(tr, from, header)
+			if ok || rec.Code != http.StatusForbidden || rec.Header().Get("Proxy-Authenticate") != "" {
+				t.Errorf("runner setup, %q from %s: want 403 without a challenge, got ok=%v %d", header, from, ok, rec.Code)
+			}
+		}
+		if ok, _ := send(plain, "127.0.0.1:40000", header); !ok {
+			t.Errorf("no runner, %q: refused, want it to pass (unchanged)", header)
+		}
+	}
+	// ヘッダーのない要求は、これまでどおり（ランナーの外からは通り、ランナーからは 407）。
+	if ok, _ := send(tr, "127.0.0.1:40000", ""); !ok {
+		t.Error("runner setup, no header, from outside the runner: refused, want it to pass (unchanged)")
+	}
+	if ok, rec := send(tr, "172.31.255.3:40000", ""); ok || rec.Code != http.StatusProxyAuthRequired {
+		t.Errorf("runner setup, no header, from the runner: want 407, got ok=%v %d", ok, rec.Code)
+	}
+}
