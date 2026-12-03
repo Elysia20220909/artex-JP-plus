@@ -107,7 +107,11 @@ func (b *Box) Open(stored string, context []byte) ([]byte, error) {
 	if !IsSealed(stored) {
 		return nil, ErrNotSealed
 	}
-	// Strict: one stored text per value, so a changed character never opens.
+	// One stored text per value: base64 decoding skips CR and LF, so refuse them
+	// here, and decode strictly so that spare bits cannot differ either.
+	if strings.ContainsAny(stored, "\r\n") {
+		return nil, ErrOpen
+	}
 	raw, err := base64.RawURLEncoding.Strict().DecodeString(stored[len(Prefix):])
 	if err != nil || len(raw) < b.aead.NonceSize()+b.aead.Overhead() {
 		return nil, ErrOpen

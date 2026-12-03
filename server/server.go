@@ -115,7 +115,9 @@ type Server struct {
 	ownerCheck *ownercheck.Verifier // nil: the real network (tests replace it)
 
 	skillDir string // root directory for skill subdirectories
-	jwtKey   []byte // HS256 signing key loaded from / generated into dataDir/jwt.key
+	jwtKey   []byte // HS256 signing key, and the master key of stored secrets (RFC 0006); from keyDir/jwt.key
+	// jwtKeyCreated: jwt.key was generated at this start (nothing sealed earlier can open).
+	jwtKeyCreated bool
 
 	loginLimiter loginLimiter // throttles password checks per client
 
@@ -221,7 +223,7 @@ type triggeredRun struct {
 }
 
 func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDir string) *Server {
-	key, _, err := loadOrCreateJWTKey(keyDir, dataDir)
+	key, keyCreated, err := loadOrCreateJWTKey(keyDir, dataDir)
 	if err != nil {
 		log.Fatalf("[auth] JWT key: %v", err)
 	}
@@ -238,7 +240,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 	if m != nil && m.pg != nil {
 		m.pg.SetProfileKeyBox(profileKeys)
 	}
-	s := &Server{m: m, engine: NewEngine(m), ctx: ctx, skillDir: skillDir, jwtKey: key, chatBusy: map[string]bool{},
+	s := &Server{m: m, engine: NewEngine(m), ctx: ctx, skillDir: skillDir, jwtKey: key, jwtKeyCreated: keyCreated, chatBusy: map[string]bool{},
 		setupToken: setupToken, setupTokenFromEnv: setupTokenFromEnv,
 		chatCancel: map[string]context.CancelCauseFunc{}, triggerQ: map[string][]triggeredRun{},
 		triggerActive: map[string]int{}, triggerCfg: map[string]triggerBehavior{},
@@ -509,6 +511,9 @@ func (s *Server) saveLLMConfig(cfg agent.Config) error {
 func (s *Server) reapplyActiveProfile() {
 	cfg, ok := s.loadLLMConfig()
 	if !ok {
+		if p, err := s.m.pg.ActiveProfile(); err == nil {
+			logUnreadableActiveProfile(p)
+		}
 		return
 	}
 	if err := s.applyLLM(cfg); err != nil {
@@ -1463,6 +1468,10 @@ func (s *Server) setLLM(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeErr(w, 400, err.Error())
+		return
+	}
+	if msg := sealedLookingKeyError(req.APIKey); msg != "" {
+		writeErr(w, 400, msg)
 		return
 	}
 	cfg := agent.ConfigFrom(req.Provider, req.Model, req.BaseURL, req.APIKey, req.Proxy)

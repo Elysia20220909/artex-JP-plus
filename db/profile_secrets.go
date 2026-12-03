@@ -166,6 +166,9 @@ func (d *DB) encryptLegacyProfileKeys(ctx context.Context, onlyIDs []int64, hook
 		if back, err := d.profileKeys.Open(sealed, profileKeyContext(r.id)); err != nil || string(back) != r.stored {
 			return out, errors.New("a sealed LLM profile API key did not open again; the row was left unchanged")
 		}
+		if hooks.beforeWrite != nil {
+			hooks.beforeWrite(r.id)
+		}
 		// Compare-and-swap on the plaintext: a key the operator saved in between wins.
 		res, err := d.ExecContext(ctx, `UPDATE llm_profiles SET api_key=$1 WHERE id=$2 AND api_key=$3`, sealed, r.id, r.stored)
 		if err != nil {

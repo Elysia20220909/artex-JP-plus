@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-const keyDirEnv = "ARTEX_KEY_DIR"
-
 func envOf(dir string) func(string) string {
 	return func(name string) string {
 		if name == keyDirEnv {
