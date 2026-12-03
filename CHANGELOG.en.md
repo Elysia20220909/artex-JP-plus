@@ -21,6 +21,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - While a stored API key cannot be opened, the profile's endpoint (provider, Base URL) cannot be changed without entering the key again. An API key that starts with `enc:v1:` is refused with 400.
 - Web-search API keys, notification channel settings, MCP server environment variables and similar values are still stored as plaintext (see "残る限界" in RFC 0006).
 
+### Hash the admin password with Argon2id (RFC 0007)
+
+- **The admin password hash moves from bcrypt (cost 10) to Argon2id (19 MiB of memory, 2 passes, 1 thread).** If the database leaks, guessing the password costs more.
+- Your current password keeps working. On your next login the server re-hashes the same password. Sessions on other screens stay signed in. Changing the password and `reset-password.sh` still end every session, as before.
+- `reset-password.sh` is used the same way (it writes a bcrypt hash, which is re-hashed on the next login). The password rule (at least 8 characters, at most 72 bytes) and the login attempt limit are unchanged.
+- When the value in the database asks for too much memory or too many passes, or is malformed, the server refuses the login without computing anything. At most 4 hashes are computed at once. When no slot comes free within 3 seconds, the server answers 503 and says it is too busy to check the password.
+- **Before rolling back to an older version:** versions before this change cannot verify Argon2id hashes. After the re-hash, an older version refuses the correct password. Run `./reset-password.sh` to set the password again, and login works.
+
 ### With a runner, WebFetch in a chat that belongs to no task no longer reaches the outside (#175)
 
 - **Fixed: in the runner setup, WebFetch and HTTP custom tools in a chat that belongs to no task reached outside targets without the allow rules or the ownership check.** Both run inside the server process and went through the recording proxy without a credential, so they were not judged. The chat's commands were already refused (RFC 0004, decision 2).
