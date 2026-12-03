@@ -328,7 +328,7 @@ func TestEncryptLegacyProfileKeysMigratesOnceAndSurvivesInterruption(t *testing.
 	readable("before the migration")
 
 	interrupted := errors.New("simulated interruption")
-	res, err := d.encryptLegacyProfileKeys(context.Background(), ids, func(int64) error { return interrupted })
+	res, err := d.encryptLegacyProfileKeys(context.Background(), ids, legacyKeyHooks{afterRow: func(int64) error { return interrupted }})
 	if !errors.Is(err, interrupted) || res.Encrypted != 1 {
 		t.Fatalf("interrupted run: encrypted = %d, err = %v; want 1 and the interruption", res.Encrypted, err)
 	}
@@ -347,7 +347,7 @@ func TestEncryptLegacyProfileKeysMigratesOnceAndSurvivesInterruption(t *testing.
 	}
 	readable("after the interruption")
 
-	res, err = d.encryptLegacyProfileKeys(context.Background(), ids, nil)
+	res, err = d.encryptLegacyProfileKeys(context.Background(), ids, legacyKeyHooks{})
 	if err != nil || res.Encrypted != 2 || len(res.Unreadable) != 0 {
 		t.Fatalf("resumed run: encrypted = %d, unreadable = %v, err = %v; want 2, none, nil", res.Encrypted, res.Unreadable, err)
 	}
@@ -365,7 +365,7 @@ func TestEncryptLegacyProfileKeysMigratesOnceAndSurvivesInterruption(t *testing.
 	readable("after the migration")
 
 	// Running it again changes nothing.
-	res, err = d.encryptLegacyProfileKeys(context.Background(), ids, nil)
+	res, err = d.encryptLegacyProfileKeys(context.Background(), ids, legacyKeyHooks{})
 	if err != nil || res.Encrypted != 0 {
 		t.Fatalf("second full run: encrypted = %d, err = %v; want 0, nil", res.Encrypted, err)
 	}
@@ -377,7 +377,7 @@ func TestEncryptLegacyProfileKeysMigratesOnceAndSurvivesInterruption(t *testing.
 
 	// A sealed key that does not open is reported by name and left alone.
 	d.SetProfileKeyBox(fixtureBox(t, 1))
-	res, err = d.encryptLegacyProfileKeys(context.Background(), ids, nil)
+	res, err = d.encryptLegacyProfileKeys(context.Background(), ids, legacyKeyHooks{})
 	if err != nil || res.Encrypted != 0 || len(res.Unreadable) != 3 {
 		t.Fatalf("run under another master key: encrypted = %d, unreadable = %v, err = %v; want 0, three names, nil", res.Encrypted, res.Unreadable, err)
 	}
@@ -390,5 +390,43 @@ func TestEncryptLegacyProfileKeysMigratesOnceAndSurvivesInterruption(t *testing.
 		if stored, _ := storedProfileKey(t, d, id); stored != after[id] {
 			t.Fatalf("a run under another master key changed profile %d", id)
 		}
+	}
+}
+
+// The operator saves another key between the moment the migration read the row and
+// the moment it rewrites it: the saved key wins, the old plaintext is not put back.
+func TestEncryptLegacyProfileKeysDoesNotOverwriteAKeySavedMeanwhile(t *testing.T) {
+	d := openProfileSecretsDB(t)
+	id := saveSecretProfile(t, d, "t-secret-race", "")
+	old := fixtureProfileKey("old")
+	if _, err := d.Exec(`UPDATE llm_profiles SET api_key=$1 WHERE id=$2`, old, id); err != nil {
+		t.Fatal(err)
+	}
+	fresh := fixtureProfileKey("fresh")
+	hookRan := false
+	res, err := d.encryptLegacyProfileKeys(context.Background(), []int64{id}, legacyKeyHooks{beforeWrite: func(row int64) {
+		hookRan = true
+		if _, err := d.SaveProfile(&LLMProfile{ID: row, Name: "t-secret-race", Format: "openai", Model: "m", APIKey: fresh}); err != nil {
+			t.Errorf("save during the migration: %v", err)
+		}
+	}})
+	if err != nil {
+		t.Fatalf("migration: %v", err)
+	}
+	if !hookRan {
+		t.Fatal("the migration never reached the point between reading and rewriting the row")
+	}
+	if res.Encrypted != 0 {
+		t.Fatalf("encrypted = %d, want 0: the row was changed under the migration", res.Encrypted)
+	}
+	p, err := d.ProfileByID(id)
+	if err != nil || p == nil {
+		t.Fatalf("ProfileByID: %v", err)
+	}
+	if p.APIKey != fresh || p.APIKeyUnreadable {
+		t.Fatalf("the key saved during the migration was lost: is fresh = %v, is old = %v, unreadable = %v", p.APIKey == fresh, p.APIKey == old, p.APIKeyUnreadable)
+	}
+	if stored, hint := storedProfileKey(t, d, id); !secretbox.IsSealed(stored) || hint != "…"+fresh[len(fresh)-4:] {
+		t.Fatalf("stored sealed = %v, hint = %q", secretbox.IsSealed(stored), hint)
 	}
 }

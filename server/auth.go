@@ -65,7 +65,7 @@ var (
 // at the new location, it is migrated (key preserved, so sessions stay valid) and
 // the old file removed so it disappears from the workspace. On first run a random
 // key is generated and persisted.
-func loadOrCreateJWTKey(keyDir, dataDir string) ([]byte, error) {
+func loadOrCreateJWTKey(keyDir, dataDir string) (key []byte, created bool, err error) {
 	path := filepath.Join(keyDir, jwtKeyFilename)
 	// one-time migration out of the old in-workspace location.
 	if legacy := filepath.Join(dataDir, jwtKeyFilename); legacy != path {
@@ -79,21 +79,21 @@ func loadOrCreateJWTKey(keyDir, dataDir string) ([]byte, error) {
 		}
 	}
 	if data, err := os.ReadFile(path); err == nil && len(strings.TrimSpace(string(data))) >= 32 {
-		return []byte(strings.TrimSpace(string(data))), nil
+		return []byte(strings.TrimSpace(string(data))), false, nil
 	}
 	buf := make([]byte, 32)
 	for i := range buf {
 		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(keyChars))))
 		if err != nil {
-			return nil, fmt.Errorf("generate jwt key: %w", err)
+			return nil, false, fmt.Errorf("generate jwt key: %w", err)
 		}
 		buf[i] = keyChars[n.Int64()]
 	}
 	if err := os.WriteFile(path, buf, 0600); err != nil {
-		return nil, fmt.Errorf("write jwt key: %w", err)
+		return nil, false, fmt.Errorf("write jwt key: %w", err)
 	}
 	log.Printf(locale.T("[auth] 新しい JWT キーを %s に記録"), path)
-	return buf, nil
+	return buf, false, nil
 }
 
 // sessionClaims binds a token to the password it was issued under.

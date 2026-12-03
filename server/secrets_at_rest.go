@@ -24,11 +24,22 @@ func (s *Server) EncryptStoredSecrets(ctx context.Context) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	logProfileKeyMigration(s.m.pg.EncryptLegacyProfileKeys(ctx))
+	res, err := s.m.pg.EncryptLegacyProfileKeys(ctx)
+	logProfileKeyMigration(res, err, false)
 }
 
 // logProfileKeyMigration reports the run. It names profiles and counts, never a key.
-func logProfileKeyMigration(res db.ProfileKeyMigration, err error) {
+// 骨組みだけ（レビューの指摘のテストが先にある）。中身は次のコミットで入る。
+func logUnreadableActiveProfile(p *db.LLMProfile) {}
+
+func sealedLookingKeyError(key string) string { return "" }
+
+func storedKeyBlocksUpdate(p, stored *db.LLMProfile) bool {
+	_, blocked := savedKeyFor(p.Format, p.BaseURL, stored.Format, stored.BaseURL, stored.APIKey)
+	return blocked
+}
+
+func logProfileKeyMigration(res db.ProfileKeyMigration, err error, keyCreated bool) {
 	if res.Encrypted > 0 {
 		log.Printf(locale.T("[secrets] 平文で保存されていた LLM の API キー %d 件を暗号化しました（RFC 0006）"), res.Encrypted)
 	}
