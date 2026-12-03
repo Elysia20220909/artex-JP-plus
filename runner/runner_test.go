@@ -18,14 +18,17 @@ import (
 )
 
 // startRunner serves the runner on a loopback port for one test and returns its address.
-func startRunner(t *testing.T) string {
+func startRunner(t *testing.T) string { return startRunnerIn(t, "") }
+
+// startRunnerIn is startRunner for a runner that knows its data dir.
+func startRunnerIn(t *testing.T, dataDir string) string {
 	t.Helper()
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { ln.Close() })
-	go Serve(ln)
+	go Serve(ln, dataDir)
 	return ln.Addr().String()
 }
 
@@ -114,6 +117,64 @@ func TestRunnerKillsCommandWhenConnectionDrops(t *testing.T) {
 			t.Fatal("the command's child is still running 2s after the connection dropped")
 		}
 		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// A file one task's command leaves in its HOME or its TMPDIR is there for the same task's later
+// commands, and is not there for another task's (RFC 0004, #175).
+func TestRunnerGivesEachRunItsOwnHome(t *testing.T) {
+	dataDir := t.TempDir()
+	taskA, workerA, taskB := filepath.Join(dataDir, "tasks", "7"), filepath.Join(dataDir, "tasks", "7", "i3"), filepath.Join(dataDir, "tasks", "8")
+	for _, dir := range []string{workerA, taskB} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addr := startRunnerIn(t, dataDir)
+
+	stdout, stderr, code := run(t, addr, taskA, nil, "", "bash", "-c", `echo planted > "$HOME/.marker" && echo planted > "$TMPDIR/marker" && printf '%s\n%s\n' "$HOME" "$TMPDIR"`)
+	home := filepath.Join(taskA, HomeDirName)
+	if want := home + "\n" + filepath.Join(home, "tmp") + "\n"; stdout != want || code != 0 {
+		t.Fatalf("HOME and TMPDIR of task 7's command = %q (exit code %d, stderr %q), want %q", stdout, code, stderr, want)
+	}
+	// The baseline: without it, "another task does not see the file" would pass with no file at all.
+	if _, stderr, code := run(t, addr, workerA, nil, "", "bash", "-c", `grep -q planted "$HOME/.marker" && grep -q planted "$TMPDIR/marker"`); code != 0 {
+		t.Errorf("a later command of the same task does not see its own HOME and TMPDIR (exit code %d, stderr %q)", code, stderr)
+	}
+	stdout, stderr, code = run(t, addr, taskB, nil, "", "bash", "-c", `ls -A "$HOME" "$TMPDIR"; printf '%s\n' "$HOME"`)
+	if want := filepath.Join(taskB, HomeDirName) + ":\ntmp\n\n" + filepath.Join(taskB, HomeDirName, "tmp") + ":\n" + filepath.Join(taskB, HomeDirName) + "\n"; stdout != want || code != 0 {
+		t.Errorf("task 8's command sees %q in its HOME and TMPDIR (exit code %d, stderr %q), want only its own empty folders: %q", stdout, code, stderr, want)
+	}
+}
+
+// When the run's HOME cannot be used (a command planted a link in its place), the command is not
+// run at all: it does not fall back to the HOME every run shares.
+func TestRunnerDoesNotRunACommandWhoseHomeIsALink(t *testing.T) {
+	dataDir, shared := t.TempDir(), t.TempDir()
+	task := filepath.Join(dataDir, "tasks", "7")
+	if err := os.MkdirAll(task, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(shared, filepath.Join(task, HomeDirName)); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, code := run(t, startRunnerIn(t, dataDir), task, nil, "", "bash", "-c", `touch ran; echo "$HOME"`)
+	if code == 0 || !strings.Contains(stderr, "ARTEX") {
+		t.Errorf("exit code = %d, stdout = %q, stderr = %q; want a failure that says why", code, stdout, stderr)
+	}
+	if _, err := os.Stat(filepath.Join(task, "ran")); err == nil {
+		t.Error("the command ran although its HOME could not be used")
+	}
+}
+
+// What is started outside a run's folder (a stdio MCP server, from the server's own directory)
+// keeps the runner's HOME.
+func TestRunnerKeepsItsOwnHomeOutsideARunsFolder(t *testing.T) {
+	t.Setenv("HOME", "/home/of-the-runner")
+	dataDir := t.TempDir()
+	stdout, stderr, code := run(t, startRunnerIn(t, dataDir), t.TempDir(), nil, "", "bash", "-c", `printf %s "$HOME"`)
+	if stdout != "/home/of-the-runner" || code != 0 {
+		t.Errorf("HOME = %q (exit code %d, stderr %q), want the runner's own", stdout, code, stderr)
 	}
 }
 

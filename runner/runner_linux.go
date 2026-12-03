@@ -145,22 +145,24 @@ func relay(addr string, args []string, dir string, env []string, stdin *os.File,
 	}
 }
 
-// Serve runs the commands that arrive on ln, one per connection, until ln is closed.
+// Serve runs the commands that arrive on ln, one per connection, until ln is closed. dataDir is
+// the data dir as the runner sees it: a command started in a run's folder there gets that run's
+// own HOME (runHome); "" leaves every command the runner's HOME.
 //
 // There is no authentication: the listener belongs on the sandbox network, where only the
 // server and the runner itself are, and a command inside the runner gains nothing by asking
 // the runner to run a command.
-func Serve(ln net.Listener) error {
+func Serve(ln net.Listener, dataDir string) error {
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
 			return err
 		}
-		go handle(conn)
+		go handle(conn, dataDir)
 	}
 }
 
-func handle(conn net.Conn) {
+func handle(conn net.Conn, dataDir string) {
 	defer conn.Close()
 	dec, enc := gob.NewDecoder(conn), gob.NewEncoder(conn)
 	var mu sync.Mutex
@@ -176,15 +178,22 @@ func handle(conn net.Conn) {
 	if err := dec.Decode(&h); err != nil || h.Kind != kStart || len(h.Args) == 0 {
 		return
 	}
+	// A run's command never falls back to the HOME every run shares: a command can make this fail
+	// (a link in the HOME's place), and the fallback would be the very thing the link was after.
+	home, err := runHome(dataDir, h.Dir)
+	if err != nil {
+		send(msg{Kind: kStderr, Data: []byte("【ARTEX】コマンドを実行できません: この実行の HOME（作業用フォルダーの " + HomeDirName + "）を用意できません（" + err.Error() + "）。ほかの実行と共有する HOME では実行しません。\n")})
+		send(msg{Kind: kExit, Code: exitNoRunner})
+		return
+	}
 	cmd := exec.Command(h.Args[0], h.Args[1:]...)
 	cmd.Dir = h.Dir
-	cmd.Env = append(os.Environ(), h.Env...)
+	cmd.Env = commandEnv(os.Environ(), h.Env, home)
 
 	var (
 		stdin io.WriteCloser
 		ptmx  *os.File
 		wait  = cmd.Wait
-		err   error
 	)
 	if h.TTY {
 		// StartWithSize makes the command a session leader, so its pid is also its group.
