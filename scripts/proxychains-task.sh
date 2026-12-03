@@ -4,7 +4,7 @@
 #   proxychains nmap -sT -Pn -n 192.0.2.10
 # タスクの認証情報は、サーバーがコマンドに渡す HTTP_PROXY（http://task-N:秘密@127.0.0.1:8788）
 # から取る。接続先は、タスクの許可ルールで判定される。タスクに属さないチャットの HTTP_PROXY は
-# http://chat:…@… で、タスクの認証情報ではない（SOCKS5 の待ち受けも断る）。
+# http://chat@… で、タスクの認証情報ではない（SOCKS5 の待ち受けも断る）。
 set -eu
 
 rest=${HTTP_PROXY:-}

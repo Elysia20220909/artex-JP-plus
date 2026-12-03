@@ -55,12 +55,9 @@ func (t *Traffic) TaskProxyAddr(taskID int64) string {
 	return u.String()
 }
 
-// chatProxyUser names a chat that belongs to no task. It proves nothing and opens nothing, so the
-// password is a fixed word: authorize refuses the name whatever comes with it.
-const (
-	chatProxyUser     = "chat"
-	chatProxyPassword = "no-task"
-)
+// chatProxyUser names a chat that belongs to no task. It proves nothing and opens nothing, so no
+// secret goes with it: authorize refuses the name whatever comes with it.
+const chatProxyUser = "chat"
 
 // ChatProxyAddr is ProxyAddr for a chat that belongs to no task. With a runner it says so, and the
 // proxy refuses it (RFC 0004, decision 2: such a chat does not reach the outside; its commands
@@ -74,7 +71,7 @@ func (t *Traffic) ChatProxyAddr() string {
 	}
 	return (&url.URL{
 		Scheme: "http",
-		User:   url.UserPassword(chatProxyUser, chatProxyPassword),
+		User:   url.User(chatProxyUser),
 		Host:   strings.TrimPrefix(t.ProxyAddr(), "http://"),
 	}).String()
 }
