@@ -36,13 +36,13 @@ $argon2id$v=19$m=19456,t=2,p=1$<ソルト>$<出力>
 
 ソルトと出力は、パディングのない標準の base64 です。実装は `golang.org/x/crypto/argon2` です（`golang.org/x/crypto` は、bcrypt のためにすでに依存していました。モジュールは増えません）。
 
-- 実測（MEASURED）：1 回 28.3 ms、確保 19.9 MB（Windows、Ryzen 7 3700X、Go 1.26.11、`go test ./passwordhash/ -run '^$' -bench . -benchtime 30x`）。CI やコンテナでは変わります。
+- 実測（MEASURED）：1 回 28.3 ms、確保 19.9 MB（Windows、Ryzen 7 3700X、Go 1.26.10、`go test ./passwordhash/ -run '^$' -bench . -benchtime 30x`）。CI やコンテナでは変わります。
 - 目標（TARGET）：小さなコンテナでも、ログイン 1 回が 1 秒を十分に下回ること。
-- 推測（GUESS）：同時に計算する数を 4 に絞るので、ハッシュの計算が同時に持つメモリは 76 MiB までです。GC が戻すまでの分は別です。
+- 推測（GUESS）：同時に計算する数を 4 に絞るので、ハッシュの計算が同時に持つメモリは、いまの設定値で 4 × 19 MiB = 76 MiB までです。保存された値を書き換えられる相手なら、受け入れる上限の 4 × 64 MiB = 256 MiB まで使わせられます。どちらも、GC が戻すまでの分は別です。
 
 ### いまのハッシュの扱い
 
-bcrypt のハッシュ（`$2a$`・`$2b$`・`$2y$`）は、これまでどおり確かめられます。ログインに成功したとき、ハッシュが bcrypt か、値が上の表と違う Argon2id なら、同じパスワードから作り直して保存します。パスワードが合わないときは、何も書きません。
+bcrypt のハッシュは、これまでどおり確かめられます。`$2` で始まる値を、Go の bcrypt（`golang.org/x/crypto/bcrypt`）にそのまま渡します。Go の bcrypt は `$2` の次の 1 文字を見ないので、`$2a$`・`$2b$`・`$2y$` のほか、`$2x$` なども通ります。読むのは先頭の 60 バイトで、それより後ろは無視します（末尾に改行が付いた値でも、これまでどおりログインできます）。60 バイトに足りない値は断ります。ログインに成功したとき、ハッシュが bcrypt か、値が上の表と違う Argon2id なら、同じパスワードから作り直して保存します。パスワードが合わないときは、何も書きません。
 
 bcrypt は 72 バイトより後ろを読みません。72 バイトを超える入力で bcrypt のハッシュに通ったときは、作り直しません。Argon2id は全体を読むので、後ろを省いて覚えている人を締め出さないためです。
 
@@ -69,12 +69,14 @@ bcrypt は 72 バイトより後ろを読みません。72 バイトを超える
 データベースの値を書き換えられる相手が、ログインのたびに大きなメモリや時間を使わせられないようにします。次の値は、計算せずに断ります（ログインは 401）。
 
 - Argon2id：メモリ 64 MiB、反復 8、並列 4 を超える値。0 の値。ソルトが 8〜64 バイト、出力が 16〜64 バイトの外の値。
-- bcrypt：コスト 14 を超える値。
+- bcrypt：コスト 14 を超える値、コストを読めない値、60 バイトに足りない値。
 - 形が崩れた値、知らない方式、`argon2i`・`argon2d`、版が 19 でない値、サーバーが書く形と 1 文字でも違う書き方（先頭の 0、符号、パディング）。
 
 入力も絞ります。設定できるパスワードは、これまでどおり 8 文字以上、72 バイト以下です。確かめるときは、1024 バイトを超える入力を、計算せずに断ります。
 
-ログインは認証の前に届くので、同時に計算する数を 4 に絞ります。空きを待つ間に要求が取り消されたら、計算しません。
+ログインは認証の前に届くので、同時に計算する数を 4 に絞ります。空きは 3 秒まで待ちます（`passwordhash` の `slotWait`）。空かなければ計算せず、ログイン・パスワードの変更・初期設定は 503 を返します。待つ間に要求が取り消されたときも、計算しません。
+
+3 秒の根拠は次のとおりです。ハッシュ 1 回は数十ミリ秒（上の実測で 28.3 ms）なので、4 つの枠は 1 秒に 100 回ほど空きます（GUESS：10 倍遅い環境でも 1 秒に 10 回ほど）。3 秒待っても空かないなら、サーバーは飽和しています。そのときは、要求を持ち続けるより、すぐに「混み合っている」と答えるほうが、利用者にも、ブラウザやリバースプロキシの待ち時間（多くは 30 秒以上）にも合います。
 
 比較は定数時間です（`crypto/subtle`）。パスワードとハッシュは、ログにもエラーの文言にも出しません。
 
@@ -85,6 +87,7 @@ bcrypt は 72 バイトより後ろを読みません。72 バイトを超える
 ## 障害時の振る舞いと戻し方
 
 - **作り直したハッシュを保存できないとき：** ログインは成功し、前のハッシュのまま残ります。次のログインでやり直します。
+- **ハッシュの計算の空きが 3 秒で空かないとき：** 503 と「サーバーが混み合っていて、パスワードを確認できませんでした」を返します。パスワードは確かめていないので、合っているとも違うとも答えません。ログインのあとの作り直しだけが空かなかったときは、ログインは成功し、作り直しは次のログインに回ります。
 - **保存された値を読めないとき：** ログインを断り、サーバーのログに、値を含まない 1 行を出します。`reset-password.sh` で直せます。
 - **古い版へ戻すとき：** この変更より前の版は、Argon2id のハッシュを確かめられません。作り直しのあとで古い版に戻すと、正しいパスワードでもログインできず、出してあったトークンも使えません。`./reset-password.sh` でパスワードを再設定すると、bcrypt のハッシュが書かれ、古い版でログインできます。`auth.session_carryover` の行は、古い版が読みません。
 
@@ -93,6 +96,8 @@ bcrypt は 72 バイトより後ろを読みません。72 バイトを超える
 - ハッシュが作り直されるのは、ログインしたときだけです。ログインしない間は、bcrypt のままです（元のパスワードがないと作り直せません）。
 - データベースを書き換えられる相手は、自分のパスワードのハッシュを書けます。上の上限が防ぐのは、メモリと時間を使わせることだけです。
 - 同時に計算する数の上限は、プロセスごとです。締め出しの記録も、メモリの中だけにあります。
+- 503 で終わった要求も、試行回数に数えます（数えるのは、計算の前だからです）。枠を埋め続けられる相手がいる間は、正しい利用者も 5 回で締め出されます。
+- 要求の本文には、上限がありません（#185）。リバースプロキシの後ろでは、試行回数の制限が全員で 1 つになります（#186）。どちらも、この RFC の範囲の外です。
 - ペッパー（サーバーだけが持つ鍵をハッシュに混ぜる）は入れていません。
 
 ## 見送った案
@@ -115,6 +120,7 @@ bcrypt は 72 バイトより後ろを読みません。72 バイトを超える
 | 形が崩れた値は、通さない | `passwordhash`：`TestVerifyFailsClosedOnMalformedHash` |
 | 入力の長さに上限がある | `passwordhash`：`TestInputLengthIsBounded` |
 | 同時に計算する数に上限があり、取り消されたら計算しない | `passwordhash`：`TestHashingWaitsForASlotAndHonoursCancellation` |
+| 空きは 3 秒まで待ち、空かなければやめる | `passwordhash`：`TestHashingGivesUpAfterSlotWait` |
 | `reset-password.sh` のコストのハッシュを受け入れる | `passwordhash`：`TestResetScriptHashIsAccepted` |
 | bcrypt でログインでき、そのあとは Argon2id になり、返したトークンも前のトークンも使える | `server`：`TestLoginUpgradesLegacyBcryptHash` |
 | パスワードが合わないときは、作り直さない | `server`：`TestWrongPasswordNeverUpgradesHash` |
@@ -127,4 +133,12 @@ bcrypt は 72 バイトより後ろを読みません。72 バイトを超える
 | 72 バイトを超える入力で bcrypt に通ったときは、作り直さない | `server`：`TestOverlongInputOnBcryptHashIsNotUpgraded` |
 | 本物の pgcrypto が作ったハッシュでログインでき、作り直される | `server`：`TestResetScriptHashLogsInAndIsUpgraded` |
 
-`server` のテストは PostgreSQL が要ります（`ARTEX_AUTH_TEST_PG_DSN`）。CI が動かします。
+| 引き継ぎが通すのは、作り直しの前のトークンだけ（無関係な指紋、空の値、入れ替えは通さない） | `server`：`TestSessionCarriedOverOnlyForTheUpgradedHash` |
+| 外からの再設定より前のセッションは、そのあとの作り直しで生き返らない | `server`：`TestUpgradeAfterExternalResetDoesNotReviveEarlierSessions` |
+| 読んだあとにハッシュが替わっていたら、作り直しは何も書かない | `server`：`TestUpgradeLeavesAReplacedHashAlone` |
+| ハッシュと引き継ぎは、両方書くか、どちらも書かない | `server`：`TestUpgradeIsRolledBackWhenCarryoverCannotBeStored` |
+| 空きがないことを、パスワードの間違いと区別する | `server`：`TestVerifyStoredPasswordReportsBusy` |
+| 空きがないとき、ログイン・変更・初期設定は 503 を返し、何も書き換えない | `server`：`TestPasswordEndpointsAnswer503WhenHashingIsBusy` |
+| 条件付きの書き換えは、値が替わっていたら何も書かない | `db`：`TestReplaceSettingIfUnchanged` |
+
+`TestSessionCarriedOverOnlyForTheUpgradedHash` と `TestVerifyStoredPasswordReportsBusy` のほかの `server` と `db` のテストは PostgreSQL が要ります（`ARTEX_AUTH_TEST_PG_DSN`）。CI が動かします。

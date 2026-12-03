@@ -13,7 +13,7 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - **The admin password hash moves from bcrypt (cost 10) to Argon2id (19 MiB of memory, 2 passes, 1 thread).** If the database leaks, guessing the password costs more.
 - Your current password keeps working. On your next login the server re-hashes the same password. Sessions on other screens stay signed in. Changing the password and `reset-password.sh` still end every session, as before.
 - `reset-password.sh` is used the same way (it writes a bcrypt hash, which is re-hashed on the next login). The password rule (at least 8 characters, at most 72 bytes) and the login attempt limit are unchanged.
-- When the value in the database asks for too much memory or too many passes, or is malformed, the server refuses the login without computing anything. At most 4 hashes are computed at once.
+- When the value in the database asks for too much memory or too many passes, or is malformed, the server refuses the login without computing anything. At most 4 hashes are computed at once. When no slot comes free within 3 seconds, the server answers 503 and says it is too busy to check the password.
 - **Before rolling back to an older version:** versions before this change cannot verify Argon2id hashes. After the re-hash, an older version refuses the correct password. Run `./reset-password.sh` to set the password again, and login works.
 
 ### With a runner, WebFetch in a chat that belongs to no task no longer reaches the outside (#175)
