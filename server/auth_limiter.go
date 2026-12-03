@@ -36,7 +36,7 @@ type loginLimiter struct {
 }
 
 // acquire counts one attempt before the password is checked, so parallel requests
-// cannot slip past the limit while bcrypt runs. A success calls reset to clear it.
+// cannot slip past the limit while the hash is computed. A success calls reset to clear it.
 // When ok is false, retryAfter is the remaining lockout.
 func (l *loginLimiter) acquire(key string, now time.Time) (retryAfter time.Duration, ok bool) {
 	l.mu.Lock()

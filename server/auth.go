@@ -18,7 +18,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Autumn-27/artex/locale"
 )
@@ -31,7 +30,8 @@ const (
 
 	// passwordMinChars matches the check on the web setup page.
 	passwordMinChars = 8
-	// passwordMaxBytes is the most bcrypt accepts.
+	// passwordMaxBytes is the most bcrypt reads. Argon2id has no such limit, but
+	// the web setup page, reset-password.sh and dev_autosetup.py share this rule.
 	passwordMaxBytes = 72
 )
 
@@ -56,6 +56,7 @@ var (
 	authErrPasswordTooShort     = locale.T("パスワードは8文字以上にしてください")
 	authErrPasswordTooLong      = locale.T("パスワードは72バイト以下にしてください")
 	authErrTooManyAttempts      = locale.T("試行回数が多すぎます。しばらくしてから、もう一度お試しください")
+	authErrPasswordBusy         = locale.T("サーバーが混み合っていて、パスワードを確認できませんでした。少し待ってから、もう一度お試しください")
 )
 
 // loadOrCreateJWTKey reads the 32-byte signing key from keyDir/jwt.key. keyDir is
@@ -103,7 +104,7 @@ type sessionClaims struct {
 }
 
 // passwordFingerprint derives the token's password binding. It is keyed because
-// JWT payloads are readable by the browser and must not expose the bcrypt hash.
+// JWT payloads are readable by the browser and must not expose the stored hash.
 func passwordFingerprint(key []byte, passwordHash string) string {
 	if passwordHash == "" {
 		return ""
@@ -162,7 +163,16 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) bool {
 		writeErr(w, 500, authErrPasswordStore)
 		return false
 	}
-	if !hmac.Equal([]byte(claims.PasswordFingerprint), []byte(passwordFingerprint(s.jwtKey, hash))) {
+	current := passwordFingerprint(s.jwtKey, hash)
+	if hmac.Equal([]byte(claims.PasswordFingerprint), []byte(current)) {
+		return true
+	}
+	carryover, _, err := s.m.pg.GetSetting(authCarryoverKey)
+	if err != nil {
+		writeErr(w, 500, authErrPasswordStore)
+		return false
+	}
+	if !sessionCarriedOver(carryover, claims.PasswordFingerprint, current) {
 		writeErr(w, 401, authErrTokenInvalid)
 		return false
 	}
@@ -270,7 +280,7 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 	if pg == nil {
 		return
 	}
-	// Reject requests against initialized installations before doing bcrypt
+	// Reject requests against initialized installations before doing hashing
 	// work. InitializeSetting makes the final decision for concurrent callers.
 	existing, _, err := pg.GetSetting(authPassKey)
 	if err != nil {
@@ -300,17 +310,17 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, msg)
 		return
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	hash, err := hashPassword(r.Context(), req.Password)
 	if err != nil {
-		writeErr(w, 500, authErrPasswordHash)
+		writeHashError(w, err)
 		return
 	}
-	tok, err := signSessionJWT(s.jwtKey, string(hash))
+	tok, err := signSessionJWT(s.jwtKey, hash)
 	if err != nil {
 		writeErr(w, 500, authErrTokenGen)
 		return
 	}
-	initialized, err := pg.InitializeSetting(authPassKey, string(hash))
+	initialized, err := pg.InitializeSetting(authPassKey, hash)
 	if err != nil {
 		writeErr(w, 500, authErrPasswordStore)
 		return
@@ -362,23 +372,28 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 	if !allowed {
 		return
 	}
-	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.OldPassword)); err != nil {
+	ok, _, busy := verifyStoredPassword(r, hash, req.OldPassword)
+	if busy {
+		writePasswordBusy(w)
+		return
+	}
+	if !ok {
 		// 403, not 401: the session is still valid, and the web client signs out on 401.
 		writeErr(w, 403, authErrCurrentPasswordWrong)
 		return
 	}
 	s.loginLimiter.reset(clientKey)
-	newHash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
+	newHash, err := hashPassword(r.Context(), req.NewPassword)
 	if err != nil {
-		writeErr(w, 500, authErrPasswordHash)
+		writeHashError(w, err)
 		return
 	}
-	tok, err := signSessionJWT(s.jwtKey, string(newHash))
+	tok, err := signSessionJWT(s.jwtKey, newHash)
 	if err != nil {
 		writeErr(w, 500, authErrTokenGen)
 		return
 	}
-	if err := pg.SetSetting(authPassKey, string(newHash)); err != nil {
+	if err := pg.SetSetting(authPassKey, newHash); err != nil {
 		writeErr(w, 500, authErrSaveFailedPrefix+err.Error())
 		return
 	}
@@ -418,11 +433,19 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 401, authErrBadCredential)
 		return
 	}
-	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)); err != nil {
+	ok, needsRehash, busy := verifyStoredPassword(r, hash, req.Password)
+	if busy {
+		writePasswordBusy(w)
+		return
+	}
+	if !ok {
 		writeErr(w, 401, authErrBadCredential)
 		return
 	}
 	s.loginLimiter.reset(clientKey)
+	if needsRehash {
+		hash = s.upgradePasswordHash(r, pg, hash, req.Password)
+	}
 	tok, err := signSessionJWT(s.jwtKey, hash)
 	if err != nil {
 		writeErr(w, 500, authErrTokenGen)
