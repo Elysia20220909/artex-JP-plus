@@ -183,7 +183,7 @@ func TestProxyRefusesUntaggedTrafficFromSandbox(t *testing.T) {
 		}{
 			{"sandbox without a credential", "172.31.255.3:40000", false, false},
 			{"sandbox with a task credential", "172.31.255.3:40000", true, true},
-			{"elsewhere without a credential (chat in the server, manual use)", "127.0.0.1:40000", false, true},
+			{"elsewhere without a credential (asset probes, manual use)", "127.0.0.1:40000", false, true},
 			{"a source address that cannot be read", "not-an-address", false, false},
 		} {
 			target := "http://example.test/"
