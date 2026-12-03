@@ -28,6 +28,7 @@ import (
 	"github.com/Autumn-27/artex/notify"
 	"github.com/Autumn-27/artex/runner"
 	"github.com/Autumn-27/artex/torpolicy"
+	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/norma/hook"
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
@@ -505,6 +506,10 @@ func errLocalHTTPToolTarget(host string) error {
 	return fmt.Errorf("HTTP tools do not connect to local or link-local addresses (%s); an administrator can allow it with %s=1.%s", host, httpToolAllowLocalEnv, httpToolNoRetry)
 }
 
+// httpToolLookupIP resolves a name for checkProxiedHTTPToolTarget. A variable so that a test can
+// count the lookups.
+var httpToolLookupIP = net.DefaultResolver.LookupIP
+
 // checkProxiedHTTPToolTarget is directHTTPToolTransport's address check for a request that goes
 // through a proxy: there the proxy makes the connection, so the host is looked at before sending.
 // A name that does not resolve here passes: some names only the proxy can resolve.
@@ -514,7 +519,7 @@ func checkProxiedHTTPToolTarget(ctx context.Context, host string) error {
 	if os.Getenv(httpToolAllowLocalEnv) == "1" {
 		return nil
 	}
-	ips, _ := net.DefaultResolver.LookupIP(ctx, "ip", host)
+	ips, _ := httpToolLookupIP(ctx, "ip", host)
 	for _, ip := range ips {
 		if notify.IsBlockedDialIP(ip) {
 			return errLocalHTTPToolTarget(host)
@@ -583,11 +588,25 @@ func (s *Server) runHTTPTool(ctx context.Context, execRaw json.RawMessage, param
 			return nil
 		},
 	}
+	// ランナーを使う構成（RFC 0004）では、セッションの通信は記録プロキシだけを通る。セッションの
+	// 環境がプロキシを名指ししているのに、記録プロキシとして使えない（CA がない、など）ときは、
+	// 道具自身のプロキシや直接の接続に切り替えずに断る。起動時に断る状態なので、ふつうは起きない。
+	sessProxy, _ := sessionRecordingProxy(tc)
+	if SandboxNet != nil && sessProxy == "" && sessionEnv(tc, "HTTPS_PROXY") != "" {
+		return actool.Errorf("this session's recording proxy is not usable, so the HTTP tool sent nothing." + httpToolNoRetry), nil
+	}
+	// タスクに属さないチャットのセッションか（ランナーを使う構成でだけ、こう名乗る）。
+	chatSession := false
+	if u, err := url.Parse(sessProxy); err == nil && sessProxy != "" {
+		chatSession = u.User.Username() == traffic.ChatProxyUser
+	}
 	client.Transport = directHTTPToolTransport()
 	if tr := s.httpProxyTransport(spec, tc); tr != nil {
 		// タスクの認証情報（task-<id>）を持つプロキシは、宛先を許可ルールで判定する。それ以外
-		// （チャットの記録用プロキシ、道具自身のプロキシ）は判定しないので、ここで見る。
-		if pu, _ := tr.Proxy(req); pu != nil && !strings.HasPrefix(pu.User.Username(), "task-") {
+		// （ランナーを使わない構成のチャットの記録用プロキシ、道具自身のプロキシ）は判定しないので、
+		// ここで見る。ランナーを使う構成のチャットは、記録プロキシが必ず断るので、見ない
+		// （見ると、エージェントが決めた名前を、サーバーの側で引くことになる）。
+		if pu, _ := tr.Proxy(req); pu != nil && !strings.HasPrefix(pu.User.Username(), "task-") && !chatSession {
 			if err := checkProxiedHTTPToolTarget(runCtx, req.URL.Hostname()); err != nil {
 				return actool.Errorf(err.Error()), nil
 			}
@@ -643,22 +662,25 @@ func (s *Server) httpProxyTransport(spec httpExec, tc *actool.ToolContext) *http
 // through it holds the call to the task's allow rules (RFC 0002 stage 2); the tool's own proxy
 // settings must not route around it. The CA is set only while recording (see agent proxyEnv).
 func sessionRecordingProxy(tc *actool.ToolContext) (proxy, ca string) {
-	if tc == nil {
-		return "", ""
-	}
-	for _, kv := range tc.Env {
-		k, v, _ := strings.Cut(kv, "=")
-		switch k {
-		case "HTTPS_PROXY":
-			proxy = v
-		case "SSL_CERT_FILE":
-			ca = v
-		}
-	}
+	proxy, ca = sessionEnv(tc, "HTTPS_PROXY"), sessionEnv(tc, "SSL_CERT_FILE")
 	if proxy == "" || ca == "" {
 		return "", ""
 	}
 	return proxy, ca
+}
+
+// sessionEnv returns the value of name in the session's Bash env (tc.Env), or "". The last
+// entry wins, as in a process environment.
+func sessionEnv(tc *actool.ToolContext, name string) (value string) {
+	if tc == nil {
+		return ""
+	}
+	for _, kv := range tc.Env {
+		if k, v, _ := strings.Cut(kv, "="); k == name {
+			value = v
+		}
+	}
+	return value
 }
 
 // ---------- helpers ----------

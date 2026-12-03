@@ -8,6 +8,16 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### With a runner, WebFetch in a chat that belongs to no task no longer reaches the outside (#175)
+
+- **Fixed: in the runner setup, WebFetch and HTTP custom tools in a chat that belongs to no task reached outside targets without the allow rules or the ownership check.** Both run inside the server process and went through the recording proxy without a credential, so they were not judged. The chat's commands were already refused (RFC 0004, decision 2).
+- The chat agent now gets a proxy address that names it as a chat, and the recording proxy refuses it with 403 before connecting. The agent reads a refusal that tells it to create a task. The tool list is unchanged.
+- To look at an outside target, create a task. A task agent's WebFetch is judged by the allow rules and the ownership check, as before.
+- Setups without a runner are unchanged (the limit in RFC 0002, decision 4, stays). Asset enrichment probes, the "test" button on the custom tool settings screen, and a person using the recording proxy by hand are unchanged too.
+- A chat's HTTP custom tool does not resolve the target's name on the server side (the recording proxy is what refuses). In the runner setup, a request whose `Proxy-Authorization` is present but unreadable is no longer treated as having no credential; it is refused with 403.
+- A chat's search (`web_search`) and http or sse MCP servers are unchanged. They do not go through the recording proxy and connect to the search service or to a URL a person chose.
+- When a chat's command reaches the recording proxy, the answer changes from 407 to 403 (it is refused either way). These refusals are not counted toward a task's denial count (RFC 0005).
+
 ### WebFetch no longer reconnects to the target without the recording proxy (#177)
 
 - **Fixed: after the recording proxy refused a request or the connection dropped, the agent's WebFetch reconnected to the target directly, without the proxy.** That retry skipped the allow rules and the ownership check and left no record. A URL containing a word such as `eof` was enough to reach a target the proxy had refused.

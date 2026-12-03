@@ -20,10 +20,12 @@ import (
 
 // The connect gate (RFC 0002, stage 2). A task's agent gets a proxy URL that names its task
 // (TaskProxyAddr); the proxy asks the gate about every host such a request wants to reach and
-// refuses before any connection is made. Requests without a credential — the chat agent, the
-// browser MCP server, a person using the proxy by hand — are not judged by the task gate.
+// refuses before any connection is made. Requests without a credential — the chat agent and the
+// browser MCP server without a runner, the asset probes, a person using the proxy by hand — are
+// not judged by the task gate.
 // From the command runner's network (RFC 0004) a request without a credential is refused: there,
-// everything must be judged.
+// everything must be judged. With a runner, a chat that belongs to no task names itself as a chat
+// (ChatProxyAddr) and is refused too, wherever its request comes from.
 // Tor hidden services (.onion) are refused for every request, with or without a credential.
 //
 // This stops tools that follow the proxy environment. A tool that ignores it, or raw sockets,
@@ -53,6 +55,27 @@ func (t *Traffic) TaskProxyAddr(taskID int64) string {
 	return u.String()
 }
 
+// ChatProxyUser is the proxy user name of a chat that belongs to no task. It proves nothing and opens nothing, so no
+// secret goes with it: authorize refuses the name whatever comes with it.
+const ChatProxyUser = "chat"
+
+// ChatProxyAddr is ProxyAddr for a chat that belongs to no task. With a runner it says so, and the
+// proxy refuses it (RFC 0004, decision 2: such a chat does not reach the outside; its commands
+// are already refused from the runner's network). WebFetch and the HTTP tools of a chat run in
+// this process, where a request without a credential would pass unjudged; the name is what lets
+// the proxy tell them from the asset probes and a person using the proxy by hand.
+// Without a runner it is plain ProxyAddr, as before (RFC 0002, decision 4).
+func (t *Traffic) ChatProxyAddr() string {
+	if t.sandbox == nil {
+		return t.ProxyAddr()
+	}
+	return (&url.URL{
+		Scheme: "http",
+		User:   url.User(ChatProxyUser),
+		Host:   strings.TrimPrefix(t.ProxyAddr(), "http://"),
+	}).String()
+}
+
 // taskOf returns the task a proxy credential speaks for. ok is false for a credential this
 // process did not issue.
 func (t *Traffic) taskOf(user, secret string) (taskID int64, ok bool) {
@@ -66,7 +89,8 @@ func (t *Traffic) taskOf(user, secret string) (taskID int64, ok bool) {
 // returns false.
 func (t *Traffic) authorize(res http.ResponseWriter, req *http.Request) (bool, error) {
 	// BasicAuth only reads Authorization, so hand it the proxy header's value.
-	user, secret, tagged := (&http.Request{Header: http.Header{"Authorization": {req.Header.Get("Proxy-Authorization")}}}).BasicAuth()
+	sent := req.Header.Get("Proxy-Authorization")
+	user, secret, tagged := (&http.Request{Header: http.Header{"Authorization": {sent}}}).BasicAuth()
 	req.Header.Del("Proxy-Authorization") // the credential is for this proxy only: never forward or record it
 	refuseWith := func(status int, reason string) (bool, error) {
 		log.Printf("[traffic] 平台管控：拒绝 %q 经代理访问 %s：%s", user, req.Host, reason)
@@ -82,6 +106,16 @@ func (t *Traffic) authorize(res http.ResponseWriter, req *http.Request) (bool, e
 	// Tor hidden services are refused for everyone, task or not (package torpolicy's fixed floor).
 	if torpolicy.HostIsOnion(host) {
 		return refuse("Tor 隐藏服务(.onion)不允许访问")
+	}
+	// With a runner, a credential that cannot be read is not "no credential": that would pass
+	// unjudged from outside the runner's network, whatever name the sender meant to give.
+	if !tagged && sent != "" && t.sandbox != nil {
+		return refuse("代理凭据无法识别")
+	}
+	// A chat that belongs to no task (ChatProxyAddr): there are no allow rules to hold it to, so
+	// it goes nowhere. Not a task's refusal, so nothing is counted for a task (RFC 0005).
+	if tagged && user == ChatProxyUser {
+		return refuse("不属于任务的会话不能访问外部（要访问外部目标，请创建任务）")
 	}
 	if !tagged {
 		if t.sandbox != nil && runner.InSandbox(req.RemoteAddr, t.sandbox) {
@@ -156,7 +190,7 @@ func (t *Traffic) pinDial(req *http.Request) error {
 			if runner.InSandbox(req.RemoteAddr, t.sandbox) {
 				return errors.New("连接目标未经校验")
 			}
-			return nil // a request without a task credential, which is not judged (RFC 0002)
+			return nil // a request without a credential, which is not judged (RFC 0002)
 		}
 		target = v.(*checkedTarget)
 		if dialAddr(req.URL) != target.addr {
