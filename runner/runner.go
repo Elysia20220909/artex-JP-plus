@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -27,9 +28,10 @@ const DirVar = "ARTEX_RUNNER_DIR"
 
 // workDir is the working directory the relay sends: the one the server named, or the relay's own
 // when the server named none (what it starts from its own directory, such as a stdio MCP server).
-//
-// Not implemented yet: the relay still sends its own working directory.
 func workDir() string {
+	if dir := os.Getenv(DirVar); filepath.IsAbs(dir) {
+		return dir
+	}
 	dir, _ := os.Getwd()
 	return dir
 }

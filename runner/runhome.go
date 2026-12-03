@@ -28,15 +28,25 @@ var runFolders = []string{"tasks", "sessions"}
 // runner, so that those files follow HOME.
 var homeRedirects = map[string]bool{
 	"XDG_CONFIG_HOME": true, "XDG_CACHE_HOME": true, "XDG_DATA_HOME": true, "XDG_STATE_HOME": true,
-	"PYTHONUSERBASE": true,
+	"PYTHONUSERBASE": true, "PYTHONSTARTUP": true, "PIP_CONFIG_FILE": true,
+	"GIT_CONFIG_GLOBAL": true, "NPM_CONFIG_USERCONFIG": true, "CURL_HOME": true, "GNUPGHOME": true,
+	"BASH_ENV": true, "ENV": true,
 }
 
 // CheckDataDir reports an error unless dataDir holds the run folders. The runner checks it once,
 // when it starts: with a data dir that is not the server's, no command would be in a run's folder
 // and every command would silently get the HOME all runs share.
-//
-// Not implemented yet: every data dir is accepted.
 func CheckDataDir(dataDir string) error {
+	for _, name := range runFolders {
+		folder := filepath.Join(dataDir, name)
+		info, err := os.Stat(folder)
+		if err != nil {
+			return err
+		}
+		if !info.IsDir() {
+			return fmt.Errorf("%s is not a folder", folder)
+		}
+	}
 	return nil
 }
 
@@ -103,12 +113,11 @@ func commandEnv(base, forwarded []string, home string) []string {
 		return append(slices.Clone(base), forwarded...)
 	}
 	env := make([]string, 0, len(base)+len(forwarded)+2)
-	for _, kv := range base {
+	for _, kv := range slices.Concat(base, forwarded) {
 		if k, _, _ := strings.Cut(kv, "="); k == "HOME" || k == "TMPDIR" || homeRedirects[k] {
 			continue
 		}
 		env = append(env, kv)
 	}
-	env = append(env, forwarded...)
 	return append(env, "HOME="+home, "TMPDIR="+filepath.Join(home, "tmp"))
 }

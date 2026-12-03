@@ -2,6 +2,7 @@ package agent
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/Autumn-27/artex/runner"
@@ -81,8 +82,11 @@ func shellEnv(dir, proxyAddr, caCert string) []string {
 	for k := range SecretBlanks() {
 		out = append(out, k+"=")
 	}
-	// まだ実装していない：dir は使わない。
-	return append(out, proxyEnv(proxyAddr, caCert)...)
+	out = append(out, proxyEnv(proxyAddr, caCert)...)
+	if abs, err := filepath.Abs(dir); runner.Installed && dir != "" && err == nil {
+		out = append(out, runner.DirVar+"="+abs) // 秘密を空にする指定（ARTEX_*）より後ろに置く
+	}
+	return out
 }
 
 // SecretBlanks は、サーバーの環境にある秘密の変数を空にする指定（名前 → ""）を返す。
