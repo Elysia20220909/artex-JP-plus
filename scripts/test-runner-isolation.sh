@@ -56,7 +56,8 @@ mkdir -p data/tasks/relay-check
 where=$(in_artex sh -c 'mkdir -p /tmp/relay-check && ln -sf /app/artex /tmp/relay-check/bash && cd /app/data/tasks/relay-check && /tmp/relay-check/bash -c "hostname; pwd"' | tr '\n' ' ')
 want="$(in_runner hostname) /app/data/tasks/relay-check "
 if [ "$where" = "$want" ]; then ok '中継したコマンドは runner で、同じ作業用フォルダーで動く'; else bad "中継したコマンドの実行場所: '$where'（'$want' のはず）"; fi
-rmdir data/tasks/relay-check
+# 中継したコマンドの HOME（.artex-home）が、このフォルダーにできている（#175 の B）。
+rm -rf data/tasks/relay-check
 
 # 大きい道具の出力は artex が cmd-output に書く。ランナーはそこを読めるが、リンクを置けない。
 expect 'artex は cmd-output に書ける（比較の基準）' yes in_artex sh -c 'touch /app/data/cmd-output/.write-check && rm /app/data/cmd-output/.write-check'
