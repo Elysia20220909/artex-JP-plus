@@ -43,6 +43,10 @@ func (s *Server) resolutionFromProfile(p *db.LLMProfile, source string) taskLLMR
 		Model:     p.Model,
 		Source:    source,
 	}
+	if p.APIKeyUnreadable {
+		result.Reason = reasonLLMProfileKeyUnreadable
+		return result
+	}
 	if p.APIKey == "" {
 		result.Reason = reasonLLMProfileNoAPIKey
 		return result

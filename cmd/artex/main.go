@@ -191,6 +191,8 @@ func run() int {
 		log.Print(locale.T("[config] 防御専用のビルドです。攻撃シミュレーションは -tags offensive のビルドでだけ動きます"))
 	}
 	srv := server.New(ctx, mgr, skillDir, *dataDir, config.BaseDir())
+	// 以前の版が平文で保存した LLM の API キーを暗号化する（RFC 0006）。何度動いても同じ結果になる。
+	srv.EncryptStoredSecrets(ctx)
 	srv.AnnounceSetup(*addr)
 	httpSrv := &http.Server{
 		Addr:              *addr,

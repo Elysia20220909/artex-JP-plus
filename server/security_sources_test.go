@@ -12,7 +12,7 @@ import (
 )
 
 func TestPurpleSecuritySourceEncryptionAndTamper(t *testing.T) {
-	s := &Server{jwtKey: []byte("source-test-key")}
+	s := &Server{jwtKey: []byte("source-test-only-signing-key-32-bytes")}
 	auth := securitysource.Credentials{Username: "reader", Password: "never-expose-this"}
 	c, e := s.encryptSourceCredentials(auth)
 	if e != nil {

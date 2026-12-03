@@ -27,6 +27,7 @@ import (
 	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/ownercheck"
 	"github.com/Autumn-27/artex/report"
+	"github.com/Autumn-27/artex/secretbox"
 	"github.com/Autumn-27/artex/torpolicy"
 	"github.com/Autumn-27/artex/traffic"
 	"github.com/Autumn-27/norma/llm"
@@ -227,6 +228,15 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 	setupToken, setupTokenFromEnv, err := newSetupToken(os.Getenv)
 	if err != nil {
 		log.Fatalf("[auth] setup token: %v", err)
+	}
+	// LLM の API キーは、マスターキーから用途ごとに導いた鍵で暗号化して保存する（RFC 0006）。
+	// 最初に設定を読む前に入れる。
+	profileKeys, err := secretbox.New(key, db.ProfileKeyPurpose)
+	if err != nil {
+		log.Fatalf("[auth] secrets key: %v", err)
+	}
+	if m != nil && m.pg != nil {
+		m.pg.SetProfileKeyBox(profileKeys)
 	}
 	s := &Server{m: m, engine: NewEngine(m), ctx: ctx, skillDir: skillDir, jwtKey: key, chatBusy: map[string]bool{},
 		setupToken: setupToken, setupTokenFromEnv: setupTokenFromEnv,
