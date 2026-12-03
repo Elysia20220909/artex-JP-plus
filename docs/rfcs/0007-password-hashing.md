@@ -141,4 +141,4 @@ bcrypt は 72 バイトより後ろを読みません。72 バイトを超える
 | 空きがないとき、ログイン・変更・初期設定は 503 を返し、何も書き換えない | `server`：`TestPasswordEndpointsAnswer503WhenHashingIsBusy` |
 | 条件付きの書き換えは、値が替わっていたら何も書かない | `db`：`TestReplaceSettingIfUnchanged` |
 
-`TestSessionCarriedOverOnlyForTheUpgradedHash` と `TestVerifyStoredPasswordReportsBusy` のほかの `server` と `db` のテストは PostgreSQL が要ります（`ARTEX_AUTH_TEST_PG_DSN`）。CI が動かします。
+`TestSessionCarriedOverOnlyForTheUpgradedHash` と `TestVerifyStoredPasswordReportsBusy` のほかの `server` のテスト（`ARTEX_AUTH_TEST_PG_DSN`）と、`db` のテスト（`ARTEX_PG_DSN`）は、PostgreSQL が要ります。CI が動かします。
