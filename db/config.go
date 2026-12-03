@@ -14,16 +14,19 @@ import (
 // ---------- LLM profiles ----------
 
 type LLMProfile struct {
-	ID            int64   `json:"id"`
-	Name          string  `json:"name"`
-	Format        string  `json:"format"`
-	BaseURL       string  `json:"base_url,omitempty"`
-	Proxy         string  `json:"proxy,omitempty"` // LLM 出站代理(http/https/socks5);空=用环境变量
-	Model         string  `json:"model"`
-	APIKey        string  `json:"-"` // never serialized to UI
-	APIKeyHint    string  `json:"api_key_hint,omitempty"`
-	RatePerSecond float64 `json:"rate_per_second"`
-	RatePerMinute float64 `json:"rate_per_minute"`
+	ID      int64  `json:"id"`
+	Name    string `json:"name"`
+	Format  string `json:"format"`
+	BaseURL string `json:"base_url,omitempty"`
+	Proxy   string `json:"proxy,omitempty"` // LLM 出站代理(http/https/socks5);空=用环境变量
+	Model   string `json:"model"`
+	APIKey  string `json:"-"` // never serialized to UI
+	// APIKeyUnreadable is set when a key is stored but does not open with the current
+	// encryption key (RFC 0006). APIKey is then empty and the key has to be entered again.
+	APIKeyUnreadable bool    `json:"-"`
+	APIKeyHint       string  `json:"api_key_hint,omitempty"`
+	RatePerSecond    float64 `json:"rate_per_second"`
+	RatePerMinute    float64 `json:"rate_per_minute"`
 	// ContextWindowK is the model's context window in K tokens, used to size
 	// compaction thresholds. 0 = use a 200K default; capped at 1000 (1M).
 	ContextWindowK int `json:"context_window_k"`

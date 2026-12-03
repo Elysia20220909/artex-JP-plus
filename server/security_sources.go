@@ -22,6 +22,12 @@ func (s *Server) registerSecuritySources(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/purple/sources/{sourceID}", s.saveSecuritySource)
 	mux.HandleFunc("POST /api/purple/sources/{sourceID}/test", s.testSecuritySource)
 }
+
+// securitySourcePurpose and securitySourceContext belong to RFC 0006. 骨組みだけ。
+const securitySourcePurpose = "security-source-credentials"
+
+var securitySourceContext = []byte("security_sources.secret_cipher")
+
 func (s *Server) sourceCipher() (cipher.AEAD, error) {
 	if len(s.jwtKey) == 0 {
 		return nil, errors.New(locale.T("接続の認証情報を暗号化するキーがありません"))
