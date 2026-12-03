@@ -55,9 +55,9 @@ func (t *Traffic) TaskProxyAddr(taskID int64) string {
 	return u.String()
 }
 
-// chatProxyUser names a chat that belongs to no task. It proves nothing and opens nothing, so no
+// ChatProxyUser is the proxy user name of a chat that belongs to no task. It proves nothing and opens nothing, so no
 // secret goes with it: authorize refuses the name whatever comes with it.
-const chatProxyUser = "chat"
+const ChatProxyUser = "chat"
 
 // ChatProxyAddr is ProxyAddr for a chat that belongs to no task. With a runner it says so, and the
 // proxy refuses it (RFC 0004, decision 2: such a chat does not reach the outside; its commands
@@ -71,7 +71,7 @@ func (t *Traffic) ChatProxyAddr() string {
 	}
 	return (&url.URL{
 		Scheme: "http",
-		User:   url.User(chatProxyUser),
+		User:   url.User(ChatProxyUser),
 		Host:   strings.TrimPrefix(t.ProxyAddr(), "http://"),
 	}).String()
 }
@@ -89,7 +89,8 @@ func (t *Traffic) taskOf(user, secret string) (taskID int64, ok bool) {
 // returns false.
 func (t *Traffic) authorize(res http.ResponseWriter, req *http.Request) (bool, error) {
 	// BasicAuth only reads Authorization, so hand it the proxy header's value.
-	user, secret, tagged := (&http.Request{Header: http.Header{"Authorization": {req.Header.Get("Proxy-Authorization")}}}).BasicAuth()
+	sent := req.Header.Get("Proxy-Authorization")
+	user, secret, tagged := (&http.Request{Header: http.Header{"Authorization": {sent}}}).BasicAuth()
 	req.Header.Del("Proxy-Authorization") // the credential is for this proxy only: never forward or record it
 	refuseWith := func(status int, reason string) (bool, error) {
 		log.Printf("[traffic] 平台管控：拒绝 %q 经代理访问 %s：%s", user, req.Host, reason)
@@ -106,9 +107,14 @@ func (t *Traffic) authorize(res http.ResponseWriter, req *http.Request) (bool, e
 	if torpolicy.HostIsOnion(host) {
 		return refuse("Tor 隐藏服务(.onion)不允许访问")
 	}
+	// With a runner, a credential that cannot be read is not "no credential": that would pass
+	// unjudged from outside the runner's network, whatever name the sender meant to give.
+	if !tagged && sent != "" && t.sandbox != nil {
+		return refuse("代理凭据无法识别")
+	}
 	// A chat that belongs to no task (ChatProxyAddr): there are no allow rules to hold it to, so
 	// it goes nowhere. Not a task's refusal, so nothing is counted for a task (RFC 0005).
-	if tagged && user == chatProxyUser {
+	if tagged && user == ChatProxyUser {
 		return refuse("不属于任务的会话不能访问外部（要访问外部目标，请创建任务）")
 	}
 	if !tagged {
