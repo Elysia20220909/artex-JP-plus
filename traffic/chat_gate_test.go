@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -12,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"os/exec"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -174,6 +176,26 @@ func TestChatWebFetchIsUnchangedWithoutARunner(t *testing.T) {
 
 	if hits.Load() != 1 || !strings.Contains(out, "page from the outside") {
 		t.Errorf("hits=%d, output: %s", hits.Load(), out)
+	}
+}
+
+// チャットのコマンドが proxychains を使うと、包み（scripts/proxychains-task.sh）が、つなぐ前に
+// 「タスクのコマンドからだけ使えます」と断る。SOCKS5 の待ち受けも、タスクの認証情報でないので
+// 断るが、理由が利用者に伝わるのは包みの文言である。
+func TestProxychainsWrapperRefusesAChatBeforeItConnects(t *testing.T) {
+	sh, err := exec.LookPath("sh")
+	if err != nil {
+		t.Skip("no sh to run the wrapper")
+	}
+	tr := &Traffic{addr: "127.0.0.1:8788", proxyKey: []byte("test-key")}
+	_, sandbox, _ := net.ParseCIDR("172.31.255.0/24")
+	tr.SetSandboxNet(sandbox)
+	cmd := exec.Command(sh, "../scripts/proxychains-task.sh", "true")
+	cmd.Env = append(os.Environ(), "HTTP_PROXY="+tr.ChatProxyAddr())
+	out, err := cmd.CombinedOutput()
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != 126 || !strings.Contains(string(out), "proxychains") {
+		t.Errorf("want the wrapper's own refusal (exit 126), got %v: %q", err, out)
 	}
 }
 

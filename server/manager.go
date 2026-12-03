@@ -864,10 +864,22 @@ func (m *Manager) TaskProxyAddr(taskID string) string {
 	return m.ProxyAddr()
 }
 
-// ChatProxyAddr is ProxyAddr for the agent of a chat that belongs to no task.
+// chatProxyUnusable is a proxy address nothing can be fetched through: WebFetch refuses an address
+// without a host instead of connecting directly (package webfetch).
+const chatProxyUnusable = "http://"
+
+// ChatProxyAddr is ProxyAddr for the agent of a chat that belongs to no task. With a runner the
+// address names the chat, and the recording proxy refuses it: such a chat does not reach the
+// outside (RFC 0004, decision 2), with WebFetch and HTTP tools, which run in this process, as
+// with commands. Without a runner it is plain ProxyAddr.
 func (m *Manager) ChatProxyAddr() string {
 	if m.traffic != nil && m.TrafficEnabled() {
 		return m.traffic.ChatProxyAddr()
+	}
+	if SandboxNet != nil {
+		// NewManager refuses to start a runner setup without the recording proxy. Should one
+		// be missing all the same, the chat gets no way out rather than a direct one.
+		return chatProxyUnusable
 	}
 	return m.ProxyAddr()
 }
