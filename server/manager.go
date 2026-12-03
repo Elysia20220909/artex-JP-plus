@@ -864,6 +864,14 @@ func (m *Manager) TaskProxyAddr(taskID string) string {
 	return m.ProxyAddr()
 }
 
+// ChatProxyAddr is ProxyAddr for the agent of a chat that belongs to no task.
+func (m *Manager) ChatProxyAddr() string {
+	if m.traffic != nil && m.TrafficEnabled() {
+		return m.traffic.ChatProxyAddr()
+	}
+	return m.ProxyAddr()
+}
+
 // ProxyCACert returns the CA cert path agents must trust to verify HTTPS through
 // the egress proxy. Non-empty ONLY when traffic capture is on (the MITM re-signs
 // certs): the global proxy used directly (capture off) is a plain forwarder that

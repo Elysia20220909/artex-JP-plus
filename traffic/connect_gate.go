@@ -53,6 +53,9 @@ func (t *Traffic) TaskProxyAddr(taskID int64) string {
 	return u.String()
 }
 
+// ChatProxyAddr is ProxyAddr for a chat that belongs to no task.
+func (t *Traffic) ChatProxyAddr() string { return t.ProxyAddr() }
+
 // taskOf returns the task a proxy credential speaks for. ok is false for a credential this
 // process did not issue.
 func (t *Traffic) taskOf(user, secret string) (taskID int64, ok bool) {
