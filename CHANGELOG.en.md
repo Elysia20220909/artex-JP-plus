@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Limit the request body on the authentication routes and the JSON routes (#185)
+
+- **Fixed: login, first-time setup and password change read the request body with no size limit.** Anyone who could reach the port, before any authentication, could make the server use memory in proportion to the body they sent. These three routes now accept a body of up to 4 KiB and refuse a larger one with 413.
+- Login refuses a request from a locked-out client with 429 before reading its body. This check counts nothing (an attempt is still counted just before the password is checked). While a client is locked out, a malformed body also gets 429 instead of 400.
+- The other routes that read a JSON body (authenticated) get a default limit of 8 MiB and refuse a larger body with 413. A route with its own smaller limit keeps refusing at that size. Limits on non-JSON bodies, such as file uploads, are unchanged.
+
 ### With a runner, WebFetch in a chat that belongs to no task no longer reaches the outside (#175)
 
 - **Fixed: in the runner setup, WebFetch and HTTP custom tools in a chat that belongs to no task reached outside targets without the allow rules or the ownership check.** Both run inside the server process and went through the recording proxy without a credential, so they were not judged. The chat's commands were already refused (RFC 0004, decision 2).
