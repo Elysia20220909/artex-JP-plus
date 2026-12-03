@@ -41,6 +41,30 @@ func TestNotifyChannelDTOReportsUnreadableConfig(t *testing.T) {
 	}
 }
 
+// An update without a config leaves a stored config that does not open alone, so
+// the channel can still be renamed or switched off, and the old jwt.key recovers it.
+func TestUnreadableChannelUpdateKeepsStoredConfig(t *testing.T) {
+	unreadable := &db.NotificationChannel{ID: 3, Kind: notify.KindDingTalk, Config: json.RawMessage(`{}`), ConfigUnreadable: true}
+	readable := &db.NotificationChannel{ID: 3, Kind: notify.KindDingTalk, Config: json.RawMessage(`{}`)}
+	entered := map[string]any{"webhook": "https://example.com/hook/" + fixtureFakeValue("entered")}
+	for name, tc := range map[string]struct {
+		current  *db.NotificationChannel
+		kind     string
+		incoming map[string]any
+		want     bool
+	}{
+		"unreadable, no config sent":    {unreadable, notify.KindDingTalk, nil, true},
+		"unreadable, config entered":    {unreadable, notify.KindDingTalk, entered, false},
+		"unreadable, kind changed":      {unreadable, notify.KindWeCom, nil, false},
+		"readable, no config sent":      {readable, notify.KindDingTalk, nil, false},
+		"unreadable, empty config sent": {unreadable, notify.KindDingTalk, map[string]any{}, true},
+	} {
+		if got := keepsUnreadableChannelConfig(tc.current, tc.kind, tc.incoming); got != tc.want {
+			t.Errorf("%s: keep the stored config = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
 // The startup report names settings, channels and counts. A value never reaches
 // the log, also not through an error the database layer returned.
 func TestStoredSecretsMigrationLogNamesNotValues(t *testing.T) {
@@ -262,6 +286,22 @@ func TestServerSealsChannelConfigAndAsksAgainAfterKeyChange(t *testing.T) {
 		t.Fatalf("test of an unreadable channel: %d %s; want 400 with the reason", w.Code, w.Body)
 	}
 
+	// Switching the channel off works and leaves the stored config for the old key.
+	patch := httptest.NewRequest("PATCH", "/api/notify/channels/x", strings.NewReader(`{"enabled":false}`))
+	patch.SetPathValue("id", i64s(id))
+	pw := httptest.NewRecorder()
+	s2.notifyUpdateChannel(pw, patch)
+	var after string
+	if err := m.pg.QueryRow(`SELECT config::text FROM notification_channels WHERE id=$1`, id).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
+	if pw.Code != 200 || after != stored {
+		t.Fatalf("switching an unreadable channel off: %d %s, stored config unchanged = %v; want 200, true", pw.Code, pw.Body, after == stored)
+	}
+	on := httptest.NewRequest("PATCH", "/api/notify/channels/x", strings.NewReader(`{"enabled":true}`))
+	on.SetPathValue("id", i64s(id))
+	s2.notifyUpdateChannel(httptest.NewRecorder(), on)
+
 	// A waiting delivery fails with the reason; it is not sent and not retried.
 	eventID, err := m.pg.AddNotificationEvent(ctx, notify.EventFindingCreated, 3902, notify.Snapshot{
 		Kind: notify.EventFindingCreated, FindingID: 3902, Severity: "high", VulnClass: "XSS", Name: "t-secrets-finding",
@@ -294,5 +334,4 @@ func TestServerSealsChannelConfigAndAsksAgainAfterKeyChange(t *testing.T) {
 			t.Fatalf("the %s carries a stored ciphertext", name)
 		}
 	}
-	_ = stored
 }

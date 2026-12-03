@@ -294,6 +294,34 @@ func TestChannelConfigCopiedToAnotherRowDoesNotOpen(t *testing.T) {
 	}
 }
 
+// An update that brings no new config (rename, enable, disable) must not replace a
+// stored config this server cannot open: putting the old jwt.key back still recovers it.
+func TestSaveUnreadableChannelKeepsStoredConfig(t *testing.T) {
+	d := openChannelSecretsDB(t)
+	ctx := context.Background()
+	raw, _, _ := fixtureChannelConfig("keep")
+	id := saveSecretChannel(t, d, "t-secret-channel-keep", raw)
+	_, before := storedChannelRow(t, d, id)
+
+	d.SetChannelConfigBox(fixtureBoxFor(t, 1, ChannelConfigPurpose)) // jwt.key was replaced
+	got, err := d.NotificationChannelByID(ctx, id)
+	if err != nil || !got.ConfigUnreadable {
+		t.Fatalf("the channel should be unreadable (err = %v)", err)
+	}
+	got.Name = "t-secret-channel-kept"
+	if _, err := d.SaveNotificationChannel(ctx, got); err != nil {
+		t.Fatal(err)
+	}
+	if _, after := storedChannelRow(t, d, id); after != before {
+		t.Fatal("saving an unreadable channel replaced its stored config")
+	}
+	d.SetChannelConfigBox(fixtureBoxFor(t, 0, ChannelConfigPurpose)) // the old jwt.key is back
+	back, err := d.NotificationChannelByID(ctx, id)
+	if err != nil || back.ConfigUnreadable || !sameJSON(t, back.Config, raw) || back.Name != "t-secret-channel-kept" {
+		t.Fatalf("with the old key back the channel does not read its config again (err = %v)", err)
+	}
+}
+
 func TestEncryptLegacyChannelConfigsMigratesOnceAndSurvivesInterruption(t *testing.T) {
 	d := openChannelSecretsDB(t)
 	ctx := context.Background()
