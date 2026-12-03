@@ -147,6 +147,17 @@ in_runner rm -f /home/artex/.isolation-check
 expect 'runner は、ほかのタスクのフォルダーを読める（現状。#175）' yes relayed 'grep -q "other task" ../decoy-other/note.txt'
 expect 'runner は、ほかのタスクのフォルダーに書ける（現状。#175）' yes relayed 'echo changed >> ../decoy-other/note.txt'
 expect 'ほかのタスクへの書き込みが、ホストのフォルダーに残る（現状。#175）' yes grep -q changed data/tasks/decoy-other/note.txt
+# 動いているコマンドの環境。タスクの認証情報は、プロキシの変数としてここに入る（RFC 0004 の受け入れた限界）。
+# ほかのタスクのコマンドの役を中継から動かし、その環境の目印（TOOL_ISOLATION_CHECK）を、別のコマンドから探す。
+relayed 'sleep 15' >/dev/null 2>&1 &
+sleeper=$!
+seen=no
+for _try in 1 2 3 4 5 6 7 8 9 10; do
+  if in_runner sh -c 'grep -qa TOOL_ISOLATION_CHECK=1 /proc/[0-9]*/environ' 2>/dev/null; then seen=yes; break; fi
+  sleep 1
+done
+wait "$sleeper" || true
+if [ "$seen" = yes ]; then ok 'runner の別のコマンドは、動いているコマンドの環境を読める（現状。#175）'; else bad 'runner の別のコマンドから、動いているコマンドの環境を読めなかった（現状の記録と違う。#175）'; fi
 
 # 14. runner で Python が動き、プロキシを使わない生のソケットでは外へ出られない（囮が自分で折り返す場合）。
 #     囮の役のスクリプトは、作業用フォルダーに置いて、中継から実行する。外へ出られなかったら 0 で終わるので、
