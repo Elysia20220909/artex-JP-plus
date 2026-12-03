@@ -8,6 +8,15 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Stored LLM API keys are now encrypted (RFC 0006)
+
+- **LLM API keys stored in the database are now encrypted.** They were plaintext before. If only the database leaks (a backup, read-only access), the keys cannot be read unless `jwt.key` leaks with it. The design is in [RFC 0006](docs/rfcs/0006-secrets-at-rest.md) (Japanese).
+- Plaintext keys stored by earlier versions are encrypted at startup. The key hint shown in the UI (the last four characters) and what the API returns are unchanged.
+- The encryption keys are derived per purpose from `jwt.key` (HKDF-SHA256, AES-256-GCM, in the new `secretbox` package). Newly saved Splunk log-source credentials use the same scheme; existing values still open.
+- **If `jwt.key` is lost or replaced, the stored API keys can no longer be read.** The LLM settings show "Key を再入力" (re-enter the key); enter the API key again. Back up `jwt.key` as a pair with the database, but do not keep the two together in one unprotected place.
+- **There is no in-place downgrade.** After the keys are encrypted, an earlier binary treats the ciphertext as the API key. To go back, restore the database backup taken before the upgrade, or enter the API keys again after going back. Take a database backup before upgrading.
+- Web-search API keys, notification channel settings, MCP server environment variables and similar values are still stored as plaintext (see "残る限界" in RFC 0006).
+
 ### With a runner, WebFetch in a chat that belongs to no task no longer reaches the outside (#175)
 
 - **Fixed: in the runner setup, WebFetch and HTTP custom tools in a chat that belongs to no task reached outside targets without the allow rules or the ownership check.** Both run inside the server process and went through the recording proxy without a credential, so they were not judged. The chat's commands were already refused (RFC 0004, decision 2).
