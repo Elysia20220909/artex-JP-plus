@@ -179,7 +179,51 @@ func TestRunHomeRefusesAFileInItsPlace(t *testing.T) {
 	}
 }
 
+// plantRelativeLink plants a link whose target is relative, so that it stays inside the runner's
+// folder: os.Root follows it, and only looking at the link itself (realDir) refuses it. A link
+// with an absolute target is refused by os.Root alone, and would not show a missing realDir.
+// Windows needs a privilege for these (a junction cannot be relative): the test is skipped there,
+// and runs in CI on Linux.
+func plantRelativeLink(t *testing.T, target, link string) {
+	t.Helper()
+	if err := os.Symlink(target, link); err != nil {
+		if runtime.GOOS == "windows" {
+			t.Skipf("cannot create a relative symbolic link here: %v", err)
+		}
+		t.Fatal(err)
+	}
+}
+
+// HOME の場所に、ほかのタスクの HOME を指す相対のリンクが置かれていたら、エラーにする。
+// リンクはランナーのフォルダーの中にとどまるので、os.Root は断らない。断るのは realDir だけ。
+func TestRunHomeRefusesARelativeLinkToAnotherTasksHome(t *testing.T) {
+	dataDir, dir := runFolder(t, "tasks", "7")
+	other := filepath.Join(dataDir, "tasks", "8", HomeDirName)
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	plantRelativeLink(t, filepath.Join("..", "8", HomeDirName), filepath.Join(dir, HomeDirName))
+
+	if home, err := runHome(dataDir, dir); err == nil {
+		t.Errorf("runHome = %q with a relative link to task 8's HOME in the HOME's place, want an error", home)
+	}
+	assertEmpty(t, other) // not even its tmp
+}
+
+// 実行のフォルダーが、ほかのタスクのフォルダーを指す相対のリンク（tasks/7 -> 8）なら、エラーにする。
+func TestRunHomeRefusesARelativeLinkAsTheRunFolder(t *testing.T) {
+	dataDir, other := runFolder(t, "tasks", "8")
+	plantRelativeLink(t, "8", filepath.Join(dataDir, "tasks", "7"))
+
+	if home, err := runHome(dataDir, filepath.Join(dataDir, "tasks", "7")); err == nil {
+		t.Errorf("runHome = %q for a run folder that is a relative link to task 8, want an error", home)
+	}
+	assertEmpty(t, other)
+}
+
 // 実行のフォルダーそのものがリンクなら、エラーにする（リンクの先の、別のタスクの HOME を使わない）。
+// ランナーに届くのが、リンクをたどる前の名前（サーバーが runner.DirVar で伝えた名前）の場合に限る。
+// 中継が自分の作業用フォルダーを調べた名前は、リンクをたどった先なので、ここでは見分けられない。
 func TestRunHomeRefusesALinkedRunFolder(t *testing.T) {
 	dataDir, other := runFolder(t, "tasks", "8")
 	plantLink(t, other, filepath.Join(dataDir, "tasks", "7"))
@@ -210,9 +254,14 @@ func TestCommandEnvPointsHomeAndTmpAtTheRun(t *testing.T) {
 		"XDG_CONFIG_HOME=/home/artex/.config", "XDG_CACHE_HOME=/home/artex/.cache",
 		"XDG_DATA_HOME=/home/artex/.local/share", "XDG_STATE_HOME=/home/artex/.local/state",
 		"PYTHONUSERBASE=/home/artex/.local", "PLAYWRIGHT_BROWSERS_PATH=/opt/playwright",
+		"PYTHONSTARTUP=/home/artex/.pythonrc", "PIP_CONFIG_FILE=/home/artex/pip.conf",
+		"GIT_CONFIG_GLOBAL=/home/artex/.gitconfig", "NPM_CONFIG_USERCONFIG=/home/artex/.npmrc",
+		"CURL_HOME=/home/artex", "GNUPGHOME=/home/artex/.gnupg",
+		"BASH_ENV=/home/artex/.bash_env", "ENV=/home/artex/.shrc",
 	}
 	home := filepath.Join("data", "tasks", "7", HomeDirName)
-	env := commandEnv(base, []string{"TOOL_TARGET=example.test"}, home)
+	// 中継が渡した変数に HOME や TMPDIR が紛れても、残るのは実行のものだけ。
+	env := commandEnv(base, []string{"TOOL_TARGET=example.test", "HOME=/x", "TMPDIR=/y", "BASH_ENV=/z"}, home)
 
 	got := map[string][]string{}
 	for _, kv := range env {
@@ -228,10 +277,70 @@ func TestCommandEnvPointsHomeAndTmpAtTheRun(t *testing.T) {
 			t.Errorf("%s = %q, want only %q", k, got[k], want)
 		}
 	}
-	for _, k := range []string{"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "PYTHONUSERBASE"} {
+	for _, k := range []string{
+		"XDG_CONFIG_HOME", "XDG_CACHE_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "PYTHONUSERBASE",
+		"PYTHONSTARTUP", "PIP_CONFIG_FILE", "GIT_CONFIG_GLOBAL", "NPM_CONFIG_USERCONFIG", "CURL_HOME", "GNUPGHOME",
+		"BASH_ENV", "ENV",
+	} {
 		if v, ok := got[k]; ok {
 			t.Errorf("%s = %q was inherited from the runner; it would keep the tool's files in the shared HOME", k, v)
 		}
+	}
+	if last := env[len(env)-2:]; !slices.Equal(last, []string{"HOME=" + home, "TMPDIR=" + filepath.Join(home, "tmp")}) {
+		t.Errorf("the environment ends with %q, want the run's HOME and TMPDIR last", last)
+	}
+}
+
+// サーバーが作業用フォルダーの名前を伝えたら（DirVar）、中継はその名前を送る。自分の作業用フォルダー
+// （リンクをたどった先）を調べた名前では、ランナーが、実行のフォルダーに置かれたリンクを見分けられない。
+func TestRelaySendsTheWorkFolderTheServerNamed(t *testing.T) {
+	named := filepath.Join(t.TempDir(), "tasks", "9")
+	t.Setenv(DirVar, named)
+	if got := workDir(); got != named {
+		t.Errorf("workDir() = %q, want the folder the server named: %q", got, named)
+	}
+}
+
+// サーバーが名前を伝えないもの（サーバーが自分のフォルダーから起動する stdio の MCP サーバーなど）は、
+// これまでどおり、中継の作業用フォルダーを送る。絶対パスでない値は、名前として扱わない。
+func TestRelaySendsItsOwnWorkFolderWhenTheServerNamedNone(t *testing.T) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, named := range []string{"", "tasks/9"} {
+		t.Setenv(DirVar, named)
+		if got := workDir(); got != cwd {
+			t.Errorf("%s=%q: workDir() = %q, want the relay's own: %q", DirVar, named, got, cwd)
+		}
+	}
+}
+
+// ランナーは、データのフォルダーに実行のフォルダー（tasks、sessions）がなければ、起動しない。
+// サーバーと違う場所を指していると、どのコマンドも、黙って共有の HOME で動くことになる。
+func TestCheckDataDirRefusesAFolderWithoutTheRunFolders(t *testing.T) {
+	dataDir, _ := runFolder(t, "tasks")
+	if err := CheckDataDir(dataDir); err == nil {
+		t.Error("a data dir without sessions was accepted")
+	}
+	if err := os.WriteFile(filepath.Join(dataDir, "sessions"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckDataDir(dataDir); err == nil {
+		t.Error("a data dir whose sessions is a file was accepted")
+	}
+	if err := CheckDataDir(filepath.Join(dataDir, "missing")); err == nil {
+		t.Error("a data dir that does not exist was accepted")
+	}
+}
+
+func TestCheckDataDirAcceptsTheRunFolders(t *testing.T) {
+	dataDir, _ := runFolder(t, "tasks")
+	if err := os.Mkdir(filepath.Join(dataDir, "sessions"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckDataDir(dataDir); err != nil {
+		t.Error(err)
 	}
 }
 
@@ -249,6 +358,7 @@ func TestCommandEnvOutsideARunIsUnchanged(t *testing.T) {
 func TestRelayDoesNotForwardHomeOrStartupFileVariables(t *testing.T) {
 	sent := forwardEnv([]string{
 		"HOME=/root", "TMPDIR=/var/tmp", "BASH_ENV=/tmp/planted.sh", "ENV=/tmp/planted.sh",
+		DirVar + "=/app/data/tasks/7", "PIP_CONFIG_FILE=/tmp/planted", "CURL_HOME=/tmp/planted", "GNUPGHOME=/tmp/planted",
 		"XDG_CONFIG_HOME=/tmp/planted", "PYTHONUSERBASE=/tmp/planted", "PYTHONSTARTUP=/tmp/planted.py",
 		"PYTHONPATH=/tmp/planted", "GIT_CONFIG_GLOBAL=/tmp/planted", "NPM_CONFIG_USERCONFIG=/tmp/planted",
 		"NODE_OPTIONS=--require /tmp/planted.js", "LD_PRELOAD=/tmp/planted.so",

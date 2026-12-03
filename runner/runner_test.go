@@ -167,6 +167,46 @@ func TestRunnerDoesNotRunACommandWhoseHomeIsALink(t *testing.T) {
 	}
 }
 
+// A command of the runner can put a link where a run's folder is expected: to the shared HOME's
+// folder, or to another task's folder. The server names the folder it meant (DirVar); the relay
+// sends that name, not the place the link led its own working directory to, and the runner refuses
+// to run the command. Without the name, the runner would see only the link's target: a folder
+// outside the data dir (the command gets the shared HOME), or another task's folder (its HOME).
+func TestRelayedCommandIsNotRunThroughALinkedRunFolder(t *testing.T) {
+	for name, target := range map[string]func(dataDir string) string{
+		"an absolute link out of the data dir": func(string) string { return t.TempDir() },
+		"a relative link to another task":      func(string) string { return "8" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			dataDir := t.TempDir()
+			other := filepath.Join(dataDir, "tasks", "8")
+			if err := os.MkdirAll(other, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			link := filepath.Join(dataDir, "tasks", "9")
+			if err := os.Symlink(target(dataDir), link); err != nil {
+				t.Fatal(err)
+			}
+			// As the agent framework starts the relay: in the folder (the kernel follows the link),
+			// with an environment that names the folder the server meant.
+			t.Chdir(link)
+			t.Setenv("PWD", "/stale")
+			t.Setenv(DirVar, link)
+			t.Setenv("HOME", "/home/of-the-runner")
+
+			stdout, stderr, code := run(t, startRunnerIn(t, dataDir), workDir(), nil, "", "bash", "-c", `touch ran; printf '%s' "$HOME"`)
+			if code == 0 || !strings.Contains(stderr, "ARTEX") {
+				t.Errorf("exit code = %d, HOME = %q, stderr = %q; want the command refused", code, stdout, stderr)
+			}
+			for _, dir := range []string{other, link} {
+				if _, err := os.Stat(filepath.Join(dir, "ran")); err == nil {
+					t.Errorf("the command ran in %s", dir)
+				}
+			}
+		})
+	}
+}
+
 // What is started outside a run's folder (a stdio MCP server, from the server's own directory)
 // keeps the runner's HOME.
 func TestRunnerKeepsItsOwnHomeOutsideARunsFolder(t *testing.T) {

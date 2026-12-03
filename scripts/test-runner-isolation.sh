@@ -81,13 +81,21 @@ has_text() { printf '%s\n' "$1" | grep -Fq -- "$2"; }
 relayed() { relayed_from /app/data/tasks/decoy-check "$1"; }
 # relayed_other <コマンド>：ほかのタスクのコマンドの役。relayed_from <フォルダー> <コマンド>：そのフォルダーから実行する。
 relayed_other() { relayed_from /app/data/tasks/decoy-other "$1"; }
+# エージェントの道具がコマンドを起動するときと同じ形にする：作業用フォルダーに入り、その名前を中継に伝える
+# （ARTEX_RUNNER_DIR。agent/shellenv.go の shellEnv）。PWD は、サーバー自身のもの（古い値）が残る。
 relayed_from() {
   compose exec -T -e TOOL_ISOLATION_CHECK=1 -e ISOLATION_CANARY_API_KEY=canary artex sh -c \
-    'mkdir -p /tmp/relay-check && ln -sf /app/artex /tmp/relay-check/bash && cd "$1" && exec /tmp/relay-check/bash -c "$2"' relayed "$1" "$2"
+    'mkdir -p /tmp/relay-check && ln -sf /app/artex /tmp/relay-check/bash && cd "$1" && exec env PWD=/app ARTEX_RUNNER_DIR="$1" /tmp/relay-check/bash -c "$2"' relayed "$1" "$2"
+}
+# relayed_unnamed_from：サーバーが作業用フォルダーの名前を伝えない道（サーバーが自分のフォルダーから起動する
+# stdio の MCP サーバーなど）。中継は、自分の作業用フォルダー（リンクをたどった先）を送る。
+relayed_unnamed_from() {
+  compose exec -T artex sh -c \
+    'mkdir -p /tmp/relay-check && ln -sf /app/artex /tmp/relay-check/bash && cd "$1" && exec env PWD=/app /tmp/relay-check/bash -c "$2"' relayed "$1" "$2"
 }
 # same <説明> <得た値> <期待する値>
 same() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: '$2'（'$3' のはず）"; fi; }
-mkdir -p data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link
+mkdir -p data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link data/tasks/decoy-rel
 printf 'other task\n' > data/tasks/decoy-other/note.txt
 
 # 11. サーバーの秘密は、runner のプロセスの環境にも、中継したコマンドの環境にも、ファイルにもない。
@@ -206,11 +214,32 @@ expect 'runner は、作業用フォルダーの HOME の場所にリンクを�
 refused=$(relayed_from /app/data/tasks/decoy-link 'echo ran-anyway; printf %s "$HOME"' 2>&1 || true)
 expect 'HOME の場所がリンクのとき、理由を示して断る' yes has_text "$refused" 【ARTEX】
 expect 'HOME の場所がリンクのとき、コマンドは実行されない' no has_text "$refused" ran-anyway
+# 相対のリンク（ランナーのフォルダーの中にとどまるので、os.Root は断らない。リンクそのものを見て断る）。
+expect 'runner は、HOME の場所に、ほかのタスクの HOME への相対のリンクを置ける（比較の基準）' yes in_runner ln -s ../decoy-other/.artex-home /app/data/tasks/decoy-rel/.artex-home
+refused=$(relayed_from /app/data/tasks/decoy-rel 'echo ran-anyway; printf %s "$HOME"' 2>&1 || true)
+expect 'HOME の場所が、ほかのタスクの HOME への相対のリンクのとき、理由を示して断る' yes has_text "$refused" 【ARTEX】
+expect 'HOME の場所が、ほかのタスクの HOME への相対のリンクのとき、コマンドは実行されない' no has_text "$refused" ran-anyway
+
+# 実行のフォルダーそのものの場所に、リンクが置かれた場合。タスクの番号は順に増えるので、動いたコードは、
+# これから作られるタスクのフォルダーの場所に、先にリンクを置ける。中継の作業用フォルダーは、リンクをたどった先に
+# なる。サーバーが伝えた名前（ARTEX_RUNNER_DIR）で確かめるので、断る。
+expect 'runner は、まだないタスクのフォルダーの場所に、共有の HOME へのリンクを置ける（比較の基準）' yes in_runner ln -s /home/artex /app/data/tasks/decoy-next
+refused=$(relayed_from /app/data/tasks/decoy-next 'echo ran-anyway; printf %s "$HOME"' 2>&1 || true)
+expect '実行のフォルダーが、共有の HOME へのリンクのとき、理由を示して断る' yes has_text "$refused" 【ARTEX】
+expect '実行のフォルダーが、共有の HOME へのリンクのとき、コマンドは実行されない' no has_text "$refused" ran-anyway
+expect 'runner は、まだないタスクのフォルダーの場所に、ほかのタスクのフォルダーへの相対のリンクを置ける（比較の基準）' yes in_runner ln -s decoy-other /app/data/tasks/decoy-alias
+refused=$(relayed_from /app/data/tasks/decoy-alias 'echo ran-anyway; printf %s "$HOME"' 2>&1 || true)
+expect '実行のフォルダーが、ほかのタスクのフォルダーへの相対のリンクのとき、理由を示して断る' yes has_text "$refused" 【ARTEX】
+expect '実行のフォルダーが、ほかのタスクのフォルダーへの相対のリンクのとき、コマンドは実行されない' no has_text "$refused" ran-anyway
 
 # 閉じていないこと（現状の記録）。実行のフォルダーの外から起動したもの（サーバーが自分のフォルダーから起動する
 # stdio の MCP サーバーなど）は、ランナーの共有の HOME のまま。ほかのタスクの HOME には、絶対パスでなら書ける
 # （ほかのタスクのフォルダーに書けるのと同じ。#175 の 1）。
-same '実行のフォルダーの外から起動したコマンドは、ランナーの共有の HOME のまま（現状。#175）' "$(relayed_from /app 'printf %s "$HOME"' 2>/dev/null || true)" /home/artex
+same '実行のフォルダーの外から起動したコマンドは、ランナーの共有の HOME のまま（現状。#175）' "$(relayed_unnamed_from /app 'printf %s "$HOME"' 2>/dev/null || true)" /home/artex
+same 'サーバーが作業用フォルダーの名前を伝えない道では、リンクをたどった先で決まる：共有の HOME（現状。#175）' "$(relayed_unnamed_from /app/data/tasks/decoy-next 'printf %s "$HOME"' 2>/dev/null || true)" /home/artex
+same 'サーバーが作業用フォルダーの名前を伝えない道では、リンクをたどった先で決まる：ほかのタスクの HOME（現状。#175）' "$(relayed_unnamed_from /app/data/tasks/decoy-alias 'printf %s "$HOME"' 2>/dev/null || true)" "$other_home"
+# HOME を見ずに、利用者の登録（passwd）のホームを読む道具（ssh など）は、実行ごとの HOME の外。現状を記録する。
+in_runner sh -c 'u=$(id -u); h=$(getent passwd "$u" | cut -d: -f6); w=no; if [ -n "$h" ] && [ -w "$h" ]; then w=yes; fi; n=no; if [ -w /home/node ]; then n=yes; fi; s=no; if command -v ssh >/dev/null 2>&1; then s=yes; fi; printf "note  runner の利用者（uid %s）の passwd のホーム: %s（書ける: %s）。/home/node に書ける: %s。ssh がある: %s\n" "$u" "${h:-登録なし}" "$w" "$n" "$s"' || true
 expect 'ほかのタスクの HOME に、絶対パスでなら書ける（現状。#175 の 1）' yes relayed 'echo planted > /app/data/tasks/decoy-other/.artex-home/.isolation-cross'
 expect 'その書き込みは、ほかのタスクのコマンドから、HOME 経由で見える（現状。#175 の 1）' yes relayed_other 'grep -q planted "$HOME/.isolation-cross"'
 # ほかのタスクのフォルダー（#175 の 1）。
@@ -249,7 +278,7 @@ expect 'artex から Python の生のソケットで外へ届く（比較の基�
 expect 'runner から Python の生のソケットで外へ届かない' no in_runner python3 -c "$py_connect"
 expect '作業用フォルダーに置いた囮のスクリプトは runner で動き、外へ出られない' yes relayed 'python3 decoy.py'
 
-rm -rf data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link
+rm -rf data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link data/tasks/decoy-rel data/tasks/decoy-next data/tasks/decoy-alias
 
 if [ "$fail" -ne 0 ]; then
   compose logs --tail 80 artex runner >&2

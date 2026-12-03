@@ -10,12 +10,29 @@ package runner
 import (
 	"net"
 	"net/url"
+	"os"
 	"strings"
 )
 
 // AddrVar names the environment variable holding the runner's address (host:port). The relay
 // reads it, so the agent's shell environment must keep it (see agent.secretEnvKey).
 const AddrVar = "ARTEX_RUNNER_ADDR"
+
+// DirVar names the environment variable in which the server tells the relay the work folder of
+// the command it starts (agent.shellEnv). The relay cannot find that name itself: its own working
+// directory is the folder a link led to, not the folder the server named, and the runner decides
+// whose HOME a command gets from the name (runHome). So a command of the runner that puts a link
+// in a run folder's place must not change what the relay sends.
+const DirVar = "ARTEX_RUNNER_DIR"
+
+// workDir is the working directory the relay sends: the one the server named, or the relay's own
+// when the server named none (what it starts from its own directory, such as a stdio MCP server).
+//
+// Not implemented yet: the relay still sends its own working directory.
+func workDir() string {
+	dir, _ := os.Getwd()
+	return dir
+}
 
 // Installed reports whether Install put the relay on PATH: commands this process starts as
 // "bash" now run in the runner.

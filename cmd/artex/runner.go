@@ -101,12 +101,19 @@ func runRunner(args []string) int {
 		log.Printf("[runner] %v", err)
 		return 2
 	}
+	// Not started with a data dir that is not the server's: no command would be in a run's folder,
+	// and every command would get the HOME all runs share without a word.
+	if err := runner.CheckDataDir(data); err != nil {
+		log.Printf(locale.T("[runner] データのフォルダー（-data %s）に、実行のフォルダー（tasks、sessions）がありません。サーバーと同じ場所を指定してください: %v"), data, err)
+		return 1
+	}
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		log.Printf("[runner] %v", err)
 		return 1
 	}
 	log.Printf(locale.T("[runner] コマンドを待ち受けます: %s（記録プロキシ: %s、SOCKS5: %s）"), *listen, *proxy, *socks)
+	log.Printf(locale.T("[runner] データのフォルダー: %s（この中の tasks と sessions から起動したコマンドは、実行ごとの HOME で動きます）"), data)
 	log.Printf("[runner] %v", runner.Serve(ln, data))
 	return 1
 }

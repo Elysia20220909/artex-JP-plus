@@ -23,11 +23,21 @@ const HomeDirName = ".artex-home"
 // runFolders are the folders of the data dir whose children are one run each.
 var runFolders = []string{"tasks", "sessions"}
 
-// homeRedirects are variables that point a tool's per-user files somewhere other than HOME. A
-// command with a run's HOME does not inherit them from the runner, so that those files follow HOME.
+// homeRedirects are variables that point a tool's per-user files, or a file it runs at every
+// start, somewhere other than HOME. A command with a run's HOME does not inherit them from the
+// runner, so that those files follow HOME.
 var homeRedirects = map[string]bool{
 	"XDG_CONFIG_HOME": true, "XDG_CACHE_HOME": true, "XDG_DATA_HOME": true, "XDG_STATE_HOME": true,
 	"PYTHONUSERBASE": true,
+}
+
+// CheckDataDir reports an error unless dataDir holds the run folders. The runner checks it once,
+// when it starts: with a data dir that is not the server's, no command would be in a run's folder
+// and every command would silently get the HOME all runs share.
+//
+// Not implemented yet: every data dir is accepted.
+func CheckDataDir(dataDir string) error {
+	return nil
 }
 
 // runHome returns the HOME for a command whose working directory is dir, creating it: the
@@ -87,7 +97,7 @@ func realDir(root *os.Root, name string) error {
 
 // commandEnv is the environment of a command in the runner: the runner's own (base), what the
 // relay forwarded and, when the command belongs to a run (home is not ""), the run's HOME and
-// TMPDIR in place of the runner's.
+// TMPDIR in place of any other.
 func commandEnv(base, forwarded []string, home string) []string {
 	if home == "" {
 		return append(slices.Clone(base), forwarded...)

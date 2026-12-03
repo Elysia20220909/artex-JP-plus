@@ -50,8 +50,7 @@ func Install() (cleanup func(), err error) {
 // Relay is the whole life of the relay process: run args (its own command line, "bash" first)
 // in the runner and return the exit code.
 func Relay(args []string) int {
-	dir, _ := os.Getwd()
-	return relay(os.Getenv(AddrVar), args, dir, os.Environ(), os.Stdin, os.Stdout, os.Stderr)
+	return relay(os.Getenv(AddrVar), args, workDir(), os.Environ(), os.Stdin, os.Stdout, os.Stderr)
 }
 
 // Exit codes of the relay itself, in the shell's range for "could not run the command".
