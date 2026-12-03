@@ -22,6 +22,27 @@ sync_repo(){
   fi
 }
 
+# ── jwt.key を、鍵のボリュームへ引き継ぐ（RFC 0006） ───────────────────────────────
+# jwt.key は、保存した API キーなどの暗号化に使う。以前の構成では、鍵はコンテナの中（/app/jwt.key）だけに
+# あり、コンテナを作り直すと消えた。作り直す前に、動いているコンテナから鍵のボリューム（artex-keys）へ写す。
+# 鍵はホストのディスクに置かず、パイプで渡す。写せなかったときは、作り直す前に止まる。
+carry_jwt_key(){
+  # 動いているコンテナがなければ、引き継ぐ鍵もない（初回、または止めてある）。
+  [ -n "$(docker compose ps -q --status running artex 2>/dev/null)" ] || { warn "動いている artex のコンテナがないため、jwt.key の引き継ぎをスキップします"; return 0; }
+  # すでに鍵のボリュームを使っているなら、何もしない。
+  if docker compose exec -T artex test -s /app/keys/jwt.key 2>/dev/null; then return 0; fi
+  if ! docker compose exec -T artex test -s /app/jwt.key 2>/dev/null; then
+    warn "コンテナの中に jwt.key がないため、引き継ぎをスキップします"
+    return 0
+  fi
+  info "jwt.key を、鍵のボリューム（artex-keys）へ引き継ぎます…"
+  local put='umask 077; [ ! -e /app/keys/jwt.key ] && cat > /app/keys/jwt.key.tmp && [ -s /app/keys/jwt.key.tmp ] && mv /app/keys/jwt.key.tmp /app/keys/jwt.key'
+  if ! docker compose exec -T artex cat /app/jwt.key | docker compose run --rm --no-deps -T --entrypoint sh artex -c "$put"; then
+    die "jwt.key を鍵のボリュームへ引き継げませんでした。コンテナは作り直していません。docs/rfcs/0006-secrets-at-rest.md の「コンテナで動かすとき」を見て、手で引き継いでから、もう一度実行してください"
+  fi
+  ok "jwt.key を引き継ぎました"
+}
+
 # ── ① Docker 更新 ───────────────────────────────
 update_docker(){
   command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 \
@@ -40,6 +61,7 @@ update_docker(){
   if ! docker compose pull artex; then
     die "指定したイメージを取得できません。日本語版は「2) ローカル更新（go で再コンパイル）」でビルドしてください"
   fi
+  carry_jwt_key
   info "再構成して起動します（artex は再起動時に schema を自動でマイグレーションします）…"
   docker compose up -d artex
   ok "更新完了 → http://localhost:8787"
