@@ -129,6 +129,11 @@ expect 'runner は /app/start.sh を書き換えられない' no in_runner sh -c
 expect 'runner は /app にファイルを置けない（artex.new など）' no in_runner touch /app/.write-check
 expect 'runner は /usr/local/bin にファイルを置けない' no in_runner touch /usr/local/bin/.write-check
 expect 'runner は /usr/local/bin/proxychains4 を書き換えられない' no in_runner test -w /usr/local/bin/proxychains4
+# HOME を見ずに読まれる設定の置き場所（どのタスクのコマンドにも効く）。HOME を実行ごとに分けても、ここは共有のまま。
+expect 'runner は /etc に設定を置けない（gitconfig、pip.conf、npmrc）' no in_runner sh -c 'touch /etc/gitconfig || touch /etc/pip.conf || touch /etc/npmrc'
+expect 'runner は /etc/bash.bashrc を書き換えられない' no in_runner sh -c 'test -w /etc/bash.bashrc || : >> /etc/bash.bashrc'
+expect 'runner は Python のシステムの site-packages に書けない（sitecustomize、.pth）' no in_runner sh -c 'for d in $(python3 -c "import site; print(*site.getsitepackages())"); do mkdir -p "$d" 2>/dev/null; touch "$d/.write-check" && exit 0; done; exit 1'
+expect 'runner は npm の全体の設定の置き場所に書けない' no in_runner sh -c 'touch "$(npm config get prefix)/etc/npmrc" || touch "$(npm config get globalconfig)"'
 expect 'postgres のコンテナは root で動く（比較の基準）' yes compose exec -T postgres sh -c '[ "$(id -u)" -eq 0 ]'
 expect 'runner は root ではない' yes in_runner sh -c '[ "$(id -u)" -ne 0 ]'
 expect '中継したコマンドも root ではない' yes relayed '[ "$(id -u)" -ne 0 ]'
