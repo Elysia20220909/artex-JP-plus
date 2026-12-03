@@ -512,8 +512,9 @@ func TestRecordingProxyHandsTheCheckedAddressToTheEgressProxy(t *testing.T) {
 	}
 }
 
-// Requests without a task credential (the chat, a person using the proxy by hand) are not judged
-// at all (RFC 0002, stage 2), and the address check does not change that.
+// Requests without a credential (the asset probes, a person using the proxy by hand) are not
+// judged at all (RFC 0002, stage 2), and the address check does not change that. With a runner,
+// a chat names itself and is refused (chat_gate_test.go).
 func TestRecordingProxyLeavesRequestsWithoutATaskCredentialAlone(t *testing.T) {
 	svc := newCountingServer(t, nil, false, nil)
 	p := newOwnSideProxy(t)
