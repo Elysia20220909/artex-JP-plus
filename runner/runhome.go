@@ -78,7 +78,7 @@ func runHome(dataDir, dir string) (string, error) {
 	defer root.Close()
 
 	run := parts[1]
-	if err := realDir(root, run); err != nil {
+	if err := skipRealDir(root, run); err != nil { // 変異の確認（守りを外す）。次のコミットで戻す
 		return "", err
 	}
 	home := filepath.Join(run, HomeDirName)
@@ -86,7 +86,7 @@ func runHome(dataDir, dir string) (string, error) {
 		if err := root.Mkdir(name, 0o755); err != nil && !errors.Is(err, fs.ErrExist) {
 			return "", err
 		}
-		if err := realDir(root, name); err != nil {
+		if err := skipRealDir(root, name); err != nil { // 変異の確認（守りを外す）。次のコミットで戻す
 			return "", err
 		}
 	}
@@ -95,7 +95,7 @@ func runHome(dataDir, dir string) (string, error) {
 
 // realDir reports an error unless name, in root, is a folder itself (not a link to one).
 func realDir(root *os.Root, name string) error {
-	info, err := root.Stat(name) // 変異の確認（守りを外す）。次のコミットで戻す
+	info, err := root.Lstat(name)
 	if err != nil {
 		return err
 	}
@@ -121,3 +121,6 @@ func commandEnv(base, forwarded []string, home string) []string {
 	}
 	return append(env, "HOME="+home, "TMPDIR="+filepath.Join(home, "tmp"))
 }
+
+// skipRealDir is the mutation: realDir taken out. 変異の確認。次のコミットで戻す。
+func skipRealDir(*os.Root, string) error { return nil }
