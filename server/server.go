@@ -1234,8 +1234,8 @@ func (s *Server) setActive(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		ID string `json:"id"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, err.Error())
+	if err := decode(r, &req); err != nil {
+		writeDecodeErr(w, err)
 		return
 	}
 	if !s.m.SetActive(req.ID) {
@@ -1262,8 +1262,8 @@ func (s *Server) control(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Action string `json:"action"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, err.Error())
+	if err := decode(r, &req); err != nil {
+		writeDecodeErr(w, err)
 		return
 	}
 	if req.Action != "pause" && req.Action != "resume" {
@@ -1303,8 +1303,10 @@ func (s *Server) controlIntent(w http.ResponseWriter, r *http.Request) {
 		Reason string `json:"reason"` // cancel(删除)时必填:删除原因
 		Mode   string `json:"mode"`   // cancel 专用:soft(默认,假删除)| hard(真删除,级联移除独占子孙)
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, "bad json: "+err.Error())
+	if err := decode(r, &req); err != nil {
+		if !rejectTooLarge(w, err) {
+			writeErr(w, 400, "bad json: "+err.Error())
+		}
 		return
 	}
 	if req.Action != "pause" && req.Action != "resume" && req.Action != "cancel" {
@@ -1468,8 +1470,8 @@ func (s *Server) setLLM(w http.ResponseWriter, r *http.Request) {
 		ThinkingType    string  `json:"thinking_type"`
 		ReasoningEffort string  `json:"reasoning_effort"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, err.Error())
+	if err := decode(r, &req); err != nil {
+		writeDecodeErr(w, err)
 		return
 	}
 	if msg := sealedLookingKeyError(req.APIKey); msg != "" {
@@ -1538,8 +1540,8 @@ func (s *Server) testLLM(w http.ResponseWriter, r *http.Request) {
 		Streaming        *bool  `json:"streaming"`          // 省略=流式，与保存 profile 时同一套默认
 		SessionHeaderKey string `json:"session_header_key"` // 非空=测试时也带该自定义会话头，值为一次性随机 session id
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, err.Error())
+	if err := decode(r, &req); err != nil {
+		writeDecodeErr(w, err)
 		return
 	}
 	cfg := agent.ConfigFrom(req.Provider, req.Model, req.BaseURL, req.APIKey, req.Proxy)
@@ -1632,8 +1634,10 @@ type createTaskReq struct {
 
 func (s *Server) createTask(w http.ResponseWriter, r *http.Request) {
 	var req createTaskReq
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, "bad json: "+err.Error())
+	if err := decode(r, &req); err != nil {
+		if !rejectTooLarge(w, err) {
+			writeErr(w, 400, "bad json: "+err.Error())
+		}
 		return
 	}
 	if strings.TrimSpace(req.Description) == "" {
@@ -1736,8 +1740,10 @@ func (s *Server) updateTaskLLMProfiles(w http.ResponseWriter, r *http.Request) {
 		LLMProfileIDs      []int64 `json:"llm_profile_ids"`
 		ActiveLLMProfileID *int64  `json:"active_llm_profile_id"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, "bad json: "+err.Error())
+	if err := decode(r, &req); err != nil {
+		if !rejectTooLarge(w, err) {
+			writeErr(w, 400, "bad json: "+err.Error())
+		}
 		return
 	}
 	if err := s.validateTaskProfileIDs(req.LLMProfileIDs); err != nil {
@@ -2033,8 +2039,10 @@ func (s *Server) taskScopeAdd(w http.ResponseWriter, r *http.Request) {
 		Value  string `json:"value"`
 		Reason string `json:"reason"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeErr(w, 400, "invalid JSON")
+	if err := decode(r, &body); err != nil {
+		if !rejectTooLarge(w, err) {
+			writeErr(w, 400, "invalid JSON")
+		}
 		return
 	}
 	taskID, _ := strconv.ParseInt(t.ID, 10, 64)
@@ -2442,8 +2450,10 @@ func (s *Server) patchFinding(w http.ResponseWriter, r *http.Request) {
 		Name      *string `json:"name"`
 		VulnClass *string `json:"vulnclass"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeErr(w, 400, "bad json: "+err.Error())
+	if err := decode(r, &body); err != nil {
+		if !rejectTooLarge(w, err) {
+			writeErr(w, 400, "bad json: "+err.Error())
+		}
 		return
 	}
 	if body.Status == nil && body.Severity == nil && body.Name == nil && body.VulnClass == nil {
@@ -3359,8 +3369,10 @@ func (s *Server) deleteTrafficHosts(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Hosts []string `json:"hosts"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, "invalid body")
+	if err := decode(r, &req); err != nil {
+		if !rejectTooLarge(w, err) {
+			writeErr(w, 400, "invalid body")
+		}
 		return
 	}
 	hosts := make([]string, 0, len(req.Hosts))
@@ -3571,8 +3583,8 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		NotifyBaseURL    *string `json:"notify_public_base_url"`
 		NotifyDigestMins *int    `json:"notify_digest_interval_min"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, err.Error())
+	if err := decode(r, &req); err != nil {
+		writeDecodeErr(w, err)
 		return
 	}
 	if req.ConstraintsInjectPlanner != nil {
@@ -3753,8 +3765,8 @@ func (s *Server) testWebSearch(w http.ResponseWriter, r *http.Request) {
 		TavilyKey string `json:"tavily_search_api_key"`
 	}
 	// Empty body is fine — fall back entirely to the saved config below.
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && err != io.EOF {
-		writeErr(w, 400, err.Error())
+	if err := decode(r, &req); err != nil && err != io.EOF {
+		writeDecodeErr(w, err)
 		return
 	}
 	_, backend, storedBraveKey, storedTavilyKey, _ := s.m.WebSearch()
@@ -3864,8 +3876,8 @@ func (s *Server) chat(w http.ResponseWriter, r *http.Request) {
 		Attachments []chatAttachment `json:"attachments,omitempty"` // 方式1 上传的文件(路径相对任务工作目录)
 		Seg         *int             `json:"seg,omitempty"`         // 目标主会话分段;缺省=最新段
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, err.Error())
+	if err := decode(r, &req); err != nil {
+		writeDecodeErr(w, err)
 		return
 	}
 	agentMessage, ok := s.prepareChatMentionMessage(w, req.Message)

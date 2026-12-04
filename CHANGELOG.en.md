@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Limit the request body on the authenticated JSON routes that read it directly (#194)
+
+- **The 24 authenticated routes that read the JSON body directly, without the shared reader (`decode`), now get the same default limit of 8 MiB and refuse a larger body with 413.** They include creating and controlling tasks, chat, saving and testing the LLM and the settings, goals and constraints, notification channels, deleting assets and companies, adding assets, testing a custom tool, and saving an agent's configuration. Answers to bodies of 8 MiB or less, including the 400 messages, are unchanged.
+- The two routes that ignored a failure to read the body (the prompt preview and the ScopeSentry data source sync) now also refuse an oversized body with 413. An empty or malformed body is still treated as empty.
+- A test now fails when a new route reads a request body as JSON with no limit.
+
 ### RFC 0004: decisions on the runner's remaining options (#175 A, C, D, F)
 
 - **RFC 0004 now records, under "#175 の残る案の採否（2026-12-04）", what was decided for the four remaining options of #175.** A (make the runner container read-only, with `/tmp` and `/home/artex` on tmpfs) and F (keep the file tools on artex's side and close the gap between the check and the open) are adopted. C (show each task only its own folders) waits for a measurement of whether Landlock is available. For D (marking evidence produced after running code), the mark is declined, and D' (showing whether a finding is tied to recorded traffic) is kept for later. The order is A, the C measurement, F's first stage, the decision on C, then F's second stage and D'. The RFC's "構成" now also lists the folders the runner is shown (`data/sessions`, `data/.tools`, `data/cmd-output`). Behavior does not change.

@@ -218,8 +218,10 @@ func (s *Server) notifyCreateChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req notifyChannelRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, notifyErrBadJSON+err.Error())
+	if err := decode(r, &req); err != nil {
+		if !rejectTooLarge(w, err) {
+			writeErr(w, 400, notifyErrBadJSON+err.Error())
+		}
 		return
 	}
 	if req.Kind == nil || !notify.ValidKind(*req.Kind) {
@@ -320,8 +322,10 @@ func (s *Server) notifyUpdateChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req notifyChannelRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, notifyErrBadJSON+err.Error())
+	if err := decode(r, &req); err != nil {
+		if !rejectTooLarge(w, err) {
+			writeErr(w, 400, notifyErrBadJSON+err.Error())
+		}
 		return
 	}
 
