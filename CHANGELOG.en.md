@@ -8,6 +8,13 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Limit the request body on the authentication routes and the JSON routes (#185)
+
+- **Fixed: login, first-time setup and password change read the request body with no size limit.** Anyone who could reach the port, before any authentication, could make the server use memory in proportion to the body they sent. These three routes now accept a body of up to 4 KiB and refuse a larger one with 413.
+- Login refuses a request from a locked-out client with 429 before reading its body. This check counts nothing (an attempt is still counted just before the password is checked). While a client is locked out, a malformed body also gets 429 instead of 400.
+- The authenticated routes that read a JSON body through the shared reader (`decode`) get a default limit of 8 MiB and refuse a larger body with 413. A route with its own smaller limit keeps refusing at that size. Limits on non-JSON bodies, such as file uploads, are unchanged.
+- This limit does not cover the authenticated routes that read the body directly without `decode`. Those routes still read the body with no limit (follow-up in #194). The two routes that ignore a failure to read the body (the prompt preview and the ScopeSentry data source sync) do not answer 413 to an oversized body; they treat it as an empty body.
+
 ### Hash the admin password with Argon2id (RFC 0007)
 
 - **The admin password hash moves from bcrypt (cost 10) to Argon2id (19 MiB of memory, 2 passes, 1 thread).** If the database leaks, guessing the password costs more.
