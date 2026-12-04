@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### A trusted proxy range that covers every address now stops the start (#197)
+
+- **Setting `ARTEX_TRUSTED_PROXIES` to `0.0.0.0/0` or `::/0` (including values that mask to them, such as `10.1.2.3/0`) now stops the start.** Every client could otherwise write `X-Forwarded-For` and pick the address it is counted against, so the login limit would bind nobody. These values used to be accepted.
+- The README example is now a single proxy address (`10.0.0.5`), and the README states that listing `127.0.0.1` lets every process on the same host write the header. The Nginx example in `README.zh.md` now sets `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
+- The README and RFC 0007 now record a remaining risk: beyond the cap on tracked clients (10,000), new clients share one limit, and a client with many addresses that locks it can keep clients not yet tracked, the administrator included, from logging in for up to one hour. Behavior does not change.
+
 ### `install.sh` guidance on Windows shells, and a note on the bench compose file
 
 - **When docker is not found, `install.sh` now points to Docker Desktop on Windows Git Bash (MINGW), MSYS2, and Cygwin** (#190). It used to point to the Docker Engine instructions for Linux. The macOS and Linux guidance is unchanged. Also, `docker-compose.bench.yml` now states at the top that it cannot be used as is (#189): the `Dockerfile.bench` its build refers to and `bench/.env.example` were never included since the upstream import and do not appear in this repository's Git history. Upstream (jiwoochris/artex-ko) added the bench files in 37bb386 and took them out of version control in 1029c4a, leaving only this compose file, which was imported as is. The note also says that the original `Dockerfile.bench` is in upstream 37bb386. The file is kept as a record of the upstream setup. Use `./scripts/local-start.sh` to run ARTEX.
