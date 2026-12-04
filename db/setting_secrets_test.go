@@ -108,6 +108,19 @@ func TestSettingSecretUnreadableWithOtherOrMissingMasterKey(t *testing.T) {
 	}
 }
 
+// A sealed value that opens to nothing is not "not set": it is unreadable, so the
+// settings page asks for the key again instead of showing no key at all.
+func TestSettingSecretEmptyPlaintextIsUnreadable(t *testing.T) {
+	d := settingDB(t, 0)
+	stored, err := d.settingSecrets.Seal(nil, settingSecretContext("t_key_a"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, unreadable := d.openSettingSecret("t_key_a", stored); got != "" || !unreadable {
+		t.Fatalf("a sealed empty value: empty = %v, unreadable = %v; want true, true", got == "", unreadable)
+	}
+}
+
 // A value written before this stage is plaintext and keeps working until it is migrated.
 func TestSettingSecretLegacyPlaintextStillReads(t *testing.T) {
 	d := settingDB(t, 0)
