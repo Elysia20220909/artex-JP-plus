@@ -493,6 +493,7 @@ func TestConnection(ctx context.Context, c Config) (time.Duration, string, error
 		Provider:       prov,
 		SystemPrompt:   []string{"你是连接测试。直接输出两个字符 OK 即可，不要思考、不要解释、不要别的。"},
 		PermissionMode: acperm.ModeBypass,
+		Tools:          defaultTools(), // 省くと agentcore が norma の DefaultTools を足す（#201）
 		MaxTurns:       1,
 		MaxTokens:      8192,
 		NonStreaming:   !c.Stream, // 用该 profile 的真实收发模式做连接测试
