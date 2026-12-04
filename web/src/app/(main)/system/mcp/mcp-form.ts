@@ -1,4 +1,8 @@
-// 仮置き（RFC 0006 第 3 段階）：テストを先に入れて失敗を確かめるため、いまの画面の送り方をそのまま移しただけの形。
+// MCP サーバーの編集フォームと、保存するときに送る内容（RFC 0006 第 3 段階）。
+//
+// サーバーは環境変数・ヘッダーの値を伏せ字で返す。伏せ字のまま送ると、サーバーは同じ名前の保存値を使う。
+// 保存値を復号できないサーバー（env_unreadable）は欄が空のまま開き、空のまま保存するときは env を
+// 送らない。送らなければ、サーバーは保存値に触れない（元の jwt.key を戻せば読める）。
 import type { MCPServer } from "@/lib/types";
 
 export type Transport = "stdio" | "http" | "sse";
@@ -45,19 +49,29 @@ export function formFromServer(s: MCPServer): FormState {
 }
 
 export function serverPayload(form: FormState, editing: MCPServer | null): Partial<MCPServer> {
+  const env = parseEnv(form.env);
+  // 復号できない保存値は、空欄のまま保存しても残す（env を送らない）。
+  const keepUnreadable = editing?.env_unreadable === true && Object.keys(env).length === 0;
   const base =
     form.transport !== "stdio"
-      ? { transport: form.transport, url: form.url.trim(), command: "", args: [] as string[], env: parseEnv(form.env), insecure: form.insecure }
+      ? { transport: form.transport, url: form.url.trim(), command: "", args: [] as string[], insecure: form.insecure } // リモートでは env がリクエストヘッダーになる
       : {
           transport: "stdio" as const,
           command: form.command.trim(),
           args: form.args.trim() ? form.args.trim().split(/\s+/) : [],
-          env: parseEnv(form.env),
           insecure: false,
         };
-  return { ...(editing ? { id: editing.id } : {}), name: form.name.trim(), enabled: editing ? editing.enabled : true, ...base };
+  return {
+    ...(editing ? { id: editing.id } : {}),
+    name: form.name.trim(),
+    enabled: editing ? editing.enabled : true,
+    ...base,
+    ...(keepUnreadable ? {} : { env }),
+  };
 }
 
+// 有効・無効の切り替えは env を送らない。サーバーは保存値をそのまま使う（伏せ字を往復させない）。
 export function togglePayload(s: MCPServer): Partial<MCPServer> {
-  return { ...s, enabled: !s.enabled };
+  const { env: _env, env_unreadable: _unreadable, tools: _tools, ...rest } = s;
+  return { ...rest, enabled: !s.enabled };
 }

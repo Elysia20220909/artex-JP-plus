@@ -61,7 +61,13 @@ test("a new server sends the env it was given", () => {
 });
 
 test("a remote server sends its headers as env and no command", () => {
-  const editing = server({ transport: "http", command: "", args: [], url: "https://example.com/mcp", env: { Authorization: "__masked__:…fakecd" } });
+  const editing = server({
+    transport: "http",
+    command: "",
+    args: [],
+    url: "https://example.com/mcp",
+    env: { Authorization: "__masked__:…fakecd" },
+  });
   const payload = serverPayload(formFromServer(editing), editing);
   assert.equal(payload.url, "https://example.com/mcp");
   assert.equal(payload.command, "");

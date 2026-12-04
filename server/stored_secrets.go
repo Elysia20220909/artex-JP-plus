@@ -32,9 +32,16 @@ func (s *Server) unlockStoredSecrets() {
 	if err != nil {
 		log.Fatalf("[auth] secrets key: %v", err)
 	}
+	mcpEnvs, err := secretbox.New(s.jwtKey, db.MCPEnvPurpose)
+	if err != nil {
+		log.Fatalf("[auth] secrets key: %v", err)
+	}
 	s.m.pg.SetSettingSecretBox(settings)
 	s.m.pg.SetChannelConfigBox(channels)
+	s.m.pg.SetMCPEnvBox(mcpEnvs)
 	s.m.loadSearchKeys()
+	// NewManager synced the browser MCP before the key was set, when a sealed env could not be read.
+	s.m.syncBrowserMCPProxy()
 }
 
 // encryptMoreStoredSecrets is the second stage's part of EncryptStoredSecrets. Like
@@ -43,6 +50,7 @@ func (s *Server) unlockStoredSecrets() {
 func (s *Server) encryptMoreStoredSecrets(ctx context.Context) {
 	logSettingSecretMigration(s.m.pg.EncryptLegacySecretSettings(ctx, secretSettingKeys))
 	logChannelConfigMigration(s.m.pg.EncryptLegacyChannelConfigs(ctx))
+	logMCPEnvMigration(s.m.pg.EncryptLegacyMCPEnvs(ctx))
 }
 
 // logSettingSecretMigration reports the run. It names settings keys and counts, never a value.

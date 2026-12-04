@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -77,6 +78,9 @@ func (s *Server) scopeSentryClient(ctx context.Context) (*mcphttp.Client, error)
 	}
 	if m.URL == "" {
 		return nil, fmt.Errorf(errSSDataSourceNoURLFmt, scopeSentryMCPName)
+	}
+	if m.EnvUnreadable {
+		return nil, errors.New(errMCPEnvUnreadable)
 	}
 	return mcphttp.New(ctx, m.Name, m.URL, jsonStrMap(m.Env), m.Insecure)
 }
@@ -162,12 +166,17 @@ func (s *Server) syncSSDatasource(w http.ResponseWriter, r *http.Request) {
 	if m == nil {
 		m = &db.MCPServer{Name: scopeSentryMCPName, Transport: "http", Env: json.RawMessage(`{"X-API-Key":""}`)}
 	}
+	// The stored API key belongs to the stored URL (RFC 0006): a new URL needs the key again.
+	if scopeSentryURLChangeBlocked(m, body.URL, body.APIKey) {
+		writeErr(w, 400, errSSURLChangeNeedsKey)
+		return
+	}
 	if body.URL != "" {
 		m.URL = body.URL
 	}
 	if body.APIKey != "" {
 		env, _ := json.Marshal(map[string]string{"X-API-Key": body.APIKey})
-		m.Env = env
+		m.Env, m.EnvUnreadable = env, false
 	}
 	// Enable only once it can actually be used.
 	m.Enabled = m.URL != "" && envHasValue(m.Env)

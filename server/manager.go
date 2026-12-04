@@ -785,6 +785,14 @@ func (m *Manager) syncBrowserMCPProxy() {
 	if srv == nil {
 		return // user removed/renamed it — leave it alone
 	}
+	if srv.EnvUnreadable {
+		// Rewriting the env would replace the sealed one (RFC 0006). Before the server sets
+		// the key every sealed env reads as unreadable; it syncs again once the key is set.
+		if m.pg.HasMCPEnvBox() {
+			log.Print(locale.T("[mcp] browser MCP の環境変数を復号できないため、キャプチャープロキシの設定を更新しませんでした"))
+		}
+		return
+	}
 
 	proxy := m.ProxyAddr()  // "" when capture off
 	cert := m.ProxyCACert() // "" when capture off

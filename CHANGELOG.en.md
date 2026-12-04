@@ -8,6 +8,13 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Encrypt MCP server env and headers, and mask them in the API and the UI (RFC 0006 stage 3, #192)
+
+- **The env and HTTP headers of MCP servers (`mcp_servers.env`) are now stored encrypted, names included.** Before, they were plaintext. At startup, plaintext rows are encrypted one at a time (a row is rewritten only while it still holds the value that was read, so an interrupted run loses nothing). The child process of an MCP server and its request headers still get the plaintext values.
+- **The MCP list API and page now return the values masked.** The names stay visible. Saving a masked value back keeps the stored value. **An update that changes the command, arguments, URL or transport is refused with 400 unless the values are entered again,** so stored values are never handed to a new destination. The ScopeSentry data source likewise needs the API key again when its URL changes.
+- A server whose env cannot be decrypted because `jwt.key` changed shows "値を再入力" in the list and is no longer connected (its name is logged). It can still be switched on and off, and the stored values are kept.
+- Custom tool headers and proxies, and passwords in proxy URLs, are still plaintext (#192).
+
 ### update.sh: carry `jwt.key` over from a stopped container too (#196)
 
 - **The Docker update in `./update.sh` now takes `jwt.key` out of the container with `docker cp` even when the container is stopped (including a crash loop), and carries it into the key volume `artex-keys`.** Before, it skipped the carry when the container was not running and then recreated the container, losing the key. When a container exists but the key cannot be taken out of it, it now stops before recreating. The receiving side puts the key in place only when its length matches what was sent, so a key cut short on the way or an empty key is never used (the same goes for the manual command under "コンテナで動かすとき"). README and RFC 0006 now say that with the upstream image the key does not stay in the volume. Added tests for `carry_jwt_key` (with a fake `docker`) and a test that a `jwt.key` that is writable but cannot be read is not overwritten.

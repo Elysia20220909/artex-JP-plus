@@ -40,7 +40,7 @@
 | 検索用プロキシ・全体のプロキシの URL（パスワードを含み得る） | `settings` の `web_search_proxy`・`global_proxy` | `server/manager.go` の `SetWebSearch`・全体のプロキシの保存 | `server/manager.go` の `NewManager` | **平文** | **全文を返す**（`server/server.go` の `settingsPayload`） |
 | LLM のプロキシの URL（パスワードを含み得る） | `llm_profiles.proxy` | `SaveProfile` | プロファイルを読む 4 つの関数 | **平文** | **全文を返す** |
 | 通知チャネルの設定（Webhook の URL、署名の秘密、ボットのトークン、SMTP のパスワード） | `notification_channels.config`（JSONB） | `db/notification.go` の `SaveNotificationChannel` | `db/notification.go` の読み出しと `FanOutPendingEvents` | **平文**（第 2 段階で暗号化） | 秘密の項目は伏せ字（`notify/mask.go` の `MaskConfig`。末尾 6 文字まで）。第 2 段階で、復号できないときの `config_unreadable` を足す |
-| MCP サーバーの環境変数・HTTP ヘッダー（`X-API-Key` など）、URL、引数 | `mcp_servers.env`（JSONB）・`url`・`args` | `db/config.go` の `SaveMCP` | `db/config.go` の `ListMCP` | **平文** | **全文を返す**（`server/server_mgmt.go` の `pgListMCP`） |
+| MCP サーバーの環境変数・HTTP ヘッダー（`X-API-Key` など）、URL、引数 | `mcp_servers.env`（JSONB）・`url`・`args` | `db/config.go` の `SaveMCP` | `db/config.go` の `ListMCP` | **平文**（第 3 段階で `env` を暗号化） | **全文を返す**（`server/server_mgmt.go` の `pgListMCP`）。第 3 段階で、`env` の値を伏せ字にし、復号できないときの `env_unreadable` を足す |
 | HTTP 型のカスタムツールのヘッダー、プロキシ。スクリプト型の本文 | `tools.exec`（JSONB） | `db/tools.go` の `CreateCustomTool`・`UpdateCustomTool` | `db/tools.go` の `ListTools`・`GetTool` | **平文** | **全文を返す** |
 | ログインのパスワード | `settings` の `auth.password_hash` | `server/auth.go` | `server/auth.go` | bcrypt のハッシュ（別の PR で Argon2id へ） | 返さない |
 
@@ -202,6 +202,32 @@ jwt.key
 
 **鍵を入れていない `db`。** 第 1 段階と同じく、暗号化された値は読めず（「入力し直す」状態）、書くときは平文です（次の節）。
 
+### 第 3 段階：MCP サーバーの環境変数・ヘッダー
+
+下の「3〜5 の設計（第 3 段階）」の 3 を実装しました。4 のうちカスタムツールのヘッダー、4 のプロキシ、5 は、まだです（#192）。
+
+```
+jwt.key
+ └─ HKDF-SHA256(info = "artex/secretbox/v1/mcp-server-env") → mcp_servers.env の鍵
+```
+
+- **列まるごと暗号化します。** 通知チャネルと同じ封筒 `{"_sealed": "enc:v1:..."}` にし、文脈は `mcp_servers.env/<行の ID>` です（`db/mcp_secrets.go`）。**名前も暗号化します。** `OPENAI_API_KEY` のような名前は、値がどのサービスの鍵かを教えるためです。API と画面では名前を見せます（どの変数・ヘッダーが設定済みかを見分けるため）。
+- **読む。** `ListMCP` が復号します。MCP を使う場所（エージェントの組み立て、起動時の自動検出、ツールの再取得、ScopeSentry の同期、browser MCP のプロキシの同期）は、どれも `ListMCP` から読むので、子プロセスの環境変数と HTTP のヘッダーには平文が渡ります。
+- **応答。** `GET /api/mcp` は、値をすべて `notify.MaskedValue` の伏せ字にして返します（`server/mcp_secrets.go` の `maskMCPEnv`）。空の値は空のまま返します。隠すものがなく、伏せ字だと値があるように見えるためです。
+- **保存（`POST /api/mcp`）。** `prepareMCPSave` が、保存する `env` を決めます。
+  - 伏せ字のままの値は、同じ名前の保存値を使います。保存値のない名前に伏せ字を送ると 400 です。
+  - 送られなかった名前は消します。画面は `env` をまるごと送るので、行を消した変数を消せるようにするためです（通知の `MergeConfig` は、送られなかった項目を残します）。`env` そのものを送らない更新は、保存値をそのまま使います。
+  - **宛先（`transport`・`command`・`args`・`url`）を変えた更新**は、伏せ字の値が 1 つでも残っていれば 400 です。`env` を送らずに宛先を変え、保存値に値があるときも 400 です。値を入れ直すか、空にして送ります。
+  - 要求の `env_unreadable` は読みません。保存値を保つかは、サーバーが保存値から決めます。
+- **復号できないとき。** `env` を `{}` にし、`EnvUnreadable` を立てます。API は `env_unreadable: true` を返し、画面は「値を再入力」と出します。
+  - その MCP サーバーには、つなぎません（`connectMCP` が断ります）。空の `env` で起動すると、設定した認証情報なしでコマンドが動くか、要求が送られ、原因と違う失敗になるためです。エージェントの組み立てと起動時の自動検出はログに名前を出して飛ばし、ツールの再取得は理由を返します。ScopeSentry の同期も断ります。
+  - `env` を送らない、または空で送る更新（有効・無効、名前）は、`env` の列に触れません。元の `jwt.key` を戻せば読めます。その間に宛先を変える更新は、値を入れ直さない限り 400 です。
+  - browser MCP のプロキシの同期は、`env` を書き換えるので、復号できない間は行いません。`NewManager` は鍵を入れる前に同期するので、`unlockStoredSecrets` が鍵を入れたあとにもう一度同期します。
+- `_sealed` という名前を持つ `env` は、400 で断ります（`ErrMCPEnvSealed`）。
+- **ScopeSentry のデータソース**（`POST /api/sync/scopesentry/datasource`）も、URL を変えるときは API Key を入れ直さない限り 400 です。保存した API Key は `mcp_servers.env` にあります。
+- **エージェントの道具（`create_mcp`・`update_mcp`）** は、これまでどおり `env` をまるごと置き換えます。エージェントには値を見せていないので、伏せ字の規則は使いません。
+- **起動時の移行。** `EncryptStoredSecrets` が、第 2 段階の移行のあとに `EncryptLegacyMCPEnvs` を呼びます。やり方は同じです（`WHERE env=<読んだ値>::jsonb`）。開けない行には触れず、サーバー名と件数だけをログに出します。
+
 ### 暗号化の鍵を入れていない `db` の扱い
 
 `db` パッケージは、鍵（`SetProfileKeyBox`）を入れなくても動きます。そのときは、暗号化された値を読めず（「入力し直す」状態）、書くときは以前の版と同じ平文になります。サーバー（`server.New`）は、設定を読む前に必ず鍵を入れます。
@@ -225,6 +251,8 @@ jwt.key
 | `jwt.key` を失った、または替えた（通知チャネル） | 一覧に「設定を再入力」と出ます。そのチャネルの配信は、理由を付けて失敗になります。テスト送信は断ります。名前の変更や無効化はできます。起動のログに、チャネル名が出ます | 元の `jwt.key` を戻すか、チャネルを開いて設定を入力し直します。失敗になった配信は、どちらの場合も、配信の履歴から再送します |
 | 移行の途中で止まった（検索の API キー、通知チャネル） | 第 1 段階と同じです。平文の行は読めるままで、次の起動で続きから動きます | 不要です |
 | `enc:v1:` で始まる検索の API キー、`_sealed` を持つ通知の設定を保存しようとした | 400 で断ります | 正しい値を入力します |
+| `jwt.key` を失った、または替えた（MCP サーバー） | 一覧に「値を再入力」と出ます。そのサーバーにはつなぎません（エージェントのツールから消え、ツールの再取得は理由を返します）。有効・無効の切り替えはできます。起動のログに、サーバー名が出ます | 元の `jwt.key` を戻すか、サーバーを開いて環境変数・ヘッダーを入力し直します |
+| MCP サーバーのコマンド・引数・URL を、値を入れ直さずに変えようとした | 400 で断ります。保存値は変わりません | 値を一緒に入力し直します |
 
 **バックアップ。** データベースのバックアップを戻すには、同じ `jwt.key` が要ります。`jwt.key` は、データベースと対にして保管します。ただし、**同じ場所に、保護なしで一緒に置かないでください。** 一緒に漏れると、暗号化の意味がなくなります。
 
@@ -243,6 +271,7 @@ jwt.key
 - **第 2 段階のあとで以前の版に戻すと**（コードを読んだ結果。推測）：
   - 検索の API キー：以前の版は、`enc:v1:...` をキーとして検索のサービスへ送ります。呼び出しは認証で失敗します。設定画面でキーを入力し直すと、以前の版が平文で上書きします。
   - 通知チャネル：以前の版は、`{"_sealed": ...}` を設定として読みます。必須の項目がないので、配信は失敗します。チャネルを開いて設定を入力し直すと、以前の版が平文で上書きします。
+- **第 3 段階のあとで以前の版に戻すと**（コードを読んだ結果。推測）：以前の版は、`{"_sealed": ...}` を環境変数 `_sealed`（または HTTP のヘッダー）として読みます。暗号文が子プロセスの環境変数や、MCP サーバーへの要求のヘッダーに入りますが、平文は出ません。認証は失敗します。サーバーを開いて値を入力し直すと、以前の版が平文で上書きします。
 
 ## テスト
 
@@ -309,6 +338,15 @@ jwt.key
 | 起動のログは、鍵名・チャネル名と件数だけを出す | `server`：`TestStoredSecretsMigrationLogNamesNotValues` |
 | サーバーが保存した検索の API キーは平文で残らない。再起動で読み戻せる。鍵が替わると未設定と印になり、エージェントへ渡らず、移行も書き換えない | `server`：`TestServerSealsSearchKeysAndAsksAgainAfterKeyChange`（PostgreSQL） |
 | サーバーが保存した通知チャネルの設定は平文で残らない。鍵が替わると印が出て、テスト送信は断り、無効化は保存値を残し、配信は理由を付けて失敗にする。応答にもログにも、平文も暗号文も出ない | `server`：`TestServerSealsChannelConfigAndAsksAgainAfterKeyChange`（PostgreSQL） |
+| （第 3 段階）MCP の `env` は名前ごと暗号化して保存し、読み戻せる。行と用途に結び付く | `db`：`TestMCPEnvIsSealedAndReadsBack`、`TestMCPEnvBoundToItsRow`、`TestMCPEnvDoesNotOpenUnderAnotherPurpose` |
+| マスターキーが違う・ない、封筒が壊れているとき、空の `env` と印になる。以前の平文は読める | `db`：`TestMCPEnvUnreadableWithOtherOrMissingMasterKey`、`TestMCPEnvDamagedEnvelopeIsUnreadable`、`TestMCPEnvLegacyPlaintextStillReads` |
+| `_sealed` を持つ `env` は保存しない。鍵がなければ移行しない。開けない `env` は、`env` を持たない保存だけが残す | `db`：`TestSaveMCPRejectsSealedLookingEnv`、`TestEncryptLegacyMCPEnvsNeedsABox`、`TestKeepsStoredMCPEnvOnlyWithoutANewEnv` |
+| 行のどの列にも名前も値もない。別の行に写した封筒は開けない。開けない `env` は、有効・無効の切り替えで書き換えない。移行は 1 回だけで、途中で止まっても失わず、移行中に保存された値を上書きしない | `db`：`TestSaveMCPStoresOnlyCiphertext`、`TestMCPEnvCopiedToAnotherRowDoesNotOpen`、`TestSaveUnreadableMCPKeepsStoredEnv`、`TestEncryptLegacyMCPEnvsMigratesOnceAndSurvivesInterruption`（PostgreSQL） |
+| 応答は値をすべて伏せ字にし、名前を見せる。伏せ字のままの保存は保存値を保つ。宛先（転送方式・コマンド・引数・URL）を変えた更新は、値を入れ直さない限り 400。エラーに値が入らない | `server`：`TestMaskMCPEnvHidesEveryValue`、`TestMCPServerResponseMasksEnvAndReportsUnreadable`、`TestPrepareMCPSave`、`TestPrepareMCPSaveNamesTheChangeAndTheValues` |
+| 復号できない `env` のサーバーは起動もせず、要求も送らない。起動時の自動検出に入らない。ScopeSentry の URL の変更は API Key を入れ直さない限り断る。起動のログは名前と件数だけ | `server`：`TestConnectMCPRefusesUnreadableEnv`、`TestScopeSentryURLChangeNeedsTheKeyAgain`、`TestMCPEnvMigrationLogNamesNotValues` |
+| API の応答に平文も暗号文も出ない。伏せ字のままの保存で値が残る。宛先を変えた更新の 400 で何も変わらない。要求の `env_unreadable` を信じない。鍵が替わると印が出て、切り替えは保存値を残し、ツールの再取得は理由を返す。ログに平文も暗号文も出ない | `server`：`TestMCPAPIMasksAndKeepsStoredEnv`、`TestMCPAPIWithUnreadableEnv`（PostgreSQL） |
+| stdio の MCP の子プロセスに渡る環境変数は、復号した平文 | `server`：`TestFakeMCPServerReportsItsEnv`、`TestMCPChildGetsDecryptedEnv`（PostgreSQL） |
+| 画面は、復号できないサーバーを空欄のまま保存するときと、有効・無効の切り替えで `env` を送らない | `web`：`mcp-form.test.mjs` |
 
 「（PostgreSQL）」のテストは、データベースがないと飛ばされます。CI の `go` ジョブで動きます。
 
@@ -322,7 +360,7 @@ jwt.key
 
 1. **（第 2 段階で実装）Brave・Tavily の検索の API キー（`settings`）。** 「第 2 段階：検索の API キーと通知チャネルの設定」のとおりです。
 2. **（第 2 段階で実装）通知チャネルの設定（`notification_channels.config`）。** 列ごと暗号化しました（決定事項 10）。
-3. **MCP サーバーの環境変数・ヘッダー（`mcp_servers.env`）。** 暗号化に加えて、API が全文を返している点も直します。
+3. **（第 3 段階で実装）MCP サーバーの環境変数・ヘッダー（`mcp_servers.env`）。** 「第 3 段階：MCP サーバーの環境変数・ヘッダー」のとおりです。
 4. **カスタムツールのヘッダー（`tools.exec`）。** 3 と同じです。
 5. **プロキシの URL に含まれるパスワード（`settings`、`llm_profiles.proxy`）。** 画面に全文を出しているので、表示の伏せ字とあわせて決めます。
 6. **ログインのトークンの署名鍵の分離。** 全員のログインが 1 回切れます。パスワードのハッシュを変える作業（別の PR）と時期を合わせるのがよいです。
@@ -339,7 +377,7 @@ jwt.key
 
 | 秘密 | 暗号化する範囲と文脈 | 伏せ字にする項目 | 宛先（変わったら保存値を使わない） | 復号できないとき |
 |---|---|---|---|---|
-| 3. MCP サーバーの環境変数・ヘッダー | `mcp_servers.env` を列ごと封筒にする（用途 `mcp-server-env`、文脈 `mcp_servers.env/<行の ID>`） | `env` のすべての値（鍵の名前は見せる） | `transport`、`command`、`url` | `env` を空にし `env_unreadable` を返す。その MCP サーバーにはつながず、ログに名前を出す |
+| 3. MCP サーバーの環境変数・ヘッダー | `mcp_servers.env` を列ごと封筒にする（用途 `mcp-server-env`、文脈 `mcp_servers.env/<行の ID>`） | `env` のすべての値（鍵の名前は見せる） | `transport`、`command`、`url`（実装では `args` も足した。決定事項 12） | `env` を空にし `env_unreadable` を返す。その MCP サーバーにはつながず、ログに名前を出す |
 | 4. カスタムツールのヘッダー・プロキシ | `tools.exec` の `headers` と `proxy` だけを `exec` の中の封筒にする（用途 `custom-tool-secret`、文脈 `tools.exec/<行の ID>`）。URL・メソッド・本文の型は、画面で編集するので平文のまま | `headers` のすべての値、`proxy` のパスワード | `url` のスキームとホスト | ヘッダーを空にし `headers_unreadable` を返す。そのツールは呼ばず、理由を返す |
 | 5. プロキシの URL のパスワード | `settings` の `web_search_proxy`・`global_proxy` は `SetSecretSetting`（第 2 段階）で暗号化する。`llm_profiles.proxy` は第 1 段階の `db/config.go` の担当と合わせ、用途 `llm-profile-proxy`、文脈 `llm_profiles.proxy/<行の ID>` | URL のパスワードだけ（`url.URL.Redacted` と同じ位置） | プロキシのスキーム、ホスト、ポート、ユーザー名 | プロキシを空にせず、**使わずに止める**（直結へ落とすと、記録や出口の制御を黙って外れるため）。印とログで知らせる |
 
@@ -356,6 +394,9 @@ jwt.key
 - **（第 2 段階）`_sealed` という項目を持つ以前の平文の通知の設定は、封筒と見なされ、開けません。** どのチャネルの種類にも、この名前の項目はありません（コードを読んだ結果）。
 - **（第 2 段階）復号できないチャネルへの配信は、失敗のまま残ります。** 元の `jwt.key` を戻しても、自動では送り直しません。配信の履歴から再送します。
 - **（第 2 段階）復号できない検索の API キーは、移行も設定の保存も書き換えません。** 入力し直すまで、暗号文は行に残ります。
+- **（第 3 段階）MCP サーバーの `insecure`（TLS の検証を飛ばす）を有効にする更新は、宛先の変更として扱いません。** 保存値は同じ URL に送られますが、経路の途中で読まれる余地が増えます（決定事項 12）。
+- **（第 3 段階）値の末尾 6 文字は、伏せ字に入ります。** 通知チャネルと同じです（`notify.MaskedValue`）。
+- **（第 3 段階）動いている MCP サーバーの環境変数は守りません。** 復号した値は子プロセスに平文で渡ります。ランナーで起動するとき（`runner.Wrap`）は `env KEY=値` のコマンドの引数で渡すので、ランナーの中で同じ利用者として動くコマンドは、引数からも環境変数からも読めます。暗号化の前からの動きで、この段階では変えていません。
 
 ## 確かめていないこと
 
@@ -368,6 +409,9 @@ jwt.key
 - **（第 2 段階）PostgreSQL が要るテスト。** 手元にデータベースがないので、手元では飛ばされます。CI の `go` ジョブの結果を見ます。
 - **（第 2 段階）画面の表示。** 検索の API キーの欄と通知チャネルの一覧の印は、型の検査（`tsc`）、`biome lint`、`node --test` だけで、ブラウザーでは確かめていません（`UNTESTED`）。
 - **（第 2 段階）移行の時間。** 検索の API キーは 2 行、通知チャネルは通常は数件なので、30 秒の上限に対して十分に短いと見ています（推測）。測っていません。
+- **（第 3 段階）PostgreSQL が要るテスト。** 保存・一覧・移行・API の伏せ字と 400・子プロセスへ渡る平文のテストは、手元では飛ばされます。CI の `go` ジョブの結果を見ます。子プロセスのテストは、テストのバイナリを偽の stdio MCP サーバーとして起動して確かめます。本物の MCP サーバー（`npx` など）と、ランナー（`runner.Wrap`）を通す起動では確かめていません（`UNTESTED`）。
+- **（第 3 段階）画面の表示。** 「値を再入力」の印と欄の説明は、`tsc`、`biome lint`、`node --test`（送る内容の関数）だけで、ブラウザーでは確かめていません（`UNTESTED`）。
+- **（第 3 段階）HTTP 型の MCP サーバーへのヘッダー。** `mcphttp` に渡すのは `ListMCP` が復号した値ですが、ヘッダーが平文で届くことは、テストで確かめていません（stdio の子プロセスだけ）（`UNTESTED`）。
 
 ## 決定事項
 
@@ -394,3 +438,9 @@ jwt.key
     - **秘密の項目（`SecretKeys`）だけを暗号化する。** DingTalk・WeCom・Feishu などでは、Webhook の URL のパスやクエリにトークンがあり、宛先そのものが認証情報です。`db` が種類ごとの項目を知る必要もあります。
     - **列を TEXT や BYTEA に変える。** スキーマが変わり、以前の版へ戻したときに起動で失敗し得ます。JSONB のまま封筒にすれば、スキーマは変わりません。
 11. **検索の API キーは、`settings` の鍵名ごとに暗号化し、ふつうの `GetSetting`・`SetSetting` は変えない。** 見送った案は、`settings` のすべての値を暗号化する方式です。秘密でない設定まで読めなくなり、鍵を入れる前に読む設定（起動時の設定）が動かなくなります。
+12. **MCP サーバーの `env` は、名前も含めて列ごと暗号化し、宛先に `args` を含める。** 見送った案：
+    - **値だけを暗号化し、名前は平文で残す。** 名前（`OPENAI_API_KEY` など）が、どのサービスの鍵があるかを教えます。名前を画面に見せるのは、ログインした人に対してだけです。
+    - **宛先を `transport`・`command`・`url` だけにする（設計の表のとおり）。** stdio では、`npx -y <パッケージ>` のように、動くプログラムを決めるのは引数です。引数だけを変えると、保存値を別のプログラムに渡せます。引数を変えるたびに値を入れ直す手間は増えますが、断る側を選びました。
+    - **`insecure`（TLS の検証を飛ばす）も宛先に含める。** 宛先そのものは変わらず、値を受け取るのは同じ URL です。経路の途中で読まれる余地は増えますが、この段階では含めません（残る限界）。
+    - **送られなかった名前を残す（通知の `MergeConfig` と同じ）。** 画面で行を消しても変数が消えなくなります。
+

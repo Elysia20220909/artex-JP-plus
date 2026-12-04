@@ -42,6 +42,11 @@ var (
 
 // connectMCP dials one MCP server per its transport. Callers must Close the client.
 func connectMCP(ctx context.Context, m *db.MCPServer) (mcpClient, error) {
+	// A sealed env that does not open (RFC 0006) is never replaced by an empty one: the
+	// server would start or be called without the credentials it was configured with.
+	if m.EnvUnreadable {
+		return nil, errors.New(errMCPEnvUnreadable)
+	}
 	switch m.Transport {
 	case "stdio":
 		if m.Command == "" {
@@ -103,9 +108,9 @@ func (s *Server) discoverAndCacheMCP(ctx context.Context, m *db.MCPServer) error
 
 // startupDiscoverable reports whether startup may launch m to list its tools: only a server
 // that is enabled and has no cached tools yet. A server an agent registered is stored
-// disabled, so a restart never runs its command.
+// disabled, so a restart never runs its command. A server whose env does not open is not started.
 func startupDiscoverable(m *db.MCPServer) bool {
-	return m.Enabled && len(m.Tools) == 0
+	return m.Enabled && len(m.Tools) == 0 && !m.EnvUnreadable
 }
 
 // discoverEmptyMCPsOnStartup fills the tool cache for any enabled MCP that has none

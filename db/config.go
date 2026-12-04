@@ -885,6 +885,7 @@ func (d *DB) ListMCP() ([]*MCPServer, error) {
 			return nil, err
 		}
 		m.Args, m.Env = json.RawMessage(args), json.RawMessage(env)
+		d.openMCPEnv(&m) // sealed at rest (RFC 0006); unreadable → empty env and EnvUnreadable
 		out = append(out, &m)
 	}
 	if err := rows.Err(); err != nil {
@@ -960,21 +961,37 @@ ON CONFLICT (server_id, tool_name) DO UPDATE SET description=EXCLUDED.descriptio
 	return tx.Commit()
 }
 
+// SaveMCP inserts (ID 0) or updates a server. The env is sealed to the row (RFC 0006,
+// mcp_secrets.go). An update of a server whose env does not open (EnvUnreadable)
+// that brings no env leaves the stored env as it is.
 func (d *DB) SaveMCP(m *MCPServer) (int64, error) {
-	args, env := string(m.Args), string(m.Env)
+	args := string(m.Args)
 	if args == "" {
 		args = "[]"
 	}
-	if env == "" {
-		env = "{}"
+	if _, isEnvelope := sealedJSONEnvelope(m.Env); isEnvelope {
+		return 0, ErrMCPEnvSealed
 	}
 	if m.ID == 0 {
+		if d.mcpEnvs != nil {
+			// The env is sealed under the row id, so the insert and the env go in one transaction.
+			return d.insertSealedMCP(m, args)
+		}
 		var id int64
 		err := d.QueryRow(`INSERT INTO mcp_servers(name,transport,command,args,env,url,enabled,insecure) VALUES ($1,$2,NULLIF($3,''),$4,$5,NULLIF($6,''),$7,$8) RETURNING id`,
-			m.Name, m.Transport, m.Command, args, env, m.URL, m.Enabled, m.Insecure).Scan(&id)
+			m.Name, m.Transport, m.Command, args, mcpEnvText(m.Env), m.URL, m.Enabled, m.Insecure).Scan(&id)
 		return id, err
 	}
-	_, err := d.Exec(`UPDATE mcp_servers SET name=$1,transport=$2,command=NULLIF($3,''),args=$4,env=$5,url=NULLIF($6,''),enabled=$7,insecure=$8 WHERE id=$9`,
+	if keepsStoredMCPEnv(m) {
+		_, err := d.Exec(`UPDATE mcp_servers SET name=$1,transport=$2,command=NULLIF($3,''),args=$4,url=NULLIF($5,''),enabled=$6,insecure=$7 WHERE id=$8`,
+			m.Name, m.Transport, m.Command, args, m.URL, m.Enabled, m.Insecure, m.ID)
+		return m.ID, err
+	}
+	env, err := d.sealMCPEnv(m.ID, m.Env)
+	if err != nil {
+		return 0, err
+	}
+	_, err = d.Exec(`UPDATE mcp_servers SET name=$1,transport=$2,command=NULLIF($3,''),args=$4,env=$5,url=NULLIF($6,''),enabled=$7,insecure=$8 WHERE id=$9`,
 		m.Name, m.Transport, m.Command, args, env, m.URL, m.Enabled, m.Insecure, m.ID)
 	return m.ID, err
 }
