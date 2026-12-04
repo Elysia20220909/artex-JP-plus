@@ -8,6 +8,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### `install.sh` guidance on Windows shells, and a note on the bench compose file
+
+- **When docker is not found, `install.sh` now points to Docker Desktop on Windows Git Bash (MINGW), MSYS2, and Cygwin** (#190). It used to point to the Docker Engine instructions for Linux. The macOS and Linux guidance is unchanged. Also, `docker-compose.bench.yml` now states at the top that it cannot be used as is (#189): the `Dockerfile.bench` its build refers to and `bench/.env.example` were never included since the upstream import and do not appear in this repository's Git history. Upstream (jiwoochris/artex-ko) added the bench files in 37bb386 and took them out of version control in 1029c4a, leaving only this compose file, which was imported as is. The note also says that the original `Dockerfile.bench` is in upstream 37bb386. The file is kept as a record of the upstream setup. Use `./scripts/local-start.sh` to run ARTEX.
+
+### `proxychains` no longer leaves the task's credential in a file after a forced stop (#195)
+
+- **When the runner force-stops a command that uses `proxychains`, the configuration file holding the task's credential is no longer left in the task's folder (`.artex-home/tmp`).** Until now, when the runner killed a command whose connection dropped (timeouts included) with SIGKILL, the cleanup did not run, and the file stayed behind, showing up in the workspace view and in the archive. The configuration now lives in an unnamed file and is handed to `proxychains4` through a file descriptor. Usage and behavior (`proxychains nmap -sT …`, and child processes connecting with the same configuration) are unchanged. Files left by earlier versions (`.artex-home/tmp/tmp.*`) are not removed; delete them from the workspace view if needed. Details are in RFC 0004, "`proxychains` の包みの設定ファイル（#195）".
+
 ### The file tools (Read, Write, Edit, MultiEdit, LS) open files only inside the scope's roots (#201, stage 1 of #175 F)
 
 - **With the runner, swapping part of a path for a link after the file tools' check no longer lets them read or write outside the scope (`jwt.key`, the server's configuration, and so on).** Until now, norma's tools reopened the checked path by name, so a swap in between reached outside the scope (an accepted limit in RFC 0004). Now the `filetools` package, a copy of norma v0.4.4's tools, opens the same roots as the check (`data/tasks`, `data/sessions`, and the read-only `skills`, `data/noa`, `data/drafts`, `data/cmd-output`, `os.TempDir()/norma`) with `os.Root` and opens files only inside them. It does not write in the read-only roots.

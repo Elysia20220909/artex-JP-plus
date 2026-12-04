@@ -9,6 +9,14 @@
 
 ## [Unreleased]
 
+### `install.sh` の Windows のシェルでの案内と、ベンチの構成の注意書き
+
+- **`install.sh` は、Windows の Git Bash（MINGW）・MSYS2・Cygwin で docker が見つからないとき、Docker Desktop を案内するようにしました**（#190）。これまでは、Linux 向けの Docker Engine の手順を案内していました。macOS と Linux の案内は変わりません。あわせて、`docker-compose.bench.yml` の冒頭に、この構成はこのままでは使えないと書きました（#189）。build が参照する `Dockerfile.bench` と `bench/.env.example` は、上流から取り込んだときから含まれておらず、このリポジトリの Git の履歴にもありません。上流（jiwoochris/artex-ko）は 37bb386 で bench 一式を足し、1029c4a で版管理から外しました。この構成だけが上流に残り、そのまま取り込まれていました。元の `Dockerfile.bench` は上流の 37bb386 にあり、そのことも冒頭に書きました。上流の構成の記録として、ファイルは残します。ARTEX を動かすときは `./scripts/local-start.sh` を使ってください。
+
+### `proxychains` が、強制終了のあとにタスクの認証情報をファイルに残さないようにする（#195）
+
+- **ランナーが `proxychains` を使うコマンドを強制終了しても、タスクの認証情報を書いた設定ファイルが、タスクのフォルダー（`.artex-home/tmp`）に残らないようにしました。** これまでは、接続が切れたコマンド（タイムアウトを含みます）をランナーが SIGKILL で止めると後始末が動かず、ファイルが残って、ワークスペースの画面とアーカイブに入っていました。設定は名前のないファイルにして、記述子で `proxychains4` に渡します。使い方と動き（`proxychains nmap -sT …`、起動した子のプロセスも同じ設定でつながること）は変わりません。以前の版が残したファイル（`.artex-home/tmp/tmp.*`）は消さないので、必要ならワークスペースの画面で消してください。詳しくは RFC 0004 の「`proxychains` の包みの設定ファイル（#195）」にあります。
+
 ### ファイルの道具（Read・Write・Edit・MultiEdit・LS）を、範囲の根の中でだけ開く（#201、#175 の F の第 1 段）
 
 - **ランナーを使う構成で、ファイルの道具の判定のあとにパスの途中をリンクへ差し替えても、範囲の外（`jwt.key`、サーバーの設定など）を読み書きできないようにしました。** これまでは norma の道具が、判定したパスを名前で開き直していたので、そのあいだに差し替えられると範囲の外に届きました（RFC 0004 の受け入れた限界）。いまは、norma v0.4.4 の道具を写した `filetools` パッケージが、判定と同じ根（`data/tasks`・`data/sessions` と、読むだけの `skills`・`data/noa`・`data/drafts`・`data/cmd-output`・`os.TempDir()/norma`）を `os.Root` で開き、その中でだけファイルを開きます。読むだけの根には書きません。

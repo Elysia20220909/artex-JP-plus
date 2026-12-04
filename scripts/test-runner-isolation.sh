@@ -95,7 +95,7 @@ relayed_unnamed_from() {
 }
 # same <説明> <得た値> <期待する値>
 same() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: '$2'（'$3' のはず）"; fi; }
-mkdir -p data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link data/tasks/decoy-rel
+mkdir -p data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link data/tasks/decoy-rel data/tasks/decoy-proxychains
 printf 'other task\n' > data/tasks/decoy-other/note.txt
 
 # 11. サーバーの秘密は、runner のプロセスの環境にも、中継したコマンドの環境にも、ファイルにもない。
@@ -219,6 +219,12 @@ expect 'Python：venv を作って、その中の python を動かせる' yes re
 same 'npm：キャッシュは、実行ごとの HOME の中' "$(relayed 'npm config get cache' 2>/dev/null || true)" "$home/.npm"
 same 'npm：利用者ごとの設定（.npmrc）は、実行ごとの HOME の中' "$(relayed 'npm config get userconfig' 2>/dev/null || true)" "$home/.npmrc"
 same 'curl：HOME が実行ごとでも、記録プロキシに届く（認証情報なしは 407）' "$(relayed 'curl --silent --output /dev/null --max-time 10 --write-out "%{http_code}" --proxy http://127.0.0.1:8788 http://example.com/' 2>/dev/null || true)" 407
+
+# proxychains の包みは、タスクの認証情報を書いた設定ファイルを、TMPDIR に残さない（#195）。ランナーは、接続が切れた
+# コマンドをプロセスグループごと SIGKILL で止め、そのとき包みの後始末（trap）は動かない。ここでは、包みが起動した
+# コマンドが、自分のプロセスグループ（ランナーが作ったもの）を SIGKILL で止める。認証情報は、目印の偽の値。
+relayed_from /app/data/tasks/decoy-proxychains 'export HTTP_PROXY=http://task-1:fakepass@127.0.0.1:8788; proxychains sh -c ": > \"\$HOME/.proxychains-started\"; kill -KILL 0"' >/dev/null 2>&1 || true
+same 'proxychains の包みが起動したコマンドを、プロセスグループごと SIGKILL で止めても、TMPDIR に認証情報を書いたファイルが残らない' "$(relayed_from /app/data/tasks/decoy-proxychains 'test -e "$HOME/.proxychains-started" && echo started; grep -rl fakepass "$TMPDIR"; echo "files=$(ls -A "$TMPDIR" | wc -l)"' 2>/dev/null | tr '\n' ' ' || true)" 'started files=0 '
 
 # HOME の場所にリンクが置かれたら、コマンドを実行しない（共有の HOME や、ほかのタスクの HOME では動かさない）。
 expect 'runner は、作業用フォルダーの HOME の場所にリンクを置ける（比較の基準）' yes in_runner ln -s /home/artex /app/data/tasks/decoy-link/.artex-home
@@ -496,7 +502,7 @@ else
 fi
 unset landlock_py host_landlock runner_landlock lsm
 
-rm -rf data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link data/tasks/decoy-rel data/tasks/decoy-next data/tasks/decoy-alias
+rm -rf data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link data/tasks/decoy-rel data/tasks/decoy-next data/tasks/decoy-alias data/tasks/decoy-proxychains
 
 if [ "$fail" -ne 0 ]; then
   compose logs --tail 80 artex runner >&2
