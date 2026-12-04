@@ -15,7 +15,9 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - **The default is unchanged.** Without the setting, only the address of the connection itself is used and forwarding headers are not read, as before. A deployment behind a reverse proxy needs the setting ([README](README.en.md)).
 - A value that cannot be read stops the start (host names are not accepted).
 - Grouping IPv6 by /64 and the lockout lengths (five attempts, 30 seconds to 15 minutes) are unchanged. Clients that share an address still share one limit, as before.
+
 ### Limit the request body on the authentication routes and the JSON routes (#185)
+
 - **Fixed: login, first-time setup and password change read the request body with no size limit.** Anyone who could reach the port, before any authentication, could make the server use memory in proportion to the body they sent. These three routes now accept a body of up to 4 KiB and refuse a larger one with 413.
 - Login refuses a request from a locked-out client with 429 before reading its body. This check counts nothing (an attempt is still counted just before the password is checked). While a client is locked out, a malformed body also gets 429 instead of 400.
 - The authenticated routes that read a JSON body through the shared reader (`decode`) get a default limit of 8 MiB and refuse a larger body with 413. A route with its own smaller limit keeps refusing at that size. Limits on non-JSON bodies, such as file uploads, are unchanged.
