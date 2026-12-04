@@ -21,12 +21,13 @@ import (
 //
 //   - norma の tool パッケージの DefaultTools・NewRead・NewWrite・NewEdit・NewMultiEdit・NewLS を
 //     参照しない（呼び出しでも、関数を値として取り出す形でも）
-//   - agentcore.Options を書くときは Tools を必ず渡す。渡さないと、agentcore が norma の
-//     DefaultTools を足す
+//   - agentcore.Options を書くときは Tools を必ず渡し、nil と書かない。渡さないと（nil でも）、
+//     agentcore が norma の DefaultTools を足す
+//   - norma の tool・agentcore パッケージを . で取り込まない（上の二つを見張れなくなる）
 //
 // 見張れないもの: reflect や go:linkname を通した参照、Options を値で受け取って Tools を空のまま
-// 渡す形、web・testdata・vendor と名前が . で始まるディレクトリー、テストのファイル、filetools
-// （写しそのもの）。
+// 渡す形、中身が nil の変数を Tools に渡す形、web・testdata・vendor と名前が . で始まる
+// ディレクトリー、テストのファイル、filetools（写しそのもの）。
 var normaFileToolFuncs = map[string]bool{
 	"DefaultTools": true, "NewRead": true, "NewWrite": true, "NewEdit": true, "NewMultiEdit": true, "NewLS": true,
 }
@@ -95,6 +96,9 @@ func TestFileToolsComeFromFiletools(t *testing.T) {
 		checked++
 		toolName := importName(file, normaToolPath, "tool")
 		coreName := importName(file, normaAgentcorePath, "agentcore")
+		if toolName == "." || coreName == "." {
+			t.Errorf("%s: norma's tool or agentcore is dot-imported, which hides the uses this test watches (#201)", fset.Position(file.Package))
+		}
 		ast.Inspect(file, func(n ast.Node) bool {
 			switch node := n.(type) {
 			case *ast.SelectorExpr:
@@ -109,8 +113,8 @@ func TestFileToolsComeFromFiletools(t *testing.T) {
 				if x, ok := sel.X.(*ast.Ident); !ok || x.Name != coreName {
 					return true
 				}
-				if !hasKey(node, "Tools") {
-					t.Errorf("%s: agentcore.Options without Tools gets norma's DefaultTools; pass defaultTools() or the tools it needs (#201)", fset.Position(node.Pos()))
+				if v, ok := field(node, "Tools"); !ok || isNil(v) {
+					t.Errorf("%s: agentcore.Options without Tools (or with Tools: nil) gets norma's DefaultTools; pass defaultTools() or the tools it needs (#201)", fset.Position(node.Pos()))
 				}
 			}
 			return true
@@ -125,15 +129,21 @@ func TestFileToolsComeFromFiletools(t *testing.T) {
 	}
 }
 
-func hasKey(lit *ast.CompositeLit, key string) bool {
+// field は、複合リテラル lit のキー key の値を返す。
+func field(lit *ast.CompositeLit, key string) (ast.Expr, bool) {
 	for _, e := range lit.Elts {
 		if kv, ok := e.(*ast.KeyValueExpr); ok {
 			if id, ok := kv.Key.(*ast.Ident); ok && id.Name == key {
-				return true
+				return kv.Value, true
 			}
 		}
 	}
-	return false
+	return nil, false
+}
+
+func isNil(e ast.Expr) bool {
+	id, ok := e.(*ast.Ident)
+	return ok && id.Name == "nil"
 }
 
 // defaultTools は、norma の DefaultTools と同じ名前の道具を、同じ順に、同じ説明と引数で並べる。
