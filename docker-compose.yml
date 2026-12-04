@@ -30,13 +30,20 @@ services:
       ARTEX_LLM_MODEL: ${ARTEX_LLM_MODEL:-}
       ARTEX_LLM_BASE_URL: ${ARTEX_LLM_BASE_URL:-}
       ARTEX_LLM_PROXY: ${ARTEX_LLM_PROXY:-}
+      # jwt.key の置き場所。下の artex-keys ボリュームを指す（RFC 0006）。
+      ARTEX_KEY_DIR: /app/keys
     ports:
       - "${ARTEX_BIND_ADDR:-127.0.0.1}:8787:8787"
       - "127.0.0.1:8788:8788"
     volumes:
-      # データディレクトリ（jwt.key、SQLite などを含む）をプロジェクトルートの data/ にバインドします。
+      # データディレクトリ（タスクの作業ファイルなど）をプロジェクトルートの data/ にバインドします。
       # ホストからすぐ確認・バックアップでき、コンテナを作り直しても消えません。
+      # jwt.key は、ここには置きません（data は画面から見えるためです）。
       - ./data:/app/data
+      # jwt.key（ログインの署名と、保存した API キーなどの暗号化に使う鍵）を置くボリュームです。
+      # これがないと、鍵はコンテナの中だけにあり、コンテナを作り直すたびに新しくなって、
+      # 保存した API キーが開けなくなります（RFC 0006）。DB のボリューム pgdata と対で残してください。
+      - artex-keys:/app/keys
       # プロジェクトルートの skills をコンテナにマウントします（イメージ内蔵の /app/skills を上書きします）。
       # skill を直してもイメージを再ビルドせず、コンテナはホストのこのファイルをそのまま読みます。
       - ./skills:/app/skills
@@ -44,3 +51,4 @@ services:
 
 volumes:
   pgdata:
+  artex-keys:

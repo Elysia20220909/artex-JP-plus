@@ -206,7 +206,7 @@ func TestPurpleExecutionAPICollectExportAndSourceConflict(t *testing.T) {
 
 func TestPurpleExecutionPreflightAndContext(t *testing.T) {
 	s, fid := newRetestServer(t)
-	s.jwtKey = []byte("test-execution-context-key")
+	s.jwtKey = []byte("test-execution-context-key-32-bytes")
 	if w := retestRequest(s.startDefenseExecution, "POST", fid, `{}`); w.Code != 503 {
 		t.Fatalf("missing provider preflight: %d %s", w.Code, w.Body)
 	}
@@ -240,7 +240,7 @@ func TestPurpleExecutionPreflightAndContext(t *testing.T) {
 
 func TestPurpleExecutionPOSTDispatchHasCommittedCorrelation(t *testing.T) {
 	s, fid := newRetestServer(t)
-	s.jwtKey = []byte("test-execution-dispatch-key")
+	s.jwtKey = []byte("test-execution-dispatch-key-32-bytes")
 	in, _ := executionAPISource(t, s, fid, securitysource.Config{BaseURL: "https://siem.invalid", Index: "main", AuditSourcetype: "audit", AlertSourcetype: "alert", CorrelationField: "verification_id", ActionField: "action"})
 	entered, release := make(chan struct{}), make(chan struct{})
 	var releaseOnce sync.Once

@@ -366,6 +366,7 @@ CREATE TABLE IF NOT EXISTS llm_profiles (
     base_url         TEXT,
     proxy            TEXT,
     model            TEXT NOT NULL,
+    -- 暗号化した値（"enc:v1:" で始まる。RFC 0006）。以前の版が書いた行は平文で、起動時に暗号化する。
     api_key          TEXT,
     api_key_hint     TEXT,
     rate_per_second  DOUBLE PRECISION NOT NULL DEFAULT 0,

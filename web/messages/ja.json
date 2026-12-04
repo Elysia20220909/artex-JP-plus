@@ -3324,6 +3324,10 @@
         "label": "Key 未設定",
         "hint": "API Key が空のため、呼び出せません"
       },
+      "keyUnreadable": {
+        "label": "Key を再入力",
+        "hint": "保存済みの API Key を復号できません。編集画面で API Key を入力し直してください"
+      },
       "tripped": "サーキット遮断中",
       "trippedCooldown": "サーキット遮断中 · {cooldown}",
       "degraded": "異常 · 失敗 {fails}回",

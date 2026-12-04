@@ -1037,6 +1037,8 @@ export interface LLMProfile {
   proxy?: string;
   model: string;
   api_key_hint?: string;
+  /** 保存済みの API キーを復号できない（RFC 0006）。キーを入力し直すまで使えない。 */
+  key_unreadable?: boolean;
   rate_per_second: number;
   rate_per_minute: number;
   context_window_k?: number;

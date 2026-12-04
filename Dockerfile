@@ -42,7 +42,9 @@ COPY dist/${TARGETARCH}/artex /app/artex
 COPY start.sh /app/start.sh
 RUN chmod +x /app/artex /app/start.sh
 COPY skills/ /app/skills/
-# data/（SQLite + jwt.key）の永続化ポイント
+# data/（タスクの作業ファイルなど）の永続化ポイント。jwt.key はここには置かない。
+# jwt.key は /app/jwt.key か、ARTEX_KEY_DIR のフォルダーに置く。コンテナを作り直しても残すには、
+# ARTEX_KEY_DIR に永続するボリュームを指定する（docker-compose.yml の artex-keys。RFC 0006）。
 VOLUME ["/app/data"]
 EXPOSE 8787 8788
 ENTRYPOINT ["/app/start.sh"]
