@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### A trusted proxy range that covers every address now stops the start (#197)
+
+- **Setting `ARTEX_TRUSTED_PROXIES` to `0.0.0.0/0` or `::/0` (including values that mask to them, such as `10.1.2.3/0`) now stops the start.** Every client could otherwise write `X-Forwarded-For` and pick the address it is counted against, so the login limit would bind nobody. These values used to be accepted.
+- The README example is now a single proxy address (`10.0.0.5`), and the README states that listing `127.0.0.1` lets every process on the same host write the header. The Nginx example in `README.zh.md` now sets `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
+- The README and RFC 0007 now record a remaining risk: beyond the cap on tracked clients (10,000), new clients share one limit, and a client with many addresses that locks it can keep clients not yet tracked, the administrator included, from logging in for up to one hour. Behavior does not change.
+
 ### RFC 0004: decisions on the runner's remaining options (#175 A, C, D, F)
 
 - **RFC 0004 now records, under "#175 の残る案の採否（2026-12-04）", what was decided for the four remaining options of #175.** A (make the runner container read-only, with `/tmp` and `/home/artex` on tmpfs) and F (keep the file tools on artex's side and close the gap between the check and the open) are adopted. C (show each task only its own folders) waits for a measurement of whether Landlock is available. For D (marking evidence produced after running code), the mark is declined, and D' (showing whether a finding is tied to recorded traffic) is kept for later. The order is A, the C measurement, F's first stage, the decision on C, then F's second stage and D'. The RFC's "構成" now also lists the folders the runner is shown (`data/sessions`, `data/.tools`, `data/cmd-output`). Behavior does not change.
