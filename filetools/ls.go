@@ -1,5 +1,9 @@
 package filetools
 
+// norma v0.4.4 の tool/ls.go から写したもの（Copyright 2026 Autumn-27、Apache License 2.0。全文は
+// LICENSE-APACHE-2.0）。artex で変えたのは、パッケージの名前と、フォルダーを disk（disk.go）で
+// 開くようにした所だけ。
+
 import (
 	"context"
 	"encoding/json"
