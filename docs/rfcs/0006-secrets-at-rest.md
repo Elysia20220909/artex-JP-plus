@@ -143,12 +143,14 @@ jwt.key（マスターキー、32 バイト以上）
 
 この構成で、すでに動かしている場合は、**鍵を引き継いでからコンテナを作り直します。**
 
-- `./update.sh` の Docker 更新は、作り直す前に、動いているコンテナの `/app/jwt.key` を `artex-keys` へ写します（`carry_jwt_key`）。鍵はホストのディスクに置かず、パイプで渡します。写せなかったときは、作り直す前に止まります。
+- `./update.sh` の Docker 更新は、作り直す前に、動いているコンテナの `/app/jwt.key` を `artex-keys` へ写します（`carry_jwt_key`）。鍵はホストのディスクに置かず、パイプで渡します。写せなかったときは、作り直す前に止まります。`artex-keys` にすでに鍵があるときは上書きせず、同じ鍵なら引き継ぎ済みとして進み、違う鍵なら止まります。
 - 手で更新するときは、`docker compose up -d` の前に、同じことをします。
 
   ```
-  docker compose exec -T artex cat /app/jwt.key | docker compose run --rm --no-deps -T --entrypoint sh artex -c 'umask 077; cat > /app/keys/jwt.key'
+  docker compose exec -T artex cat /app/jwt.key | docker compose run --rm --no-deps -T --entrypoint sh artex -c 'umask 077; if [ -e /app/keys/jwt.key ]; then cmp -s - /app/keys/jwt.key; else cat > /app/keys/jwt.key.tmp && [ -s /app/keys/jwt.key.tmp ] && mv /app/keys/jwt.key.tmp /app/keys/jwt.key; fi'
   ```
+
+  失敗した（終了コードが 0 でない）ときは、作り直さずに原因を調べます。`artex-keys` に違う鍵があるときは、どちらの鍵で API キーを暗号化したかを確かめてから、手で置き換えます。
 
 - 引き継がずに作り直すと、新しい鍵が作られます。保存した API キーは「Key を再入力」になり、起動のログに上の警告が出ます。作り直す前のコンテナが残っていなければ、鍵は戻せません。API キーを入力し直します。
 - 画面のワンクリック更新は、コンテナを作り直さないので、鍵はそのままです。ただし、その鍵はコンテナの中にしかありません。次に作り直す前に、上の手順で引き継ぎます。
