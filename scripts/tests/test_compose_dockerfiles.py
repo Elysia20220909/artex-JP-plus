@@ -37,7 +37,11 @@ def build_references(path):
     lines = path.read_text(encoding="utf-8").splitlines()
     refs = []
     for i, line in enumerate(lines):
-        m = re.match(r"^(\s*)build:\s*$", line)
+        inline = re.match(r"^\s*build:\s*([^#\s].*)$", line)
+        if inline:  # `build: ./dir` の短い書き方
+            refs.append((scalar(inline.group(1)), "Dockerfile"))
+            continue
+        m = re.match(r"^(\s*)build:\s*(#.*)?$", line)
         if not m:
             continue
         indent = len(m.group(1))
