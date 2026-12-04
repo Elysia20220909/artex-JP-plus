@@ -430,3 +430,23 @@ func TestEncryptLegacyChannelConfigsMigratesOnceAndSurvivesInterruption(t *testi
 		}
 	}
 }
+
+// A save of a channel whose config does not open keeps the stored config only
+// when it brings no config; entering a config replaces it.
+func TestKeepsStoredChannelConfigOnlyWithoutANewConfig(t *testing.T) {
+	entered, _, _ := fixtureChannelConfig("entered")
+	for name, tc := range map[string]struct {
+		c    NotificationChannel
+		want bool
+	}{
+		"unreadable, no config":      {NotificationChannel{ConfigUnreadable: true}, true},
+		"unreadable, empty config":   {NotificationChannel{ConfigUnreadable: true, Config: json.RawMessage(`{}`)}, true},
+		"unreadable, config entered": {NotificationChannel{ConfigUnreadable: true, Config: entered}, false},
+		"readable, config":           {NotificationChannel{Config: entered}, false},
+		"readable, empty config":     {NotificationChannel{Config: json.RawMessage(`{}`)}, false},
+	} {
+		if got := keepsStoredChannelConfig(&tc.c); got != tc.want {
+			t.Errorf("%s: keep the stored config = %v, want %v", name, got, tc.want)
+		}
+	}
+}
