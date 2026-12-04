@@ -80,6 +80,7 @@ var notifyBackoff = []time.Duration{
 // そのまま表示される。したがってユーザーに見える文言なので日本語のままにする（診断ログ log.Printf は原文保持、Z2）。
 var (
 	errDeliveryChannelKindUnregistered = locale.T("登録されていないチャンネルの種類です: %q")
+	errDeliveryChannelConfigUnreadable = locale.T("チャンネルの保存済みの設定を復号できません。チャンネルの編集画面で設定を入力し直してから、再送してください")
 	errDeliverySnapshotUnrenderable    = locale.T("イベントのスナップショットを解釈できず、この脆弱性をメッセージにできませんでした")
 	errDeliveryChannelLengthCapped     = locale.T("このメッセージがチャンネルの長さの上限に達したため、先頭の%d件だけ送信し、残りは次のバッチに回します")
 	errDeliveryTickBudgetReached       = locale.T("この回に送れる通知の数の上限に達したため、次の回に送ります")
@@ -212,6 +213,9 @@ func (n *Notifier) stepRealtime(ctx context.Context, ch *db.NotificationChannel,
 	if len(deliveries) == 0 {
 		return
 	}
+	if n.failUnreadableChannel(ctx, ch, deliveries) {
+		return
+	}
 	channel, cfg, ok := n.adapt(ch)
 	if !ok {
 		_ = n.pg.FailDeliveries(ctx, deliveryIDs(deliveries), fmt.Sprintf(errDeliveryChannelKindUnregistered, ch.Kind))
@@ -245,6 +249,9 @@ func (n *Notifier) stepDigest(ctx context.Context, ch *db.NotificationChannel, a
 		return
 	}
 	if len(deliveries) == 0 {
+		return
+	}
+	if n.failUnreadableChannel(ctx, ch, deliveries) {
 		return
 	}
 	channel, cfg, ok := n.adapt(ch)
@@ -395,6 +402,19 @@ func excludeDeliveries(all, keep []*db.NotificationDelivery) []*db.NotificationD
 		}
 	}
 	return out
+}
+
+// failUnreadableChannel は、保存済みの設定を復号できないチャネル（RFC 0006）の配信を、
+// 理由を付けて失敗にする。再試行しても直らず、空の設定で送ると「必須の項目がありません」
+// という、原因と違う記録が残るため。設定を入力し直したあと、履歴から再送できる。
+func (n *Notifier) failUnreadableChannel(ctx context.Context, ch *db.NotificationChannel, deliveries []*db.NotificationDelivery) bool {
+	if !ch.ConfigUnreadable {
+		return false
+	}
+	if err := n.pg.FailDeliveries(ctx, deliveryIDs(deliveries), errDeliveryChannelConfigUnreadable); err != nil {
+		log.Printf("[notify] failed to mark the deliveries of a channel with an unreadable config channel=%d ids=%v: %v", ch.ID, deliveryIDs(deliveries), err)
+	}
+	return true
 }
 
 // adapt 取渠道实现并解析其配置。
