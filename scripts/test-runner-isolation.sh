@@ -225,6 +225,14 @@ same 'curl：HOME が実行ごとでも、記録プロキシに届く（認証�
 # コマンドが、自分のプロセスグループ（ランナーが作ったもの）を SIGKILL で止める。認証情報は、目印の偽の値。
 relayed_from /app/data/tasks/decoy-proxychains 'export HTTP_PROXY=http://task-1:fakepass@127.0.0.1:8788; proxychains sh -c ": > \"\$HOME/.proxychains-started\"; kill -KILL 0"' >/dev/null 2>&1 || true
 same 'proxychains の包みが起動したコマンドを、プロセスグループごと SIGKILL で止めても、TMPDIR に認証情報を書いたファイルが残らない' "$(relayed_from /app/data/tasks/decoy-proxychains 'test -e "$HOME/.proxychains-started" && echo started; grep -rl fakepass "$TMPDIR"; echo "files=$(ls -A "$TMPDIR" | wc -l)"' 2>/dev/null | tr '\n' ' ' || true)" 'started files=0 '
+# 設定は、包みの記述子を /proc/<包み>/fd/9 として開いて読む（#195）。ランナーの利用者・権限・AppArmor の下でも、
+# 包みのほかのプロセスが開けることを確かめる（#214）。開けないと、proxychains4 と sh は既定の設定で動くので、
+# 上の確認は通ってしまう。包みが起動したシェルが記述子を閉じてから、孫のプロセスが設定を読む。
+cat > data/tasks/decoy-proxychains/grandchild.sh <<'EOF'
+exec 9<&-
+sh -c 'grep -c fakepass "$PROXYCHAINS_CONF_FILE"'
+EOF
+same 'proxychains の包みが起動したコマンドの孫のプロセスが、包みの記述子から設定を読める' "$(relayed_from /app/data/tasks/decoy-proxychains 'export HTTP_PROXY=http://task-1:fakepass@127.0.0.1:8788; proxychains sh grandchild.sh' 2>/dev/null || true)" 1
 
 # HOME の場所にリンクが置かれたら、コマンドを実行しない（共有の HOME や、ほかのタスクの HOME では動かさない）。
 expect 'runner は、作業用フォルダーの HOME の場所にリンクを置ける（比較の基準）' yes in_runner ln -s /home/artex /app/data/tasks/decoy-link/.artex-home
