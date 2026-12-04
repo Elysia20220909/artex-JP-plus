@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### The file tools (Read, Write, Edit, MultiEdit, LS) open files only inside the scope's roots (#201, stage 1 of #175 F)
+
+- **With the runner, swapping part of a path for a link after the file tools' check no longer lets them read or write outside the scope (`jwt.key`, the server's configuration, and so on).** Until now, norma's tools reopened the checked path by name, so a swap in between reached outside the scope (an accepted limit in RFC 0004). Now the `filetools` package, a copy of norma v0.4.4's tools, opens the same roots as the check (`data/tasks`, `data/sessions`, and the read-only `skills`, `data/noa`, `data/drafts`, `data/cmd-output`, `os.TempDir()/norma`) with `os.Root` and opens files only inside them. It does not write in the read-only roots.
+- The tools' names, descriptions, arguments, and output are byte-for-byte the same as norma's (tests compare them). Without a scope (no runner), the tools still open files by name as before.
+- `Glob` and `Grep` are still norma's (stage 2).
+
 ### The runner's root is read-only, with `/tmp` and `/home/artex` on tmpfs (#175 A)
 
 - **The runner of the attack-simulation build (`docker-compose.runner.yml`) now runs with a read-only root (`read_only: true`), and `/tmp` and `/home/artex` are tmpfs mounts (`exec,mode=1777,size=512m`).** Nothing can be left in the writable places of the image layers (`/var/tmp`, `/run/lock` and so on), and what is put in `/tmp` and `/home/artex` is gone after the runner restarts. The working folders (`data/tasks`, `data/sessions`, `data/.tools`) persist as before. A tmpfs uses memory only for what is stored in it, up to 512 MiB each. The reasoning, and the Landlock availability measured in CI at the same time (the measurement for #175 C), are in RFC 0004, "#175 の残る案の採否（2026-12-04）".
