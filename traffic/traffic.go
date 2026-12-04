@@ -184,6 +184,10 @@ type Traffic struct {
 	// transparent-passthrough paths honor it (go-mitmproxy's getUpstreamConn),
 	// so no host escapes it. Hot-swappable at runtime via SetUpstreamProxy.
 	upstream atomic.Pointer[url.URL]
+	// upstreamBlocked is set while a global egress proxy is configured but cannot be used
+	// (its stored password does not open: RFC 0006). Nothing is dialed then: a direct dial
+	// would go around the egress the operator set. SetUpstreamProxy lifts it.
+	upstreamBlocked atomic.Bool
 }
 
 // Open initializes the traffic tree, blob store and SQLite index under dir.
@@ -242,6 +246,9 @@ func Open(dir, addr string) (*Traffic, error) {
 		if err := t.pinDial(req); err != nil {
 			log.Printf("[traffic] 记录代理：不予连接 %s：%v", req.Host, err)
 			return nil, err
+		}
+		if t.upstreamBlocked.Load() {
+			return nil, errUpstreamBlocked
 		}
 		return t.upstream.Load(), nil
 	})
@@ -344,6 +351,7 @@ func (t *Traffic) ProxyAddr() string {
 func (t *Traffic) SetUpstreamProxy(raw string) error {
 	if strings.TrimSpace(raw) == "" {
 		t.upstream.Store(nil)
+		t.upstreamBlocked.Store(false)
 		return nil
 	}
 	u, err := ValidateProxyURL(raw)
@@ -351,7 +359,18 @@ func (t *Traffic) SetUpstreamProxy(raw string) error {
 		return err
 	}
 	t.upstream.Store(u)
+	t.upstreamBlocked.Store(false)
 	return nil
+}
+
+// errUpstreamBlocked is why a request is not dialed while the egress proxy is blocked.
+var errUpstreamBlocked = errors.New("全体の出口プロキシを復号できないため、つなぎません（RFC 0006）")
+
+// BlockUpstreamProxy stops every dial until SetUpstreamProxy is called again. The server
+// calls it when a global egress proxy is stored but cannot be used, instead of going direct.
+func (t *Traffic) BlockUpstreamProxy() {
+	t.upstream.Store(nil)
+	t.upstreamBlocked.Store(true)
 }
 
 // ValidateProxyURL parses and checks a proxy URL (http/https/socks5, optional

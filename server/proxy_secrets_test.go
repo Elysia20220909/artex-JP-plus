@@ -138,6 +138,19 @@ func TestUnreadableGlobalProxyIsNotDirect(t *testing.T) {
 	}
 }
 
+// The update check goes through UpdateProxy: with the global proxy unreadable it
+// reports why instead of asking GitHub directly.
+func TestUpdateCheckRefusesWhileTheGlobalProxyIsUnreadable(t *testing.T) {
+	s := &Server{m: &Manager{globalProxyUnreadable: true}}
+	w := httptest.NewRecorder()
+	s.updateCheck(w, httptest.NewRequest("GET", "/api/update/check?force=1", nil))
+	var out map[string]any
+	_ = json.Unmarshal(w.Body.Bytes(), &out)
+	if w.Code != 200 || out["error"] != errGlobalProxyUnreadable.Error() {
+		t.Fatalf("update check with an unreadable global proxy: %d %s; want the reason", w.Code, w.Body)
+	}
+}
+
 // A search proxy that does not open turns the search tool off rather than
 // letting it search directly.
 func TestUnreadableSearchProxyTurnsSearchOff(t *testing.T) {

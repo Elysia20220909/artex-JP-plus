@@ -18,8 +18,9 @@ import (
 var secretSettingKeys = []string{settingBraveKey, settingTavilyKey}
 
 // unlockStoredSecrets derives the subkeys of this stage from the master key, hands
-// them to the database layer, and reads the search keys again: NewManager ran
-// before the master key was loaded and could only read plaintext ones.
+// them to the database layer, and reads the search keys and the egress proxies
+// again: NewManager ran before the master key was loaded and could only read
+// plaintext ones.
 func (s *Server) unlockStoredSecrets() {
 	if s.m == nil || s.m.pg == nil {
 		return
@@ -35,6 +36,10 @@ func (s *Server) unlockStoredSecrets() {
 	s.m.pg.SetSettingSecretBox(settings)
 	s.m.pg.SetChannelConfigBox(channels)
 	s.m.loadSearchKeys()
+	// The egress proxies (third stage, item 5) share the settings key. NewManager blocked a
+	// sealed global proxy; now it opens, or stays blocked. The browser MCP follows.
+	s.m.loadProxies()
+	s.m.syncBrowserMCPProxy()
 }
 
 // encryptMoreStoredSecrets is the second stage's part of EncryptStoredSecrets. Like
@@ -42,6 +47,7 @@ func (s *Server) unlockStoredSecrets() {
 // still read, and the next start tries again.
 func (s *Server) encryptMoreStoredSecrets(ctx context.Context) {
 	logSettingSecretMigration(s.m.pg.EncryptLegacySecretSettings(ctx, secretSettingKeys))
+	logProxySettingMigration(s.m.pg.EncryptLegacySecretSettings(ctx, proxySettingKeys))
 	logChannelConfigMigration(s.m.pg.EncryptLegacyChannelConfigs(ctx))
 }
 

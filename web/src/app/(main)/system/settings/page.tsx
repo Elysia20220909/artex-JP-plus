@@ -16,6 +16,7 @@ import { api } from "@/lib/api";
 import { type ChatSendMode, setChatSendMode, useChatSendMode, useChatSendModeOptions } from "@/lib/chat-send-mode";
 import type { Settings } from "@/lib/types";
 
+import { proxyFieldFromSettings, proxyForSave, proxyStatus } from "./_components/proxy-field";
 import { UpdateCard } from "./_components/update-card";
 
 export default function SystemSettingsPage() {
@@ -40,6 +41,9 @@ export default function SystemSettingsPage() {
   const [proxyInput, setProxyInput] = React.useState("");
   const [savingProxy, setSavingProxy] = React.useState(false);
   const [globalProxyInput, setGlobalProxyInput] = React.useState("");
+  // 保存済みのプロキシを復号できない（RFC 0006）。サーバーはそのプロキシを使わず、直接接続もしない。
+  const [proxyUnreadable, setProxyUnreadable] = React.useState(false);
+  const [globalProxyUnreadable, setGlobalProxyUnreadable] = React.useState(false);
   const [savingGlobalProxy, setSavingGlobalProxy] = React.useState(false);
   const [testing, setTesting] = React.useState(false);
   const [loaded, setLoaded] = React.useState(false);
@@ -66,8 +70,13 @@ export default function SystemSettingsPage() {
     setTavilyKeySet(!!s.tavily_key_set);
     setBraveKeyUnreadable(!!s.brave_key_unreadable);
     setTavilyKeyUnreadable(!!s.tavily_key_unreadable);
-    setProxyInput(s.web_search_proxy ?? "");
-    setGlobalProxyInput(s.global_proxy ?? "");
+    // パスワードは伏せて返る。伏せ字のまま保存すると、サーバーは保存済みのパスワードを使う。
+    const searchProxy = proxyFieldFromSettings(s.web_search_proxy, s.web_search_proxy_unreadable);
+    const globalProxy = proxyFieldFromSettings(s.global_proxy, s.global_proxy_unreadable);
+    setProxyInput(searchProxy.input);
+    setProxyUnreadable(searchProxy.unreadable);
+    setGlobalProxyInput(globalProxy.input);
+    setGlobalProxyUnreadable(globalProxy.unreadable);
     setPyInterp(s.python_interpreter ?? "");
     setWorkers(String(s.workers ?? 3));
     setInjectPlanner(s.constraints_inject_planner !== false);
@@ -224,10 +233,10 @@ export default function SystemSettingsPage() {
   const saveProxy = () => {
     setSavingProxy(true);
     api
-      .setSettings({ web_search_proxy: proxyInput.trim() })
+      .setSettings({ web_search_proxy: proxyForSave(proxyInput) })
       .then((s) => {
         apply(s);
-        toast.success(proxyInput.trim() ? t("toast.proxySaved") : t("toast.proxyCleared"));
+        toast.success(proxyForSave(proxyInput) ? t("toast.proxySaved") : t("toast.proxyCleared"));
       })
       .catch((e) => toast.error(t("toast.saveFailed", { error: (e as Error).message })))
       .finally(() => setSavingProxy(false));
@@ -236,10 +245,10 @@ export default function SystemSettingsPage() {
   const saveGlobalProxy = () => {
     setSavingGlobalProxy(true);
     api
-      .setSettings({ global_proxy: globalProxyInput.trim() })
+      .setSettings({ global_proxy: proxyForSave(globalProxyInput) })
       .then((s) => {
         apply(s);
-        toast.success(globalProxyInput.trim() ? t("toast.globalProxySaved") : t("toast.globalProxyCleared"));
+        toast.success(proxyForSave(globalProxyInput) ? t("toast.globalProxySaved") : t("toast.globalProxyCleared"));
       })
       .catch((e) => toast.error(t("toast.saveFailed", { error: (e as Error).message })))
       .finally(() => setSavingGlobalProxy(false));
@@ -252,7 +261,7 @@ export default function SystemSettingsPage() {
     api
       .testWebSearch({
         web_search_backend: backend,
-        web_search_proxy: proxyInput.trim(),
+        web_search_proxy: proxyForSave(proxyInput),
         brave_search_api_key: braveKeyInput,
         tavily_search_api_key: tavilyKeyInput,
       })
@@ -351,9 +360,18 @@ export default function SystemSettingsPage() {
                 {t("save")}
               </Button>
             </div>
-            <p className="text-muted-foreground text-xs">
-              {globalProxyInput.trim() ? t("globalProxy.configured") : t("globalProxy.notConfigured")}
+            <p
+              className={
+                proxyStatus(globalProxyInput, globalProxyUnreadable) === "unreadable"
+                  ? "text-xs text-amber-500"
+                  : "text-muted-foreground text-xs"
+              }
+            >
+              {t(`globalProxy.${proxyStatus(globalProxyInput, globalProxyUnreadable)}`)}
             </p>
+            {proxyFieldFromSettings(globalProxyInput, false).passwordMasked && (
+              <p className="text-muted-foreground text-xs">{t("proxyMaskedHint")}</p>
+            )}
           </CardContent>
         </Card>
 
@@ -564,6 +582,12 @@ export default function SystemSettingsPage() {
                     {t("save")}
                   </Button>
                 </div>
+                {proxyStatus(proxyInput, proxyUnreadable) === "unreadable" && (
+                  <p className="text-xs text-amber-500">{t("webSearch.proxyUnreadable")}</p>
+                )}
+                {proxyFieldFromSettings(proxyInput, false).passwordMasked && (
+                  <p className="text-muted-foreground text-xs">{t("proxyMaskedHint")}</p>
+                )}
                 <p className="text-muted-foreground text-xs">{t("webSearch.proxyHint")}</p>
               </div>
             )}
