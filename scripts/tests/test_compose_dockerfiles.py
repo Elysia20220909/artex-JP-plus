@@ -15,13 +15,20 @@ RUNTIME_CONTEXT = ".local-runtime/"
 
 # 参照先がリポジトリに無いと分かっていて、そのことをファイルの冒頭に書いているもの。
 # docker-compose.bench.yml は、上流から取り込んだときから Dockerfile.bench が無い（#189）。
+# 上流（jiwoochris/artex-ko）は 37bb386 で bench 一式を足し、1029c4a で版管理から外した。
+# 語句は、冒頭の日本語の注意書き（UPSTREAM_MARKER の行より前）だけから探す。
 KNOWN_MISSING = {
     ("docker-compose.bench.yml", "Dockerfile.bench"): (
         "このままでは使えません",
         "Dockerfile.bench",
         "bench/.env.example",
+        "1029c4a",
+        "37bb386",
     ),
 }
+
+# 注意書きと、その下に残した上流の原文のコメントとの境目。
+UPSTREAM_MARKER = "以下の中国語のコメントは"
 
 
 def scalar(text):
@@ -58,14 +65,20 @@ def build_references(path):
     return refs
 
 
-def header_comments(path):
-    """最初の設定行より前のコメントを、まとめて返す。"""
+def header_note(path):
+    """最初の設定行より前のコメントのうち、UPSTREAM_MARKER の行より前を返す。
+
+    境目の行が無ければ None を返す。上流の原文のコメントにある語句
+    （たとえば `cp bench/.env.example bench/.env`）で、確認が満たされないようにする。
+    """
     out = []
     for line in path.read_text(encoding="utf-8").splitlines():
         if line.strip() and not line.lstrip().startswith("#"):
             break
+        if UPSTREAM_MARKER in line:
+            return "\n".join(out)
         out.append(line)
-    return "\n".join(out)
+    return None
 
 
 class ComposeDockerfileTests(unittest.TestCase):
@@ -97,9 +110,10 @@ class ComposeDockerfileTests(unittest.TestCase):
                 self.assertTrue(any(d == dockerfile for _, d in refs), f"{name} は {dockerfile} を参照していません")
                 if any((ROOT / c / d).is_file() for c, d in refs if d == dockerfile):
                     self.fail(f"{dockerfile} があります。KNOWN_MISSING と {name} の注意書きを見直してください")
-                header = header_comments(compose)
+                note = header_note(compose)
+                self.assertIsNotNone(note, f"{name} の冒頭に「{UPSTREAM_MARKER}」の行がありません")
                 for phrase in phrases:
-                    self.assertIn(phrase, header)
+                    self.assertIn(phrase, note)
 
 
 if __name__ == "__main__":
