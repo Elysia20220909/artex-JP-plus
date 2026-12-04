@@ -182,6 +182,51 @@ export function formFromChannel(ch: NotificationChannel): ChannelForm {
   };
 }
 
+// buildChannelConfig 把表单状态转成渠道 config。
+//
+// 唯一的规则，两类值：
+//   - 掩码值（"__masked__..."）原样送回 → 后端解读为「这个字段没改，保留库中原值」
+//   - 其余一律按用户输入提交，空串即「清空该字段」
+//
+// 之所以不特殊照顾凭据字段（比如「凭据留空就跳过」），是因为那会让用户**无法清除**
+// 一个设错的密钥——界面上没有任何操作能表达「我要把它删掉」。现在的规则下，
+// 清空输入框就等于清空该字段，语义唯一且用户可控。
+// 掩码值不会出现在输入框里（见 ConfigField），所以「框里有字」永远等于
+// 「用户主动填的」。
+export function buildChannelConfig(form: ChannelForm): Record<string, unknown> {
+  const defs = CHANNEL_FIELDS[form.kind] ?? [];
+  const out: Record<string, unknown> = {};
+  for (const d of defs) {
+    const raw = form.config[d.key];
+    if (d.kind === "switch") {
+      out[d.key] = raw === true;
+      continue;
+    }
+    if (typeof raw === "string" && raw.startsWith("__masked__")) {
+      out[d.key] = raw;
+      continue;
+    }
+    if (d.kind === "number") {
+      const n = Number(raw);
+      out[d.key] = Number.isFinite(n) && n > 0 ? n : 0;
+      continue;
+    }
+    if (d.kind === "kv") {
+      out[d.key] = parseKV(String(raw ?? ""));
+      continue;
+    }
+    if (d.kind === "list") {
+      out[d.key] = String(raw ?? "")
+        .split(/[\s,，]+/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      continue;
+    }
+    out[d.key] = String(raw ?? "").trim();
+  }
+  return out;
+}
+
 export function buildChannelFilter(form: ChannelForm): NotificationFilter {
   return {
     min_severity: form.minSeverity || undefined,
