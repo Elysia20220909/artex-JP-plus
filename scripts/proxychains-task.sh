@@ -33,5 +33,5 @@ printf 'strict_chain\nproxy_dns\ntcp_connect_time_out 8000\ntcp_read_time_out 15
 # 閉じるのは、サブシェルの中だけにする。最後のコマンドにしないのは、シェルが fork せずに置き換わらないため。
 # 終了コードは、そのまま返す（$$ は、サブシェルの中でも、この包みを指す）。
 status=0
-(exec 9<&-; exec /usr/bin/proxychains4 -q -f "/proc/$$/fd/9" "$@") || status=$?
+(exec /usr/bin/proxychains4 -q -f /proc/self/fd/9 "$@") || status=$?
 exit "$status"
