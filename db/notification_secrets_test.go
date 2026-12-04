@@ -242,25 +242,40 @@ func TestSaveNotificationChannelStoresOnlyCiphertext(t *testing.T) {
 		t.Fatal("ListNotificationChannels did not return the channel with its config")
 	}
 
-	// The delivery readers join the channel row: they must open it as well.
-	addTestEvent(t, d, notify.EventFindingCreated, 3901, notify.Snapshot{Severity: "high", VulnClass: "XSS"})
+	// The delivery readers join the channel row: they must open it as well. The
+	// package's tests share one database, so events other tests left pending fan
+	// out to this channel too: every delivery is checked, and ours must be among them.
+	eventID := addTestEvent(t, d, notify.EventFindingCreated, 3901, notify.Snapshot{Severity: "high", VulnClass: "XSS"})
 	if _, _, err := d.FanOutPendingEvents(ctx, 100); err != nil {
 		t.Fatal(err)
 	}
-	claimed, err := d.ClaimRealtimeDeliveries(ctx, id, 10, time.Minute)
-	if err != nil || len(claimed) != 1 {
-		t.Fatalf("claim: %d deliveries, err = %v; want 1", len(claimed), err)
+	claimed, err := d.ClaimRealtimeDeliveries(ctx, id, 100, time.Minute)
+	if err != nil || !hasDeliveryFor(claimed, eventID) {
+		t.Fatalf("claim: %d deliveries, err = %v; want one for event %d", len(claimed), err, eventID)
 	}
-	if claimed[0].Channel == nil || !sameJSON(t, claimed[0].Channel.Config, next) {
-		t.Fatal("a claimed delivery does not carry the opened config")
+	for _, dl := range claimed {
+		if dl.Channel == nil || !sameJSON(t, dl.Channel.Config, next) {
+			t.Fatal("a claimed delivery does not carry the opened config")
+		}
 	}
-	history, _, err := d.ListNotificationDeliveries(ctx, NotificationDeliveryFilter{ChannelID: id}, 1, 10)
-	if err != nil || len(history) != 1 {
-		t.Fatalf("history: %d deliveries, err = %v; want 1", len(history), err)
+	history, _, err := d.ListNotificationDeliveries(ctx, NotificationDeliveryFilter{ChannelID: id}, 1, 100)
+	if err != nil || !hasDeliveryFor(history, eventID) {
+		t.Fatalf("history: %d deliveries, err = %v; want one for event %d", len(history), err, eventID)
 	}
-	if history[0].Channel == nil || isSealedConfigText(string(history[0].Channel.Config)) {
-		t.Fatal("the delivery history carries the envelope")
+	for _, dl := range history {
+		if dl.Channel == nil || isSealedConfigText(string(dl.Channel.Config)) {
+			t.Fatal("the delivery history carries the envelope")
+		}
 	}
+}
+
+func hasDeliveryFor(deliveries []*NotificationDelivery, eventID int64) bool {
+	for _, dl := range deliveries {
+		if dl.EventID == eventID {
+			return true
+		}
+	}
+	return false
 }
 
 // A sealed config pasted into another row does not become that row's config.
