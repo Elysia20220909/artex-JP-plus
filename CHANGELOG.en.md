@@ -8,6 +8,11 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### proxychains wrapper: correct the failure description and test the read by a grandchild process (#214)
+
+- **The failure behaviour in "`proxychains` の包みの設定ファイル" of RFC 0004 now matches how the configuration is actually looked up.** When the library cannot read the configuration, it looks for `proxychains.conf` in the current directory and in `HOME` before `/etc`, so it cannot be said to always fail closed. "残る限界" now also says that a process left behind after the wrapper ended may read the configuration of another task's wrapper that reuses the PID (unlikely, and within the accepted limits). A mitigation in code is discussed in #221.
+- The runner configuration test (13d in `scripts/test-runner-isolation.sh`) now also checks that a grandchild process of the command the wrapper started can read the configuration through the wrapper's descriptor (`/proc/<wrapper>/fd/9`) inside the runner container. Behaviour is unchanged.
+
 ### update.sh: carry `jwt.key` over from a stopped container too (#196)
 
 - **The Docker update in `./update.sh` now takes `jwt.key` out of the container with `docker cp` even when the container is stopped (including a crash loop), and carries it into the key volume `artex-keys`.** Before, it skipped the carry when the container was not running and then recreated the container, losing the key. When a container exists but the key cannot be taken out of it, it now stops before recreating. The receiving side puts the key in place only when its length matches what was sent, so a key cut short on the way or an empty key is never used (the same goes for the manual command under "コンテナで動かすとき"). README and RFC 0006 now say that with the upstream image the key does not stay in the volume. Added tests for `carry_jwt_key` (with a fake `docker`) and a test that a `jwt.key` that is writable but cannot be read is not overwritten.
