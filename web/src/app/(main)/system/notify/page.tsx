@@ -24,6 +24,7 @@ import {
   buildChannelFilter,
   CHANNEL_FIELDS,
   type ChannelForm,
+  channelConfigForUpdate,
   emptyForm,
   formFromChannel,
   SEVERITY_OPTIONS,
@@ -107,16 +108,15 @@ export default function NotifyPage() {
         kind: form.kind,
         mode: form.mode,
         enabled: form.enabled,
-        config: buildChannelConfig(form),
         filter: buildChannelFilter(form),
         rate_per_min: form.ratePerMin.trim() === "" ? undefined : Number(form.ratePerMin),
       };
       if (editing) {
-        await api.notifyUpdateChannel(editing.id, payload);
+        await api.notifyUpdateChannel(editing.id, { ...payload, config: channelConfigForUpdate(form, editing) });
         toast.success(t("toast.saved"));
         setOpen(false);
       } else {
-        await api.notifyCreateChannel(payload);
+        await api.notifyCreateChannel({ ...payload, config: buildChannelConfig(form) });
         toast.success(t("toast.channelAdded"));
         setOpen(false);
       }

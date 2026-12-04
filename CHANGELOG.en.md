@@ -8,6 +8,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Rename a notification channel whose settings cannot be decrypted from the UI
+
+- **A notification channel whose stored settings cannot be decrypted (shown as "設定を再入力") can now be saved from the edit drawer with only its name or enabled state changed.** Before, the page sent the empty settings fields as the new settings, the server refused them on its required-field checks, and the save failed. Now, when the kind is unchanged and no settings field was filled in, the page sends no settings and the stored settings are kept. Filling in settings or changing the kind still replaces them. Tests were also added for the stage 2 encryption of RFC 0006: refusing a search key that starts with `enc:v1:` and settings that carry `_sealed` with 400, and how unreadable values are treated (#199).
+
 ### RFC 0004: decisions on the runner's remaining options (#175 A, C, D, F)
 
 - **RFC 0004 now records, under "#175 の残る案の採否（2026-12-04）", what was decided for the four remaining options of #175.** A (make the runner container read-only, with `/tmp` and `/home/artex` on tmpfs) and F (keep the file tools on artex's side and close the gap between the check and the open) are adopted. C (show each task only its own folders) waits for a measurement of whether Landlock is available. For D (marking evidence produced after running code), the mark is declined, and D' (showing whether a finding is tied to recorded traffic) is kept for later. The order is A, the C measurement, F's first stage, the decision on C, then F's second stage and D'. The RFC's "構成" now also lists the folders the runner is shown (`data/sessions`, `data/.tools`, `data/cmd-output`). Behavior does not change.

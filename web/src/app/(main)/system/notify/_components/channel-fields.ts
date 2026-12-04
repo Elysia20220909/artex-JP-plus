@@ -227,6 +227,26 @@ export function buildChannelConfig(form: ChannelForm): Record<string, unknown> {
   return out;
 }
 
+// channelConfigForUpdate は、編集ドロワーで保存するときに送る config を返す。
+// undefined なら config を送らない。
+//
+// 保存済みの設定を復号できないチャネル（RFC 0006）は、設定欄が空のまま開く。
+// 種類を変えず、設定欄に何も入れていなければ config を送らない。空の設定を送ると、
+// サーバーはそれで置き換えようとして必須の項目の検査で断るので、名前の変更や
+// 無効化もできなくなる。config の無い更新なら、サーバーは保存値に触れず、
+// 元の jwt.key を戻せば設定も読める。
+export function channelConfigForUpdate(
+  form: ChannelForm,
+  editing: NotificationChannel,
+): Record<string, unknown> | undefined {
+  const config = buildChannelConfig(form);
+  if (!editing.config_unreadable || form.kind !== editing.kind) {
+    return config;
+  }
+  const untouched = buildChannelConfig(formFromChannel(editing));
+  return JSON.stringify(config) === JSON.stringify(untouched) ? undefined : config;
+}
+
 export function buildChannelFilter(form: ChannelForm): NotificationFilter {
   return {
     min_severity: form.minSeverity || undefined,
