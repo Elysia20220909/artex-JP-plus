@@ -19,7 +19,9 @@ var TrustedProxies []netip.Prefix
 
 // ParseTrustedProxies reads ARTEX_TRUSTED_PROXIES: comma-separated IP addresses and CIDR
 // ranges. An item that cannot be read is an error, not skipped: the operator would believe
-// the proxy is trusted while every client behind it still shares one login limit.
+// the proxy is trusted while every client behind it still shares one login limit. A range
+// that covers every address (0.0.0.0/0, ::/0) is an error too: every client could then
+// write X-Forwarded-For and pick the address it is counted against.
 func ParseTrustedProxies(v string) ([]netip.Prefix, error) {
 	var out []netip.Prefix
 	for _, item := range strings.Split(v, ",") {
@@ -28,7 +30,10 @@ func ParseTrustedProxies(v string) ([]netip.Prefix, error) {
 		}
 		prefix, ok := parseProxyRange(item)
 		if !ok {
-			return nil, fmt.Errorf(locale.T("%s の %q を読めません。信頼するリバースプロキシの IP アドレスか CIDR を、カンマ区切りで指定してください（例：127.0.0.1,10.0.0.0/8）"), TrustedProxiesVar, item)
+			return nil, fmt.Errorf(locale.T("%s の %q を読めません。信頼するリバースプロキシの IP アドレスか CIDR を、カンマ区切りで指定してください（例：10.0.0.5）"), TrustedProxiesVar, item)
+		}
+		if prefix.Bits() == 0 {
+			return nil, fmt.Errorf(locale.T("%s の %q は、すべてのアドレスを含むため受け付けません。すべての接続元が X-Forwarded-For を書いて、ログインの試行回数の制限を逃れられるようになります。リバースプロキシのアドレスだけを指定してください（例：10.0.0.5）"), TrustedProxiesVar, item)
 		}
 		out = append(out, prefix)
 	}
