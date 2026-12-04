@@ -100,6 +100,8 @@ type DB struct {
 	// notification_channels.config (RFC 0006). nil until their Set…Box is called.
 	settingSecrets *secretbox.Box
 	channelConfigs *secretbox.Box
+	// mcpEnvs seals mcp_servers.env (RFC 0006, third stage). nil until SetMCPEnvBox.
+	mcpEnvs *secretbox.Box
 }
 
 // ensureDatabase connects to the postgres system database and creates the target

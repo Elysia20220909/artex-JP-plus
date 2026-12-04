@@ -49,11 +49,12 @@ func channelConfigContext(id int64) []byte {
 	return []byte("notification_channels.config/" + strconv.FormatInt(id, 10))
 }
 
-// sealedChannelConfig reports whether raw is an envelope and returns what it
+// sealedJSONEnvelope reports whether raw is an envelope and returns what it
 // wraps. Any object with the envelope's key counts, also a malformed one: it is
 // then unreadable rather than taken for a plaintext config. sealed is empty when
-// the envelope is not exactly one key holding a string.
-func sealedChannelConfig(raw json.RawMessage) (sealed string, isEnvelope bool) {
+// the envelope is not exactly one key holding a string. mcp_servers.env uses the
+// same envelope (mcp_secrets.go).
+func sealedJSONEnvelope(raw json.RawMessage) (sealed string, isEnvelope bool) {
 	var fields map[string]json.RawMessage
 	if json.Unmarshal(raw, &fields) != nil {
 		return "", false
@@ -90,7 +91,7 @@ func (d *DB) openChannelConfig(c *NotificationChannel) {
 		return
 	}
 	c.ConfigUnreadable = false
-	sealed, isEnvelope := sealedChannelConfig(c.Config)
+	sealed, isEnvelope := sealedJSONEnvelope(c.Config)
 	if !isEnvelope {
 		return // written before RFC 0006, or by a process without a box
 	}
@@ -227,7 +228,7 @@ func (d *DB) encryptLegacyChannelConfigs(ctx context.Context, onlyIDs []int64, h
 			continue
 		}
 		aad := channelConfigContext(r.id)
-		if sealed, isEnvelope := sealedChannelConfig(json.RawMessage(r.stored)); isEnvelope {
+		if sealed, isEnvelope := sealedJSONEnvelope(json.RawMessage(r.stored)); isEnvelope {
 			if _, err := d.channelConfigs.Open(sealed, aad); err != nil {
 				out.Unreadable = append(out.Unreadable, r.name)
 			}

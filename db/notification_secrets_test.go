@@ -139,7 +139,7 @@ func TestChannelConfigEnvelopeWithExtraKeyIsUnreadable(t *testing.T) {
 	envelope["webhook"] = "https://example.com/hook/fake-beside"
 	withExtra, _ := json.Marshal(envelope)
 
-	if sealed, isEnvelope := sealedChannelConfig(withExtra); !isEnvelope || sealed != "" {
+	if sealed, isEnvelope := sealedJSONEnvelope(withExtra); !isEnvelope || sealed != "" {
 		t.Fatalf("an envelope with another key: isEnvelope = %v, sealed is empty = %v; want true, true", isEnvelope, sealed == "")
 	}
 	c := NotificationChannel{ID: 7, Config: withExtra}
@@ -217,7 +217,7 @@ func storedChannelRow(t *testing.T, d *DB, id int64) (row, config string) {
 }
 
 func isSealedConfigText(config string) bool {
-	_, ok := sealedChannelConfig(json.RawMessage(config))
+	_, ok := sealedJSONEnvelope(json.RawMessage(config))
 	return ok
 }
 

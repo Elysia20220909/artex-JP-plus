@@ -866,6 +866,9 @@ type MCPServer struct {
 	Enabled   bool            `json:"enabled"`
 	Insecure  bool            `json:"insecure"`        // http: skip TLS cert verification (self-signed servers, issue #108)
 	Tools     []string        `json:"tools,omitempty"` // cached tool names (mcp_tools_cache)
+	// EnvUnreadable reports a sealed env that does not open with the current key
+	// (RFC 0006); Env is then empty. Set by ListMCP; a save reads it as "keep the stored env".
+	EnvUnreadable bool `json:"env_unreadable,omitempty"`
 }
 
 func (d *DB) ListMCP() ([]*MCPServer, error) {
