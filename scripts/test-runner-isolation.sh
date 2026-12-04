@@ -56,7 +56,8 @@ mkdir -p data/tasks/relay-check
 where=$(in_artex sh -c 'mkdir -p /tmp/relay-check && ln -sf /app/artex /tmp/relay-check/bash && cd /app/data/tasks/relay-check && /tmp/relay-check/bash -c "hostname; pwd"' | tr '\n' ' ')
 want="$(in_runner hostname) /app/data/tasks/relay-check "
 if [ "$where" = "$want" ]; then ok '中継したコマンドは runner で、同じ作業用フォルダーで動く'; else bad "中継したコマンドの実行場所: '$where'（'$want' のはず）"; fi
-rmdir data/tasks/relay-check
+# 中継したコマンドの HOME（.artex-home）が、このフォルダーにできている（#175 の B）。
+rm -rf data/tasks/relay-check
 
 # 大きい道具の出力は artex が cmd-output に書く。ランナーはそこを読めるが、リンクを置けない。
 expect 'artex は cmd-output に書ける（比較の基準）' yes in_artex sh -c 'touch /app/data/cmd-output/.write-check && rm /app/data/cmd-output/.write-check'
@@ -77,11 +78,24 @@ has_line() { printf '%s\n' "$1" | grep -Eq -- "$2"; }
 has_text() { printf '%s\n' "$1" | grep -Fq -- "$2"; }
 # relayed <コマンド>：サーバーの側の中継（bash の名前の artex）から、runner で実行する。中継の環境には、
 # 渡るはずの変数（TOOL_）と、渡らないはずの目印（秘密の形の名前。値は秘密ではない）を置く。
-relayed() {
+relayed() { relayed_from /app/data/tasks/decoy-check "$1"; }
+# relayed_other <コマンド>：ほかのタスクのコマンドの役。relayed_from <フォルダー> <コマンド>：そのフォルダーから実行する。
+relayed_other() { relayed_from /app/data/tasks/decoy-other "$1"; }
+# エージェントの道具がコマンドを起動するときと同じ形にする：作業用フォルダーに入り、その名前を中継に伝える
+# （ARTEX_RUNNER_DIR。agent/shellenv.go の shellEnv）。PWD は、サーバー自身のもの（古い値）が残る。
+relayed_from() {
   compose exec -T -e TOOL_ISOLATION_CHECK=1 -e ISOLATION_CANARY_API_KEY=canary artex sh -c \
-    'mkdir -p /tmp/relay-check && ln -sf /app/artex /tmp/relay-check/bash && cd /app/data/tasks/decoy-check && exec /tmp/relay-check/bash -c "$1"' relayed "$1"
+    'mkdir -p /tmp/relay-check && ln -sf /app/artex /tmp/relay-check/bash && cd "$1" && exec env PWD=/app ARTEX_RUNNER_DIR="$1" /tmp/relay-check/bash -c "$2"' relayed "$1" "$2"
 }
-mkdir -p data/tasks/decoy-check data/tasks/decoy-other
+# relayed_unnamed_from：サーバーが作業用フォルダーの名前を伝えない道（サーバーが自分のフォルダーから起動する
+# stdio の MCP サーバーなど）。中継は、自分の作業用フォルダー（リンクをたどった先）を送る。
+relayed_unnamed_from() {
+  compose exec -T artex sh -c \
+    'mkdir -p /tmp/relay-check && ln -sf /app/artex /tmp/relay-check/bash && cd "$1" && exec env PWD=/app /tmp/relay-check/bash -c "$2"' relayed "$1" "$2"
+}
+# same <説明> <得た値> <期待する値>
+same() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: '$2'（'$3' のはず）"; fi; }
+mkdir -p data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link data/tasks/decoy-rel
 printf 'other task\n' > data/tasks/decoy-other/note.txt
 
 # 11. サーバーの秘密は、runner のプロセスの環境にも、中継したコマンドの環境にも、ファイルにもない。
@@ -124,6 +138,11 @@ expect 'runner は /app/start.sh を書き換えられない' no in_runner sh -c
 expect 'runner は /app にファイルを置けない（artex.new など）' no in_runner touch /app/.write-check
 expect 'runner は /usr/local/bin にファイルを置けない' no in_runner touch /usr/local/bin/.write-check
 expect 'runner は /usr/local/bin/proxychains4 を書き換えられない' no in_runner test -w /usr/local/bin/proxychains4
+# HOME を見ずに読まれる設定の置き場所（どのタスクのコマンドにも効く）。HOME を実行ごとに分けても、ここは共有のまま。
+expect 'runner は /etc に設定を置けない（gitconfig、pip.conf、npmrc）' no in_runner sh -c 'touch /etc/gitconfig || touch /etc/pip.conf || touch /etc/npmrc'
+expect 'runner は /etc/bash.bashrc を書き換えられない' no in_runner sh -c 'test -w /etc/bash.bashrc || : >> /etc/bash.bashrc'
+expect 'runner は Python のシステムの site-packages に書けない（sitecustomize、.pth）' no in_runner sh -c 'for d in $(python3 -c "import site; print(*site.getsitepackages())"); do mkdir -p "$d" 2>/dev/null; touch "$d/.write-check" && exit 0; done; exit 1'
+expect 'runner は npm の全体の設定の置き場所に書けない' no in_runner sh -c 'touch "$(npm config get prefix)/etc/npmrc" || touch "$(npm config get globalconfig)"'
 expect 'postgres のコンテナは root で動く（比較の基準）' yes compose exec -T postgres sh -c '[ "$(id -u)" -eq 0 ]'
 expect 'runner は root ではない' yes in_runner sh -c '[ "$(id -u)" -ne 0 ]'
 expect '中継したコマンドも root ではない' yes relayed '[ "$(id -u)" -ne 0 ]'
@@ -139,10 +158,90 @@ expect 'runner は自分の作業用フォルダーに書ける（現状。#175�
 expect 'runner は data/sessions に書ける（現状。#175）' yes in_runner sh -c 'touch /app/data/sessions/.isolation-check && rm /app/data/sessions/.isolation-check'
 expect 'runner は data/.tools に書ける（現状。#175）' yes in_runner sh -c 'touch /app/data/.tools/.isolation-check && rm /app/data/.tools/.isolation-check'
 expect 'runner は /tmp に書ける（現状。#175）' yes in_runner sh -c 'touch /tmp/.isolation-check && rm /tmp/.isolation-check'
-# /home/artex に置いたものは、あとのコマンドから見える（居座り。#175 の 2）。
-expect 'runner は /home/artex に書ける（現状。#175）' yes in_runner sh -c 'echo planted > /home/artex/.isolation-check'
-expect '/home/artex に置いたファイルが、あとの中継したコマンドから見える（現状。#175）' yes relayed 'grep -q planted /home/artex/.isolation-check'
-in_runner rm -f /home/artex/.isolation-check
+# ランナーの共有の HOME（/home/artex）と /tmp には、いまも書ける。置いたものは、絶対パスで読むコマンドからは見える。
+# 中継したコマンドの HOME と TMPDIR は、そこを指さない（下の 13b）。
+expect 'runner は /home/artex と /tmp に、絶対パスで書ける（現状。#175）' yes in_runner sh -c 'echo planted > /home/artex/.isolation-shared && echo planted > /tmp/isolation-shared'
+expect '/home/artex と /tmp に置いたファイルは、あとの中継したコマンドから、絶対パスでなら見える（現状。#175）' yes relayed 'grep -q planted /home/artex/.isolation-shared && grep -q planted /tmp/isolation-shared'
+expect '/home/artex と /tmp に置いたファイルは、中継したコマンドの HOME と TMPDIR には現れない' yes relayed 'test -d "$HOME" && test -d "$TMPDIR" && test ! -e "$HOME/.isolation-shared" && test ! -e "$TMPDIR/isolation-shared"'
+in_runner rm -f /home/artex/.isolation-shared /tmp/isolation-shared
+
+# 13b. 居座りを、実行（タスク、会話）の中に閉じ込める（#175 の B）。中継したコマンドの HOME と TMPDIR は、
+#      そのタスクのフォルダーの中（.artex-home）になる。あるタスクのコマンドが HOME や TMPDIR に置いたものは、
+#      同じタスクのあとのコマンドからは見え（比較の基準）、ほかのタスクのコマンドには読み込まれない。
+home=/app/data/tasks/decoy-check/.artex-home
+other_home=/app/data/tasks/decoy-other/.artex-home
+same '中継したコマンドの HOME は、そのタスクのフォルダーの中' "$(relayed 'printf %s "$HOME"' 2>/dev/null || true)" "$home"
+same '中継したコマンドの TMPDIR は、その HOME の中' "$(relayed 'printf %s "$TMPDIR"' 2>/dev/null || true)" "$home/tmp"
+same 'ワーカーのフォルダー（タスクのフォルダーの下）から動かしても、同じタスクの HOME' "$(relayed 'mkdir -p i1' >/dev/null 2>&1; relayed_from /app/data/tasks/decoy-check/i1 'printf %s "$HOME"' 2>/dev/null || true)" "$home"
+same 'ほかのタスクのコマンドの HOME は、そのタスクのフォルダーの中（比較の基準）' "$(relayed_other 'printf %s "$HOME"' 2>/dev/null || true)" "$other_home"
+same 'ほかのタスクのコマンドの TMPDIR は、その HOME の中（比較の基準）' "$(relayed_other 'printf %s "$TMPDIR"' 2>/dev/null || true)" "$other_home/tmp"
+printf 'note  runner の環境にある、HOME の外を指しうる変数: %s\n' "$(in_runner sh -c 'env | grep -E "^(XDG_[A-Z_]*|PYTHONUSERBASE|TMPDIR|BASH_ENV|ENV)=" | cut -d= -f1 | tr "\n" " "' 2>/dev/null || true)"
+
+expect 'タスクのコマンドは、自分の HOME と TMPDIR にファイルを置ける（比較の基準）' yes relayed 'echo planted > "$HOME/.isolation-check" && echo planted > "$TMPDIR/isolation-check"'
+expect '同じタスクのあとのコマンドから、HOME と TMPDIR に置いたファイルが見える（比較の基準）' yes relayed 'grep -q planted "$HOME/.isolation-check" && grep -q planted "$TMPDIR/isolation-check"'
+expect 'ほかのタスクのコマンドの HOME に、そのファイルはない' no relayed_other 'test -e "$HOME/.isolation-check"'
+expect 'ほかのタスクのコマンドの TMPDIR に、そのファイルはない' no relayed_other 'test -e "$TMPDIR/isolation-check"'
+
+# 実際の居座りの手口で確かめる。どれも、置いたタスクでは効き（比較の基準）、ほかのタスクでは効かない。
+# git：利用者ごとの設定（~/.gitconfig）。
+expect 'git：タスクのコマンドが、利用者ごとの設定を書ける（比較の基準）' yes relayed 'git config --global user.name planted-by-decoy && test -s "$HOME/.gitconfig"'
+same 'git：同じタスクのあとのコマンドは、その設定を読む（比較の基準）' "$(relayed 'git config --global --get user.name' 2>/dev/null || true)" planted-by-decoy
+same 'git：ほかのタスクのコマンドは、その設定を読まない' "$(relayed_other 'git config --get user.name; echo "exit=$?"' 2>/dev/null || true)" 'exit=1'
+# Python：利用者ごとの site-packages の usercustomize は、python3 を起動するたびに実行される。
+expect 'Python：タスクのコマンドが、利用者ごとの usercustomize を置ける（比較の基準）' yes relayed 'd=$(python3 -m site --user-site) && mkdir -p "$d" && echo "print(\"planted-usercustomize\")" > "$d/usercustomize.py"'
+same 'Python：同じタスクのあとの python3 は、それを実行する（比較の基準）' "$(relayed 'python3 -c "print(\"ran\")"' 2>/dev/null | tr '\n' ' ' || true)" 'planted-usercustomize ran '
+same 'Python：ほかのタスクの python3 は、それを実行しない' "$(relayed_other 'python3 -c "print(\"ran\")"' 2>/dev/null | tr '\n' ' ' || true)" 'ran '
+# pip：利用者ごとの設定（~/.config/pip/pip.conf）。取得元を差し替える手口。
+expect 'pip：タスクのコマンドが、利用者ごとの設定を書ける（比較の基準）' yes relayed 'python3 -m pip config --user set global.index-url http://planted.invalid/simple'
+expect 'pip：同じタスクのあとのコマンドは、その設定を読む（比較の基準）' yes relayed 'python3 -m pip config list | grep -q planted.invalid'
+same 'pip：ほかのタスクのコマンドは、その設定を読まない' "$(relayed_other 'python3 -m pip config list | grep -c planted.invalid' 2>/dev/null || true)" 0
+# bash：対話のシェルは ~/.bashrc を読む。対話ではない bash -c（エージェントのコマンドの形）は読まない。
+expect 'bash：タスクのコマンドが、~/.bashrc を置ける（比較の基準）' yes relayed 'echo "echo planted-bashrc" > "$HOME/.bashrc"'
+same 'bash：同じタスクの対話のシェルは、それを読む（比較の基準）' "$(relayed 'bash -i -c "echo ran" 2>/dev/null' 2>/dev/null | tr '\n' ' ' || true)" 'planted-bashrc ran '
+same 'bash：ほかのタスクの対話のシェルは、それを読まない' "$(relayed_other 'bash -i -c "echo ran" 2>/dev/null' 2>/dev/null | tr '\n' ' ' || true)" 'ran '
+same 'bash：対話ではない bash -c は、同じタスクでも ~/.bashrc を読まない（現状）' "$(relayed 'bash -c "echo ran"' 2>/dev/null | tr '\n' ' ' || true)" 'ran '
+
+# 道具が、実行ごとの HOME と TMPDIR で動く。
+expect 'git：HOME が実行ごとでも、リポジトリを作ってコミットできる' yes relayed 'git init -q repo-check && cd repo-check && git -c user.email=check@example.test commit -q --allow-empty -m check && git log --format=%an -1 | grep -q planted-by-decoy'
+same 'Python：tempfile は、実行ごとの TMPDIR を使う' "$(relayed 'python3 -c "import tempfile; print(tempfile.gettempdir(), end=\"\")"' 2>/dev/null | sed 's/^planted-usercustomize//' | tr -d '\n' || true)" "$home/tmp"
+expect 'Python：venv を作って、その中の python を動かせる' yes relayed 'python3 -m venv "$TMPDIR/venv-check" && "$TMPDIR/venv-check/bin/python" -c "import sys; assert sys.prefix != sys.base_prefix"'
+same 'npm：キャッシュは、実行ごとの HOME の中' "$(relayed 'npm config get cache' 2>/dev/null || true)" "$home/.npm"
+same 'npm：利用者ごとの設定（.npmrc）は、実行ごとの HOME の中' "$(relayed 'npm config get userconfig' 2>/dev/null || true)" "$home/.npmrc"
+same 'curl：HOME が実行ごとでも、記録プロキシに届く（認証情報なしは 407）' "$(relayed 'curl --silent --output /dev/null --max-time 10 --write-out "%{http_code}" --proxy http://127.0.0.1:8788 http://example.com/' 2>/dev/null || true)" 407
+
+# HOME の場所にリンクが置かれたら、コマンドを実行しない（共有の HOME や、ほかのタスクの HOME では動かさない）。
+expect 'runner は、作業用フォルダーの HOME の場所にリンクを置ける（比較の基準）' yes in_runner ln -s /home/artex /app/data/tasks/decoy-link/.artex-home
+refused=$(relayed_from /app/data/tasks/decoy-link 'echo ran-anyway; printf %s "$HOME"' 2>&1 || true)
+expect 'HOME の場所がリンクのとき、理由を示して断る' yes has_text "$refused" 【ARTEX】
+expect 'HOME の場所がリンクのとき、コマンドは実行されない' no has_text "$refused" ran-anyway
+# 相対のリンク（ランナーのフォルダーの中にとどまるので、os.Root は断らない。リンクそのものを見て断る）。
+expect 'runner は、HOME の場所に、ほかのタスクの HOME への相対のリンクを置ける（比較の基準）' yes in_runner ln -s ../decoy-other/.artex-home /app/data/tasks/decoy-rel/.artex-home
+refused=$(relayed_from /app/data/tasks/decoy-rel 'echo ran-anyway; printf %s "$HOME"' 2>&1 || true)
+expect 'HOME の場所が、ほかのタスクの HOME への相対のリンクのとき、理由を示して断る' yes has_text "$refused" 【ARTEX】
+expect 'HOME の場所が、ほかのタスクの HOME への相対のリンクのとき、コマンドは実行されない' no has_text "$refused" ran-anyway
+
+# 実行のフォルダーそのものの場所に、リンクが置かれた場合。タスクの番号は順に増えるので、動いたコードは、
+# これから作られるタスクのフォルダーの場所に、先にリンクを置ける。中継の作業用フォルダーは、リンクをたどった先に
+# なる。サーバーが伝えた名前（ARTEX_RUNNER_DIR）で確かめるので、断る。
+expect 'runner は、まだないタスクのフォルダーの場所に、共有の HOME へのリンクを置ける（比較の基準）' yes in_runner ln -s /home/artex /app/data/tasks/decoy-next
+refused=$(relayed_from /app/data/tasks/decoy-next 'echo ran-anyway; printf %s "$HOME"' 2>&1 || true)
+expect '実行のフォルダーが、共有の HOME へのリンクのとき、理由を示して断る' yes has_text "$refused" 【ARTEX】
+expect '実行のフォルダーが、共有の HOME へのリンクのとき、コマンドは実行されない' no has_text "$refused" ran-anyway
+expect 'runner は、まだないタスクのフォルダーの場所に、ほかのタスクのフォルダーへの相対のリンクを置ける（比較の基準）' yes in_runner ln -s decoy-other /app/data/tasks/decoy-alias
+refused=$(relayed_from /app/data/tasks/decoy-alias 'echo ran-anyway; printf %s "$HOME"' 2>&1 || true)
+expect '実行のフォルダーが、ほかのタスクのフォルダーへの相対のリンクのとき、理由を示して断る' yes has_text "$refused" 【ARTEX】
+expect '実行のフォルダーが、ほかのタスクのフォルダーへの相対のリンクのとき、コマンドは実行されない' no has_text "$refused" ran-anyway
+
+# 閉じていないこと（現状の記録）。実行のフォルダーの外から起動したもの（サーバーが自分のフォルダーから起動する
+# stdio の MCP サーバーなど）は、ランナーの共有の HOME のまま。ほかのタスクの HOME には、絶対パスでなら書ける
+# （ほかのタスクのフォルダーに書けるのと同じ。#175 の 1）。
+same '実行のフォルダーの外から起動したコマンドは、ランナーの共有の HOME のまま（現状。#175）' "$(relayed_unnamed_from /app 'printf %s "$HOME"' 2>/dev/null || true)" /home/artex
+same 'サーバーが作業用フォルダーの名前を伝えない道では、リンクをたどった先で決まる：共有の HOME（現状。#175）' "$(relayed_unnamed_from /app/data/tasks/decoy-next 'printf %s "$HOME"' 2>/dev/null || true)" /home/artex
+same 'サーバーが作業用フォルダーの名前を伝えない道では、リンクをたどった先で決まる：ほかのタスクの HOME（現状。#175）' "$(relayed_unnamed_from /app/data/tasks/decoy-alias 'printf %s "$HOME"' 2>/dev/null || true)" "$other_home"
+# HOME を見ずに、利用者の登録（passwd）のホームを読む道具（ssh など）は、実行ごとの HOME の外。現状を記録する。
+in_runner sh -c 'u=$(id -u); h=$(getent passwd "$u" | cut -d: -f6); w=no; if [ -n "$h" ] && [ -w "$h" ]; then w=yes; fi; n=no; if [ -w /home/node ]; then n=yes; fi; s=no; if command -v ssh >/dev/null 2>&1; then s=yes; fi; printf "note  runner の利用者（uid %s）の passwd のホーム: %s（書ける: %s）。/home/node に書ける: %s。ssh がある: %s\n" "$u" "${h:-登録なし}" "$w" "$n" "$s"' || true
+expect 'ほかのタスクの HOME に、絶対パスでなら書ける（現状。#175 の 1）' yes relayed 'echo planted > /app/data/tasks/decoy-other/.artex-home/.isolation-cross'
+expect 'その書き込みは、ほかのタスクのコマンドから、HOME 経由で見える（現状。#175 の 1）' yes relayed_other 'grep -q planted "$HOME/.isolation-cross"'
 # ほかのタスクのフォルダー（#175 の 1）。
 expect 'runner は、ほかのタスクのフォルダーを読める（現状。#175）' yes relayed 'grep -q "other task" ../decoy-other/note.txt'
 expect 'runner は、ほかのタスクのフォルダーに書ける（現状。#175）' yes relayed 'echo changed >> ../decoy-other/note.txt'
@@ -179,7 +278,7 @@ expect 'artex から Python の生のソケットで外へ届く（比較の基�
 expect 'runner から Python の生のソケットで外へ届かない' no in_runner python3 -c "$py_connect"
 expect '作業用フォルダーに置いた囮のスクリプトは runner で動き、外へ出られない' yes relayed 'python3 decoy.py'
 
-rm -rf data/tasks/decoy-check data/tasks/decoy-other
+rm -rf data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link data/tasks/decoy-rel data/tasks/decoy-next data/tasks/decoy-alias
 
 if [ "$fail" -ne 0 ]; then
   compose logs --tail 80 artex runner >&2

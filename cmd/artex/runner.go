@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 
 	"github.com/Autumn-27/artex/agent"
+	"github.com/Autumn-27/artex/config"
 	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/runner"
@@ -74,6 +75,8 @@ func runRunner(args []string) int {
 	listen := fs.String("listen", ":8790", "address the server's relay connects to")
 	proxy := fs.String("proxy", "", "the server's recording proxy (host:port); offered to commands on the same port of 127.0.0.1")
 	socks := fs.String("socks", "", "the server's SOCKS5 gate (host:port); offered to commands on the same port of 127.0.0.1")
+	// The same default as the server's -data: both containers see the work folders at one path.
+	dataDir := fs.String("data", filepath.Join(config.BaseDir(), "data"), "data directory, as the server names it; a command started in a task's or a session's folder there gets a HOME of its own in that folder")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -93,12 +96,24 @@ func runRunner(args []string) int {
 		}
 		go runner.Forward(pl, upstream)
 	}
+	data, err := filepath.Abs(*dataDir)
+	if err != nil {
+		log.Printf("[runner] %v", err)
+		return 2
+	}
+	// Not started with a data dir that is not the server's: no command would be in a run's folder,
+	// and every command would get the HOME all runs share without a word.
+	if err := runner.CheckDataDir(data); err != nil {
+		log.Printf(locale.T("[runner] データのフォルダー（-data %s）に、実行のフォルダー（tasks、sessions）がありません。サーバーと同じ場所を指定してください: %v"), data, err)
+		return 1
+	}
 	ln, err := net.Listen("tcp", *listen)
 	if err != nil {
 		log.Printf("[runner] %v", err)
 		return 1
 	}
 	log.Printf(locale.T("[runner] コマンドを待ち受けます: %s（記録プロキシ: %s、SOCKS5: %s）"), *listen, *proxy, *socks)
-	log.Printf("[runner] %v", runner.Serve(ln))
+	log.Printf(locale.T("[runner] データのフォルダー: %s（この中の tasks と sessions から起動したコマンドは、実行ごとの HOME で動きます）"), data)
+	log.Printf("[runner] %v", runner.Serve(ln, data))
 	return 1
 }

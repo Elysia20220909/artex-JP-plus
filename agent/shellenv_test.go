@@ -17,7 +17,7 @@ func runShell(t *testing.T, command string) string {
 	t.Helper()
 	in, _ := json.Marshal(map[string]string{"command": command})
 	res, err := actool.NewBash().Call(context.Background(), in,
-		&actool.ToolContext{WorkingDir: t.TempDir(), Env: shellEnv("", "")})
+		&actool.ToolContext{WorkingDir: t.TempDir(), Env: shellEnv("", "", "")})
 	if err != nil {
 		t.Fatalf("Bash tool: %v", err)
 	}
@@ -82,10 +82,34 @@ func TestShellEnvKeepList(t *testing.T) {
 // プロキシの変数は今までどおり入り、秘密を空にする指定より後ろに来る。
 func TestShellEnvKeepsProxyVariables(t *testing.T) {
 	t.Setenv("ARTEX_PG_DSN", "dsn-value")
-	env := shellEnv("http://127.0.0.1:8788", "/data/ca.pem")
+	env := shellEnv("", "http://127.0.0.1:8788", "/data/ca.pem")
 	for _, want := range []string{"ARTEX_PG_DSN=", "HTTP_PROXY=http://127.0.0.1:8788", "SSL_CERT_FILE=/data/ca.pem"} {
 		if !slices.Contains(env, want) {
 			t.Errorf("shellEnv is missing %q", want)
+		}
+	}
+}
+
+// ランナーを使う構成では、作業用フォルダーの名前を、中継に伝える（RFC 0004、#175）。伝えないと、
+// 中継はリンクをたどった先の名前を送り、実行のフォルダーに置かれたリンクを、ランナーが見分けられない。
+// 秘密を空にする指定（ARTEX_*）より後ろに来る。
+func TestShellEnvNamesTheWorkFolderForTheRelay(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv(runner.DirVar, "/set/in/the/servers/environment")
+	runner.Installed = true
+	defer func() { runner.Installed = false }()
+
+	env := shellEnv(dir, "", "")
+	if want := runner.DirVar + "=" + dir; len(env) == 0 || env[len(env)-1] != want {
+		t.Errorf("shellEnv ends with %q, want %q last", env, want)
+	}
+}
+
+// ランナーを使わない構成では、伝えない（コマンドのシェルに、ARTEX_ の変数を増やさない）。
+func TestShellEnvDoesNotNameTheWorkFolderWithoutARunner(t *testing.T) {
+	for _, kv := range shellEnv(t.TempDir(), "", "") {
+		if strings.HasPrefix(kv, runner.DirVar+"=") {
+			t.Errorf("shellEnv has %q without a runner", kv)
 		}
 	}
 }

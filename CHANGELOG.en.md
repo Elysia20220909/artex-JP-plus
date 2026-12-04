@@ -8,6 +8,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Runner: each run's commands get their own HOME and TMPDIR (#175)
+
+- **In the runner setup (the attack-simulation build), the `HOME` and `TMPDIR` of task and chat commands now point inside that run's own work folder (`.artex-home`, and `tmp` inside it).** Until now every task shared `/home/artex` and `/tmp`, so when code taken from a target ran in the runner, the settings it left there (`~/.gitconfig`, `~/.npmrc`, pip's configuration, Python's `usercustomize`, `~/.bashrc` and the like) took effect in the commands of other tasks. Such settings now affect only the commands of the task (or chat session) that left them, and go away when the task is deleted.
+- When the `HOME` cannot be prepared because a link or a file sits in its place, the command is not run and the reason is returned. It does not fall back to the shared `HOME`. Removing the planted `.artex-home`, from the workspace screen or the host folder, restores normal operation.
+- A command is also not run when a link sits in the place of the run folder itself. The server tells the relay the name of the work folder (`ARTEX_RUNNER_DIR`; it is not passed to commands). The runner does not start when its data directory has no `tasks` and `sessions` folders.
+- What changes: commands no longer read settings that were placed in `/home/artex`. The `pip` and `npm` caches are no longer shared between tasks. `.artex-home` is listed on the workspace screen and is included in task archives (the size limit counts the caches too).
+- What this does not close: it does not give each task its own filesystem in the runner. Other tasks' folders (their `.artex-home` included), `/home/artex` and `/tmp` can still be written by absolute path, as before. Stdio MCP servers keep running with the shared `HOME`. See "コマンドの HOME と TMPDIR を、実行ごとに分ける" and "残る限界" in RFC 0004.
+
 ### Behind a reverse proxy, the login limit is no longer shared by everyone (#186)
 
 - **Added a setting for this problem: behind a reverse proxy, every user shared one login limit, so anyone who could reach the login screen could lock the administrator out without authenticating.** Set the reverse proxies' addresses or CIDR ranges, comma-separated, in the `ARTEX_TRUSTED_PROXIES` environment variable; only for connections from those ranges, attempts are counted per client named in `X-Forwarded-For`.

@@ -2,6 +2,7 @@ package agent
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/Autumn-27/artex/runner"
@@ -71,15 +72,21 @@ func WithoutSecrets(env []string) []string {
 }
 
 // shellEnv は、エージェントの Bash・対話シェルに渡す追加の環境変数を返す：サーバーの
-// 秘密を空にする指定と、プロキシの変数（proxyEnv）。norma は子プロセスの環境を
+// 秘密を空にする指定と、プロキシの変数（proxyEnv）。ランナーを使う構成では、作業用フォルダー
+// （dir）の名前も、中継に伝える（runner.DirVar）。中継が自分で調べると、リンクをたどった先の
+// 名前になり、ランナーが、コマンドの HOME を別の実行や共有のものにしてしまう（RFC 0004、#175）。norma は子プロセスの環境を
 // os.Environ() から作り、ここで返した変数で上書きする。変数を消す手段は無いので、
 // 秘密は "KEY=" で空にする（名前は残るが、値は渡らない）。
-func shellEnv(proxyAddr, caCert string) []string {
+func shellEnv(dir, proxyAddr, caCert string) []string {
 	var out []string
 	for k := range SecretBlanks() {
 		out = append(out, k+"=")
 	}
-	return append(out, proxyEnv(proxyAddr, caCert)...)
+	out = append(out, proxyEnv(proxyAddr, caCert)...)
+	if abs, err := filepath.Abs(dir); runner.Installed && dir != "" && err == nil {
+		out = append(out, runner.DirVar+"="+abs) // 秘密を空にする指定（ARTEX_*）より後ろに置く
+	}
+	return out
 }
 
 // SecretBlanks は、サーバーの環境にある秘密の変数を空にする指定（名前 → ""）を返す。
