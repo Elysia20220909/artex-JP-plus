@@ -286,11 +286,14 @@ func (s *Server) deleteCompany(w http.ResponseWriter, r *http.Request) {
 		DeleteAssets bool `json:"delete_assets"`
 	}
 	// The body is optional. Only an actual empty body is ignored; malformed or
-	// trailing JSON is a client error.
+	// trailing JSON is a client error. A body over the decode limit gets 413.
+	r.Body = http.MaxBytesReader(w, r.Body, maxJSONRequestBytes)
 	decoder := json.NewDecoder(r.Body)
 	if err := decoder.Decode(&req); err != nil {
 		if !errors.Is(err, io.EOF) {
-			writeErr(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+			if !rejectTooLarge(w, err) {
+				writeErr(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+			}
 			return
 		}
 	} else {
@@ -298,7 +301,7 @@ func (s *Server) deleteCompany(w http.ResponseWriter, r *http.Request) {
 		if err := decoder.Decode(&trailing); !errors.Is(err, io.EOF) {
 			if err == nil {
 				writeErr(w, http.StatusBadRequest, "invalid JSON: multiple values")
-			} else {
+			} else if !rejectTooLarge(w, err) {
 				writeErr(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
 			}
 			return
@@ -453,8 +456,10 @@ func (s *Server) deleteAssets(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		IDs []int64 `json:"ids"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, "invalid JSON: "+err.Error())
+	if err := decode(r, &req); err != nil {
+		if !rejectTooLarge(w, err) {
+			writeErr(w, 400, "invalid JSON: "+err.Error())
+		}
 		return
 	}
 	if len(req.IDs) == 0 {
@@ -515,8 +520,10 @@ func (s *Server) insertAssets(w http.ResponseWriter, r *http.Request) {
 			Params []map[string]any `json:"params"`
 		} `json:"assets"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, "invalid JSON: "+err.Error())
+	if err := decode(r, &req); err != nil {
+		if !rejectTooLarge(w, err) {
+			writeErr(w, 400, "invalid JSON: "+err.Error())
+		}
 		return
 	}
 

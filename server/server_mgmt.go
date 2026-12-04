@@ -478,8 +478,8 @@ func (s *Server) pgSaveAgentConfig(w http.ResponseWriter, r *http.Request) {
 		TriggerMergeMode   *string `json:"trigger_merge_mode"`
 		TriggerMaxParallel *int    `json:"trigger_max_parallel"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		writeErr(w, 400, err.Error())
+	if err := decode(r, &req); err != nil {
+		writeDecodeErr(w, err)
 		return
 	}
 	profileChanged := false
@@ -798,7 +798,10 @@ func (s *Server) pgPreviewPrompt(w http.ResponseWriter, r *http.Request) {
 		Template string            `json:"template"`
 		Sample   map[string]string `json:"sample"`
 	}
-	_ = decode(r, &body)
+	// 本文は省略でき、読めない本文も空として扱う。上限を超えた本文だけは 413 で断る。
+	if err := decode(r, &body); rejectTooLarge(w, err) {
+		return
+	}
 	vars, _ := pg.PromptVars(a.ID)
 	if body.Template == "" {
 		body.Template, _ = pg.CurrentPrompt(a.ID)

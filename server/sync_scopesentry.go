@@ -147,7 +147,10 @@ func (s *Server) syncSSDatasource(w http.ResponseWriter, r *http.Request) {
 		URL    string `json:"url"`
 		APIKey string `json:"api_key"`
 	}
-	_ = decode(r, &body) // empty body = just create the placeholder
+	// empty body = just create the placeholder. A body over the decode limit gets 413.
+	if err := decode(r, &body); rejectTooLarge(w, err) {
+		return
+	}
 	body.URL = strings.TrimSpace(body.URL)
 	body.APIKey = strings.TrimSpace(body.APIKey)
 

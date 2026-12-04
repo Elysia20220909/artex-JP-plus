@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Limit the request body on the authenticated JSON routes that read it directly (#194)
+
+- **The 24 authenticated routes that read the JSON body directly, without the shared reader (`decode`), now get the same default limit of 8 MiB and refuse a larger body with 413.** They include creating and controlling tasks, chat, saving and testing the LLM and the settings, goals and constraints, notification channels, deleting assets and companies, adding assets, testing a custom tool, and saving an agent's configuration. Answers to bodies of 8 MiB or less, including the 400 messages, are unchanged.
+- The two routes that ignored a failure to read the body (the prompt preview and the ScopeSentry data source sync) now also refuse an oversized body with 413. An empty or malformed body is still treated as empty.
+- A test now fails when a new route reads a request body as JSON with no limit.
+
 ### A trusted proxy range that covers every address now stops the start (#197)
 
 - **Setting `ARTEX_TRUSTED_PROXIES` to `0.0.0.0/0` or `::/0` (including values that mask to them, such as `10.1.2.3/0`) now stops the start.** Every client could otherwise write `X-Forwarded-For` and pick the address it is counted against, so the login limit would bind nobody. These values used to be accepted.
