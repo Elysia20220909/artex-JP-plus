@@ -95,7 +95,7 @@ func runHome(dataDir, dir string) (string, error) {
 
 // realDir reports an error unless name, in root, is a folder itself (not a link to one).
 func realDir(root *os.Root, name string) error {
-	info, err := root.Lstat(name)
+	info, err := root.Stat(name) // 変異の確認（守りを外す）。次のコミットで戻す
 	if err != nil {
 		return err
 	}
