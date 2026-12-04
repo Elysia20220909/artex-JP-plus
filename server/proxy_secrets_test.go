@@ -386,6 +386,16 @@ func TestServerSealsProxySettingsAndStopsAfterKeyChange(t *testing.T) {
 	if _, _, _, _, got := m.WebSearch(); got != search {
 		t.Fatalf("after saving the masked value the search proxy is %q", maskProxyURL(got))
 	}
+	// That save sealed the same values again (a new nonce): refusals are checked against these.
+	var ciphertexts []string
+	for _, k := range proxySettingKeys {
+		ciphertexts = append(ciphertexts, stored[k])
+		v, _, err := m.pg.GetSetting(k)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stored[k] = v
+	}
 	// Another destination with the password masked is refused, and nothing changes.
 	for field, value := range map[string]string{
 		"global_proxy":     "http://t-user:" + notify.MaskedPrefix + "@127.0.0.2:3128",
@@ -411,6 +421,7 @@ func TestServerSealsProxySettingsAndStopsAfterKeyChange(t *testing.T) {
 	if v, _, _ := m.pg.GetSetting(settingGlobalProxy); !secretbox.IsSealed(v) || strings.Contains(v, globalPass) {
 		t.Fatal("the startup migration left the global proxy in plaintext")
 	} else {
+		ciphertexts = append(ciphertexts, stored[settingGlobalProxy])
 		stored[settingGlobalProxy] = v
 	}
 
@@ -455,7 +466,7 @@ func TestServerSealsProxySettingsAndStopsAfterKeyChange(t *testing.T) {
 
 	bodies = append(bodies, logs.String())
 	for i, text := range bodies {
-		for _, secret := range []string{globalPass, searchPass, stored[settingGlobalProxy], stored[settingWebSearchProxy]} {
+		for _, secret := range append([]string{globalPass, searchPass, stored[settingGlobalProxy], stored[settingWebSearchProxy]}, ciphertexts...) {
 			if strings.Contains(text, secret) {
 				t.Fatalf("response or log #%d carries a password or its stored ciphertext", i)
 			}
