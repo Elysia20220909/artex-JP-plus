@@ -1917,10 +1917,15 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 	}
 	p := body.LLMProfile
 	p.APIKey = body.APIKey
+	if msg := sealedLookingKeyError(p.APIKey); msg != "" {
+		writeErr(w, 400, msg)
+		return
+	}
 	p.Streaming = body.Streaming == nil || *body.Streaming
 	// キーを空にした更新は、保存済みのキーを残す。宛先（プロバイダーと Base URL）まで
 	// 変える更新でキーを残すと、次の呼び出しでキーが新しい宛先へ送られるので断る
 	// （llm_endpoint.go）。保存済みの行を読めないときも、確かめられないので保存しない。
+	// 保存済みのキーを復号できないとき（RFC 0006）も、キーは行に残っているので、同じように断る。
 	if p.ID != 0 && p.APIKey == "" {
 		stored, err := pg.ProfileByID(p.ID)
 		if err != nil {
@@ -1928,7 +1933,7 @@ func (s *Server) pgSaveProfile(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if stored != nil {
-			if _, blocked := savedKeyFor(p.Format, p.BaseURL, stored.Format, stored.BaseURL, stored.APIKey); blocked {
+			if storedKeyBlocksUpdate(&p, stored) {
 				writeErr(w, 400, errLLMKeyEndpointChanged)
 				return
 			}

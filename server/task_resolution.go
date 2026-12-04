@@ -22,12 +22,13 @@ type taskLLMResolution struct {
 // system/llm 画面にそのまま描画されるので、ja.json の taskDetail.llm 名前空間の表記（設定・グローバル・
 // 割り当て量・設定チェーン）に合わせる。Source の enum 値と英語のエラー文言は翻訳対象ではない。
 var (
-	reasonLLMProfileMissing     = locale.T("LLM 設定が見つかりません")
-	reasonLLMProfileNoAPIKey    = locale.T("LLM 設定に API Key が指定されていません")
-	reasonLLMProfileInvalid     = locale.T("LLM 設定の形式またはパラメーターが正しくありません")
-	reasonTaskLLMChainExhausted = locale.T("タスクの LLM 設定チェーンの割り当て量をすべて使い切りました")
-	reasonNoLLMAvailable        = locale.T("利用できる LLM 設定がありません")
-	sourceNameGlobalConfig      = locale.T("グローバル設定")
+	reasonLLMProfileMissing       = locale.T("LLM 設定が見つかりません")
+	reasonLLMProfileNoAPIKey      = locale.T("LLM 設定に API Key が指定されていません")
+	reasonLLMProfileKeyUnreadable = locale.T("保存済みの API キーを復号できません。LLM 設定で API キーを入力し直してください")
+	reasonLLMProfileInvalid       = locale.T("LLM 設定の形式またはパラメーターが正しくありません")
+	reasonTaskLLMChainExhausted   = locale.T("タスクの LLM 設定チェーンの割り当て量をすべて使い切りました")
+	reasonNoLLMAvailable          = locale.T("利用できる LLM 設定がありません")
+	sourceNameGlobalConfig        = locale.T("グローバル設定")
 )
 
 func (s *Server) resolutionFromProfile(p *db.LLMProfile, source string) taskLLMResolution {
@@ -41,6 +42,10 @@ func (s *Server) resolutionFromProfile(p *db.LLMProfile, source string) taskLLMR
 		Format:    p.Format,
 		Model:     p.Model,
 		Source:    source,
+	}
+	if p.APIKeyUnreadable {
+		result.Reason = reasonLLMProfileKeyUnreadable
+		return result
 	}
 	if p.APIKey == "" {
 		result.Reason = reasonLLMProfileNoAPIKey
