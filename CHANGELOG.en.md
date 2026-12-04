@@ -8,6 +8,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Close two gaps in the notification channel seal tests (#216)
+
+- **Tests now guard two rules: a channel whose settings cannot be decrypted sends its settings when its kind changes, and a refused update that also switches the channel off leaves it switched on.** The UI test switches to a kind with the same fields (dingtalk to feishu) and checks that the empty settings are sent. The old test switched to a kind with different fields, so it still passed with the kind comparison removed. The server test also checks that the channel is still enabled after an update refused for carrying `_sealed`. Behavior is unchanged.
+
 ### update.sh: carry `jwt.key` over from a stopped container too (#196)
 
 - **The Docker update in `./update.sh` now takes `jwt.key` out of the container with `docker cp` even when the container is stopped (including a crash loop), and carries it into the key volume `artex-keys`.** Before, it skipped the carry when the container was not running and then recreated the container, losing the key. When a container exists but the key cannot be taken out of it, it now stops before recreating. The receiving side puts the key in place only when its length matches what was sent, so a key cut short on the way or an empty key is never used (the same goes for the manual command under "コンテナで動かすとき"). README and RFC 0006 now say that with the upstream image the key does not stay in the volume. Added tests for `carry_jwt_key` (with a fake `docker`) and a test that a `jwt.key` that is writable but cannot be read is not overwritten.
