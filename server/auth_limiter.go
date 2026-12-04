@@ -1,9 +1,7 @@
 package server
 
 import (
-	"net"
 	"net/http"
-	"net/netip"
 	"sync"
 	"time"
 )
@@ -73,6 +71,26 @@ func (l *loginLimiter) acquire(key string, now time.Time) (retryAfter time.Durat
 	return 0, true
 }
 
+// lockedFor reports whether key is locked out at now, and for how much longer. It
+// counts nothing and creates no entry. Once the tracked clients are full, an
+// untracked client is judged by the shared overflow entry, as acquire does: stale
+// entries are forgotten first, so they never push a new client onto the overflow.
+func (l *loginLimiter) lockedFor(key string, now time.Time) (retryAfter time.Duration, locked bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	e := l.entries[key]
+	if e == nil && len(l.entries) >= loginMaxTracked {
+		l.prune(now)
+	}
+	if e == nil && len(l.entries) >= loginMaxTracked {
+		e = l.entries[loginOverflowKey]
+	}
+	if e == nil || !now.Before(e.lockedUntil) {
+		return 0, false
+	}
+	return e.lockedUntil.Sub(now), true
+}
+
 func (l *loginLimiter) reset(key string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -99,20 +117,17 @@ func loginLockout(excess int) time.Duration {
 	return lockout
 }
 
-// loginClientKey identifies the client by its connection address. Forwarding
-// headers are ignored because a client can set them to any value, so everyone
-// behind one reverse proxy shares a limit. IPv6 clients are grouped by /64,
-// the block a single site typically controls.
+// loginClientKey identifies the client a password check is counted against. It is the
+// connection address; a forwarding header is read only when the connection comes from a
+// reverse proxy the operator named in ARTEX_TRUSTED_PROXIES (see clientAddr), because a
+// client can set the header to any value. Without that setting, everyone behind one reverse
+// proxy shares a limit. IPv6 clients are grouped by /64, the block a single site typically
+// controls.
 func loginClientKey(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
+	addr, ok := clientAddr(r, TrustedProxies)
+	if !ok {
+		return remoteHost(r.RemoteAddr)
 	}
-	addr, err := netip.ParseAddr(host)
-	if err != nil {
-		return host
-	}
-	addr = addr.WithZone("").Unmap()
 	if addr.Is6() {
 		if prefix, err := addr.Prefix(64); err == nil {
 			return prefix.String()
