@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -68,6 +69,13 @@ type rootedDisk struct {
 // errOutsideRoots は、どの根にも入らないパスを断るときのエラーである。os.Root が、根の外へ
 // 出るリンクを断るときと同じ文にする。
 var errOutsideRoots = errors.New("path escapes from parent")
+
+// errNotRegular は、通常のファイルでもフォルダーでもないもの（名前付きパイプ、デバイスなど）を
+// 断るときのエラーである。判定（guard の checkFileScope）が同じものを断るときの理由
+// （fileScopeReason）と同じ文にする。判定のあとに差し替えられたときも、エージェントには同じ理由が
+// 届く。同じであることは fifo_linux_test.go が確かめる（#212）。
+var errNotRegular = errors.New("文件工具只能访问任务工作目录、会话工作目录，以及只读的技能目录等位置；" +
+	"为保护平台自身的密钥，其他位置的文件不可读写")
 
 // within は、name を含む根を開き、根からの相対パスで fn を呼ぶ。エラーは、名前で開いたときと
 // 同じ形（"open /abs/name: ..."）にする。エラーの文はエージェントに届くので、norma と同じに保つ。
@@ -135,17 +143,60 @@ func (d rootedDisk) Stat(name string) (info fs.FileInfo, err error) {
 	return info, err
 }
 
+// openFile は、rel を止まらずに開き、通常のファイルかフォルダーでなければ断る（#212）。
+//
+// 名前付きパイプは、相手（読み手や書き手）がいないと、開くところで待ち続ける。判定（guard）は
+// 判定のときに名前付きパイプを断るが、そのあとに差し替えられると、サーバーの側の道具が止まる。
+// そこで、Unix では O_NONBLOCK で開き、開いたもの（fstat）で種類を確かめる。読み手のいない
+// 名前付きパイプを書き込みで開くと ENXIO になるので、それも同じ理由で断る。
+//
+// 通常のファイルとフォルダーでは O_NONBLOCK は効かないので、開いたあとに外さない。フォルダーは
+// これまでどおり通し、読み書きするときのエラー（is a directory など）を返す（norma と同じ文）。
+func openFile(r *os.Root, rel string, flag int, perm fs.FileMode) (*os.File, error) {
+	f, err := r.OpenFile(rel, flag|openNoBlock, perm)
+	if err != nil {
+		if isNoPeer(err) {
+			return nil, &os.PathError{Op: "open", Path: rel, Err: errNotRegular}
+		}
+		return nil, err
+	}
+	fi, err := f.Stat()
+	if err == nil && !fi.Mode().IsRegular() && !fi.IsDir() {
+		err = &os.PathError{Op: "open", Path: rel, Err: errNotRegular}
+	}
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// ReadFile は、os.ReadFile と同じく、終わりまで読んで返す。
 func (d rootedDisk) ReadFile(name string) (data []byte, err error) {
-	err = d.within("open", name, false, func(r *os.Root, rel string) (err error) {
-		data, err = r.ReadFile(rel)
+	err = d.within("open", name, false, func(r *os.Root, rel string) error {
+		f, err := openFile(r, rel, os.O_RDONLY, 0)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		data, err = io.ReadAll(f)
 		return err
 	})
 	return data, err
 }
 
+// WriteFile は、os.WriteFile と同じく、作るか切り詰めてから書き、閉じるときのエラーも返す。
 func (d rootedDisk) WriteFile(name string, data []byte, perm fs.FileMode) error {
 	return d.within("open", name, true, func(r *os.Root, rel string) error {
-		return r.WriteFile(rel, data, perm)
+		f, err := openFile(r, rel, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
+		if err != nil {
+			return err
+		}
+		_, err = f.Write(data)
+		if cerr := f.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+		return err
 	})
 }
 
@@ -155,10 +206,11 @@ func (d rootedDisk) MkdirAll(name string, perm fs.FileMode) error {
 	})
 }
 
-// ReadDir は、os.ReadDir と同じく、名前の順に並べて返す。
+// ReadDir は、os.ReadDir と同じく、名前の順に並べて返す。名前付きパイプに差し替えられても
+// 止まらないように開く（フォルダーでなければ、一覧するところでエラーになる）。
 func (d rootedDisk) ReadDir(name string) (entries []fs.DirEntry, err error) {
 	err = d.within("open", name, false, func(r *os.Root, rel string) error {
-		f, err := r.Open(rel)
+		f, err := r.OpenFile(rel, os.O_RDONLY|openNoBlock, 0)
 		if err != nil {
 			return err
 		}

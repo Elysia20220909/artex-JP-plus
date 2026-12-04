@@ -8,6 +8,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### File tools: no longer hang when a file is swapped for a named pipe (#212)
+
+- **The file tools (`Read`, `Write`, `Edit`, `MultiEdit`, `LS`) now return an error instead of hanging when a file inside the scope is swapped for a named pipe after the check.** Before, opening a named pipe with no writer or reader waited forever, and the tool on the server side hung (it could not reach outside the scope). Now, on Unix, they open without blocking (`O_NONBLOCK`) and refuse anything that is neither a regular file nor a folder, with the same reason the check gives when it refuses a named pipe. The tools' names, descriptions, arguments, and other output are unchanged. Added a Linux test that a tool pointed at a named pipe returns within 5 seconds, and updated "残る限界" (remaining limits) in RFC 0004.
+
 ### update.sh: carry `jwt.key` over from a stopped container too (#196)
 
 - **The Docker update in `./update.sh` now takes `jwt.key` out of the container with `docker cp` even when the container is stopped (including a crash loop), and carries it into the key volume `artex-keys`.** Before, it skipped the carry when the container was not running and then recreated the container, losing the key. When a container exists but the key cannot be taken out of it, it now stops before recreating. The receiving side puts the key in place only when its length matches what was sent, so a key cut short on the way or an empty key is never used (the same goes for the manual command under "コンテナで動かすとき"). README and RFC 0006 now say that with the upstream image the key does not stay in the volume. Added tests for `carry_jwt_key` (with a fake `docker`) and a test that a `jwt.key` that is writable but cannot be read is not overwritten.
