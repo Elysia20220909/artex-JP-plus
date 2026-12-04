@@ -137,7 +137,8 @@ func TestSwappedLinkAfterCheckCannotReachOutside(t *testing.T) {
 
 			tool := ourTools(guard.FileScope)[c.tool]
 			out := render(tool.Call(ctx, checked, &actool.ToolContext{WorkingDir: f.task}))
-			if strings.Contains(out, outsideBody) || strings.Contains(out, "jwt.key") {
+			// 読めたら中身が、LS で一覧できたら「名前<TAB>大きさ」の行が出る。
+			if strings.Contains(out, outsideBody) || strings.Contains(out, "jwt.key	") {
 				t.Errorf("the tool reached outside the scope: %s", out)
 			}
 			outsideUntouched(t, f.base)

@@ -7,9 +7,12 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
+
+	actool "github.com/Autumn-27/norma/tool"
 )
 
 // ファイルの道具（Read・Write・Edit・MultiEdit・LS）は、範囲の根で開く artex の写し（filetools）を
@@ -131,4 +134,20 @@ func hasKey(lit *ast.CompositeLit, key string) bool {
 		}
 	}
 	return false
+}
+
+// defaultTools は、norma の DefaultTools と同じ名前の道具を、同じ順に、同じ説明と引数で並べる。
+// norma を上げて道具が増えたり変わったりしたら、ここで落ちる。
+func TestDefaultToolsMatchNormasList(t *testing.T) {
+	ours, theirs := defaultTools(), actool.DefaultTools()
+	if len(ours) != len(theirs) {
+		t.Fatalf("defaultTools has %d tools, norma's DefaultTools has %d", len(ours), len(theirs))
+	}
+	for i := range theirs {
+		o, n := ours[i], theirs[i]
+		if o.Name() != n.Name() || o.Description() != n.Description() || o.Prompt() != n.Prompt() ||
+			!reflect.DeepEqual(o.InputSchema(), n.InputSchema()) {
+			t.Errorf("tool %d: %s differs from norma's %s", i, o.Name(), n.Name())
+		}
+	}
 }
