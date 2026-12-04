@@ -9,6 +9,10 @@
 
 ## [Unreleased]
 
+### `install.sh` の Windows のシェルでの案内と、ベンチの構成の注意書き
+
+- **`install.sh` は、Windows の Git Bash（MINGW）・MSYS2・Cygwin で docker が見つからないとき、Docker Desktop を案内するようにしました**（#190）。これまでは、Linux 向けの Docker Engine の手順を案内していました。macOS と Linux の案内は変わりません。あわせて、`docker-compose.bench.yml` の冒頭に、この構成はこのままでは使えないと書きました（#189）。build が参照する `Dockerfile.bench` と `bench/.env.example` は、上流から取り込んだときから含まれておらず、Git の履歴にもありません。上流の構成の記録として、ファイルは残します。ARTEX を動かすときは `./scripts/local-start.sh` を使ってください。
+
 ### RFC 0004：ランナーの残る案（#175 の A・C・D・F）の採否を決める
 
 - **#175 の残る 4 案の採否を、RFC 0004 の「#175 の残る案の採否（2026-12-04）」に書きました。** A（ランナーのコンテナを読み取り専用にし、`/tmp` と `/home/artex` を tmpfs にする）と F（ファイルの道具を artex の側で持ち、判定と開くまでの隙間を閉じる）は採ります。C（タスクごとに見せるフォルダーを分ける）は、先に Landlock が使えるかを実測してから決めます。D（実行したあとの証跡の印）は、印は見送り、報告と記録した通信の結び付けを示す D' を後回しで残します。順番は A、C の実測、F の第 1 段、C の採否、F の第 2 段と D' の順です。あわせて、RFC の「構成」に、ランナーに見せるフォルダー（`data/sessions`・`data/.tools`・`data/cmd-output`）を書き足しました。動きは変わりません。

@@ -8,6 +8,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### `install.sh` guidance on Windows shells, and a note on the bench compose file
+
+- **When docker is not found, `install.sh` now points to Docker Desktop on Windows Git Bash (MINGW), MSYS2, and Cygwin** (#190). It used to point to the Docker Engine instructions for Linux. The macOS and Linux guidance is unchanged. Also, `docker-compose.bench.yml` now states at the top that it cannot be used as is (#189): the `Dockerfile.bench` its build refers to and `bench/.env.example` were never included since the upstream import and do not appear in the Git history. The file is kept as a record of the upstream setup. Use `./scripts/local-start.sh` to run ARTEX.
+
 ### RFC 0004: decisions on the runner's remaining options (#175 A, C, D, F)
 
 - **RFC 0004 now records, under "#175 の残る案の採否（2026-12-04）", what was decided for the four remaining options of #175.** A (make the runner container read-only, with `/tmp` and `/home/artex` on tmpfs) and F (keep the file tools on artex's side and close the gap between the check and the open) are adopted. C (show each task only its own folders) waits for a measurement of whether Landlock is available. For D (marking evidence produced after running code), the mark is declined, and D' (showing whether a finding is tied to recorded traffic) is kept for later. The order is A, the C measurement, F's first stage, the decision on C, then F's second stage and D'. The RFC's "構成" now also lists the folders the runner is shown (`data/sessions`, `data/.tools`, `data/cmd-output`). Behavior does not change.
