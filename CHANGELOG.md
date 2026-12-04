@@ -11,7 +11,7 @@
 
 ### 出口のファイアウォールの前提を、Docker Desktop の仮想マシンの種類によらず書く
 
-- `docs/egress-firewall.md` の前提に、Linux の Docker Desktop も対象外だと書きました。これまでは「Windows と macOS の Docker Desktop は対象外」とだけ書いていました。Docker Desktop は、Linux でも、Docker VMM（4.101 で Windows、macOS、Linux で一般提供）でも、コンテナを仮想マシンの中で動かすので、ホストの nftables のルールは効きません。対象は、Linux のホストの Docker Engine です。
+- `docs/egress-firewall.md` の前提に、Linux の Docker Desktop も対象外だと書きました。これまでは「Windows と macOS の Docker Desktop は対象外」とだけ書いていました。Docker Desktop は、Linux でも、Docker VMM（4.101 で Windows（x86）、macOS、Linux で一般提供）でも、コンテナを仮想マシンの中で動かすので、ホストの nftables のルールは効きません。対象は、Linux のホストの Docker Engine です。
 - RFC 0004 の「確かめていないこと」5 で、Docker Desktop の共有フォルダーを、WSL 2 と Docker VMM のどちらのバックエンドでも確かめていないと明記しました。動きは変わりません。
 
 ### 保存している検索の API キーと通知チャネルの設定を暗号化する（RFC 0006 の第 2 段階）

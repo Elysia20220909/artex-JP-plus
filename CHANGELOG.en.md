@@ -10,7 +10,7 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ### State the egress firewall prerequisites regardless of the Docker Desktop VM type
 
-- The prerequisites in `docs/egress-firewall.md` now say that Docker Desktop on Linux is also out of scope. Before, they only said that Docker Desktop on Windows and macOS is out of scope. Docker Desktop runs containers inside a virtual machine on Linux too, and so does Docker VMM (generally available on Windows, macOS, and Linux in 4.101), so host nftables rules do not apply. The supported setup is Docker Engine on a Linux host.
+- The prerequisites in `docs/egress-firewall.md` now say that Docker Desktop on Linux is also out of scope. Before, they only said that Docker Desktop on Windows and macOS is out of scope. Docker Desktop runs containers inside a virtual machine on Linux too, and so does Docker VMM (generally available on Windows (x86), macOS, and Linux in 4.101), so host nftables rules do not apply. The supported setup is Docker Engine on a Linux host.
 - Item 5 of "What we have not verified" in RFC 0004 now says that Docker Desktop shared folders are unverified with both the WSL 2 and the Docker VMM backends. No behavior changes.
 
 ### Stored web-search API keys and notification channel settings are now encrypted (RFC 0006, stage 2)
