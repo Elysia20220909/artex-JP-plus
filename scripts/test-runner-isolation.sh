@@ -328,7 +328,7 @@ const cli = path.join(pkg, typeof bin === "string" ? bin : Object.values(bin)[0]
 
 const page = http.createServer((_req, res) => {
   res.setHeader("Content-Type", "text/html");
-  res.end("<title>isolation-mcp</title><p>isolation-mcp-ok</p>");
+  res.end("<title>isolation-mcp-title</title><p>isolation-mcp-ok</p>");
 });
 page.listen(0, "127.0.0.1", () => {
   const url = `http://127.0.0.1:${page.address().port}/`;
@@ -364,7 +364,8 @@ page.listen(0, "127.0.0.1", () => {
       } else if (msg.id === 2) {
         clearTimeout(timer);
         const text = JSON.stringify(msg.result ?? msg.error ?? {});
-        if (!msg.result?.isError && text.includes("isolation-mcp-ok")) {
+        // 0.0.83 は、ページの中身（スナップショット）をファイルに書き、結果には題名だけを載せる。
+        if (!msg.result?.isError && text.includes("Page Title: isolation-mcp-title")) {
           let du;
           try {
             du = execFileSync("sh", ["-c", "du -sk /home/artex /tmp /dev/shm 2>/dev/null"], { encoding: "utf8" });
