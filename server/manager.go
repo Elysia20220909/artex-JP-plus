@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -846,10 +847,8 @@ func (m *Manager) syncBrowserMCPProxy() {
 
 	proxy := m.ProxyAddr()  // "" when capture off
 	cert := m.ProxyCACert() // "" when capture off
-	if proxy == chatProxyUnusable {
-		// The global proxy cannot be used (RFC 0006). Chromium is not known to refuse an
-		// address without a host, so it gets one where nothing listens instead.
-		proxy = browserProxyUnusable
+	if proxy != "" {
+		proxy = browserProxyArg(proxy)
 	}
 
 	args := stripProxyArgs(decodeStrSlice(srv.Args))
@@ -868,10 +867,24 @@ func (m *Manager) syncBrowserMCPProxy() {
 		return
 	}
 	if proxy != "" {
-		log.Printf(locale.T("[mcp] browser MCP キャプチャープロキシの接続: %s (CA %s)"), maskProxyURL(proxy), cert)
+		log.Printf(locale.T("[mcp] browser MCP キャプチャープロキシの接続: %s (CA %s)"), proxy, cert)
 	} else {
 		log.Print(locale.T("[mcp] browser MCP キャプチャープロキシの設定を削除"))
 	}
+}
+
+// browserProxyArg is the --proxy-server value the browser MCP gets for proxy. The MCP's
+// args are stored and listed as they are, so the user name and password are left out
+// (RFC 0006); Chromium does not take credentials there anyway. An address that cannot
+// be used — the unusable one of a global proxy that does not open — becomes one where
+// nothing listens: Chromium is not known to refuse an address without a host.
+func browserProxyArg(proxy string) string {
+	u, err := url.Parse(proxy)
+	if err != nil || u.Host == "" {
+		return browserProxyUnusable
+	}
+	u.User = nil
+	return u.String()
 }
 
 // stripProxyArgs removes any --proxy-server/--proxy-bypass flags (both "--flag val"
