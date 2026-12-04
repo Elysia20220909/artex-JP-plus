@@ -247,6 +247,23 @@ func TestHTTPToolProxyThatCannotBeUsedFailsTheCall(t *testing.T) {
 	}
 }
 
+// The browser MCP's --proxy-server is stored in mcp_servers.args and listed by the MCP
+// API as it is, so it carries no user name or password. An unusable address becomes one
+// where nothing listens.
+func TestBrowserMCPProxyCarriesNoCredentials(t *testing.T) {
+	pass := fixtureFakeValue("browser")
+	for in, want := range map[string]string{
+		fixtureProxy("http", pass, "proxy.example:3128"): "http://proxy.example:3128",
+		"http://127.0.0.1:8080":                          "http://127.0.0.1:8080",
+		chatProxyUnusable:                                browserProxyUnusable,
+		"http://[::1":                                    browserProxyUnusable,
+	} {
+		if got := browserProxyArg(in); got != want {
+			t.Errorf("browserProxyArg(%q) = %q, want %q", maskProxyURL(in), got, want)
+		}
+	}
+}
+
 func TestProxySettingMigrationLogNamesNotValues(t *testing.T) {
 	var buf bytes.Buffer
 	prev := log.Writer()
@@ -321,6 +338,16 @@ func TestServerSealsProxySettingsAndStopsAfterKeyChange(t *testing.T) {
 		t.Fatalf("save the proxies: %d %s", w.Code, w.Body)
 	} else {
 		bodies = append(bodies, w.Body.String())
+	}
+	// The browser MCP follows the global proxy (capture is off here) without its password.
+	if servers, err := m.pg.ListMCP(); err != nil {
+		t.Fatal(err)
+	} else {
+		for _, srv := range servers {
+			if srv.Name == browserMCPName && (strings.Contains(string(srv.Args), globalPass) || strings.Contains(string(srv.Env), globalPass)) {
+				t.Fatal("the browser MCP row carries the global proxy password")
+			}
+		}
 	}
 	stored := map[string]string{}
 	for k, pass := range map[string]string{settingGlobalProxy: globalPass, settingWebSearchProxy: searchPass} {
