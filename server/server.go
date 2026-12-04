@@ -248,6 +248,8 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		provByProfile:  map[int64]*provEntry{}, llmHealth: newLLMHealthRegistry(m.pg),
 		taskAgents: map[string]*taskAgentBundle{}, archiveWake: make(chan struct{}, 1)}
 	s.initSideQuestions()
+	// 検索の API キーと通知チャネルの設定も、用途ごとの鍵で暗号化して保存する（RFC 0006）。
+	s.unlockStoredSecrets()
 	// 熔断阈值/冷却是失败路径上的热参数，启动时把全局重试策略推给 Registry 一次；
 	// 之后每次保存策略再推一次（saveLLMRetryPolicy）。
 	s.applyRetryPolicy()
@@ -3459,6 +3461,7 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) settingsPayload() map[string]any {
 	on, backend, braveKey, tavilyKey, proxy := s.m.WebSearch()
+	braveUnreadable, tavilyUnreadable := s.m.WebSearchKeysUnreadable()
 	pyStored, _, _ := s.m.pg.GetSetting(settingPythonInterp)
 	concOn, concLimit := s.m.ConcurrencyLimit()
 	if concLimit == 0 {
@@ -3472,6 +3475,8 @@ func (s *Server) settingsPayload() map[string]any {
 		"web_search_backend":       backend,
 		"brave_key_set":            strings.TrimSpace(braveKey) != "",
 		"tavily_key_set":           strings.TrimSpace(tavilyKey) != "",
+		"brave_key_unreadable":     braveUnreadable,             // 保存済みのキーを復号できない（RFC 0006）。未設定として扱い、画面が入力し直しを促す
+		"tavily_key_unreadable":    tavilyUnreadable,            // 同上
 		"web_search_proxy":         proxy,                       // 独立出口代理(http/https/socks5)，空=直连
 		"global_proxy":             s.m.GlobalProxy(),           // 全局出口代理(http/https/socks5)，所有目标流量走它，空=直连
 		"python_interpreter":       strings.TrimSpace(pyStored), // 用户/自动设的值(空=用运行时检测)
@@ -3711,7 +3716,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := s.m.SetWebSearch(on, backend, req.BraveKey, req.TavilyKey, req.WebSearchProxy); err != nil {
 			// Tor プロキシの拒否は入力の誤りであり、サーバー障害（500）ではない。
-			if errors.Is(err, ErrTorProxy) {
+			if errors.Is(err, ErrTorProxy) || errors.Is(err, db.ErrSettingSecretSealed) {
 				writeErr(w, 400, err.Error())
 				return
 			}

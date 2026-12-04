@@ -27,6 +27,7 @@ func (s *Server) EncryptStoredSecrets(ctx context.Context) {
 	defer cancel()
 	res, err := s.m.pg.EncryptLegacyProfileKeys(ctx)
 	logProfileKeyMigration(res, err, s.jwtKeyCreated)
+	s.encryptMoreStoredSecrets(ctx)
 }
 
 // logUnreadableActiveProfile は、有効な LLM 設定のキーを復号できないことをログに残す。

@@ -34,6 +34,8 @@ var (
 	notifyErrKindUnregFmt    = locale.T("チャンネルの種類 %q は登録されていません")
 	notifyErrDeliveryID      = locale.T("送信 id が正しくありません")
 	notifyErrChannelNotFound = locale.T("通知チャンネルが見つかりません")
+	// 保存済みの設定を復号できない（RFC 0006）。テスト送信を断るときに返す。
+	notifyErrConfigUnreadable = locale.T("このチャンネルの保存済みの設定を復号できません。jwt.key が変わったか、失われた可能性があります。編集画面で設定を入力し直してください")
 )
 
 // チャンネル接続を点検するときに送るテストメッセージの本文。ユーザーが登録したチャンネルへ実際に送信するので
@@ -63,6 +65,8 @@ type notifyChannelDTO struct {
 	// SecretKeys 告知前端哪些字段是凭据，据此渲染密码框与「留空即不改」的提示。
 	// 由渠道自己声明（notify.Channel.SecretKeys），前端不硬编码渠道知识。
 	SecretKeys []string `json:"secret_keys"`
+	// 保存済みの設定を復号できない（RFC 0006）。Config は空で、画面が入力し直しを促す。
+	ConfigUnreadable bool `json:"config_unreadable,omitempty"`
 }
 
 // notifyDeliveryDTO 是投递历史的对外表述。
@@ -109,6 +113,8 @@ func toNotifyChannelDTO(ch *db.NotificationChannel) notifyChannelDTO {
 		CreatedAt:  ch.CreatedAt,
 		UpdatedAt:  ch.UpdatedAt,
 		SecretKeys: secrets,
+
+		ConfigUnreadable: ch.ConfigUnreadable,
 	}
 }
 
@@ -276,10 +282,26 @@ func (s *Server) notifyCreateChannel(w http.ResponseWriter, r *http.Request) {
 
 	id, err := pg.SaveNotificationChannel(r.Context(), ch)
 	if err != nil {
-		writeErr(w, 500, err.Error())
+		writeChannelSaveErr(w, err)
 		return
 	}
 	writeJSON(w, 200, map[string]any{"id": id})
+}
+
+// writeChannelSaveErr answers a failed SaveNotificationChannel. A config that
+// carries the envelope's key (RFC 0006) is an input error on create and update alike.
+func writeChannelSaveErr(w http.ResponseWriter, err error) {
+	if errors.Is(err, db.ErrChannelConfigSealed) {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	writeErr(w, 500, err.Error())
+}
+
+// keepsUnreadableChannelConfig reports an update that must leave the stored config
+// alone: this server cannot open it, and the request brings no config to replace it.
+func keepsUnreadableChannelConfig(current *db.NotificationChannel, kind string, incoming map[string]any) bool {
+	return current.ConfigUnreadable && kind == current.Kind && len(incoming) == 0
 }
 
 func (s *Server) notifyUpdateChannel(w http.ResponseWriter, r *http.Request) {
@@ -314,27 +336,33 @@ func (s *Server) notifyUpdateChannel(w http.ResponseWriter, r *http.Request) {
 	}
 	channel, _ := notify.Get(kind)
 
-	var stored map[string]any
-	if kind == current.Kind {
-		if len(current.Config) > 0 {
-			_ = json.Unmarshal(current.Config, &stored)
+	// 保存済みの設定を復号できず（RFC 0006）、新しい設定も送られていないときは、設定の列に
+	// 触れない。名前の変更や有効・無効の切り替えはでき、元の jwt.key を戻せば設定も読める。
+	keepStored := keepsUnreadableChannelConfig(current, kind, req.Config)
+	var rawCfg json.RawMessage
+	if !keepStored {
+		var stored map[string]any
+		if kind == current.Kind {
+			if len(current.Config) > 0 {
+				_ = json.Unmarshal(current.Config, &stored)
+			}
 		}
+		if stored == nil {
+			stored = map[string]any{}
+		}
+		// 用 PrepareConfigUpdate 而不是裸的 MergeConfig：目标地址变更时必须让操作者
+		// 对凭据字段重新表态，否则「只改地址、凭据沿用」会把库里的真凭据发到新地址。
+		merged, err := notify.PrepareConfigUpdate(kind, stored, req.Config)
+		if err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		if err := channel.Validate(merged); err != nil {
+			writeErr(w, 400, err.Error())
+			return
+		}
+		rawCfg, _ = json.Marshal(merged)
 	}
-	if stored == nil {
-		stored = map[string]any{}
-	}
-	// 用 PrepareConfigUpdate 而不是裸的 MergeConfig：目标地址变更时必须让操作者
-	// 对凭据字段重新表态，否则「只改地址、凭据沿用」会把库里的真凭据发到新地址。
-	merged, err := notify.PrepareConfigUpdate(kind, stored, req.Config)
-	if err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	if err := channel.Validate(merged); err != nil {
-		writeErr(w, 400, err.Error())
-		return
-	}
-	rawCfg, _ := json.Marshal(merged)
 
 	ch := &db.NotificationChannel{
 		ID:         id,
@@ -345,6 +373,8 @@ func (s *Server) notifyUpdateChannel(w http.ResponseWriter, r *http.Request) {
 		Config:     rawCfg,
 		Filter:     current.Filter,
 		RatePerMin: current.RatePerMin,
+
+		ConfigUnreadable: keepStored,
 	}
 	if req.Name != nil {
 		if ch.Name = strings.TrimSpace(*req.Name); ch.Name == "" {
@@ -388,7 +418,7 @@ func (s *Server) notifyUpdateChannel(w http.ResponseWriter, r *http.Request) {
 		prev := ch.Enabled
 		ch.Enabled = current.Enabled
 		if _, err := pg.SaveNotificationChannel(r.Context(), ch); err != nil {
-			writeErr(w, 500, err.Error())
+			writeChannelSaveErr(w, err)
 			return
 		}
 		if err := pg.SetNotificationChannelEnabled(r.Context(), id, *prev); err != nil {
@@ -399,7 +429,7 @@ func (s *Server) notifyUpdateChannel(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := pg.SaveNotificationChannel(r.Context(), ch); err != nil {
-		writeErr(w, 500, err.Error())
+		writeChannelSaveErr(w, err)
 		return
 	}
 	writeJSON(w, 200, map[string]any{"id": id})
@@ -445,6 +475,11 @@ func (s *Server) notifyTestChannel(w http.ResponseWriter, r *http.Request) {
 	channel, ok := notify.Get(ch.Kind)
 	if !ok {
 		writeErr(w, 400, fmt.Sprintf(notifyErrKindUnregFmt, ch.Kind))
+		return
+	}
+	if ch.ConfigUnreadable {
+		// 「必須の項目がありません」ではなく、本当の理由を返す。何も送らない。
+		writeErr(w, 400, notifyErrConfigUnreadable)
 		return
 	}
 	var cfg map[string]any

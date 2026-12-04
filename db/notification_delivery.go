@@ -240,6 +240,7 @@ WHERE id IN (`+ph+`)`,
 	if err != nil {
 		return nil, err
 	}
+	d.openDeliveryChannelConfigs(out)
 	return out, tx.Commit()
 }
 
@@ -413,6 +414,7 @@ JOIN notification_events e ON e.id = d.event_id`+where, args...).Scan(&total); e
 		}
 		out = append(out, dl)
 	}
+	d.openDeliveryChannelConfigs(out)
 	return out, total, rows.Err()
 }
 

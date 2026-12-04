@@ -23,6 +23,7 @@ import (
 	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/secretbox"
 	"github.com/Autumn-27/artex/torpolicy"
 	"github.com/Autumn-27/artex/traffic"
 	actool "github.com/Autumn-27/norma/tool"
@@ -258,7 +259,10 @@ type Manager struct {
 	webSearchBackend string
 	braveKey         string
 	tavilyKey        string
-	webSearchProxy   string
+	// 保存済みの検索の API キーを復号できない（RFC 0006）。キーは空として扱い、画面が入力し直しを促す。
+	braveKeyUnreadable  bool
+	tavilyKeyUnreadable bool
+	webSearchProxy      string
 	// globalProxy is the egress proxy all target traffic routes through
 	// (http/https/socks5, optional user:pass). Empty = direct. When traffic
 	// capture is on it becomes the MITM's upstream; when capture is off it is
@@ -487,12 +491,9 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	} else {
 		m.webSearchBackend = defaultWebSearchBackend
 	}
-	if v, ok, _ := pg.GetSetting(settingBraveKey); ok {
-		m.braveKey = v
-	}
-	if v, ok, _ := pg.GetSetting(settingTavilyKey); ok {
-		m.tavilyKey = v
-	}
+	// 検索の API キーは暗号化して保存している（RFC 0006）。鍵はサーバー（server.New）が入れるので、
+	// ここで読めるのは以前の版の平文だけ。暗号化された値は、鍵が入ったあとで読み直す。
+	m.loadSearchKeys()
 	if v, ok, _ := pg.GetSetting(settingWebSearchProxy); ok {
 		if torpolicy.ProxyIsTor(v) {
 			// 以前の版で保存された Tor プロキシは使わない（DB の値は消さず、無視して直結）。
@@ -677,6 +678,32 @@ func (m *Manager) deepSeekSearchCreds() (baseURL, apiKey, model string) {
 	return p.BaseURL, p.APIKey, p.Model
 }
 
+// loadSearchKeys reads the stored web-search API keys into memory. A sealed value
+// that does not open — no box yet, or another master key — leaves the key empty and
+// marks it unreadable, so the stored ciphertext is never used as a key. server.New
+// calls it again once the box is set.
+func (m *Manager) loadSearchKeys() {
+	brave, braveUnreadable, braveErr := m.pg.GetSecretSetting(settingBraveKey)
+	tavily, tavilyUnreadable, tavilyErr := m.pg.GetSecretSetting(settingTavilyKey)
+	for _, err := range []error{braveErr, tavilyErr} {
+		if err != nil {
+			log.Printf(locale.T("[secrets] 検索の API キーの設定を読めませんでした: %v"), err)
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.braveKey, m.braveKeyUnreadable = brave, braveUnreadable
+	m.tavilyKey, m.tavilyKeyUnreadable = tavily, tavilyUnreadable
+}
+
+// WebSearchKeysUnreadable reports the stored search keys that do not open (RFC 0006).
+// Such a key reads as empty; the settings page asks for it again.
+func (m *Manager) WebSearchKeysUnreadable() (brave, tavily bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.braveKeyUnreadable, m.tavilyKeyUnreadable
+}
+
 // SetWebSearch persists and applies the web-search settings. braveKey, tavilyKey, and
 // proxy are each left untouched when nil (so toggling the switch doesn't wipe a saved
 // key/proxy; pass a pointer to "" to clear). Callers must rebuild agents (applyLLM)
@@ -690,6 +717,11 @@ func (m *Manager) SetWebSearch(on bool, backend string, braveKey, tavilyKey, pro
 	if proxy != nil && torpolicy.ProxyIsTor(*proxy) {
 		return ErrTorProxy
 	}
+	for _, key := range []*string{braveKey, tavilyKey} {
+		if key != nil && secretbox.IsSealed(*key) {
+			return pgdb.ErrSettingSecretSealed
+		}
+	}
 	if err := m.pg.SetBool(settingWebSearchOn, on); err != nil {
 		return err
 	}
@@ -701,19 +733,19 @@ func (m *Manager) SetWebSearch(on bool, backend string, braveKey, tavilyKey, pro
 	m.webSearchBackend = backend
 	m.mu.Unlock()
 	if braveKey != nil {
-		if err := m.pg.SetSetting(settingBraveKey, *braveKey); err != nil {
+		if err := m.pg.SetSecretSetting(settingBraveKey, *braveKey); err != nil {
 			return err
 		}
 		m.mu.Lock()
-		m.braveKey = *braveKey
+		m.braveKey, m.braveKeyUnreadable = *braveKey, false
 		m.mu.Unlock()
 	}
 	if tavilyKey != nil {
-		if err := m.pg.SetSetting(settingTavilyKey, *tavilyKey); err != nil {
+		if err := m.pg.SetSecretSetting(settingTavilyKey, *tavilyKey); err != nil {
 			return err
 		}
 		m.mu.Lock()
-		m.tavilyKey = *tavilyKey
+		m.tavilyKey, m.tavilyKeyUnreadable = *tavilyKey, false
 		m.mu.Unlock()
 	}
 	if proxy != nil {

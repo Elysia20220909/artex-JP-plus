@@ -8,6 +8,15 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Stored web-search API keys and notification channel settings are now encrypted (RFC 0006, stage 2)
+
+- **The Brave and Tavily web-search API keys and the notification channel settings (webhook URLs, signing secrets, bot tokens, SMTP passwords) are now encrypted in the database.** Like the LLM API keys above, they use keys derived per purpose from `jwt.key`. A notification channel's settings are encrypted as a whole, not field by field, because for most channels the destination itself is the credential.
+- Plaintext stored by earlier versions is encrypted at startup, one row at a time. An interrupted run loses nothing and continues at the next start. What the UI and the API return is unchanged (only whether a search key is set; masked notification settings).
+- **If `jwt.key` is lost or replaced,** the search key fields in the settings page say the stored API key cannot be decrypted and must be entered again, and the notification channel list shows "設定を再入力" (re-enter the settings). Meanwhile the search key counts as not set, deliveries to that channel fail with that reason, and the test send is refused. The channel can still be renamed or disabled; its stored settings are kept, so putting the original `jwt.key` back makes them readable again. Resend the failed deliveries from the delivery history.
+- A search API key that starts with `enc:v1:` and notification settings that carry a `_sealed` field are refused with 400.
+- **There is no in-place downgrade.** To go back, restore the database backup taken before the upgrade, or enter the search API keys and the notification channel settings again after going back.
+- MCP server environment variables and headers, custom tool headers, and passwords in proxy URLs are still plaintext. Their design, together with how the API returns them, is in RFC 0006, "3〜5 の設計（第 3 段階）".
+
 ### Stored LLM API keys are now encrypted (RFC 0006)
 
 - **LLM API keys stored in the database are now encrypted.** They were plaintext before. If only the database leaks (a backup, read-only access), the keys cannot be read unless `jwt.key` leaks with it. The design is in [RFC 0006](docs/rfcs/0006-secrets-at-rest.md) (Japanese).

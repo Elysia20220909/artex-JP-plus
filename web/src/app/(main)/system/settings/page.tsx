@@ -32,6 +32,9 @@ export default function SystemSettingsPage() {
   const [braveKeySet, setBraveKeySet] = React.useState(false);
   const [braveKeyInput, setBraveKeyInput] = React.useState("");
   const [tavilyKeySet, setTavilyKeySet] = React.useState(false);
+  // 保存済みのキーを復号できない（RFC 0006）。キーの入力し直しを促す。
+  const [braveKeyUnreadable, setBraveKeyUnreadable] = React.useState(false);
+  const [tavilyKeyUnreadable, setTavilyKeyUnreadable] = React.useState(false);
   const [tavilyKeyInput, setTavilyKeyInput] = React.useState("");
   const [savingTavilyKey, setSavingTavilyKey] = React.useState(false);
   const [proxyInput, setProxyInput] = React.useState("");
@@ -61,6 +64,8 @@ export default function SystemSettingsPage() {
     setBackend(s.web_search_backend || "ddgs");
     setBraveKeySet(!!s.brave_key_set);
     setTavilyKeySet(!!s.tavily_key_set);
+    setBraveKeyUnreadable(!!s.brave_key_unreadable);
+    setTavilyKeyUnreadable(!!s.tavily_key_unreadable);
     setProxyInput(s.web_search_proxy ?? "");
     setGlobalProxyInput(s.global_proxy ?? "");
     setPyInterp(s.python_interpreter ?? "");
@@ -476,6 +481,9 @@ export default function SystemSettingsPage() {
                 <Label htmlFor="brave-key" className="text-sm font-normal text-muted-foreground">
                   {t("webSearch.braveKeyLabel")}
                   {braveKeySet && <span className="ml-2 text-xs text-emerald-500">{t("configured")}</span>}
+                  {braveKeyUnreadable && (
+                    <span className="text-destructive ml-2 text-xs">{t("webSearch.keyUnreadable")}</span>
+                  )}
                 </Label>
                 <div className="flex items-center gap-2">
                   <Input
@@ -507,6 +515,9 @@ export default function SystemSettingsPage() {
                 <Label htmlFor="tavily-key" className="text-sm font-normal text-muted-foreground">
                   {t("webSearch.tavilyKeyLabel")}
                   {tavilyKeySet && <span className="ml-2 text-xs text-emerald-500">{t("configured")}</span>}
+                  {tavilyKeyUnreadable && (
+                    <span className="text-destructive ml-2 text-xs">{t("webSearch.keyUnreadable")}</span>
+                  )}
                 </Label>
                 <div className="flex items-center gap-2">
                   <Input

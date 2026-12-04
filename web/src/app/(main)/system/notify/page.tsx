@@ -381,6 +381,15 @@ export default function NotifyPage() {
                     <Badge variant="outline">{kindLabel(ch.kind)}</Badge>
                     <Badge variant="outline">{ch.mode === "digest" ? t("mode.digest") : t("mode.realtime")}</Badge>
                     {!ch.enabled && <Badge variant="outline">{t("disabled")}</Badge>}
+                    {ch.config_unreadable && (
+                      <Badge
+                        variant="outline"
+                        className="border-destructive/50 text-destructive"
+                        title={t("configUnreadable.hint")}
+                      >
+                        {t("configUnreadable.label")}
+                      </Badge>
+                    )}
                   </div>
                   <FilterSummary filter={ch.filter} />
                 </CardContent>

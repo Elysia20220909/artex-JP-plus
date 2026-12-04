@@ -96,6 +96,10 @@ type DB struct {
 	*sql.DB
 	// profileKeys seals llm_profiles.api_key (RFC 0006). nil until SetProfileKeyBox.
 	profileKeys *secretbox.Box
+	// settingSecrets seals the secrets kept in settings; channelConfigs seals
+	// notification_channels.config (RFC 0006). nil until their Set…Box is called.
+	settingSecrets *secretbox.Box
+	channelConfigs *secretbox.Box
 }
 
 // ensureDatabase connects to the postgres system database and creates the target

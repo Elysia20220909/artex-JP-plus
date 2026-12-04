@@ -57,7 +57,10 @@ type NotificationChannel struct {
 	Kind   string          `json:"kind"`
 	Mode   string          `json:"mode"`
 	Config json.RawMessage `json:"config"`
-	Filter json.RawMessage `json:"filter"`
+	// ConfigUnreadable は、保存済みの設定を復号できないことを表す（RFC 0006）。Config は空の
+	// オブジェクトになり、入力し直すまで、このチャネルでは送らない。
+	ConfigUnreadable bool            `json:"config_unreadable,omitempty"`
+	Filter           json.RawMessage `json:"filter"`
 	// Enabled 用指针是为了区分「没传这个字段」与「显式传 false」——
 	// 前端开关控件只提交被改动的字段。
 	Enabled    *bool     `json:"enabled,omitempty"`
@@ -105,6 +108,7 @@ ORDER BY enabled DESC, id`)
 		if err != nil {
 			return nil, err
 		}
+		d.openChannelConfig(c)
 		out = append(out, c)
 	}
 	return out, rows.Err()
@@ -117,6 +121,7 @@ func (d *DB) NotificationChannelByID(ctx context.Context, id int64) (*Notificati
 	if err == sql.ErrNoRows {
 		return nil, ErrNotificationChannelNotFound
 	}
+	d.openChannelConfig(c)
 	return c, err
 }
 
@@ -148,18 +153,34 @@ func (d *DB) SaveNotificationChannel(ctx context.Context, c *NotificationChannel
 		c.Filter = json.RawMessage(`{}`)
 	}
 	enabled := c.IsEnabled()
+	// 設定は、行に結び付けて暗号化して保存する（RFC 0006）。封筒の鍵名を持つ設定は断る。
+	if _, isEnvelope := sealedChannelConfig(c.Config); isEnvelope {
+		return 0, ErrChannelConfigSealed
+	}
 
 	if c.ID == 0 {
+		if d.channelConfigs != nil {
+			// 行の ID が決まってから暗号化するので、挿入と設定の書き込みを 1 つのトランザクションにする。
+			return d.insertSealedNotificationChannel(ctx, c, enabled)
+		}
 		var id int64
 		err := d.QueryRowContext(ctx, `INSERT INTO notification_channels(name,kind,enabled,config,mode,filter,rate_per_min)
 VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
 			c.Name, c.Kind, enabled, string(c.Config), c.Mode, string(c.Filter), c.RatePerMin).Scan(&id)
 		return id, err
 	}
+	if keepsStoredChannelConfig(c) {
+		// 開けない設定（RFC 0006）は、設定なしの更新では書き換えない。
+		return d.updateNotificationChannelKeepingConfig(ctx, c, enabled)
+	}
+	stored, err := d.sealChannelConfig(c.ID, c.Config)
+	if err != nil {
+		return 0, err
+	}
 	res, err := d.ExecContext(ctx, `UPDATE notification_channels
 SET name=$2, kind=$3, enabled=$4, config=$5, mode=$6, filter=$7, rate_per_min=$8
 WHERE id=$1`,
-		c.ID, c.Name, c.Kind, enabled, string(c.Config), c.Mode, string(c.Filter), c.RatePerMin)
+		c.ID, c.Name, c.Kind, enabled, stored, c.Mode, string(c.Filter), c.RatePerMin)
 	if err != nil {
 		return 0, err
 	}
@@ -363,7 +384,9 @@ WHERE NOT fanned_out ORDER BY id FOR UPDATE SKIP LOCKED LIMIT $1`, limit)
 // listEnabledNotificationChannelsTx 在事务里取启用中的渠道。数量很少，
 // 不做分页也不加缓存——缓存会引入「改了配置何时生效」这个额外的时序问题。
 func listEnabledNotificationChannelsTx(ctx context.Context, tx *sql.Tx) ([]*NotificationChannel, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id, name, kind, config, mode, filter, rate_per_min
+	// 設定（config）は読まない。振り分けに要るのは絞り込み条件だけで、暗号化した設定
+	// （RFC 0006）を、開かないまま持ち回らないため。
+	rows, err := tx.QueryContext(ctx, `SELECT id, name, kind, mode, filter, rate_per_min
 FROM notification_channels WHERE enabled ORDER BY id`)
 	if err != nil {
 		return nil, err
@@ -372,7 +395,7 @@ FROM notification_channels WHERE enabled ORDER BY id`)
 	out := []*NotificationChannel{}
 	for rows.Next() {
 		var c NotificationChannel
-		if err := rows.Scan(&c.ID, &c.Name, &c.Kind, &c.Config, &c.Mode, &c.Filter, &c.RatePerMin); err != nil {
+		if err := rows.Scan(&c.ID, &c.Name, &c.Kind, &c.Mode, &c.Filter, &c.RatePerMin); err != nil {
 			return nil, err
 		}
 		out = append(out, &c)

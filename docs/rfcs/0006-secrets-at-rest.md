@@ -1,8 +1,9 @@
 # RFC 0006：保存している秘密を暗号化する
 
-- 状態：提案（2026-12-03）。第 1 段階（鍵の分離、LLM の API キー、ログ接続の認証情報の鍵の移行、鍵の置き場所）を実装しました
+- 状態：提案（2026-12-03）。第 1 段階（鍵の分離、LLM の API キー、ログ接続の認証情報の鍵の移行、鍵の置き場所）を実装しました。第 2 段階（検索の API キー、通知チャネルの設定）を Draft で実装しています（2026-12-04）
 - 作成：2026-12-03
 - 追跡：[#184](https://github.com/Elysia20220909/artex-JP-plus/pull/184)（第 1 段階の実装）
+- 追跡（第 2 段階）：[#193](https://github.com/Elysia20220909/artex-JP-plus/pull/193)（検索の API キー、通知チャネルの設定）、[#192](https://github.com/Elysia20220909/artex-JP-plus/issues/192)（3〜5）
 - 対象：データベースに保存する秘密（LLM の API キー、ログ接続の認証情報）と、それを暗号化する鍵
 - 関連：[RFC 0004](0004-command-runner.md)（サーバーの秘密を、コマンドを実行する場所へ渡さない）
 
@@ -35,10 +36,10 @@
 |---|---|---|---|---|---|
 | LLM の API キー | `llm_profiles.api_key`（TEXT） | `db/config.go` の `SaveProfile` | `db/config.go` の `ActiveProfile`・`ProfileByID`・`PoolProfiles` | **平文** | 返さない。末尾 4 文字（`api_key_hint`）だけ |
 | ログ接続（Splunk）の認証情報 | `security_sources.secret_cipher`（BYTEA） | `server/security_sources.go` の `encryptSourceCredentials` | 同じファイルの `securitySourceCredentials` | AES-256-GCM（鍵は `jwt.key` の SHA-256） | 返さない。`credential_set` の真偽だけ |
-| Brave・Tavily の検索の API キー | `settings` の `brave_search_api_key`・`tavily_search_api_key` | `server/manager.go` の `SetWebSearch` | `server/manager.go` の `NewManager`（起動時） | **平文** | 返さない。`brave_key_set`・`tavily_key_set` の真偽だけ |
+| Brave・Tavily の検索の API キー | `settings` の `brave_search_api_key`・`tavily_search_api_key` | `server/manager.go` の `SetWebSearch` | `server/manager.go` の `NewManager`（起動時） | **平文**（第 2 段階で暗号化） | 返さない。`brave_key_set`・`tavily_key_set` の真偽だけ。第 2 段階で、復号できないときの `brave_key_unreadable`・`tavily_key_unreadable` を足す |
 | 検索用プロキシ・全体のプロキシの URL（パスワードを含み得る） | `settings` の `web_search_proxy`・`global_proxy` | `server/manager.go` の `SetWebSearch`・全体のプロキシの保存 | `server/manager.go` の `NewManager` | **平文** | **全文を返す**（`server/server.go` の `settingsPayload`） |
 | LLM のプロキシの URL（パスワードを含み得る） | `llm_profiles.proxy` | `SaveProfile` | プロファイルを読む 4 つの関数 | **平文** | **全文を返す** |
-| 通知チャネルの設定（Webhook の URL、署名の秘密、ボットのトークン、SMTP のパスワード） | `notification_channels.config`（JSONB） | `db/notification.go` の `SaveNotificationChannel` | `db/notification.go` の読み出しと `FanOutPendingEvents` | **平文** | 秘密の項目は伏せ字（`notify/mask.go` の `MaskConfig`。末尾 6 文字まで） |
+| 通知チャネルの設定（Webhook の URL、署名の秘密、ボットのトークン、SMTP のパスワード） | `notification_channels.config`（JSONB） | `db/notification.go` の `SaveNotificationChannel` | `db/notification.go` の読み出しと `FanOutPendingEvents` | **平文**（第 2 段階で暗号化） | 秘密の項目は伏せ字（`notify/mask.go` の `MaskConfig`。末尾 6 文字まで）。第 2 段階で、復号できないときの `config_unreadable` を足す |
 | MCP サーバーの環境変数・HTTP ヘッダー（`X-API-Key` など）、URL、引数 | `mcp_servers.env`（JSONB）・`url`・`args` | `db/config.go` の `SaveMCP` | `db/config.go` の `ListMCP` | **平文** | **全文を返す**（`server/server_mgmt.go` の `pgListMCP`） |
 | HTTP 型のカスタムツールのヘッダー、プロキシ。スクリプト型の本文 | `tools.exec`（JSONB） | `db/tools.go` の `CreateCustomTool`・`UpdateCustomTool` | `db/tools.go` の `ListTools`・`GetTool` | **平文** | **全文を返す** |
 | ログインのパスワード | `settings` の `auth.password_hash` | `server/auth.go` | `server/auth.go` | bcrypt のハッシュ（別の PR で Argon2id へ） | 返さない |
@@ -155,6 +156,41 @@ jwt.key（マスターキー、32 バイト以上）
 - 引き継がずに作り直すと、新しい鍵が作られます。保存した API キーは「Key を再入力」になり、起動のログに上の警告が出ます。作り直す前のコンテナが残っていなければ、鍵は戻せません。API キーを入力し直します。
 - 画面のワンクリック更新は、コンテナを作り直さないので、鍵はそのままです。ただし、その鍵はコンテナの中にしかありません。次に作り直す前に、上の手順で引き継ぎます。
 
+### 第 2 段階：検索の API キーと通知チャネルの設定
+
+第 1 段階と同じ流儀です。用途ごとに鍵を導き、値を鍵名や行に結び付け、起動時に 1 行ずつ移行し、復号できない値は空として扱って印とログで知らせます。
+
+```
+jwt.key
+ ├─ HKDF-SHA256(info = "artex/secretbox/v1/setting-secret")              → settings に置く秘密の鍵
+ └─ HKDF-SHA256(info = "artex/secretbox/v1/notification-channel-config") → 通知チャネルの設定の鍵
+```
+
+**検索の API キー（`settings` の `brave_search_api_key`・`tavily_search_api_key`）**
+
+- **書く。** `SetWebSearch` が `db.SetSecretSetting` で書きます。結び付ける文脈は `settings.value/<鍵名>` です。Brave のキーを Tavily の鍵名へ写しても開けません。空の値は空のまま（未設定）にします。
+- **読む。** `db.GetSecretSetting` が、`enc:v1:` で始まれば復号し、始まらなければ以前の平文としてそのまま返します。暗号化するのは `server/stored_secrets.go` の `secretSettingKeys` に挙げた鍵名だけです。ふつうの `GetSetting`・`SetSetting` は、暗号化も復号もしません。
+- **読む順。** `NewManager` は鍵を読む前に動くので、そこで読めるのは平文だけです。`server.New` が鍵を入れたあと（`unlockStoredSecrets`）に読み直します。エージェントを作る（`applyLLM`）のは、そのあとです。
+- **復号できないとき。** キーを空にし、設定の応答に `brave_key_unreadable`・`tavily_key_unreadable` を出します。空のキーは、これまでどおり「未設定」です。そのバックエンドの検索はオンになりません。キーを入力し直すと、印は消えます。
+- `enc:v1:` で始まるキーは、400 で断ります（`ErrSettingSecretSealed`）。
+
+**通知チャネルの設定（`notification_channels.config`）**
+
+- **列まるごと暗号化します。** 秘密の項目だけにしないのは、多くのチャネルで宛先（パスにトークンを含む Webhook の URL）がそのまま認証情報であり、`db` はチャネルの種類ごとの項目を知らないためです（決定事項 10）。
+- **列は JSONB のままです。** 暗号化した設定は、`{"_sealed": "enc:v1:..."}` という鍵 1 つの封筒にして置きます。結び付ける文脈は `notification_channels.config/<行の ID>` です。新規のときは、設定なしで行を入れ、返った ID で暗号化し、同じトランザクションの中で設定を書きます。
+- **読む。** 一覧、ID での読み出し、配信の取り出し（`claimDeliveries`）、配信の履歴は、どれも設定そのものを返します。振り分け（`FanOutPendingEvents`）は、設定を読まないようにしました。絞り込み条件だけで足ります。
+- **復号できないとき。** 設定を `{}` にし、`ConfigUnreadable` を立てます。API は `config_unreadable: true` を返します。
+  - そのチャネルの配信は、「設定を復号できません」という理由で失敗にします。再試行はしません。空の設定で送ると、「必須の項目がありません」という、原因と違う記録が残るためです。
+  - テスト送信は、400 で理由を返し、何も送りません。
+  - 設定を送らない更新（名前、有効・無効、モード、絞り込み）は、設定の列に触れません。元の `jwt.key` を戻せば、設定は読めます。
+  - 設定を送る更新は、新しい設定で置き換えます。保存値は `{}` として扱うので、宛先を変えても、古い秘密が新しい宛先へ送られることはありません。
+- `_sealed` を持つ設定は、作成でも更新でも 400 で断ります（`ErrChannelConfigSealed`）。
+- 画面・API への返し方は、これまでと同じ伏せ字（`MaskConfig`）です。暗号文は、応答にもログにも出しません。
+
+**起動時の移行。** `EncryptStoredSecrets` が、LLM の API キーのあとに、`EncryptLegacySecretSettings` と `EncryptLegacyChannelConfigs` を呼びます。やり方は第 1 段階と同じです。1 行ずつ暗号化し、開けることを確かめてから、読んだ値と一致するときだけ書き換えます（`WHERE value=<読んだ平文>`、`WHERE config=<読んだ設定>::jsonb`）。開けない行には触れず、鍵名・チャネル名と件数だけをログに出します。30 秒の上限は、3 つの移行で共有します。
+
+**鍵を入れていない `db`。** 第 1 段階と同じく、暗号化された値は読めず（「入力し直す」状態）、書くときは平文です（次の節）。
+
 ### 暗号化の鍵を入れていない `db` の扱い
 
 `db` パッケージは、鍵（`SetProfileKeyBox`）を入れなくても動きます。そのときは、暗号化された値を読めず（「入力し直す」状態）、書くときは以前の版と同じ平文になります。サーバー（`server.New`）は、設定を読む前に必ず鍵を入れます。
@@ -174,6 +210,10 @@ jwt.key（マスターキー、32 バイト以上）
 | `ARTEX_KEY_DIR` が相対パス、`data` の中、または作れない | サーバーは起動しません。データベースは開きません | 環境変数を直します |
 | キーを入れ直さずに、復号できない設定の宛先（プロバイダー、Base URL）を変えようとした | 400 で断ります。暗号文は行に残っているので、鍵が戻ったときに、保存済みのキーが新しい宛先へ送られるのを防ぎます | API キーを一緒に入力し直します |
 | `enc:v1:` で始まる API キーを保存しようとした | 400 で断ります | プロバイダーが発行したキーを入力します |
+| `jwt.key` を失った、または替えた（検索の API キー） | 設定画面の Brave・Tavily のキーの欄に「保存済みの API Key を復号できません。入力し直してください」と出ます。キーは未設定として扱われ、そのバックエンドの検索はオンになりません。起動のログに、鍵名が出ます | 元の `jwt.key` を戻すか、キーを入力し直します |
+| `jwt.key` を失った、または替えた（通知チャネル） | 一覧に「設定を再入力」と出ます。そのチャネルの配信は、理由を付けて失敗になります。テスト送信は断ります。名前の変更や無効化はできます。起動のログに、チャネル名が出ます | 元の `jwt.key` を戻すか、チャネルを開いて設定を入力し直します。失敗になった配信は、どちらの場合も、配信の履歴から再送します |
+| 移行の途中で止まった（検索の API キー、通知チャネル） | 第 1 段階と同じです。平文の行は読めるままで、次の起動で続きから動きます | 不要です |
+| `enc:v1:` で始まる検索の API キー、`_sealed` を持つ通知の設定を保存しようとした | 400 で断ります | 正しい値を入力します |
 
 **バックアップ。** データベースのバックアップを戻すには、同じ `jwt.key` が要ります。`jwt.key` は、データベースと対にして保管します。ただし、**同じ場所に、保護なしで一緒に置かないでください。** 一緒に漏れると、暗号化の意味がなくなります。
 
@@ -189,6 +229,9 @@ jwt.key（マスターキー、32 バイト以上）
   2. 以前の版に戻したあと、LLM の設定の画面で API キーを入力し直す（以前の版が平文で上書きします）。ログ接続も同じです。
 - アップグレードの前に、データベースのバックアップを取ってください。
 - 自己更新が起動の失敗で自動的に戻る場合（`selfupdate`）も、移行が済んだ行は暗号化されたままです。上の 2 に当たります。
+- **第 2 段階のあとで以前の版に戻すと**（コードを読んだ結果。推測）：
+  - 検索の API キー：以前の版は、`enc:v1:...` をキーとして検索のサービスへ送ります。呼び出しは認証で失敗します。設定画面でキーを入力し直すと、以前の版が平文で上書きします。
+  - 通知チャネル：以前の版は、`{"_sealed": ...}` を設定として読みます。必須の項目がないので、配信は失敗します。チャネルを開いて設定を入力し直すと、以前の版が平文で上書きします。
 
 ## テスト
 
@@ -240,8 +283,25 @@ jwt.key（マスターキー、32 バイト以上）
 | `ARTEX_KEY_DIR` へ、今の鍵を引き継ぐ。元のファイルは残す。すでにある鍵は上書きしない。鍵がなければ作らない | `cmd/artex`：`TestKeyDirFromEnvAdoptsTheExistingKey`、`TestKeyDirFromEnvKeepsTheKeyAlreadyThere`、`TestKeyDirFromEnvWithoutAnyKeyJustCreatesTheFolder` |
 | `ARTEX_KEY_DIR` に、`data` の中と相対パスは指定できない | `cmd/artex`：`TestKeyDirRefusesAFolderInsideTheDataDir`、`TestKeyDirRefusesARelativePath` |
 | サーバーが保存したキーは、行に平文で残らない。鍵が替わると一覧に `key_unreadable` が出て、設定は使われない。応答にもログにも、平文も暗号文も出ない | `server`：`TestServerSealsProfileKeysAndAsksAgainAfterKeyChange`（PostgreSQL） |
+| （第 2 段階）検索の API キーは暗号化して保存し、読み戻せる。空は空のまま | `db`：`TestSettingSecretIsSealedAndReadsBack` |
+| 検索の API キーは鍵名に結び付く。別の用途の鍵では開けない | `db`：`TestSettingSecretBoundToItsKey`、`TestSettingSecretNotOpenedByOtherPurposes` |
+| マスターキーが違う・ないとき、空と「入力し直す」になる。以前の平文は読める | `db`：`TestSettingSecretUnreadableWithOtherOrMissingMasterKey`、`TestSettingSecretLegacyPlaintextStillReads` |
+| `enc:v1:` で始まるキーは保存しない。鍵がなければ移行しない | `db`：`TestSetSecretSettingRejectsSealedLookingValue`、`TestEncryptLegacySecretSettingsNeedsABox` |
+| 行に平文のキーが残らない。移行は 1 回だけで、途中で止まっても失わず、移行中に保存された値を上書きしない | `db`：`TestSecretSettingStoresOnlyCiphertext`、`TestEncryptLegacySecretSettingsMigratesOnceAndSurvivesInterruption`（PostgreSQL） |
+| 通知チャネルの設定は暗号化して保存し、読み戻せる。行に結び付く | `db`：`TestChannelConfigIsSealedAndReadsBack`、`TestChannelConfigBoundToItsRow` |
+| マスターキーが違う・ない、封筒が壊れているとき、空の設定と印になる。以前の平文は読める | `db`：`TestChannelConfigUnreadableWithOtherOrMissingMasterKey`、`TestChannelConfigDamagedEnvelopeIsUnreadable`、`TestChannelConfigLegacyPlaintextStillReads` |
+| `_sealed` を持つ設定は保存しない。鍵がなければ移行しない | `db`：`TestSaveNotificationChannelRejectsSealedLookingConfig`、`TestEncryptLegacyChannelConfigsNeedsABox` |
+| 行のどの列にも平文の設定がない。読み出しはどれも設定を返す。別の行に写した封筒は開けない。開けない設定は、設定なしの更新で書き換えない | `db`：`TestSaveNotificationChannelStoresOnlyCiphertext`、`TestChannelConfigCopiedToAnotherRowDoesNotOpen`、`TestSaveUnreadableChannelKeepsStoredConfig`（PostgreSQL） |
+| 開けないチャネルの保存は、設定を持たないときだけ保存値を残し、設定を入力し直せば置き換える | `db`：`TestKeepsStoredChannelConfigOnlyWithoutANewConfig` |
+| 通知チャネルの移行は 1 回だけで、途中で止まっても失わず、移行中に保存された設定を上書きしない | `db`：`TestEncryptLegacyChannelConfigsMigratesOnceAndSurvivesInterruption`（PostgreSQL） |
+| API の応答に `config_unreadable` が出る。設定を送らない更新は保存値を残す。`_sealed` は作成でも更新でも 400 | `server`：`TestNotifyChannelDTOReportsUnreadableConfig`、`TestUnreadableChannelUpdateKeepsStoredConfig`、`TestChannelSaveErrorStatus` |
+| 起動のログは、鍵名・チャネル名と件数だけを出す | `server`：`TestStoredSecretsMigrationLogNamesNotValues` |
+| サーバーが保存した検索の API キーは平文で残らない。再起動で読み戻せる。鍵が替わると未設定と印になり、エージェントへ渡らず、移行も書き換えない | `server`：`TestServerSealsSearchKeysAndAsksAgainAfterKeyChange`（PostgreSQL） |
+| サーバーが保存した通知チャネルの設定は平文で残らない。鍵が替わると印が出て、テスト送信は断り、無効化は保存値を残し、配信は理由を付けて失敗にする。応答にもログにも、平文も暗号文も出ない | `server`：`TestServerSealsChannelConfigAndAsksAgainAfterKeyChange`（PostgreSQL） |
 
 「（PostgreSQL）」のテストは、データベースがないと飛ばされます。CI の `go` ジョブで動きます。
+
+第 2 段階のテストは、実装の前に書き、ビルドの失敗を確かめました（`5286ff6`、`9279dfd`、`36798da`、`cd90245`）。`cd90245` の規則は、CI の `TestChannelConfigCopiedToAnotherRowDoesNotOpen` の失敗（`c94046a`）で見つけたものです。PostgreSQL が要るテストは、手元にデータベースがないので、CI でだけ動きます。
 
 既知の答え（`TestSealedFormatKnownAnswer`）の期待値は、Go の実装とは別に、Python（標準ライブラリの HMAC で HKDF、`cryptography` の AES-GCM）で計算して一致を確かめました（実測）。
 
@@ -249,13 +309,32 @@ jwt.key（マスターキー、32 バイト以上）
 
 暗号化していない秘密と、進める順の案です。
 
-1. **Brave・Tavily の検索の API キー（`settings`）。** LLM のキーと同じ性質の秘密です。読むのが `NewManager`（鍵を読む前）なので、鍵を読む順を入れ替える必要があります。
-2. **通知チャネルの設定（`notification_channels.config`）。** Webhook の URL、署名の秘密、ボットのトークン、SMTP のパスワードです。JSONB の中の秘密の項目だけを暗号化するか、列ごと暗号化するかを決めます。
+1. **（第 2 段階で実装）Brave・Tavily の検索の API キー（`settings`）。** 「第 2 段階：検索の API キーと通知チャネルの設定」のとおりです。
+2. **（第 2 段階で実装）通知チャネルの設定（`notification_channels.config`）。** 列ごと暗号化しました（決定事項 10）。
 3. **MCP サーバーの環境変数・ヘッダー（`mcp_servers.env`）。** 暗号化に加えて、API が全文を返している点も直します。
 4. **カスタムツールのヘッダー（`tools.exec`）。** 3 と同じです。
 5. **プロキシの URL に含まれるパスワード（`settings`、`llm_profiles.proxy`）。** 画面に全文を出しているので、表示の伏せ字とあわせて決めます。
 6. **ログインのトークンの署名鍵の分離。** 全員のログインが 1 回切れます。パスワードのハッシュを変える作業（別の PR）と時期を合わせるのがよいです。
 7. **鍵の交換（ローテーション）。** 古い鍵で開き、新しい鍵で書き直す手順と、鍵の版の持ち方が要ります。
+
+### 3〜5 の設計（第 3 段階）
+
+3〜5 は、画面と API が値の全文を返しています。暗号化しても、API が平文を返せば、ログインした人の画面や通信からは読めるままです。そのため、暗号化と一緒に、API の返し方を変えます。返し方の規則は、通知チャネル（`notify.MaskConfig`・`notify.PrepareConfigUpdate`）ですでに使っているものに揃えます。
+
+- **伏せ字で返す。** 秘密の値は、`notify.MaskedValue` と同じ形の伏せ字にして返します。
+- **空欄・伏せ字のままなら、保存値を保つ。** 送られてきた値が空、または伏せ字のままなら、その項目は保存値を使います。
+- **宛先が変わったら、保存値を使わない。** 宛先（下の各項目）が変わった更新では、秘密を入れ直さない限り 400 で断ります。保存値を新しい宛先へ送らないためです。
+- **復号できないときは、空と印。** 第 1・第 2 段階と同じです。設定を送らない更新は、保存値に触れません。
+
+| 秘密 | 暗号化する範囲と文脈 | 伏せ字にする項目 | 宛先（変わったら保存値を使わない） | 復号できないとき |
+|---|---|---|---|---|
+| 3. MCP サーバーの環境変数・ヘッダー | `mcp_servers.env` を列ごと封筒にする（用途 `mcp-server-env`、文脈 `mcp_servers.env/<行の ID>`） | `env` のすべての値（鍵の名前は見せる） | `transport`、`command`、`url` | `env` を空にし `env_unreadable` を返す。その MCP サーバーにはつながず、ログに名前を出す |
+| 4. カスタムツールのヘッダー・プロキシ | `tools.exec` の `headers` と `proxy` だけを `exec` の中の封筒にする（用途 `custom-tool-secret`、文脈 `tools.exec/<行の ID>`）。URL・メソッド・本文の型は、画面で編集するので平文のまま | `headers` のすべての値、`proxy` のパスワード | `url` のスキームとホスト | ヘッダーを空にし `headers_unreadable` を返す。そのツールは呼ばず、理由を返す |
+| 5. プロキシの URL のパスワード | `settings` の `web_search_proxy`・`global_proxy` は `SetSecretSetting`（第 2 段階）で暗号化する。`llm_profiles.proxy` は第 1 段階の `db/config.go` の担当と合わせ、用途 `llm-profile-proxy`、文脈 `llm_profiles.proxy/<行の ID>` | URL のパスワードだけ（`url.URL.Redacted` と同じ位置） | プロキシのスキーム、ホスト、ポート、ユーザー名 | プロキシを空にせず、**使わずに止める**（直結へ落とすと、記録や出口の制御を黙って外れるため）。印とログで知らせる |
+
+- 5 の「復号できないときに直結へ落とさない」は、第 1・第 2 段階の「空として扱う」と違います。空のプロキシは「直結」を意味し、出口の制御を外れるためです。
+- 実装の前に、規則ごとに壊したら落ちるテストを書きます。とくに、伏せ字のまま保存した値が保存値を保つこと、宛先を変えた更新が 400 になること、応答に平文も暗号文も出ないこと、の 3 つです。
+- 追跡：[#192](https://github.com/Elysia20220909/artex-JP-plus/issues/192)。
 
 この段階に残る、設計上の限界です。
 
@@ -263,6 +342,9 @@ jwt.key（マスターキー、32 バイト以上）
 - **API キーのヒント（末尾 4 文字）は平文です。** これまでと同じです。
 - **`enc:v1:` で始まる平文のキーが以前の行にあると、暗号文と見なされ、開けません。** 実在する API キーの形式には、この接頭辞で始まるものは見当たりません（推測）。
 - **鍵を入れていない `db` は、平文で書きます**（上の「暗号化の鍵を入れていない `db` の扱い」）。
+- **（第 2 段階）`_sealed` という項目を持つ以前の平文の通知の設定は、封筒と見なされ、開けません。** どのチャネルの種類にも、この名前の項目はありません（コードを読んだ結果）。
+- **（第 2 段階）復号できないチャネルへの配信は、失敗のまま残ります。** 元の `jwt.key` を戻しても、自動では送り直しません。配信の履歴から再送します。
+- **（第 2 段階）復号できない検索の API キーは、移行も設定の保存も書き換えません。** 入力し直すまで、暗号文は行に残ります。
 
 ## 確かめていないこと
 
@@ -272,6 +354,9 @@ jwt.key（マスターキー、32 バイト以上）
 - **実際のデータベースでのアップグレード。** 実データでは試していません。件数が多いときの移行の時間は、測っていません。LLM の設定は通常は数件から数十件で、1 行につき 1 回の `UPDATE` なので、30 秒の上限に対して十分に短いと見ています（推測）。
 - **画面の表示。** 「Key を再入力」の印は、型の検査とビルドだけで、ブラウザーでは確かめていません。
 - **以前のバイナリへ戻したときの動き。** コードを読んだ結果で、実際には動かしていません。
+- **（第 2 段階）PostgreSQL が要るテスト。** 手元にデータベースがないので、手元では飛ばされます。CI の `go` ジョブの結果を見ます。
+- **（第 2 段階）画面の表示。** 検索の API キーの欄と通知チャネルの一覧の印は、型の検査（`tsc`）、`biome lint`、`node --test` だけで、ブラウザーでは確かめていません（`UNTESTED`）。
+- **（第 2 段階）移行の時間。** 検索の API キーは 2 行、通知チャネルは通常は数件なので、30 秒の上限に対して十分に短いと見ています（推測）。測っていません。
 
 ## 決定事項
 
@@ -294,3 +379,7 @@ jwt.key（マスターキー、32 バイト以上）
    - **鍵のファイルを 1 つだけマウントする（`docker-compose.local.yml` のやり方）。** マウント元のファイルがないと、Docker がフォルダーを作ります。先にファイルを作るスクリプトが要り、`docker compose up` だけでは動かせません。
    - **手順を文書に書くだけにする。** 手順を読まずに更新すると、保存した API キーをすべて失います。構成ファイルで残るようにし、文書と起動のログでも知らせます。
 9. **`jwt.key` は、ファイルがないときだけ作る。** 読めない・短いときに作り直すと、権限やマウントの一時的な誤りで、保存した秘密をすべて失います。止めて、人に直してもらいます。
+10. **通知チャネルの設定は、列ごと暗号化する。** 見送った案：
+    - **秘密の項目（`SecretKeys`）だけを暗号化する。** DingTalk・WeCom・Feishu などでは、Webhook の URL のパスやクエリにトークンがあり、宛先そのものが認証情報です。`db` が種類ごとの項目を知る必要もあります。
+    - **列を TEXT や BYTEA に変える。** スキーマが変わり、以前の版へ戻したときに起動で失敗し得ます。JSONB のまま封筒にすれば、スキーマは変わりません。
+11. **検索の API キーは、`settings` の鍵名ごとに暗号化し、ふつうの `GetSetting`・`SetSetting` は変えない。** 見送った案は、`settings` のすべての値を暗号化する方式です。秘密でない設定まで読めなくなり、鍵を入れる前に読む設定（起動時の設定）が動かなくなります。
