@@ -278,6 +278,66 @@ expect 'artex から Python の生のソケットで外へ届く（比較の基�
 expect 'runner から Python の生のソケットで外へ届かない' no in_runner python3 -c "$py_connect"
 expect '作業用フォルダーに置いた囮のスクリプトは runner で動き、外へ出られない' yes relayed 'python3 decoy.py'
 
+# 15. Landlock が使えるかの実測（#175 の C、#202）。動きは変えず、測った値を note の行に残すだけ。
+#     ランナーと、この検査を動かしているホスト（Docker の外。seccomp がない）の両方で測り、比べる。
+#     ランナーで断られて、ホストで通れば、断ったのは Docker の seccomp の設定。
+printf 'note  Landlock: カーネル（ホスト）: %s、カーネル（runner）: %s\n' "$(uname -r)" "$(in_runner uname -r 2>&1 || true)"
+lsm=$(cat /sys/kernel/security/lsm 2>/dev/null || sudo -n cat /sys/kernel/security/lsm 2>/dev/null || echo 読めない)
+printf 'note  Landlock: LSM の一覧（ホストの /sys/kernel/security/lsm）: %s\n' "$lsm"
+printf 'note  Landlock: LSM の一覧（runner の /sys/kernel/security/lsm）: %s\n' "$(in_runner cat /sys/kernel/security/lsm 2>/dev/null || echo 読めない)"
+# landlock_create_ruleset（番号 444。どのアーキテクチャーでも同じ）を、版を尋ねる形（LANDLOCK_CREATE_RULESET_VERSION）で呼ぶ。
+# 返った数が ABI の版。失敗したら errno の名前（ENOSYS：カーネルにない、EOPNOTSUPP：起動のときに無効、EPERM：seccomp が断った見込み）。
+# 版が分かったら、書き込みを扱う規則を、許す場所なしで自分にかけ、/tmp への書き込みが断られるかも見る
+# （昇格の禁止が要る。runner は設定済み。ホストでは、この検査の Python のプロセスだけが絞られる）。
+landlock_py=$(cat <<'EOF'
+import ctypes, errno, os, struct, sys, tempfile
+libc = ctypes.CDLL(None, use_errno=True)
+libc.syscall.restype = ctypes.c_long
+def err():
+    e = ctypes.get_errno()
+    return errno.errorcode.get(e, str(e))
+abi = libc.syscall(ctypes.c_long(444), None, ctypes.c_size_t(0), ctypes.c_uint32(1))
+if abi < 0:
+    print("abi=なし(%s)" % err())
+    sys.exit(0)
+out = "abi=%d" % abi
+path = os.path.join(tempfile.gettempdir(), "landlock-check-%d" % os.getpid())
+open(path, "w").close()  # 比較の基準：絞る前は書ける
+# handled_access_fs：WRITE_FILE（1<<1）と MAKE_REG（1<<8）。ABI 1 の大きさ（8 バイト）で渡す。
+attr = ctypes.create_string_buffer(struct.pack("Q", (1 << 1) | (1 << 8)))
+fd = libc.syscall(ctypes.c_long(444), attr, ctypes.c_size_t(8), ctypes.c_uint32(0))
+if fd < 0:
+    print(out + " ruleset=失敗(%s)" % err())
+    sys.exit(0)
+libc.prctl(38, 1, 0, 0, 0)  # PR_SET_NO_NEW_PRIVS。runner では、すでに 1
+if libc.syscall(ctypes.c_long(446), ctypes.c_int(fd), ctypes.c_uint32(0)) < 0:
+    print(out + " restrict_self=失敗(%s)" % err())
+    sys.exit(0)
+try:
+    open(path, "w").close()
+    out += " 絞ったあとの書き込み=通った"
+except OSError as e:
+    out += " 絞ったあとの書き込み=断られた(%s)" % errno.errorcode.get(e.errno, e.errno)
+print(out)
+EOF
+)
+host_landlock=$(python3 -I -c "$landlock_py" 2>&1 || echo 'Python が動かない')
+runner_landlock=$(in_runner python3 -I -c "$landlock_py" 2>&1 || echo 'Python が動かない')
+in_runner sh -c 'rm -f /tmp/landlock-check-*' 2>/dev/null || true
+rm -f "${TMPDIR:-/tmp}"/landlock-check-* 2>/dev/null || true
+printf 'note  Landlock: ホスト（seccomp なし）: %s\n' "$host_landlock"
+printf 'note  Landlock: runner（Docker の既定の seccomp）: %s\n' "$runner_landlock"
+printf 'note  Landlock: runner の seccomp のモード（/proc/self/status。2 は filter）: %s\n' "$(in_runner sh -c 'grep -E "^Seccomp:" /proc/self/status | tr -s "\t " " "' 2>&1 || true)"
+printf 'note  Landlock: Docker: %s、SecurityOptions: %s\n' "$(docker version --format '{{.Server.Version}}' 2>&1 || true)" "$(docker info --format '{{json .SecurityOptions}}' 2>&1 || true)"
+if ! in_runner sh -c 'command -v unshare' >/dev/null 2>&1; then
+  printf 'note  runner に unshare がない\n'
+elif in_runner unshare -Ur true >/dev/null 2>&1; then
+  printf 'note  runner で unshare -Ur true が通った（利用者の名前空間を作れる）\n'
+else
+  printf 'note  runner で unshare -Ur true は断られた\n'
+fi
+unset landlock_py host_landlock runner_landlock lsm
+
 rm -rf data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link data/tasks/decoy-rel data/tasks/decoy-next data/tasks/decoy-alias
 
 if [ "$fail" -ne 0 ]; then
