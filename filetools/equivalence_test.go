@@ -210,6 +210,32 @@ func TestOutputIsByteIdenticalToNormas(t *testing.T) {
 	}
 }
 
+// rootedDisk.ReadDir は、os.ReadDir と同じく名前の順に並べる（disk の約束）。LS は自分でも
+// 並べ直すので、道具の出力の突き合わせでは、ここを確かめられない。大文字で始まる名前は、名前の順
+// （バイトの順）では先頭に、NTFS の返す順（大文字と小文字を区別しない）では末尾に来る。
+func TestRootedReadDirIsSortedLikeOsReadDir(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"b.txt", "Zed.txt", "a.txt", "C", "_x", "10", "9"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	names := func(entries []fs.DirEntry, err error) []string {
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, e := range entries {
+			out = append(out, e.Name())
+		}
+		return out
+	}
+	want := names(os.ReadDir(dir))
+	if got := names(rootedDisk{readWrite: []string{dir}}.ReadDir(dir)); !reflect.DeepEqual(got, want) {
+		t.Errorf("rootedDisk.ReadDir = %v, os.ReadDir = %v", got, want)
+	}
+}
+
 func diffKeys(a, b map[string]string) []string {
 	var out []string
 	for k, v := range a {
@@ -228,11 +254,22 @@ func diffKeys(a, b map[string]string) []string {
 
 // 写した元のファイルが変わったら、落とす。上の突き合わせは、用意した入力でしか比べないので、
 // norma を上げたときに、比べていない所の変更を見落とす。落ちたら、norma の差分をこのフォルダーに
-// 取り込み（範囲の根で開くことは保つ）、下の値を新しくする。
+// 取り込み（範囲の根で開くことは保つ）、下の値を新しくする。tool.go は、always と allowReadOnly を
+// 写した元である。
+//
+// 元のソースを読めない所（-trimpath でのビルド、vendor など）では飛ばす。ただし CI（環境変数 CI が
+// ある所。GitHub Actions は CI=true にする）では、黙って通らないように落とす。
 func TestNormaSourceIsTheVersionThisWasCopiedFrom(t *testing.T) {
+	skip := func(format string, args ...any) {
+		t.Helper()
+		if os.Getenv("CI") != "" {
+			t.Fatalf(format, args...)
+		}
+		t.Skipf(format, args...)
+	}
 	fn := runtime.FuncForPC(reflect.ValueOf(actool.NewRead).Pointer())
 	if fn == nil {
-		t.Skip("cannot locate norma's source")
+		skip("cannot locate norma's source")
 	}
 	src, _ := fn.FileLine(fn.Entry())
 	want := map[string]string{
@@ -240,11 +277,12 @@ func TestNormaSourceIsTheVersionThisWasCopiedFrom(t *testing.T) {
 		"multiedit.go": "13fa3526446f05c275e4ac12ce05cc68c8472fb672e4f108b60c87cd4b29fee6",
 		"ls.go":        "9a16dd8237aee7081c8ed82c64077461acdb37c298aed8448367dab4fe6edb6d",
 		"helpers.go":   "e600c5f3ad1b95cf035501164887c9df6e69cbc77b45857968d67d7425ae2fda",
+		"tool.go":      "3127bd7857198c72e69ddd21030962a6ffe9e7295a8434d3063bd6d31013b099",
 	}
 	for name, sum := range want {
 		b, err := os.ReadFile(filepath.Join(filepath.Dir(src), name))
 		if err != nil {
-			t.Skipf("norma's source is not readable here (%v); the check runs where the module cache is", err)
+			skip("norma's source is not readable here (%v); the check runs where the module cache is", err)
 		}
 		got := sha256.Sum256(b)
 		if hex.EncodeToString(got[:]) != sum {

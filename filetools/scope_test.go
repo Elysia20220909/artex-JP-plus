@@ -111,6 +111,8 @@ func TestSwappedLinkAfterCheckCannotReachOutside(t *testing.T) {
 		{"Read", map[string]any{"file_path": "sub/config.json"}},
 		{"Write", map[string]any{"file_path": "sub/jwt.key", "content": "planted"}},
 		{"Write", map[string]any{"file_path": "sub/new.txt", "content": "planted"}},
+		// まだないフォルダーの下に書くと、MkdirAll を通る。
+		{"Write", map[string]any{"file_path": "sub/newdir/new.txt", "content": "planted"}},
 		{"Edit", map[string]any{"file_path": "sub/jwt.key", "old_string": outsideBody, "new_string": "planted"}},
 		{"MultiEdit", map[string]any{"file_path": "sub/config.json", "edits": []any{
 			map[string]any{"old_string": outsideBody, "new_string": "planted"},
@@ -199,10 +201,79 @@ func TestRootsHoldWithoutTheCheck(t *testing.T) {
 	}
 
 	// 作業用フォルダーがわからない相対パスは、根を決められないので開かない（プロセスの
-	// 現在のフォルダーを起点にしない）。
-	t.Chdir(base)
-	noWD := render(tools["Read"].Call(context.Background(), json.RawMessage(`{"file_path":"jwt.key"}`), nil))
-	if strings.Contains(noWD, outsideBody) {
-		t.Errorf("a relative path without a working dir reached outside: %s", noWD)
+	// 現在のフォルダーを起点にしない）。現在のフォルダーを根の中に置き、そこを起点にすれば
+	// 開けてしまうファイルで確かめる。
+	writeFile(t, filepath.Join(rw, "note.txt"), "inside-rw")
+	t.Chdir(rw)
+	noWD := render(tools["Read"].Call(context.Background(), json.RawMessage(`{"file_path":"note.txt"}`), nil))
+	if strings.Contains(noWD, "inside-rw") {
+		t.Errorf("a relative path without a working dir was opened from the process's current folder: %s", noWD)
+	}
+	tools["Write"].Call(context.Background(), json.RawMessage(`{"file_path":"planted.txt","content":"planted"}`), nil)
+	if _, err := os.Stat(filepath.Join(rw, "planted.txt")); err == nil {
+		t.Error("a relative path without a working dir was written from the process's current folder")
+	}
+}
+
+// disk の操作は、それぞれ単独で、根の中のリンクをたどって根の外に届かない。道具は Stat を先に
+// 呼ぶことが多いので、道具を通すテストでは、Stat のあとの ReadFile や、まだないフォルダーを作る
+// MkdirAll を確かめきれない（判定と開くあいだの差し替えは、どの操作のあいだにも入りうる）。
+func TestEachDiskOperationStaysInsideTheRoot(t *testing.T) {
+	for _, c := range []struct {
+		op  string
+		run func(d disk, link string) (reached bool, err error)
+	}{
+		{"Stat", func(d disk, link string) (bool, error) {
+			info, err := d.Stat(filepath.Join(link, "jwt.key"))
+			return info != nil, err
+		}},
+		{"ReadFile", func(d disk, link string) (bool, error) {
+			b, err := d.ReadFile(filepath.Join(link, "jwt.key"))
+			return len(b) > 0, err
+		}},
+		{"WriteFile", func(d disk, link string) (bool, error) {
+			err := d.WriteFile(filepath.Join(link, "planted.txt"), []byte("planted"), 0o644)
+			return false, err
+		}},
+		{"MkdirAll", func(d disk, link string) (bool, error) {
+			err := d.MkdirAll(filepath.Join(link, "newdir", "deeper"), 0o755)
+			return false, err
+		}},
+		{"ReadDir", func(d disk, link string) (bool, error) {
+			entries, err := d.ReadDir(link)
+			return len(entries) > 0, err
+		}},
+	} {
+		t.Run(c.op, func(t *testing.T) {
+			base := t.TempDir()
+			rw, outside := filepath.Join(base, "rw"), filepath.Join(base, "outside")
+			for _, d := range []string{rw, outside} {
+				if err := os.MkdirAll(d, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeFile(t, filepath.Join(outside, "jwt.key"), outsideBody)
+			link := filepath.Join(rw, "link")
+			linkDirOrSkip(t, outside, link)
+
+			reached, err := c.run(rootedDisk{readWrite: []string{rw}}, link)
+			if reached {
+				t.Errorf("%s reached outside the root through a link", c.op)
+			}
+			if err == nil {
+				t.Errorf("%s through a link out of the root must fail", c.op)
+			}
+			entries, _ := os.ReadDir(outside)
+			if len(entries) != 1 || entries[0].Name() != "jwt.key" {
+				var names []string
+				for _, e := range entries {
+					names = append(names, e.Name())
+				}
+				t.Errorf("%s created something outside the root: %v", c.op, names)
+			}
+			if b, _ := os.ReadFile(filepath.Join(outside, "jwt.key")); string(b) != outsideBody {
+				t.Errorf("%s changed jwt.key outside the root: %q", c.op, b)
+			}
+		})
 	}
 }
