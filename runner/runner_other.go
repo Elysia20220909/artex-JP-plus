@@ -19,6 +19,6 @@ func Relay(args []string) int {
 	return 126
 }
 
-func Serve(ln net.Listener) error { return errUnsupported }
+func Serve(ln net.Listener, dataDir string) error { return errUnsupported }
 
 func Forward(ln net.Listener, upstream string) error { return errUnsupported }

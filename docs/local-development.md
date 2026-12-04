@@ -53,7 +53,7 @@ docker compose --env-file .env.local -f docker-compose.local.yml stop
 ## データと設定
 
 - `.env.local`: 初回実行時に作られる DB パスワード。必要なら、ここに `ANTHROPIC_API_KEY` や `OPENAI_API_KEY` などの環境設定を追加します。
-- `.local-runtime/jwt.key`: ログイン署名と、保存した Splunk 認証情報の暗号化に使うキーです。DB と一緒に残してください。失うか入れ替えると、Splunk の認証情報を入れ直す必要があります。
+- `.local-runtime/jwt.key`: ログイン署名と、保存した LLM の API キー・Splunk 認証情報の暗号化に使うキーです（[RFC 0006](rfcs/0006-secrets-at-rest.md)）。DB と対にして残してください。失うか入れ替えると、LLM の API キーと Splunk の認証情報を入れ直す必要があります。バックアップを取るときは、DB のバックアップと同じ場所に、保護なしで一緒に置かないでください。一緒に漏れると、暗号化の意味がなくなります。
 - `data/`: 作業ファイルと実行記録を残します。
 - `artex-local_pgdata`: PostgreSQL のデータを残す Docker ボリュームです。
 - `skills/`: 現在のリポジトリのスキルをコンテナへ接続します。

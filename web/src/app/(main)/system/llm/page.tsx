@@ -741,6 +741,14 @@ export default function LLMPage() {
   // 一个配置在卡片上显示的「是否正常」。没填 Key 的配置根本发不出请求，比熔断更该先说。
   const healthOf = React.useCallback(
     (p: LLMProfile, m?: LLMPoolMember): Health => {
+      // 保存済みのキーを復号できない（RFC 0006）。ヒントは残っているので、未設定より先に見る。
+      if (p.key_unreadable) {
+        return {
+          label: t("health.keyUnreadable.label"),
+          cls: "border-destructive/50 text-destructive",
+          hint: t("health.keyUnreadable.hint"),
+        };
+      }
       if (!p.api_key_hint) {
         return {
           label: t("health.noKey.label"),

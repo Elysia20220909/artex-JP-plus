@@ -307,7 +307,7 @@ This extension uses the local Compose configuration, which builds the current so
 
 On first run, set the administrator password at [http://localhost:8787/setup/](http://localhost:8787/setup/). Follow [First run](#first-run) above and the [local run guide](docs/local-development.md) (Japanese).
 
-The existing `docker-compose.yml` is a reference configuration that assumes the upstream image. It does not pull an image by default: an image published by a third party would receive the database connection details and the API keys, so if you use it, set `ARTEX_IMAGE` to a name pinned by digest (`name@sha256:…`). `install.sh` does not install Docker for you, and the database it creates is published on `127.0.0.1` only. To run or deploy the extension's features from source, choose the script above, which uses `Dockerfile.local` and `docker-compose.local.yml`. This project does not guarantee that the upstream image or releases are still distributed.
+The existing `docker-compose.yml` is a reference configuration that assumes the upstream image. It does not pull an image by default: an image published by a third party would receive the database connection details and the API keys, so if you use it, set `ARTEX_IMAGE` to a name pinned by digest (`name@sha256:…`). In this setup `jwt.key` (the key that signs logins and encrypts stored API keys) lives in its own volume, `artex-keys`. If you already run this setup, carry the key over before recreating the container (see "コンテナで動かすとき" in [RFC 0006](docs/rfcs/0006-secrets-at-rest.md), Japanese). `install.sh` does not install Docker for you, and the database it creates is published on `127.0.0.1` only. To run or deploy the extension's features from source, choose the script above, which uses `Dockerfile.local` and `docker-compose.local.yml`. This project does not guarantee that the upstream image or releases are still distributed.
 
 ### Other installation methods
 
@@ -376,6 +376,16 @@ Localization of the output is **steered by a prompt directive (`langDirective()`
 The frontend and the API/SSE are both served by the same backend port (default `:8787`), and the live activity stream connects **same-origin** by default. So there is no need to set `NEXT_PUBLIC_SSE_BASE` separately: expose only 443 to the public network and keep 8787 internal.
 
 To prevent DNS rebinding, the API does not respond to Host names other than IP addresses and `localhost`. Set the public name the reverse proxy forwards (for example `artex.example.com`) in the `ARTEX_ALLOWED_HOSTS` environment variable (comma-separated). Without it, the API returns 403 and logs the rejected Host. The backend listens on `127.0.0.1:8787` by default, so specify `-addr` explicitly when a proxy on another host connects to it.
+
+Login and password change are limited per client (five failures in a row start a lockout, from 30 seconds up to 15 minutes). By default the client is the address of the connection itself, and headers such as `X-Forwarded-For` are not read, because the sender can write anything in them. Behind a reverse proxy every user therefore has the proxy's address, and one person's failures lock everyone out. To prevent this, set the addresses or CIDR ranges of the reverse proxies that connect to ARTEX in the `ARTEX_TRUSTED_PROXIES` environment variable (comma-separated, for example `127.0.0.1,10.0.0.0/8`).
+
+- Only for connections from those ranges, `X-Forwarded-For` is read from the right, and the first address outside the ranges is the client. With several proxies in a row, list every one of them.
+- Configure the reverse proxy to append the address of the connection it received to `X-Forwarded-For`, or to overwrite the header (Nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`; Caddy does so by default). A proxy that only passes the user's own header through gives no protection.
+- When the header is missing, cannot be read, or names only addresses inside the ranges, the address of the connection itself is used.
+- List the proxies only. If a range also covers users (a whole office LAN, for example), those users can write the header and escape the limit.
+- A value that cannot be read stops the start. Host names are not accepted.
+- Only this login limit uses the setting. Other checks, such as the Host check (`ARTEX_ALLOWED_HOSTS`), are unchanged.
+- Clients that share an address (behind one NAT, or in one /64 for IPv6) still share one limit, as before.
 
 SSE authentication uses the login cookie same-origin and the `Authorization: Bearer` header cross-origin. External clients should switch from the old URL-query authentication to header authentication. Keep the web UI and the backend on the same version, and reload any page that was already open after updating.
 

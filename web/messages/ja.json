@@ -3217,6 +3217,7 @@
       "deepseekDesc2": "他のソースと違い、検索を<b>DeepSeek のサーバーが実行</b>します。検索のたびにモデル呼び出しが1回余分に消費され（トークン費用が発生）、検索リクエストは<b>上の出口プロキシを経由せず</b>、<b>トラフィックの記録にも含まれません</b>。返される結果には<b>タイトルとリンクのみ</b>があり（要約なし）、本文が必要な場合は WebFetch が取得します。",
       "deepseekDesc3": "上の条件を満たしているかどうかはご自身で確認する必要があり、システムは止めません。下の「検索テスト」ボタンで、実際に1回実行して確認できます。",
       "braveKeyLabel": "Brave Search API Key",
+      "keyUnreadable": "保存済みの API Key を復号できません。入力し直してください",
       "braveKeyPlaceholderSet": "設定済み（空欄なら維持）",
       "braveKeyPlaceholderUnset": "Brave API Key を入力",
       "braveNeedsKey": "Brave を選択しましたが、まだ Key を設定していません。Key を保存するまで、検索ツールはオンになりません。",
@@ -3323,6 +3324,10 @@
       "noKey": {
         "label": "Key 未設定",
         "hint": "API Key が空のため、呼び出せません"
+      },
+      "keyUnreadable": {
+        "label": "Key を再入力",
+        "hint": "保存済みの API Key を復号できません。編集画面で API Key を入力し直してください"
       },
       "tripped": "サーキット遮断中",
       "trippedCooldown": "サーキット遮断中 · {cooldown}",
@@ -3553,6 +3558,10 @@
     "subtitle": "脆弱性を発見すると、DingTalk · Feishu · WeCom などのチャンネルに通知を送ります。チャンネルごとに、送信のタイミングとフィルタールールを個別に設定できます。",
     "globalSwitch": "全体スイッチ",
     "addChannel": "チャンネルを追加",
+    "configUnreadable": {
+      "label": "設定を再入力",
+      "hint": "保存済みの設定を復号できません。このチャンネルを開いて、設定を入力し直してください"
+    },
     "disabled": "使用しない",
     "aria": {
       "globalSwitch": "通知送信の全体スイッチ",

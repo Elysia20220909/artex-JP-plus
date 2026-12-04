@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -13,6 +12,7 @@ import (
 
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/secretbox"
 	"github.com/Autumn-27/artex/securitysource"
 )
 
@@ -22,7 +22,25 @@ func (s *Server) registerSecuritySources(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/purple/sources/{sourceID}", s.saveSecuritySource)
 	mux.HandleFunc("POST /api/purple/sources/{sourceID}/test", s.testSecuritySource)
 }
-func (s *Server) sourceCipher() (cipher.AEAD, error) {
+
+// 接続の認証情報は、マスターキーから用途ごとに導いた鍵で暗号化する（RFC 0006）。
+// 保存する値は secretbox の形式（"enc:v1:" で始まる文字列）のバイト列である。
+// 結び付ける文脈は列までで、行までは結び付けていない（行の ID が決まる前に暗号化するため）。
+const securitySourcePurpose = "security-source-credentials"
+
+var securitySourceContext = []byte("security_sources.secret_cipher")
+
+func (s *Server) sourceBox() (*secretbox.Box, error) {
+	box, e := secretbox.New(s.jwtKey, securitySourcePurpose)
+	if e != nil {
+		return nil, errors.New(locale.T("接続の認証情報を暗号化するキーがありません"))
+	}
+	return box, nil
+}
+
+// legacySourceCipher は、RFC 0006 より前の形式（マスターキーの SHA-256 を鍵にした AES-256-GCM、
+// 先頭に nonce、接頭辞なし）を読むためだけに残す。この形式では書かない。
+func (s *Server) legacySourceCipher() (cipher.AEAD, error) {
 	if len(s.jwtKey) == 0 {
 		return nil, errors.New(locale.T("接続の認証情報を暗号化するキーがありません"))
 	}
@@ -34,33 +52,52 @@ func (s *Server) sourceCipher() (cipher.AEAD, error) {
 	return cipher.NewGCM(block)
 }
 func (s *Server) encryptSourceCredentials(c securitysource.Credentials) ([]byte, error) {
-	a, e := s.sourceCipher()
+	box, e := s.sourceBox()
 	if e != nil {
-		return nil, e
-	}
-	nonce := make([]byte, a.NonceSize())
-	if _, e = rand.Read(nonce); e != nil {
 		return nil, e
 	}
 	raw, e := json.Marshal(c)
 	if e != nil {
 		return nil, e
 	}
-	return a.Seal(nonce, nonce, raw, []byte("security-source-credentials/v1")), nil
+	sealed, e := box.Seal(raw, securitySourceContext)
+	if e != nil {
+		return nil, e
+	}
+	return []byte(sealed), nil
+}
+
+// openSourceCredentials は、保存された値を復号する。新しい形式と、RFC 0006 より前の形式の両方を読む。
+func (s *Server) openSourceCredentials(stored []byte) ([]byte, error) {
+	if secretbox.IsSealed(string(stored)) {
+		box, e := s.sourceBox()
+		if e != nil {
+			return nil, e
+		}
+		raw, e := box.Open(string(stored), securitySourceContext)
+		if e != nil {
+			return nil, errors.New(locale.T("保存された認証情報を復号できませんでした。もう一度入力してください"))
+		}
+		return raw, nil
+	}
+	a, e := s.legacySourceCipher()
+	if e != nil {
+		return nil, e
+	}
+	if len(stored) < a.NonceSize() {
+		return nil, errors.New(locale.T("保存された認証情報を読み取れませんでした。もう一度入力してください"))
+	}
+	raw, e := a.Open(nil, stored[:a.NonceSize()], stored[a.NonceSize():], []byte("security-source-credentials/v1"))
+	if e != nil {
+		return nil, errors.New(locale.T("保存された認証情報を復号できませんでした。もう一度入力してください"))
+	}
+	return raw, nil
 }
 func (s *Server) securitySourceCredentials(source *db.SecuritySource) (securitysource.Credentials, error) {
 	c := securitysource.Credentials{}
-	a, e := s.sourceCipher()
+	raw, e := s.openSourceCredentials(source.SecretCipher)
 	if e != nil {
 		return c, e
-	}
-	if len(source.SecretCipher) < a.NonceSize() {
-		return c, errors.New(locale.T("保存された認証情報を読み取れませんでした。もう一度入力してください"))
-	}
-	nonce := source.SecretCipher[:a.NonceSize()]
-	raw, e := a.Open(nil, nonce, source.SecretCipher[a.NonceSize():], []byte("security-source-credentials/v1"))
-	if e != nil {
-		return c, errors.New(locale.T("保存された認証情報を復号できませんでした。もう一度入力してください"))
 	}
 	if json.Unmarshal(raw, &c) != nil {
 		return c, errors.New(locale.T("接続の認証情報の形式が正しくありません"))

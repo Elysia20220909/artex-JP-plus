@@ -5,7 +5,9 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"math"
 	"math/big"
@@ -65,8 +67,9 @@ var (
 // manager. Legacy installs kept it at dataDir/jwt.key; if present there and not yet
 // at the new location, it is migrated (key preserved, so sessions stay valid) and
 // the old file removed so it disappears from the workspace. On first run a random
-// key is generated and persisted.
-func loadOrCreateJWTKey(keyDir, dataDir string) ([]byte, error) {
+// key is generated and persisted; created reports that. A file that exists but is
+// unreadable, empty or too short stops the start and is left as it is.
+func loadOrCreateJWTKey(keyDir, dataDir string) (key []byte, created bool, err error) {
 	path := filepath.Join(keyDir, jwtKeyFilename)
 	// one-time migration out of the old in-workspace location.
 	if legacy := filepath.Join(dataDir, jwtKeyFilename); legacy != path {
@@ -79,22 +82,41 @@ func loadOrCreateJWTKey(keyDir, dataDir string) ([]byte, error) {
 			}
 		}
 	}
-	if data, err := os.ReadFile(path); err == nil && len(strings.TrimSpace(string(data))) >= 32 {
-		return []byte(strings.TrimSpace(string(data))), nil
+	// このキーは、保存した秘密の暗号化にも使う（RFC 0006）。作り直すと、保存した秘密は開けなくなる。
+	// 作るのは、ファイルがないときだけ。読めない・短い・空のときは、上書きせずに起動を止める。
+	data, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+		k := strings.TrimSpace(string(data))
+		if len(k) < 32 {
+			return nil, false, fmt.Errorf(locale.T("%s が空か、32 文字より短いです。上書きはしません。元のファイルを戻してください。戻せないときは、このファイルを消してから起動します（保存した API キーなどは入力し直しになります。RFC 0006）"), path)
+		}
+		return []byte(k), false, nil
+	case !errors.Is(err, fs.ErrNotExist):
+		return nil, false, fmt.Errorf(locale.T("%s を読めません。上書きはしません。ファイルの権限と、マウントの設定を確認してください: %w"), path, err)
 	}
 	buf := make([]byte, 32)
 	for i := range buf {
 		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(keyChars))))
 		if err != nil {
-			return nil, fmt.Errorf("generate jwt key: %w", err)
+			return nil, false, fmt.Errorf("generate jwt key: %w", err)
 		}
 		buf[i] = keyChars[n.Int64()]
 	}
-	if err := os.WriteFile(path, buf, 0600); err != nil {
-		return nil, fmt.Errorf("write jwt key: %w", err)
+	// O_EXCL：あいだに置かれたファイルを上書きしない。
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return nil, false, fmt.Errorf("write jwt key: %w", err)
+	}
+	if _, err := f.Write(buf); err != nil {
+		f.Close()
+		return nil, false, fmt.Errorf("write jwt key: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return nil, false, fmt.Errorf("write jwt key: %w", err)
 	}
 	log.Printf(locale.T("[auth] 新しい JWT キーを %s に記録"), path)
-	return buf, nil
+	return buf, true, nil
 }
 
 // sessionClaims binds a token to the password it was issued under.
@@ -197,10 +219,39 @@ func (s *Server) acquireLoginAttempt(w http.ResponseWriter, r *http.Request) (ke
 	key = loginClientKey(r)
 	retryAfter, ok := s.loginLimiter.acquire(key, time.Now())
 	if !ok {
-		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retryAfter.Seconds()))))
-		writeErr(w, http.StatusTooManyRequests, authErrTooManyAttempts)
+		writeLoginLockedOut(w, retryAfter)
 	}
 	return key, ok
+}
+
+// rejectLockedOutLogin writes the 429 response and returns true when the client is
+// already locked out. It runs before the request body is read, so a locked-out
+// client cannot make the server read one. It counts nothing: acquireLoginAttempt
+// still counts the attempt once the password is about to be checked.
+func (s *Server) rejectLockedOutLogin(w http.ResponseWriter, r *http.Request) bool {
+	retryAfter, locked := s.loginLimiter.lockedFor(loginClientKey(r), time.Now())
+	if locked {
+		writeLoginLockedOut(w, retryAfter)
+	}
+	return locked
+}
+
+func writeLoginLockedOut(w http.ResponseWriter, retryAfter time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retryAfter.Seconds()))))
+	writeErr(w, http.StatusTooManyRequests, authErrTooManyAttempts)
+}
+
+// decodeAuthRequest reads the JSON body of an authentication route, which may
+// arrive before any authentication. A body over maxAuthRequestBytes gets 413.
+func decodeAuthRequest(w http.ResponseWriter, r *http.Request, v any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthRequestBytes)
+	if err := decode(r, v); err != nil {
+		if !rejectTooLarge(w, err) {
+			writeErr(w, 400, authErrBadRequest)
+		}
+		return false
+	}
+	return true
 }
 
 // extractToken reads the JWT from the Authorization header or artex_token cookie.
@@ -266,8 +317,7 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 		Password   string `json:"password"`
 		SetupToken string `json:"setup_token"`
 	}
-	if err := decode(r, &req); err != nil {
-		writeErr(w, 400, authErrBadRequest)
+	if !decodeAuthRequest(w, r, &req) {
 		return
 	}
 	if !setupTokenMatches(s.setupToken, req.SetupToken) {
@@ -320,8 +370,7 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 		OldPassword string `json:"old_password"`
 		NewPassword string `json:"new_password"`
 	}
-	if err := decode(r, &req); err != nil {
-		writeErr(w, 400, authErrBadRequest)
+	if !decodeAuthRequest(w, r, &req) {
 		return
 	}
 	if req.NewPassword == "" {
@@ -379,12 +428,14 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 	if pg == nil {
 		return
 	}
+	if s.rejectLockedOutLogin(w, r) {
+		return
+	}
 	var req struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
 	}
-	if err := decode(r, &req); err != nil {
-		writeErr(w, 400, authErrBadRequest)
+	if !decodeAuthRequest(w, r, &req) {
 		return
 	}
 	hash, ok, err := pg.GetSetting(authPassKey)
