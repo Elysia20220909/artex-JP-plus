@@ -392,11 +392,12 @@ page.listen(0, "127.0.0.1", () => {
   });
 });
 EOF
-# サーバーが最初に登録する引数（db/db.go の browser の行）のままの結果は、記録だけにする。この引数では、
-# @playwright/mcp が Chrome（/opt/google/chrome）を探し、イメージには Chromium しかないので起動しない。
-# --browser chromium でも、@playwright/mcp の求める版の Chromium がなく、起動しない（どちらも CI で実測）。
-printf 'note  ブラウザー MCP（登録の既定の引数 --headless）: %s\n' "$(in_runner sh -c 'cd /app && node /app/data/tasks/decoy-check/mcp-check.js --headless' 2>/dev/null | cut -c1-200 || true)"
+# サーバーが最初に登録する引数（db/db.go の browser の行：@playwright/mcp --headless）のままで、
+# ページを開けるか（#211）。既存の利用者の登録の行は書き換えないので、引数を足さずに確かめる。
+same 'ブラウザー MCP（登録の既定の引数 --headless のまま）が、ページを開ける（#211）' "$(in_runner sh -c 'cd /app && node /app/data/tasks/decoy-check/mcp-check.js --headless' 2>/dev/null || true)" opened
 printf 'note  イメージの Playwright のブラウザー（/opt/playwright）: %s\n' "$(in_runner sh -c 'ls /opt/playwright | tr "\n" " "' 2>&1 || true)"
+printf 'note  イメージの Playwright のブラウザーの容量（du -sm /opt/playwright）: %s MiB\n' "$(in_runner sh -c 'du -sm /opt/playwright | cut -f1' 2>&1 || true)"
+# 利用者が実行ファイルの場所を渡す使い方（--executable-path）も、既定の引数の試験とは分けて残す。
 # tmpfs の HOME で Chromium が動くかを見るため、イメージに入っている Chromium を、実行ファイルの場所で渡す。
 chromium=$(in_runner sh -c 'ls -d /opt/playwright/chromium-[0-9]*/chrome-linux*/chrome 2>/dev/null | head -n 1' 2>/dev/null || true)
 printf 'note  ブラウザー MCP に渡す Chromium: %s\n' "${chromium:-見つからない}"
