@@ -70,6 +70,13 @@ var (
 // key is generated and persisted; created reports that. A file that exists but is
 // unreadable, empty or too short stops the start and is left as it is.
 func loadOrCreateJWTKey(keyDir, dataDir string) (key []byte, created bool, err error) {
+	return loadOrCreateJWTKeyWith(os.ReadFile, keyDir, dataDir)
+}
+
+// loadOrCreateJWTKeyWith is loadOrCreateJWTKey with the read of the key file passed
+// in, so that a test can make a file that is there and writable fail to read
+// (permissions, an I/O error). Windows and root cannot set that up on disk.
+func loadOrCreateJWTKeyWith(readKey func(string) ([]byte, error), keyDir, dataDir string) (key []byte, created bool, err error) {
 	path := filepath.Join(keyDir, jwtKeyFilename)
 	// one-time migration out of the old in-workspace location.
 	if legacy := filepath.Join(dataDir, jwtKeyFilename); legacy != path {
@@ -84,7 +91,7 @@ func loadOrCreateJWTKey(keyDir, dataDir string) (key []byte, created bool, err e
 	}
 	// このキーは、保存した秘密の暗号化にも使う（RFC 0006）。作り直すと、保存した秘密は開けなくなる。
 	// 作るのは、ファイルがないときだけ。読めない・短い・空のときは、上書きせずに起動を止める。
-	data, err := os.ReadFile(path)
+	data, err := readKey(path)
 	switch {
 	case err == nil:
 		k := strings.TrimSpace(string(data))

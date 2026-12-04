@@ -8,6 +8,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### update.sh: carry `jwt.key` over from a stopped container too (#196)
+
+- **The Docker update in `./update.sh` now takes `jwt.key` out of the container with `docker cp` even when the container is stopped (including a crash loop), and carries it into the key volume `artex-keys`.** Before, it skipped the carry when the container was not running and then recreated the container, losing the key. When a container exists but the key cannot be taken out of it, it now stops before recreating. The receiving side puts the key in place only when its length matches what was sent, so a key cut short on the way or an empty key is never used (the same goes for the manual command under "コンテナで動かすとき"). README and RFC 0006 now say that with the upstream image the key does not stay in the volume. Added tests for `carry_jwt_key` (with a fake `docker`) and a test that a `jwt.key` that is writable but cannot be read is not overwritten.
+
 ### Rename a notification channel whose settings cannot be decrypted from the UI
 
 - **A notification channel whose stored settings cannot be decrypted (shown as "設定を再入力") can now be saved from the edit drawer with only its name or enabled state changed.** Before, the page sent the empty settings fields as the new settings, the server refused them on its required-field checks, and the save failed. Now, when the kind is unchanged and no settings field was filled in, the page sends no settings and the stored settings are kept. Filling in settings or changing the kind still replaces them. Tests were also added for the stage 2 encryption of RFC 0006: refusing a search key that starts with `enc:v1:` and settings that carry `_sealed` with 400, and how unreadable values are treated (#199).
