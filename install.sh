@@ -21,7 +21,9 @@ ensure_docker(){
   warn "docker / docker compose が見つかりません"
   case "$(uname -s)" in
     Darwin) die "macOS では Docker Desktop をインストールしてください: https://www.docker.com/products/docker-desktop/" ;;
-    *)      die "Docker を公式の手順でインストールしてから、もう一度実行してください: https://docs.docker.com/engine/install/" ;;
+    # Windows の Git Bash（MINGW）・MSYS2・Cygwin。Linux 向けの Docker Engine の手順は使えない。
+    MINGW*|MSYS*|CYGWIN*) die "Windows では Docker Desktop をインストールしてください: https://www.docker.com/products/docker-desktop/" ;;
+    *)    die "Docker を公式の手順でインストールしてから、もう一度実行してください: https://docs.docker.com/engine/install/" ;;
   esac
 }
 

@@ -35,6 +35,16 @@ services:
     # artex と違い NET_RAW も付けない。外へ出られないので、ping は使えない。
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    # イメージの層には書かせない（#175 の A）。ランナーの利用者が書けるのは、次の tmpfs、/dev/shm、
+    # 見せた作業用フォルダーだけ。tmpfs は再起動で空になるので、再起動が、居座ったプロセスと、
+    # 共有の場所（/tmp、/home/artex）に置かれたファイルの、両方の復旧になる。
+    read_only: true
+    # オプションは既定に任せない。既定は noexec を含み（CI の isolation で実測）、そこに置いた venv や
+    # スクリプト、ネイティブの拡張（.so、.node）が動かなくなる。size を書かないと、上限はホストのメモリーの半分。
+    # size は上限で、使った分だけメモリーを使う。根拠は RFC 0004 の「#175 の残る案の採否」の A の「実測の結果」。
+    tmpfs:
+      - /tmp:exec,mode=1777,size=512m
+      - /home/artex:exec,mode=1777,size=512m
     entrypoint: ["/app/artex", "runner", "-listen", ":8790", "-proxy", "artex:8788", "-socks", "artex:8789"]
     command: []
     networks: [sandbox]

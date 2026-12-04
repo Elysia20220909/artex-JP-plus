@@ -200,7 +200,30 @@ func TestParseTrustedProxiesRejectsUnreadableValues(t *testing.T) {
 		"127.0.0.1,nonsense",
 		"fe80::1%eth0",
 		"::ffff:10.0.0.0/104",
+		"::ffff:10.0.0.1",
 		"*",
+	} {
+		got, err := ParseTrustedProxies(in)
+		if err == nil {
+			t.Errorf("ParseTrustedProxies(%q) = %v, want an error", in, got)
+			continue
+		}
+		if !strings.Contains(err.Error(), TrustedProxiesVar) {
+			t.Errorf("ParseTrustedProxies(%q): the error does not name %s: %v", in, TrustedProxiesVar, err)
+		}
+		assertJapaneseError(t, in, err.Error())
+	}
+}
+
+// A range that covers every address stops the start: every client could then write
+// X-Forwarded-For and pick the address it is counted against, so the limit would bind nobody.
+func TestParseTrustedProxiesRejectsEveryAddress(t *testing.T) {
+	for _, in := range []string{
+		"0.0.0.0/0",
+		"::/0",
+		"10.1.2.3/0",
+		"2001:db8::1/0",
+		"10.0.0.5, ::/0",
 	} {
 		got, err := ParseTrustedProxies(in)
 		if err == nil {
