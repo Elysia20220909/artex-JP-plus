@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -65,8 +64,10 @@ func (s *Server) addGoal(w http.ResponseWriter, r *http.Request) {
 		Text      string `json:"text"`
 		VulnClass string `json:"vulnclass"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeErr(w, 400, "invalid JSON")
+	if err := decode(r, &body); err != nil {
+		if !rejectTooLarge(w, err) {
+			writeErr(w, 400, "invalid JSON")
+		}
 		return
 	}
 	text := strings.TrimSpace(body.Text)
@@ -123,8 +124,10 @@ func (s *Server) editGoal(w http.ResponseWriter, r *http.Request) {
 		Text      string `json:"text"`
 		VulnClass string `json:"vulnclass"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-		writeErr(w, 400, "invalid JSON")
+	if err := decode(r, &body); err != nil {
+		if !rejectTooLarge(w, err) {
+			writeErr(w, 400, "invalid JSON")
+		}
 		return
 	}
 	text := strings.TrimSpace(body.Text)

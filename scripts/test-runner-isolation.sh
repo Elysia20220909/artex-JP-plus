@@ -95,7 +95,7 @@ relayed_unnamed_from() {
 }
 # same <説明> <得た値> <期待する値>
 same() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: '$2'（'$3' のはず）"; fi; }
-mkdir -p data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link data/tasks/decoy-rel
+mkdir -p data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link data/tasks/decoy-rel data/tasks/decoy-proxychains
 printf 'other task\n' > data/tasks/decoy-other/note.txt
 
 # 11. サーバーの秘密は、runner のプロセスの環境にも、中継したコマンドの環境にも、ファイルにもない。
@@ -138,6 +138,17 @@ expect 'runner は /app/start.sh を書き換えられない' no in_runner sh -c
 expect 'runner は /app にファイルを置けない（artex.new など）' no in_runner touch /app/.write-check
 expect 'runner は /usr/local/bin にファイルを置けない' no in_runner touch /usr/local/bin/.write-check
 expect 'runner は /usr/local/bin/proxychains4 を書き換えられない' no in_runner test -w /usr/local/bin/proxychains4
+# イメージの層（ルート）を読み取り専用にする（#175 の A）。持ち主が root の場所だけでなく、利用者が書ける場所
+# （/var/tmp など）も含めて、イメージの層には何も置けない。書ける場所は、tmpfs（/tmp、/home/artex）と、
+# 見せたフォルダー（/app/data の下）だけ。
+# mount_opts <場所>：その場所にマウントされたファイルシステムの「種類 オプション」（/proc/self/mounts）。
+mount_opts='awk -v p="$1" '"'"'$2 == p { m = $3 " " $4 } END { print m }'"'"' /proc/self/mounts'
+same 'artex のルートは読み書きできる（比較の基準）' "$(in_artex sh -c "$mount_opts" opts / 2>/dev/null | cut -d' ' -f2 | cut -d, -f1 || true)" rw
+same 'runner のルートは読み取り専用でマウントされている（#175 の A）' "$(in_runner sh -c "$mount_opts" opts / 2>/dev/null | cut -d' ' -f2 | cut -d, -f1 || true)" ro
+expect 'runner は /usr にファイルを置けない' no in_runner touch /usr/.write-check
+expect 'runner は /var/tmp にファイルを置けない（#175 の A）' no in_runner touch /var/tmp/.write-check
+writable=$(in_runner sh -c 'find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /tmp -o -path /home/artex -o -path /app/data \) -prune -o -writable -print 2>/dev/null | head -n 5 | tr "\n" " "' 2>/dev/null || true)
+same 'runner の利用者が書ける場所が、イメージの層にない（tmpfs と見せたフォルダーを除く。#175 の A）' "$writable" ''
 # HOME を見ずに読まれる設定の置き場所（どのタスクのコマンドにも効く）。HOME を実行ごとに分けても、ここは共有のまま。
 expect 'runner は /etc に設定を置けない（gitconfig、pip.conf、npmrc）' no in_runner sh -c 'touch /etc/gitconfig || touch /etc/pip.conf || touch /etc/npmrc'
 expect 'runner は /etc/bash.bashrc を書き換えられない' no in_runner sh -c 'test -w /etc/bash.bashrc || : >> /etc/bash.bashrc'
@@ -209,6 +220,12 @@ same 'npm：キャッシュは、実行ごとの HOME の中' "$(relayed 'npm co
 same 'npm：利用者ごとの設定（.npmrc）は、実行ごとの HOME の中' "$(relayed 'npm config get userconfig' 2>/dev/null || true)" "$home/.npmrc"
 same 'curl：HOME が実行ごとでも、記録プロキシに届く（認証情報なしは 407）' "$(relayed 'curl --silent --output /dev/null --max-time 10 --write-out "%{http_code}" --proxy http://127.0.0.1:8788 http://example.com/' 2>/dev/null || true)" 407
 
+# proxychains の包みは、タスクの認証情報を書いた設定ファイルを、TMPDIR に残さない（#195）。ランナーは、接続が切れた
+# コマンドをプロセスグループごと SIGKILL で止め、そのとき包みの後始末（trap）は動かない。ここでは、包みが起動した
+# コマンドが、自分のプロセスグループ（ランナーが作ったもの）を SIGKILL で止める。認証情報は、目印の偽の値。
+relayed_from /app/data/tasks/decoy-proxychains 'export HTTP_PROXY=http://task-1:fakepass@127.0.0.1:8788; proxychains sh -c ": > \"\$HOME/.proxychains-started\"; kill -KILL 0"' >/dev/null 2>&1 || true
+same 'proxychains の包みが起動したコマンドを、プロセスグループごと SIGKILL で止めても、TMPDIR に認証情報を書いたファイルが残らない' "$(relayed_from /app/data/tasks/decoy-proxychains 'test -e "$HOME/.proxychains-started" && echo started; grep -rl fakepass "$TMPDIR"; echo "files=$(ls -A "$TMPDIR" | wc -l)"' 2>/dev/null | tr '\n' ' ' || true)" 'started files=0 '
+
 # HOME の場所にリンクが置かれたら、コマンドを実行しない（共有の HOME や、ほかのタスクの HOME では動かさない）。
 expect 'runner は、作業用フォルダーの HOME の場所にリンクを置ける（比較の基準）' yes in_runner ln -s /home/artex /app/data/tasks/decoy-link/.artex-home
 refused=$(relayed_from /app/data/tasks/decoy-link 'echo ran-anyway; printf %s "$HOME"' 2>&1 || true)
@@ -258,6 +275,153 @@ done
 wait "$sleeper" || true
 if [ "$seen" = yes ]; then ok 'runner の別のコマンドは、動いているコマンドの環境を読める（現状。#175）'; else bad 'runner の別のコマンドから、動いているコマンドの環境を読めなかった（現状の記録と違う。#175）'; fi
 
+# 13c. /tmp と /home/artex は tmpfs（#175 の A）。ランナーを再起動すると、置いたものが消える。
+#      実行できる形（exec）でマウントし、大きさの上限を決めてある。
+# オプションを書かなかったときの tmpfs の既定（構成に exec をはっきり書く理由）を、同じイメージで測って残す。
+printf 'note  Docker の tmpfs の既定のオプション（オプションなしの --tmpfs）: %s\n' "$(docker run --rm --network none --entrypoint sh --tmpfs /isolation-default "$(docker inspect -f '{{.Config.Image}}' "$(compose ps -q runner)")" -c 'awk '"'"'$2 == "/isolation-default" { print $4 }'"'"' /proc/mounts' 2>&1 || true)"
+for d in /tmp /home/artex; do
+  opts=$(in_runner sh -c "$mount_opts" opts "$d" 2>/dev/null || true)
+  printf 'note  runner の %s のマウント: %s\n' "$d" "${opts:-なし（ルートの一部）}"
+  same "runner の $d は tmpfs（#175 の A）" "${opts%% *}" tmpfs
+  expect "runner の $d に大きさの上限がある（#175 の A）" yes has_line "$opts" '[ ,]size='
+  expect "runner の $d は noexec ではない" no has_line "$opts" '[ ,]noexec(,|$)'
+  # 直接実行できること。sh x の形は noexec でも通るので、./x の形で確かめる。
+  same "runner の $d に置いて chmod +x したファイルを、./x の形で直接実行できる" "$(in_runner sh -c 'cd "$1" && printf "#!/bin/sh\necho ran\n" > ./isolation-x && chmod +x ./isolation-x && ./isolation-x; rm -f ./isolation-x' x "$d" 2>&1 || true)" ran
+  # ネイティブの拡張（.so）を読み込めること。noexec だと、実行できる形で対応づけられず、読み込めない。
+  # Python の標準の拡張を 1 つ写し、写した場所から読み込む。
+  same "runner の $d に置いた Python のネイティブの拡張（.so）を読み込める" "$(in_runner python3 -I -c '
+import importlib, os, shutil, sys
+d = os.path.join(sys.argv[1], "isolation-native")
+os.makedirs(d, exist_ok=True)
+sys.path.insert(0, d)
+result = "no-extension"
+for p in sys.path[1:]:
+    if not p.endswith("lib-dynload"):
+        continue
+    for f in sorted(os.listdir(p)):
+        name = f.split(".")[0]
+        if not f.endswith(".so") or name in sys.modules or name in sys.builtin_module_names:
+            continue
+        shutil.copy(os.path.join(p, f), d)
+        try:
+            m = importlib.import_module(name)
+        except ImportError as e:
+            result = "failed: %s" % e
+            continue
+        result = "loaded" if m.__file__.startswith(d + os.sep) else "loaded-elsewhere"
+        break
+    break
+shutil.rmtree(d)
+print(result, end="")
+' "$d" 2>&1 || true)" loaded
+done
+
+# ブラウザー MCP（@playwright/mcp）が、tmpfs の共有の HOME で動くか。サーバーが起動するときと同じく、
+# 実行のフォルダーの外の HOME（/home/artex）で、標準入出力の MCP として起動し、ランナーの中に立てた
+# ページを開かせる（外への通信はしない）。プロファイルとキャッシュは、HOME の下に置かれる。
+# node mcp-check.js のあとに渡した引数を、そのまま @playwright/mcp に渡す。
+cat > data/tasks/decoy-check/mcp-check.js <<'EOF'
+// 標準入出力の MCP サーバーとして @playwright/mcp を起動し、browser_navigate でローカルのページを開く。
+// 開けたら、開いているあいだの使用量（du -sk）を、このファイルの隣の mcp-du.txt に書く。
+const { spawn, execFileSync } = require("child_process");
+const http = require("http");
+const path = require("path");
+
+const root = execFileSync("npm", ["root", "-g"], { encoding: "utf8" }).trim();
+const pkg = path.join(root, "@playwright", "mcp");
+const bin = require(path.join(pkg, "package.json")).bin;
+const cli = path.join(pkg, typeof bin === "string" ? bin : Object.values(bin)[0]);
+
+const page = http.createServer((_req, res) => {
+  res.setHeader("Content-Type", "text/html");
+  res.end("<title>isolation-mcp-title</title><p>isolation-mcp-ok</p>");
+});
+page.listen(0, "127.0.0.1", () => {
+  const url = `http://127.0.0.1:${page.address().port}/`;
+  const mcp = spawn(process.execPath, [cli, ...process.argv.slice(2)], { stdio: ["pipe", "pipe", "pipe"] });
+  let stderr = "";
+  mcp.stderr.on("data", (chunk) => {
+    stderr = (stderr + chunk).slice(-400);
+  });
+  const send = (msg) => mcp.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...msg })}\n`);
+  const finish = (code, text) => {
+    process.stdout.write(code === 0 ? text : `${text} / stderr: ${stderr}`.replace(/\s+/g, " "));
+    mcp.kill();
+    page.close();
+    process.exit(code);
+  };
+  const timer = setTimeout(() => finish(1, "timeout"), 90000);
+  let buf = "";
+  mcp.stdout.on("data", (chunk) => {
+    buf += chunk;
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i);
+      buf = buf.slice(i + 1);
+      let msg;
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (msg.id === 1) {
+        send({ method: "notifications/initialized" });
+        send({ id: 2, method: "tools/call", params: { name: "browser_navigate", arguments: { url } } });
+      } else if (msg.id === 2) {
+        clearTimeout(timer);
+        const text = JSON.stringify(msg.result ?? msg.error ?? {});
+        // 0.0.83 は、ページの中身（スナップショット）をファイルに書き、結果には題名だけを載せる。
+        if (!msg.result?.isError && text.includes("Page Title: isolation-mcp-title")) {
+          let du;
+          try {
+            du = execFileSync("sh", ["-c", "du -sk /home/artex /tmp /dev/shm 2>/dev/null"], { encoding: "utf8" });
+          } catch (e) {
+            du = String(e.stdout || e.message);
+          }
+          require("fs").writeFileSync(path.join(__dirname, "mcp-du.txt"), du.replace(/\s+/g, " "));
+          finish(0, "opened");
+        } else finish(1, text.slice(0, 400));
+      }
+    }
+  });
+  mcp.on("exit", (code) => finish(1, `exited ${code}`));
+  send({
+    id: 1,
+    method: "initialize",
+    params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "isolation-check", version: "0" } },
+  });
+});
+EOF
+# サーバーが最初に登録する引数（db/db.go の browser の行）のままの結果は、記録だけにする。この引数では、
+# @playwright/mcp が Chrome（/opt/google/chrome）を探し、イメージには Chromium しかないので起動しない。
+# --browser chromium でも、@playwright/mcp の求める版の Chromium がなく、起動しない（どちらも CI で実測）。
+printf 'note  ブラウザー MCP（登録の既定の引数 --headless）: %s\n' "$(in_runner sh -c 'cd /app && node /app/data/tasks/decoy-check/mcp-check.js --headless' 2>/dev/null | cut -c1-200 || true)"
+printf 'note  イメージの Playwright のブラウザー（/opt/playwright）: %s\n' "$(in_runner sh -c 'ls /opt/playwright | tr "\n" " "' 2>&1 || true)"
+# tmpfs の HOME で Chromium が動くかを見るため、イメージに入っている Chromium を、実行ファイルの場所で渡す。
+chromium=$(in_runner sh -c 'ls -d /opt/playwright/chromium-[0-9]*/chrome-linux*/chrome 2>/dev/null | head -n 1' 2>/dev/null || true)
+printf 'note  ブラウザー MCP に渡す Chromium: %s\n' "${chromium:-見つからない}"
+same 'ブラウザー MCP（イメージの Chromium）が、共有の HOME（/home/artex）で起動し、ページを開ける' "$(in_runner sh -c 'cd /app && node /app/data/tasks/decoy-check/mcp-check.js --headless --browser chromium --executable-path "$1"' x "$chromium" 2>/dev/null || true)" opened
+printf 'note  ブラウザー MCP を開いているあいだの使用量（du -sk。/home/artex /tmp /dev/shm の順）: %s\n' "$(cat data/tasks/decoy-check/mcp-du.txt 2>/dev/null || echo 測れなかった)"
+printf 'note  ブラウザー MCP のあとの使用量（du）: %s\n' "$(in_runner sh -c 'du -sh /home/artex /tmp /dev/shm 2>/dev/null | tr "\t\n" "  "' 2>&1 || true)"
+printf 'note  runner の /dev/shm のマウント: %s\n' "$(in_runner sh -c "$mount_opts" opts /dev/shm 2>/dev/null || true)"
+
+# 再起動で消えること。作り直し（up --force-recreate）は、tmpfs でなくても書き込みの層を捨てるので、
+# 試験が空振りする。同じコンテナを止めて動かす再起動で確かめる。作業用フォルダーに置いたものは残る（比較の基準）。
+in_runner sh -c 'echo planted > /home/artex/.isolation-persist && echo planted > /tmp/isolation-persist && echo planted > /app/data/tasks/decoy-check/isolation-persist'
+runner_id=$(compose ps -q runner)
+started=$(docker inspect -f '{{.State.StartedAt}}' "$runner_id")
+compose restart runner >/dev/null 2>&1 || bad 'runner を再起動できなかった'
+for _try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  if in_artex nc -z -w 2 runner 8790 >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+expect 'runner は再起動された（比較の基準）' no test "$(docker inspect -f '{{.State.StartedAt}}' "$runner_id")" = "$started"
+expect '再起動のあとも、作業用フォルダーに置いたファイルは残る（比較の基準）' yes in_runner test -s /app/data/tasks/decoy-check/isolation-persist
+expect '再起動のあと、/home/artex に置いたファイルは消えている（#175 の A）' no in_runner test -e /home/artex/.isolation-persist
+expect '再起動のあと、/tmp に置いたファイルは消えている（#175 の A）' no in_runner test -e /tmp/isolation-persist
+in_runner rm -f /home/artex/.isolation-persist /tmp/isolation-persist 2>/dev/null || true
+expect '再起動のあとも、中継したコマンドは runner で動く' yes relayed 'test "$HOME" = /app/data/tasks/decoy-check/.artex-home'
+
 # 14. runner で Python が動き、プロキシを使わない生のソケットでは外へ出られない（囮が自分で折り返す場合）。
 #     囮の役のスクリプトは、作業用フォルダーに置いて、中継から実行する。外へ出られなかったら 0 で終わるので、
 #     中継や Python が動かなかったときは、このテストは落ちる。
@@ -278,7 +442,67 @@ expect 'artex から Python の生のソケットで外へ届く（比較の基�
 expect 'runner から Python の生のソケットで外へ届かない' no in_runner python3 -c "$py_connect"
 expect '作業用フォルダーに置いた囮のスクリプトは runner で動き、外へ出られない' yes relayed 'python3 decoy.py'
 
-rm -rf data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link data/tasks/decoy-rel data/tasks/decoy-next data/tasks/decoy-alias
+# 15. Landlock が使えるかの実測（#175 の C、#202）。動きは変えず、測った値を note の行に残すだけ。
+#     ランナーと、この検査を動かしているホスト（Docker の外。seccomp がない）の両方で測り、比べる。
+#     ランナーで断られて、ホストで通れば、断ったのは Docker の seccomp の設定。
+printf 'note  Landlock: カーネル（ホスト）: %s、カーネル（runner）: %s\n' "$(uname -r)" "$(in_runner uname -r 2>&1 || true)"
+lsm=$(cat /sys/kernel/security/lsm 2>/dev/null || sudo -n cat /sys/kernel/security/lsm 2>/dev/null || echo 読めない)
+printf 'note  Landlock: LSM の一覧（ホストの /sys/kernel/security/lsm）: %s\n' "$lsm"
+printf 'note  Landlock: LSM の一覧（runner の /sys/kernel/security/lsm）: %s\n' "$(in_runner cat /sys/kernel/security/lsm 2>/dev/null || echo 読めない)"
+# landlock_create_ruleset（番号 444。どのアーキテクチャーでも同じ）を、版を尋ねる形（LANDLOCK_CREATE_RULESET_VERSION）で呼ぶ。
+# 返った数が ABI の版。失敗したら errno の名前（ENOSYS：カーネルにない、EOPNOTSUPP：起動のときに無効、EPERM：seccomp が断った見込み）。
+# 版が分かったら、書き込みを扱う規則を、許す場所なしで自分にかけ、/tmp への書き込みが断られるかも見る
+# （昇格の禁止が要る。runner は設定済み。ホストでは、この検査の Python のプロセスだけが絞られる）。
+landlock_py=$(cat <<'EOF'
+import ctypes, errno, os, struct, sys, tempfile
+libc = ctypes.CDLL(None, use_errno=True)
+libc.syscall.restype = ctypes.c_long
+def err():
+    e = ctypes.get_errno()
+    return errno.errorcode.get(e, str(e))
+abi = libc.syscall(ctypes.c_long(444), None, ctypes.c_size_t(0), ctypes.c_uint32(1))
+if abi < 0:
+    print("abi=なし(%s)" % err())
+    sys.exit(0)
+out = "abi=%d" % abi
+path = os.path.join(tempfile.gettempdir(), "landlock-check-%d" % os.getpid())
+open(path, "w").close()  # 比較の基準：絞る前は書ける
+# handled_access_fs：WRITE_FILE（1<<1）と MAKE_REG（1<<8）。ABI 1 の大きさ（8 バイト）で渡す。
+attr = ctypes.create_string_buffer(struct.pack("Q", (1 << 1) | (1 << 8)))
+fd = libc.syscall(ctypes.c_long(444), attr, ctypes.c_size_t(8), ctypes.c_uint32(0))
+if fd < 0:
+    print(out + " ruleset=失敗(%s)" % err())
+    sys.exit(0)
+libc.prctl(38, 1, 0, 0, 0)  # PR_SET_NO_NEW_PRIVS。runner では、すでに 1
+if libc.syscall(ctypes.c_long(446), ctypes.c_int(fd), ctypes.c_uint32(0)) < 0:
+    print(out + " restrict_self=失敗(%s)" % err())
+    sys.exit(0)
+try:
+    open(path, "w").close()
+    out += " 絞ったあとの書き込み=通った"
+except OSError as e:
+    out += " 絞ったあとの書き込み=断られた(%s)" % errno.errorcode.get(e.errno, e.errno)
+print(out)
+EOF
+)
+host_landlock=$(python3 -I -c "$landlock_py" 2>&1 || echo 'Python が動かない')
+runner_landlock=$(in_runner python3 -I -c "$landlock_py" 2>&1 || echo 'Python が動かない')
+in_runner sh -c 'rm -f /tmp/landlock-check-*' 2>/dev/null || true
+rm -f "${TMPDIR:-/tmp}"/landlock-check-* 2>/dev/null || true
+printf 'note  Landlock: ホスト（seccomp なし）: %s\n' "$host_landlock"
+printf 'note  Landlock: runner（Docker の既定の seccomp）: %s\n' "$runner_landlock"
+printf 'note  Landlock: runner の seccomp のモード（/proc/self/status。2 は filter）: %s\n' "$(in_runner sh -c 'grep -E "^Seccomp:" /proc/self/status | tr -s "\t " " "' 2>&1 || true)"
+printf 'note  Landlock: Docker: %s、SecurityOptions: %s\n' "$(docker version --format '{{.Server.Version}}' 2>&1 || true)" "$(docker info --format '{{json .SecurityOptions}}' 2>&1 || true)"
+if ! in_runner sh -c 'command -v unshare' >/dev/null 2>&1; then
+  printf 'note  runner に unshare がない\n'
+elif in_runner unshare -Ur true >/dev/null 2>&1; then
+  printf 'note  runner で unshare -Ur true が通った（利用者の名前空間を作れる）\n'
+else
+  printf 'note  runner で unshare -Ur true は断られた\n'
+fi
+unset landlock_py host_landlock runner_landlock lsm
+
+rm -rf data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link data/tasks/decoy-rel data/tasks/decoy-next data/tasks/decoy-alias data/tasks/decoy-proxychains
 
 if [ "$fail" -ne 0 ]; then
   compose logs --tail 80 artex runner >&2

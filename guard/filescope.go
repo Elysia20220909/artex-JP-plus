@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"unicode"
@@ -61,6 +62,14 @@ func SetFileScope(readWrite, readOnly []string) error {
 	defer scopeMu.Unlock()
 	scopeOn, scopeReadWrite, scopeReadOnly = true, rw, ro
 	return nil
+}
+
+// FileScope は、SetFileScope で設定した範囲を返す（リンクは、設定のときにたどった先）。
+// ファイルの道具（filetools）は、判定と同じこの根の中でだけファイルを開く（#201）。
+func FileScope() (on bool, readWrite, readOnly []string) {
+	scopeMu.RLock()
+	defer scopeMu.RUnlock()
+	return scopeOn, slices.Clone(scopeReadWrite), slices.Clone(scopeReadOnly)
 }
 
 func clearFileScope() {

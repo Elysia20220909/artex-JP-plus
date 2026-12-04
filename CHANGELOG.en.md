@@ -12,6 +12,40 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 - **The Docker update in `./update.sh` now takes `jwt.key` out of the container with `docker cp` even when the container is stopped (including a crash loop), and carries it into the key volume `artex-keys`.** Before, it skipped the carry when the container was not running and then recreated the container, losing the key. When a container exists but the key cannot be taken out of it, it now stops before recreating. The receiving side puts the key in place only when its length matches what was sent, so a key cut short on the way or an empty key is never used (the same goes for the manual command under "コンテナで動かすとき"). README and RFC 0006 now say that with the upstream image the key does not stay in the volume. Added tests for `carry_jwt_key` (with a fake `docker`) and a test that a `jwt.key` that is writable but cannot be read is not overwritten.
 
+### Rename a notification channel whose settings cannot be decrypted from the UI
+
+- **A notification channel whose stored settings cannot be decrypted (shown as "設定を再入力") can now be saved from the edit drawer with only its name or enabled state changed.** Before, the page sent the empty settings fields as the new settings, the server refused them on its required-field checks, and the save failed. Now, when the kind is unchanged and no settings field was filled in, the page sends no settings and the stored settings are kept. Filling in settings or changing the kind still replaces them. Tests were also added for the stage 2 encryption of RFC 0006: refusing a search key that starts with `enc:v1:` and settings that carry `_sealed` with 400, and how unreadable values are treated (#199).
+
+### Limit the request body on the authenticated JSON routes that read it directly (#194)
+
+- **The 24 authenticated routes that read the JSON body directly, without the shared reader (`decode`), now get the same default limit of 8 MiB and refuse a larger body with 413.** They include creating and controlling tasks, chat, saving and testing the LLM and the settings, goals and constraints, notification channels, deleting assets and companies, adding assets, testing a custom tool, and saving an agent's configuration. Answers to bodies of 8 MiB or less, including the 400 messages, are unchanged.
+- The two routes that ignored a failure to read the body (the prompt preview and the ScopeSentry data source sync) now also refuse an oversized body with 413. An empty or malformed body is still treated as empty.
+- A test now fails when a new route reads a request body as JSON with no limit.
+
+### A trusted proxy range that covers every address now stops the start (#197)
+
+- **Setting `ARTEX_TRUSTED_PROXIES` to `0.0.0.0/0` or `::/0` (including values that mask to them, such as `10.1.2.3/0`) now stops the start.** Every client could otherwise write `X-Forwarded-For` and pick the address it is counted against, so the login limit would bind nobody. These values used to be accepted.
+- The README example is now a single proxy address (`10.0.0.5`), and the README states that listing `127.0.0.1` lets every process on the same host write the header. The Nginx example in `README.zh.md` now sets `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
+- The README and RFC 0007 now record a remaining risk: beyond the cap on tracked clients (10,000), new clients share one limit, and a client with many addresses that locks it can keep clients not yet tracked, the administrator included, from logging in for up to one hour. Behavior does not change.
+
+### `install.sh` guidance on Windows shells, and a note on the bench compose file
+
+- **When docker is not found, `install.sh` now points to Docker Desktop on Windows Git Bash (MINGW), MSYS2, and Cygwin** (#190). It used to point to the Docker Engine instructions for Linux. The macOS and Linux guidance is unchanged. Also, `docker-compose.bench.yml` now states at the top that it cannot be used as is (#189): the `Dockerfile.bench` its build refers to and `bench/.env.example` were never included since the upstream import and do not appear in this repository's Git history. Upstream (jiwoochris/artex-ko) added the bench files in 37bb386 and took them out of version control in 1029c4a, leaving only this compose file, which was imported as is. The note also says that the original `Dockerfile.bench` is in upstream 37bb386. The file is kept as a record of the upstream setup. Use `./scripts/local-start.sh` to run ARTEX.
+
+### `proxychains` no longer leaves the task's credential in a file after a forced stop (#195)
+
+- **When the runner force-stops a command that uses `proxychains`, the configuration file holding the task's credential is no longer left in the task's folder (`.artex-home/tmp`).** Until now, when the runner killed a command whose connection dropped (timeouts included) with SIGKILL, the cleanup did not run, and the file stayed behind, showing up in the workspace view and in the archive. The configuration now lives in an unnamed file and is handed to `proxychains4` through a file descriptor. Usage and behavior (`proxychains nmap -sT …`, and child processes connecting with the same configuration) are unchanged. Files left by earlier versions (`.artex-home/tmp/tmp.*`) are not removed; delete them from the workspace view if needed. Details are in RFC 0004, "`proxychains` の包みの設定ファイル（#195）".
+
+### The file tools (Read, Write, Edit, MultiEdit, LS) open files only inside the scope's roots (#201, stage 1 of #175 F)
+
+- **With the runner, swapping part of a path for a link after the file tools' check no longer lets them read or write outside the scope (`jwt.key`, the server's configuration, and so on).** Until now, norma's tools reopened the checked path by name, so a swap in between reached outside the scope (an accepted limit in RFC 0004). Now the `filetools` package, a copy of norma v0.4.4's tools, opens the same roots as the check (`data/tasks`, `data/sessions`, and the read-only `skills`, `data/noa`, `data/drafts`, `data/cmd-output`, `os.TempDir()/norma`) with `os.Root` and opens files only inside them. It does not write in the read-only roots.
+- The tools' names, descriptions, arguments, and output are byte-for-byte the same as norma's (tests compare them). Without a scope (no runner), the tools still open files by name as before.
+- `Glob` and `Grep` are still norma's (stage 2).
+
+### The runner's root is read-only, with `/tmp` and `/home/artex` on tmpfs (#175 A)
+
+- **The runner of the attack-simulation build (`docker-compose.runner.yml`) now runs with a read-only root (`read_only: true`), and `/tmp` and `/home/artex` are tmpfs mounts (`exec,mode=1777,size=512m`).** Nothing can be left in the writable places of the image layers (`/var/tmp`, `/run/lock` and so on), and what is put in `/tmp` and `/home/artex` is gone after the runner restarts. The working folders (`data/tasks`, `data/sessions`, `data/.tools`) persist as before. A tmpfs uses memory only for what is stored in it, up to 512 MiB each. The reasoning, and the Landlock availability measured in CI at the same time (the measurement for #175 C), are in RFC 0004, "#175 の残る案の採否（2026-12-04）".
+
 ### RFC 0004: decisions on the runner's remaining options (#175 A, C, D, F)
 
 - **RFC 0004 now records, under "#175 の残る案の採否（2026-12-04）", what was decided for the four remaining options of #175.** A (make the runner container read-only, with `/tmp` and `/home/artex` on tmpfs) and F (keep the file tools on artex's side and close the gap between the check and the open) are adopted. C (show each task only its own folders) waits for a measurement of whether Landlock is available. For D (marking evidence produced after running code), the mark is declined, and D' (showing whether a finding is tied to recorded traffic) is kept for later. The order is A, the C measurement, F's first stage, the decision on C, then F's second stage and D'. The RFC's "構成" now also lists the folders the runner is shown (`data/sessions`, `data/.tools`, `data/cmd-output`). Behavior does not change.
