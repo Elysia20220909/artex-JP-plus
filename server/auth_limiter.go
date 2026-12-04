@@ -75,11 +75,15 @@ func (l *loginLimiter) acquire(key string, now time.Time) (retryAfter time.Durat
 
 // lockedFor reports whether key is locked out at now, and for how much longer. It
 // counts nothing and creates no entry. Once the tracked clients are full, an
-// untracked client is judged by the shared overflow entry, as acquire does.
+// untracked client is judged by the shared overflow entry, as acquire does: stale
+// entries are forgotten first, so they never push a new client onto the overflow.
 func (l *loginLimiter) lockedFor(key string, now time.Time) (retryAfter time.Duration, locked bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	e := l.entries[key]
+	if e == nil && len(l.entries) >= loginMaxTracked {
+		l.prune(now)
+	}
 	if e == nil && len(l.entries) >= loginMaxTracked {
 		e = l.entries[loginOverflowKey]
 	}
