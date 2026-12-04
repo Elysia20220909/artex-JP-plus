@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### The file tools (Read, Write, Edit, MultiEdit, LS) open files only inside the scope's roots (#201, stage 1 of #175 F)
+
+- **With the runner, swapping part of a path for a link after the file tools' check no longer lets them read or write outside the scope (`jwt.key`, the server's configuration, and so on).** Until now, norma's tools reopened the checked path by name, so a swap in between reached outside the scope (an accepted limit in RFC 0004). Now the `filetools` package, a copy of norma v0.4.4's tools, opens the same roots as the check (`data/tasks`, `data/sessions`, and the read-only `skills`, `data/noa`, `data/drafts`, `data/cmd-output`, `os.TempDir()/norma`) with `os.Root` and opens files only inside them. It does not write in the read-only roots.
+- The tools' names, descriptions, arguments, and output are byte-for-byte the same as norma's (tests compare them). Without a scope (no runner), the tools still open files by name as before.
+- `Glob` and `Grep` are still norma's (stage 2).
+
 ### RFC 0004: decisions on the runner's remaining options (#175 A, C, D, F)
 
 - **RFC 0004 now records, under "#175 の残る案の採否（2026-12-04）", what was decided for the four remaining options of #175.** A (make the runner container read-only, with `/tmp` and `/home/artex` on tmpfs) and F (keep the file tools on artex's side and close the gap between the check and the open) are adopted. C (show each task only its own folders) waits for a measurement of whether Landlock is available. For D (marking evidence produced after running code), the mark is declined, and D' (showing whether a finding is tied to recorded traffic) is kept for later. The order is A, the C measurement, F's first stage, the decision on C, then F's second stage and D'. The RFC's "構成" now also lists the folders the runner is shown (`data/sessions`, `data/.tools`, `data/cmd-output`). Behavior does not change.
