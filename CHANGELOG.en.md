@@ -8,6 +8,13 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Close gaps in the runner's read-only root checks and update stale text in RFC 0004 (#217)
+
+- **The configuration check (`scripts/test-runner-isolation.sh`) that looks for writable places in the image layers passed when it did not run in the runner at all (empty output); it now fails.** The search prints an end marker that the check requires, and a new baseline checks that the same search finds a folder under `/tmp`.
+- **The size limit of the `/tmp` and `/home/artex` tmpfs mounts is now checked by value.** Writing 513 MiB, past the 512 MiB limit, must fail with `ENOSPC` after at least 500 MiB has been written. Before, the check only looked for a `size=` option.
+- The check that the runner cannot write to `/usr` now says, in its name and in RFC 0004, that it does not fail when `read_only` is removed, because `/usr` is owned by root.
+- In RFC 0004, under A and C of "#175 の残る案の採否", the text written when the options were decided (browser MCP start-up as `UNTESTED`, `/dev/shm` as an estimate, Landlock not yet confirmed on the kernel, and so on) now carries the results measured in #200 and #202. No behavior changes.
+
 ### update.sh: carry `jwt.key` over from a stopped container too (#196)
 
 - **The Docker update in `./update.sh` now takes `jwt.key` out of the container with `docker cp` even when the container is stopped (including a crash loop), and carries it into the key volume `artex-keys`.** Before, it skipped the carry when the container was not running and then recreated the container, losing the key. When a container exists but the key cannot be taken out of it, it now stops before recreating. The receiving side puts the key in place only when its length matches what was sent, so a key cut short on the way or an empty key is never used (the same goes for the manual command under "コンテナで動かすとき"). README and RFC 0006 now say that with the upstream image the key does not stay in the volume. Added tests for `carry_jwt_key` (with a fake `docker`) and a test that a `jwt.key` that is writable but cannot be read is not overwritten.
