@@ -145,10 +145,16 @@ expect 'runner は /usr/local/bin/proxychains4 を書き換えられない' no i
 mount_opts='awk -v p="$1" '"'"'$2 == p { m = $3 " " $4 } END { print m }'"'"' /proc/self/mounts'
 same 'artex のルートは読み書きできる（比較の基準）' "$(in_artex sh -c "$mount_opts" opts / 2>/dev/null | cut -d' ' -f2 | cut -d, -f1 || true)" rw
 same 'runner のルートは読み取り専用でマウントされている（#175 の A）' "$(in_runner sh -c "$mount_opts" opts / 2>/dev/null | cut -d' ' -f2 | cut -d, -f1 || true)" ro
-expect 'runner は /usr にファイルを置けない' no in_runner touch /usr/.write-check
+# /usr は持ち主が root なので、read_only を外しても書けない（ランナーが root でないことの確かめで、read_only の
+# 試験ではない。#217）。read_only の外れを捉えるのは、上のルートの ro、下の /var/tmp と、書ける場所の find。
+expect 'runner は /usr にファイルを置けない（持ち主が root。read_only によらない）' no in_runner touch /usr/.write-check
 expect 'runner は /var/tmp にファイルを置けない（#175 の A）' no in_runner touch /var/tmp/.write-check
-writable=$(in_runner sh -c 'find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /tmp -o -path /home/artex -o -path /app/data \) -prune -o -writable -print 2>/dev/null | head -n 5 | tr "\n" " "' 2>/dev/null || true)
-same 'runner の利用者が書ける場所が、イメージの層にない（tmpfs と見せたフォルダーを除く。#175 の A）' "$writable" ''
+# find_writable <始める場所>：そこから、ランナーの利用者が書ける場所を探し、最初の 5 つと、終わりの印 end を出す。
+# 印がなければ、ランナーで動かなかった（空の出力を「書ける場所がない」と読まない。#217）。tmpfs と見せたフォルダーは除く。
+find_writable='find "$1" -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /tmp -o -path /home/artex -o -path /app/data \) -prune -o -writable -print 2>/dev/null | head -n 5 | tr "\n" " "; echo end'
+same '書ける場所の探し方は、書ける場所を見つける（/tmp の下のフォルダー。比較の基準）' "$(in_runner sh -c "mkdir -p /tmp/isolation-find && $find_writable" find_writable /tmp/isolation-find 2>/dev/null || true)" '/tmp/isolation-find end'
+in_runner rmdir /tmp/isolation-find 2>/dev/null || true
+same 'runner の利用者が書ける場所が、イメージの層にない（tmpfs と見せたフォルダーを除く。#175 の A）' "$(in_runner sh -c "$find_writable" find_writable / 2>/dev/null || true)" 'end'
 # HOME を見ずに読まれる設定の置き場所（どのタスクのコマンドにも効く）。HOME を実行ごとに分けても、ここは共有のまま。
 expect 'runner は /etc に設定を置けない（gitconfig、pip.conf、npmrc）' no in_runner sh -c 'touch /etc/gitconfig || touch /etc/pip.conf || touch /etc/npmrc'
 expect 'runner は /etc/bash.bashrc を書き換えられない' no in_runner sh -c 'test -w /etc/bash.bashrc || : >> /etc/bash.bashrc'
@@ -284,6 +290,25 @@ for d in /tmp /home/artex; do
   printf 'note  runner の %s のマウント: %s\n' "$d" "${opts:-なし（ルートの一部）}"
   same "runner の $d は tmpfs（#175 の A）" "${opts%% *}" tmpfs
   expect "runner の $d に大きさの上限がある（#175 の A）" yes has_line "$opts" '[ ,]size='
+  # 上限の値と、当たったときの振る舞い（#217）。構成の上限（512 MiB）を超える 513 MiB を書き、ENOSPC で断られる
+  # ことと、断られるまでに 500 MiB 以上書けた（上限が構成の値より小さすぎない）ことを確かめる。書いたものは消す。
+  same "runner の $d に、上限（512 MiB）を超えて書くと ENOSPC で断られ、断られるまでに 500 MiB 以上書ける" "$(in_runner python3 -I -c '
+import errno, os, sys
+path = os.path.join(sys.argv[1], "isolation-fill")
+chunk = b"\0" * (1 << 20)
+written = 0
+result = "written-all"
+fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+try:
+    while written < 513 << 20:
+        written += os.write(fd, chunk)
+except OSError as e:
+    result = errno.errorcode.get(e.errno, str(e.errno))
+finally:
+    os.close(fd)
+    os.unlink(path)
+print(result, "near-limit" if written >= 500 << 20 else "small:%dMiB" % (written >> 20), end="")
+' "$d" 2>&1 || true)" 'ENOSPC near-limit'
   expect "runner の $d は noexec ではない" no has_line "$opts" '[ ,]noexec(,|$)'
   # 直接実行できること。sh x の形は noexec でも通るので、./x の形で確かめる。
   same "runner の $d に置いて chmod +x したファイルを、./x の形で直接実行できる" "$(in_runner sh -c 'cd "$1" && printf "#!/bin/sh\necho ran\n" > ./isolation-x && chmod +x ./isolation-x && ./isolation-x; rm -f ./isolation-x' x "$d" 2>&1 || true)" ran
