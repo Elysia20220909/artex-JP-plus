@@ -3,7 +3,7 @@
 # install.sh と対です。install は初回インストール、update は新しい版へのアップグレードを担当します。
 # DB マイグレーションを別に実行する必要はありません。artex は起動のたびに schema.sql を冪等に再適用するので
 # （ADD COLUMN/CREATE INDEX IF NOT EXISTS を含む）、「再起動がそのままマイグレーション」です。
-# データ（pgdata ボリューム、./data、./skills）は影響を受けません。
+# データ（pgdata ボリューム、./data、jwt.key の artex-keys ボリューム、./skills）は影響を受けません。
 set -euo pipefail
 cd "$(cd "$(dirname "$0")" && pwd)"
 
@@ -36,7 +36,9 @@ carry_jwt_key(){
     return 0
   fi
   info "jwt.key を、鍵のボリューム（artex-keys）へ引き継ぎます…"
-  local put='umask 077; [ ! -e /app/keys/jwt.key ] && cat > /app/keys/jwt.key.tmp && [ -s /app/keys/jwt.key.tmp ] && mv /app/keys/jwt.key.tmp /app/keys/jwt.key'
+  # ボリュームにすでに鍵があるとき（前回、写したあとで作り直しに失敗したなど）は、上書きしない。
+  # 同じ鍵なら引き継ぎ済みとして進み、違う鍵なら止まる。
+  local put='umask 077; if [ -e /app/keys/jwt.key ]; then cmp -s - /app/keys/jwt.key; else cat > /app/keys/jwt.key.tmp && [ -s /app/keys/jwt.key.tmp ] && mv /app/keys/jwt.key.tmp /app/keys/jwt.key; fi'
   if ! docker compose exec -T artex cat /app/jwt.key | docker compose run --rm --no-deps -T --entrypoint sh artex -c "$put"; then
     die "jwt.key を鍵のボリュームへ引き継げませんでした。コンテナは作り直していません。docs/rfcs/0006-secrets-at-rest.md の「コンテナで動かすとき」を見て、手で引き継いでから、もう一度実行してください"
   fi
