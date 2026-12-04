@@ -8,6 +8,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Encrypt the passwords of the egress proxies in the settings, and mask them in the UI and API (part of RFC 0006 stage 3, #192)
+
+- **The search proxy (`web_search_proxy`) and the global proxy (`global_proxy`) in the settings are now stored encrypted, with the same key as the search API keys.** Values a previous version stored in plaintext are encrypted at startup, one row at a time and only while the row still holds the value read (an interrupted run loses nothing).
+- **The settings response masks only the password of a proxy URL, as `__masked__`.** The scheme, user name, host and port stay visible. Saving the masked value keeps the stored password, but only for the same destination: a save that changes the scheme, host, port or user name is refused with 400 unless the password is entered again. The search "test" button follows the same rule. The `proxy` field of the traffic list (the global proxy while capture is off) is masked too.
+- **A stored proxy that cannot be decrypted (for example after `jwt.key` changed) never falls back to a direct connection.** The settings response reports `web_search_proxy_unreadable` / `global_proxy_unreadable`, and the startup log names the setting. For the global proxy, the recording proxy's upstream and SOCKS5 are blocked, and agents, HTTP custom tools, asset enrichment and the update check and download fail instead of connecting. For the search proxy, web search is turned off. The settings page asks for the proxy again.
+- The log line for an invalid global proxy and the browser MCP's proxy log line no longer carry the proxy password. The browser MCP's `--proxy-server` no longer gets the user name and password (they were shown in the MCP list).
+- The LLM profile proxy (`llm_profiles.proxy`) and the HTTP custom tool proxy (`tools.exec`) are still stored in plaintext and returned in full (the design is added to #192).
+
 ### update.sh: carry `jwt.key` over from a stopped container too (#196)
 
 - **The Docker update in `./update.sh` now takes `jwt.key` out of the container with `docker cp` even when the container is stopped (including a crash loop), and carries it into the key volume `artex-keys`.** Before, it skipped the carry when the container was not running and then recreated the container, losing the key. When a container exists but the key cannot be taken out of it, it now stops before recreating. The receiving side puts the key in place only when its length matches what was sent, so a key cut short on the way or an empty key is never used (the same goes for the manual command under "コンテナで動かすとき"). README and RFC 0006 now say that with the upstream image the key does not stay in the volume. Added tests for `carry_jwt_key` (with a fake `docker`) and a test that a `jwt.key` that is writable but cannot be read is not overwritten.

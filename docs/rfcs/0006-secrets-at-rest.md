@@ -1,6 +1,6 @@
 # RFC 0006：保存している秘密を暗号化する
 
-- 状態：提案（2026-12-03）。第 1 段階（鍵の分離、LLM の API キー、ログ接続の認証情報の鍵の移行、鍵の置き場所）を実装しました。第 2 段階（検索の API キー、通知チャネルの設定）を Draft で実装しています（2026-12-04）
+- 状態：提案（2026-12-03）。第 1 段階（鍵の分離、LLM の API キー、ログ接続の認証情報の鍵の移行、鍵の置き場所）を実装しました。第 2 段階（検索の API キー、通知チャネルの設定）を Draft で実装しています（2026-12-04）。第 3 段階のうち、設定の出口プロキシ（5 の `web_search_proxy`・`global_proxy`）を Draft で実装しています（2026-12-05）
 - 作成：2026-12-03
 - 追跡：[#184](https://github.com/Elysia20220909/artex-JP-plus/pull/184)（第 1 段階の実装）
 - 追跡（第 2 段階）：[#193](https://github.com/Elysia20220909/artex-JP-plus/pull/193)（検索の API キー、通知チャネルの設定）、[#192](https://github.com/Elysia20220909/artex-JP-plus/issues/192)（3〜5）
@@ -225,6 +225,8 @@ jwt.key
 | `jwt.key` を失った、または替えた（通知チャネル） | 一覧に「設定を再入力」と出ます。そのチャネルの配信は、理由を付けて失敗になります。テスト送信は断ります。名前の変更や無効化はできます。起動のログに、チャネル名が出ます | 元の `jwt.key` を戻すか、チャネルを開いて設定を入力し直します。失敗になった配信は、どちらの場合も、配信の履歴から再送します |
 | 移行の途中で止まった（検索の API キー、通知チャネル） | 第 1 段階と同じです。平文の行は読めるままで、次の起動で続きから動きます | 不要です |
 | `enc:v1:` で始まる検索の API キー、`_sealed` を持つ通知の設定を保存しようとした | 400 で断ります | 正しい値を入力します |
+| `jwt.key` を失った、または替えた（設定の出口プロキシ） | 設定画面に「保存済みのプロキシを復号できません」と出ます。直接接続には落としません。グローバルプロキシは、記録プロキシの上流と SOCKS5 を止め、エージェント・HTTP 型のツール・資産の補完・更新の確認と取得をどこへもつなぎません。検索用プロキシは、ウェブ検索をオフにします。起動のログに、鍵名が出ます | 元の `jwt.key` を戻すか、パスワードを含めてプロキシを入力し直します。空欄で保存すると、直接接続になります |
+| 伏せ字のパスワードのまま、プロキシのスキーム・ホスト・ポート・ユーザー名を変えようとした | 400 で断ります。保存値は変えません | パスワードも入力し直します |
 
 **バックアップ。** データベースのバックアップを戻すには、同じ `jwt.key` が要ります。`jwt.key` は、データベースと対にして保管します。ただし、**同じ場所に、保護なしで一緒に置かないでください。** 一緒に漏れると、暗号化の意味がなくなります。
 
@@ -310,6 +312,14 @@ jwt.key
 | サーバーが保存した検索の API キーは平文で残らない。再起動で読み戻せる。鍵が替わると未設定と印になり、エージェントへ渡らず、移行も書き換えない | `server`：`TestServerSealsSearchKeysAndAsksAgainAfterKeyChange`（PostgreSQL） |
 | サーバーが保存した通知チャネルの設定は平文で残らない。鍵が替わると印が出て、テスト送信は断り、無効化は保存値を残し、配信は理由を付けて失敗にする。応答にもログにも、平文も暗号文も出ない | `server`：`TestServerSealsChannelConfigAndAsksAgainAfterKeyChange`（PostgreSQL） |
 
+| （第 3 段階、設定の出口プロキシ）伏せ字はパスワードだけ。解析できない値は全体を伏せる | `server`：`TestMaskProxyURLHidesOnlyThePassword` |
+| 伏せ字のまま送り返すと保存値を保つ。宛先を変えると断る。復号できないときと、伏せ字の位置が違うときも断る | `server`：`TestProxyUpdateKeepsStoredPasswordWhenSentBackMasked`、`TestProxyUpdateRefusesNewDestinationWithStoredPassword`、`TestProxyUpdateNeedsThePasswordWhenStoredProxyIsUnreadable`、`TestProxyUpdateRefusesMisplacedMask` |
+| 設定の保存と検索の「テスト」は、宛先を変えた伏せ字を 400 で断り、応答にパスワードを出さない | `server`：`TestPutSettingsRefusesMaskedPasswordForAnotherDestination`、`TestWebSearchTestRefusesMaskedPasswordForAnotherDestination` |
+| 復号できないグローバルプロキシで、直結へ落ちない（エージェントの出口、更新の確認、HTTP 型のツール、資産の補完、記録プロキシの上流、SOCKS5） | `server`：`TestUnreadableGlobalProxyIsNotDirect`、`TestUpdateCheckRefusesWhileTheGlobalProxyIsUnreadable`、`TestHTTPToolProxyThatCannotBeUsedFailsTheCall`；`enrich`：`TestProbeClientRefusesAProxyItCannotUse`；`traffic`：`TestBlockedUpstreamDialsNothing`、`TestSOCKSRefusesWhileTheEgressProxyIsBlocked` |
+| 復号できない検索用プロキシで、検索をオフにする | `server`：`TestUnreadableSearchProxyTurnsSearchOff` |
+| トラフィックの一覧と browser MCP の引数に、パスワードが出ない。起動のログは鍵名と件数だけ | `server`：`TestTrafficAPIMasksTheGlobalProxyPassword`、`TestBrowserMCPProxyCarriesNoCredentials`、`TestProxySettingMigrationLogNamesNotValues` |
+| 保存した値は暗号文だけ。伏せ字で返し、伏せ字のまま保存すると保存値を保つ。起動時の移行で平文を暗号化する。鍵が替わると印が出て直結にならず、移行も書き換えない。入力し直すと戻る。応答にもログにも、平文も暗号文も出ない | `server`：`TestServerSealsProxySettingsAndStopsAfterKeyChange`（PostgreSQL） |
+
 「（PostgreSQL）」のテストは、データベースがないと飛ばされます。CI の `go` ジョブで動きます。
 
 第 2 段階のテストは、実装の前に書き、ビルドの失敗を確かめました（`5286ff6`、`9279dfd`、`36798da`、`cd90245`）。`cd90245` の規則は、CI の `TestChannelConfigCopiedToAnotherRowDoesNotOpen` の失敗（`c94046a`）で見つけたものです。PostgreSQL が要るテストは、手元にデータベースがないので、CI でだけ動きます。
@@ -347,6 +357,17 @@ jwt.key
 - 実装の前に、規則ごとに壊したら落ちるテストを書きます。とくに、伏せ字のまま保存した値が保存値を保つこと、宛先を変えた更新が 400 になること、応答に平文も暗号文も出ないこと、の 3 つです。
 - 追跡：[#192](https://github.com/Elysia20220909/artex-JP-plus/issues/192)。
 
+**実装した範囲（5 のうち、設定の出口プロキシ）。** 上の表と次の点が違います。理由も書きます。
+
+- **URL ごと暗号化します。** `SetSecretSetting` は値をまるごと封筒にするので、パスワードのない URL も暗号化します。復号できないと、宛先も分かりません（値は空、印は `web_search_proxy_unreadable`・`global_proxy_unreadable`）。
+- **伏せ字に、末尾のヒントを付けません。** `notify.MaskedValue` は末尾 6 文字を見せますが、パスワードの末尾はパスワードの一部です。`notify.MaskedPrefix` だけをパスワードの位置に置きます（`http://user:__masked__@host:3128`）。`scheme://` と ホストを持たない値は、パスワードの位置が分からないので、全体を伏せます。
+- **ポートは書いたとおりに比べます。** 既定のポートを書き足しただけでも宛先の変更とし、パスワードを入れ直してもらいます。ホストは大文字と小文字を区別しません。
+- **復号できないグローバルプロキシの止め方。** エージェントには、つながらないアドレス（`http://`。WebFetch はつながずに断る）を渡します。Go の HTTP クライアントはホストのないプロキシで `:80` へつなぐので、HTTP 型のツールと資産の補完は、そのアドレスと解析できないアドレスでエラーにします。記録プロキシは、上流を止めてつながず、SOCKS5 も断ります。更新の確認と取得は、理由を返します。browser MCP には、ループバックの discard ポート（`http://127.0.0.1:9`）を渡します。設定を読めないとき（データベースの失敗）も、同じく止めます。
+- **browser MCP の `--proxy-server` に、ユーザー名とパスワードを渡しません。** これまでは、記録を止めているとグローバルプロキシの URL をそのまま渡し、`mcp_servers.args` に平文で残り、MCP の一覧の応答に出ていました。Chromium と Playwright は、この引数の資格情報を使わないと見ています（推測。確かめていません）。
+- 起動時の移行は、検索の API キーと同じ `EncryptLegacySecretSettings` を、プロキシの鍵名で呼びます。ログは別にしました（鍵名を「検索の API キー」と書かないため）。
+
+**残り（#192）。** `llm_profiles.proxy`（用途 `llm-profile-proxy`、文脈 `llm_profiles.proxy/<行の ID>`）、HTTP 型のカスタムツールの `tools.exec` の `proxy`・`headers`、MCP サーバーの環境変数・ヘッダー。1 つの PR の目安（800 行、目標）に収めるため分けました。
+
 この段階に残る、設計上の限界です。
 
 - **ログ接続の認証情報は、行に結び付けていません。** 保存するときに行の ID がまだ決まっていないためです。データベースに書ける人は、ある接続の暗号文を別の接続の行へ写せます。写しても読めるのは同じサーバーだけで、平文は得られませんが、認証情報が別の接続先へ送られる余地があります。接続アドレスに結び付ける案があります。
@@ -366,6 +387,8 @@ jwt.key
 - **画面の表示。** 「Key を再入力」の印は、型の検査とビルドだけで、ブラウザーでは確かめていません。
 - **以前のバイナリへ戻したときの動き。** コードを読んだ結果で、実際には動かしていません。
 - **（第 2 段階）PostgreSQL が要るテスト。** 手元にデータベースがないので、手元では飛ばされます。CI の `go` ジョブの結果を見ます。
+- **（第 3 段階）browser MCP の止め方。** Chromium が discard ポートのプロキシで直接接続へ落ちないことと、`--proxy-server` の資格情報を使わないことは、確かめていません（`UNTESTED`）。
+- **（第 3 段階）画面の表示。** 設定画面のプロキシの欄の伏せ字と「復号できません」の表示は、`tsc`、`biome`、`node --test` だけで、ブラウザーでは確かめていません（`UNTESTED`）。
 - **（第 2 段階）画面の表示。** 検索の API キーの欄と通知チャネルの一覧の印は、型の検査（`tsc`）、`biome lint`、`node --test` だけで、ブラウザーでは確かめていません（`UNTESTED`）。
 - **（第 2 段階）移行の時間。** 検索の API キーは 2 行、通知チャネルは通常は数件なので、30 秒の上限に対して十分に短いと見ています（推測）。測っていません。
 
