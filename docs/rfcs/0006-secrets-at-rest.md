@@ -144,14 +144,25 @@ jwt.key（マスターキー、32 バイト以上）
 
 この構成で、すでに動かしている場合は、**鍵を引き継いでからコンテナを作り直します。**
 
-- `./update.sh` の Docker 更新は、作り直す前に、動いているコンテナの `/app/jwt.key` を `artex-keys` へ写します（`carry_jwt_key`）。鍵はホストのディスクに置かず、パイプで渡します。写せなかったときは、作り直す前に止まります。`artex-keys` にすでに鍵があるときは上書きせず、同じ鍵なら引き継ぎ済みとして進み、違う鍵なら止まります。
-- 手で更新するときは、`docker compose up -d` の前に、同じことをします。
+- `./update.sh` の Docker 更新は、作り直す前に、コンテナの `/app/jwt.key` を `artex-keys` へ写します（`carry_jwt_key`）。
+  - 止まっているコンテナ（クラッシュループ中を含む）からも、`docker cp` で取り出します。止まっていても、コンテナの書き込み層に鍵は残っていて、作り直すと消えるためです。
+  - コンテナがすでに `artex-keys` を `/app/keys` にマウントしているときは、鍵はボリュームにあるので、何もしません。コンテナがないときも、何もしません。
+  - コンテナはあるのに鍵を取り出せない（ファイルがない、空、`docker cp` の失敗）ときは、作り直す前に止まります。そのコンテナが API キーを暗号化していれば、作り直すと開けなくなるためです。
+  - 鍵はホストのディスクに置かず、メモリとパイプで渡します。受け側は一時ファイルに受け、送った長さと一致したときだけ `jwt.key` へ名前を変えます。途中で切れた鍵は `jwt.key` にしません。
+  - `artex-keys` にすでに鍵があるときは上書きせず、同じ鍵なら引き継ぎ済みとして進み、違う鍵なら止まります。
+- 手で更新するときは、`docker compose up -d` の前に、同じことを bash で行います。
 
   ```
-  docker compose exec -T artex cat /app/jwt.key | docker compose run --rm --no-deps -T --entrypoint sh artex -c 'umask 077; if [ -e /app/keys/jwt.key ]; then cmp -s - /app/keys/jwt.key; else cat > /app/keys/jwt.key.tmp && [ -s /app/keys/jwt.key.tmp ] && mv /app/keys/jwt.key.tmp /app/keys/jwt.key; fi'
+  set -o pipefail
+  cid=$(docker compose ps -aq artex)
+  n=$(docker cp "$cid:/app/jwt.key" - | tar -xOf - jwt.key | wc -c)
+  docker cp "$cid:/app/jwt.key" - | tar -xOf - jwt.key | docker compose run --rm --no-deps -T --entrypoint sh artex -c 'umask 077; if [ -e /app/keys/jwt.key ]; then cmp -s - /app/keys/jwt.key; else cat > /app/keys/jwt.key.tmp && [ $(wc -c < /app/keys/jwt.key.tmp) -eq "$1" ] && mv /app/keys/jwt.key.tmp /app/keys/jwt.key || { rm -f /app/keys/jwt.key.tmp; exit 1; }; fi' sh "$n"
   ```
 
-  失敗した（終了コードが 0 でない）ときは、作り直さずに原因を調べます。`artex-keys` に違う鍵があるときは、どちらの鍵で API キーを暗号化したかを確かめてから、手で置き換えます。
+  2 行目の `cid` が空なら、コンテナはなく、引き継ぐ鍵もありません。3 行目が失敗するか、`n` が 0 のときは、先へ進みません。最後の行が失敗した（終了コードが 0 でない）ときは、作り直さずに原因を調べます。`artex-keys` に違う鍵があるときは、どちらの鍵で API キーを暗号化したかを確かめてから、手で置き換えます。
+
+- 鍵を取り出せずに止まったとき、コンテナが一度も起動できていないなど、鍵がないことを確かめられたときだけ、`docker compose rm -s artex` でコンテナを消してから、もう一度 `./update.sh` を実行します。消したコンテナの鍵は戻せません。
+- **上流のイメージでは、鍵は残りません。** `docker-compose.yml` は上流のイメージ（`ARTEX_IMAGE`）を前提にした参考用の構成ですが、`ARTEX_KEY_DIR` はこのフォークで足した環境変数で、上流のバイナリはこれを読みません。上流のイメージは、鍵をこれまでどおりコンテナの中（`/app/jwt.key`）に作り、作り直すたびに新しくなります。`artex-keys` に鍵が残るのは、このフォークのコードからビルドしたイメージだけです。上流のイメージのコンテナも `artex-keys` をマウントしているので、`./update.sh` は引き継ぎを行いません（引き継いでも、上流のバイナリは読みません）。
 
 - 引き継がずに作り直すと、新しい鍵が作られます。保存した API キーは「Key を再入力」になり、起動のログに上の警告が出ます。作り直す前のコンテナが残っていなければ、鍵は戻せません。API キーを入力し直します。
 - 画面のワンクリック更新は、コンテナを作り直さないので、鍵はそのままです。ただし、その鍵はコンテナの中にしかありません。次に作り直す前に、上の手順で引き継ぎます。
@@ -349,8 +360,8 @@ jwt.key
 ## 確かめていないこと
 
 - **`cmd/artex/main.go` が、起動時に移行（`EncryptStoredSecrets`）と鍵の置き場所（`keyDir`）を呼ぶこと。** テストがありません（`UNTESTED`）。呼び出しを消しても、落ちるテストはありません。呼ばれる関数そのものは、テストしています。
-- **`docker-compose.yml` と `update.sh` の変更。** Docker では動かしていません（`UNTESTED`）。`update.sh` は、構文の検査（`bash -n`）だけです。鍵のボリュームのマウント、`carry_jwt_key` の引き継ぎ、「コンテナで動かすとき」の手のコマンドは、実際のコンテナでは確かめていません。
-- **`jwt.key` を読めない場合のうち、権限による失敗。** テストは、鍵のパスにフォルダーがある場合で確かめています。権限を落としたファイルは、Windows と root では再現できないので、テストしていません。
+- **`docker-compose.yml` と `update.sh` の変更。** Docker では動かしていません（`UNTESTED`）。`update.sh` は、構文の検査（`bash -n`）と、`carry_jwt_key` の試験（`scripts/tests/test_update_sh.py`）です。試験は本物の docker を呼ばず、偽の docker でコンテナと鍵のボリュームを表し、受け側のシェルだけを手元の `sh` で動かします。鍵のボリュームのマウント、本物の `docker cp`・`docker inspect`・`docker compose run` の振る舞い（止まっているコンテナからの取り出しを含む）、上流のイメージの中の `sh`・`cmp`・`wc` の有無、「コンテナで動かすとき」の手のコマンドは、実際のコンテナでは確かめていません。
+- **`jwt.key` を読めない場合のうち、ディスクの上の権限による失敗。** テストは、鍵のパスにフォルダーがある場合と、読み取りを差し替えて「ファイルはあり、書けるが、読めない」状態を作った場合（`loadOrCreateJWTKeyWith`）で確かめています。権限を落とした本物のファイルは、Windows と root では再現できないので、テストしていません。
 - **実際のデータベースでのアップグレード。** 実データでは試していません。件数が多いときの移行の時間は、測っていません。LLM の設定は通常は数件から数十件で、1 行につき 1 回の `UPDATE` なので、30 秒の上限に対して十分に短いと見ています（推測）。
 - **画面の表示。** 「Key を再入力」の印は、型の検査とビルドだけで、ブラウザーでは確かめていません。
 - **以前のバイナリへ戻したときの動き。** コードを読んだ結果で、実際には動かしていません。
