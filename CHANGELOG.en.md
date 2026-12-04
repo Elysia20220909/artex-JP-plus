@@ -8,6 +8,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### RFC 0004: decisions on the runner's remaining options (#175 A, C, D, F)
+
+- **RFC 0004 now records, under "#175 の残る案の採否（2026-12-04）", what was decided for the four remaining options of #175.** A (make the runner container read-only, with `/tmp` and `/home/artex` on tmpfs) and F (keep the file tools on artex's side and close the gap between the check and the open) are adopted. C (show each task only its own folders) waits for a measurement of whether Landlock is available. D (marking evidence produced after running code) is declined; an option that shows whether a finding is tied to recorded traffic is kept instead. The order is A, the C measurement, F's first stage, the decision on C, then F's second stage. The RFC's "構成" now also lists the folders the runner is shown (`data/sessions`, `data/.tools`, `data/cmd-output`). Behavior does not change.
+
 ### Runner: each run's commands get their own HOME and TMPDIR (#175)
 
 - **In the runner setup (the attack-simulation build), the `HOME` and `TMPDIR` of task and chat commands now point inside that run's own work folder (`.artex-home`, and `tmp` inside it).** Until now every task shared `/home/artex` and `/tmp`, so when code taken from a target ran in the runner, the settings it left there (`~/.gitconfig`, `~/.npmrc`, pip's configuration, Python's `usercustomize`, `~/.bashrc` and the like) took effect in the commands of other tasks. Such settings now affect only the commands of the task (or chat session) that left them, and go away when the task is deleted.
