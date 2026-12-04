@@ -134,6 +134,7 @@ func (d *DB) insertSealedMCP(m *MCPServer, args string) (int64, error) {
 type MCPEnvMigration struct {
 	Encrypted  int      // plaintext envs sealed by this run
 	Unreadable []string // names of servers whose sealed env does not open with the current key
+	Skipped    []string // names of servers whose plaintext env is not a JSON object, left as it is
 }
 
 // EncryptLegacyMCPEnvs seals every plaintext mcp_servers.env. It can run any

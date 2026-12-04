@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"log"
@@ -311,6 +312,20 @@ func TestMCPEnvMigrationLogNamesNotValues(t *testing.T) {
 	}
 }
 
+// Servers whose env the migration left alone because it is not a JSON object are
+// named, so the operator knows which to save again. Their env is not logged.
+func TestMCPEnvMigrationLogNamesSkippedServers(t *testing.T) {
+	var buf bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&buf)
+	defer log.SetOutput(prev)
+
+	logMCPEnvMigration(db.MCPEnvMigration{Skipped: []string{"t-mcp-odd"}}, nil)
+	if out := buf.String(); !strings.Contains(out, strconv.Quote("t-mcp-odd")) {
+		t.Fatalf("the report does not name the skipped server: %q", out)
+	}
+}
+
 // ---- PostgreSQL-backed (skipped without a database; CI runs them) ----
 
 func mcpSecretsFixture(t *testing.T, first byte) *Server {
@@ -573,5 +588,118 @@ func TestScopeSentryURLChangeNeedsTheKeyAgain(t *testing.T) {
 		if got := scopeSentryURLChangeBlocked(tc.current, tc.url, tc.apiKey); got != tc.wantBlocked {
 			t.Errorf("%s: blocked = %v, want %v", name, got, tc.wantBlocked)
 		}
+	}
+}
+
+// keepMCPRowAsItWas puts the seeded row back after the test: the package's tests share the database.
+func keepMCPRowAsItWas(t *testing.T, s *Server, name string) int64 {
+	t.Helper()
+	var (
+		id                int64
+		url               sql.NullString
+		env, args         string
+		enabled, insecure bool
+	)
+	if err := s.m.pg.QueryRow(`SELECT id, url, env::text, args::text, enabled, insecure FROM mcp_servers WHERE name=$1`, name).
+		Scan(&id, &url, &env, &args, &enabled, &insecure); err != nil {
+		t.Fatalf("the seeded MCP server %s: %v", name, err)
+	}
+	t.Cleanup(func() {
+		_, _ = s.m.pg.Exec(`UPDATE mcp_servers SET url=$2, env=$3::jsonb, args=$4::jsonb, enabled=$5, insecure=$6 WHERE id=$1`,
+			id, url, env, args, enabled, insecure)
+	})
+	return id
+}
+
+func scopeSentryDatasourceRequest(t *testing.T, s *Server, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	w := httptest.NewRecorder()
+	s.syncSSDatasource(w, httptest.NewRequest("POST", "/api/sync/scopesentry/datasource", strings.NewReader(body)))
+	return w
+}
+
+// The handler itself refuses a new URL without the API key, and nothing changes.
+// The URLs are never dialed: the server stays disabled and the request is refused first.
+func TestScopeSentryDatasourceRefusesNewURLWithoutTheKey(t *testing.T) {
+	s := mcpSecretsFixture(t, 0)
+	id := keepMCPRowAsItWas(t, s, scopeSentryMCPName)
+	key := fixtureFakeValue("ss-key")
+	m := mcpRowByID(t, s, id)
+	m.URL, m.Env, m.Enabled = "http://127.0.0.1:9/fake-mcp", envJSON(t, map[string]string{"X-API-Key": key}), false
+	if _, err := s.m.pg.SaveMCP(m); err != nil {
+		t.Fatal(err)
+	}
+	before := storedMCPEnvText(t, s, id)
+
+	w := scopeSentryDatasourceRequest(t, s, `{"url":"http://127.0.0.1:9/other-fake-mcp"}`)
+	if w.Code != 400 || strings.Contains(w.Body.String(), key) {
+		t.Fatalf("a new URL without the key: %d %s; want 400 without the key", w.Code, w.Body)
+	}
+	if after := storedMCPEnvText(t, s, id); after != before {
+		t.Fatal("a refused update changed the stored API key")
+	}
+	if got := mcpRowByID(t, s, id); got.URL != "http://127.0.0.1:9/fake-mcp" {
+		t.Fatalf("a refused update changed the URL to %s", got.URL)
+	}
+}
+
+// With an API key this process cannot decrypt, a request without a key (the page
+// creating its placeholder sends an empty body) leaves the switch and the key alone:
+// with the old jwt.key back, the data source works as before.
+func TestScopeSentryDatasourceKeepsTheSwitchWhenTheKeyIsUnreadable(t *testing.T) {
+	s := mcpSecretsFixture(t, 0)
+	id := keepMCPRowAsItWas(t, s, scopeSentryMCPName)
+	key := fixtureFakeValue("ss-unreadable")
+	m := mcpRowByID(t, s, id)
+	m.URL, m.Env, m.Enabled = "http://127.0.0.1:9/fake-mcp", envJSON(t, map[string]string{"X-API-Key": key}), true
+	if _, err := s.m.pg.SaveMCP(m); err != nil {
+		t.Fatal(err)
+	}
+	before := storedMCPEnvText(t, s, id)
+
+	other := mcpSecretsFixture(t, 1) // the same database, another master key
+	for _, body := range []string{``, `{}`, `{"url":"http://127.0.0.1:9/fake-mcp"}`} {
+		if w := scopeSentryDatasourceRequest(t, other, body); w.Code != 200 {
+			t.Fatalf("body %q: %d %s", body, w.Code, w.Body)
+		}
+		if after := storedMCPEnvText(t, s, id); after != before {
+			t.Fatalf("body %q replaced the stored API key", body)
+		}
+		if got := mcpRowByID(t, s, id); !got.Enabled || mcpEnvOf(t, got.Env)["X-API-Key"] != key {
+			t.Fatalf("body %q: enabled = %v; the data source no longer works with the old key", body, got.Enabled)
+		}
+	}
+}
+
+// Syncing the browser MCP when nothing changes does not save it: each save seals
+// the env anew under the key of the process that saves, and a server started with
+// a throwaway key (a test) must not seal a shared row.
+func TestBrowserMCPProxySyncLeavesAnUnchangedRowAlone(t *testing.T) {
+	s := mcpSecretsFixture(t, 0)
+	id := keepMCPRowAsItWas(t, s, browserMCPName)
+	value := fixtureFakeValue("browser")
+	m := mcpRowByID(t, s, id)
+	m.Args = json.RawMessage(`["@playwright/mcp","--headless"]`)
+	m.Env = envJSON(t, map[string]string{"FAKE_BROWSER_TOKEN": value})
+	if _, err := s.m.pg.SaveMCP(m); err != nil {
+		t.Fatal(err)
+	}
+	before := storedMCPEnvText(t, s, id)
+
+	s.m.syncBrowserMCPProxy() // capture is off and no proxy is set: nothing to change
+	if after := storedMCPEnvText(t, s, id); after != before {
+		t.Fatal("a sync with nothing to change saved the browser MCP again")
+	}
+
+	// A stale proxy argument is still removed, and the env is kept.
+	m = mcpRowByID(t, s, id)
+	m.Args = json.RawMessage(`["@playwright/mcp","--headless","--proxy-server","http://127.0.0.1:9"]`)
+	if _, err := s.m.pg.SaveMCP(m); err != nil {
+		t.Fatal(err)
+	}
+	s.m.syncBrowserMCPProxy()
+	got := mcpRowByID(t, s, id)
+	if strings.Contains(string(got.Args), "--proxy-server") || mcpEnvOf(t, got.Env)["FAKE_BROWSER_TOKEN"] != value {
+		t.Fatalf("the sync did not remove the stale proxy argument or lost the env: args = %s", got.Args)
 	}
 }

@@ -159,6 +159,26 @@ func TestSaveMCPRejectsSealedLookingEnv(t *testing.T) {
 	}
 }
 
+// An env must be a JSON object of names and values. Anything else (a string, an
+// array, a number) is refused before any query: sealed, it would never open as an
+// env, and the server would ask for values it never had. Absent and null still mean {}.
+func TestSaveMCPRejectsEnvThatIsNotAnObject(t *testing.T) {
+	for _, env := range []string{`"fake-string"`, `[]`, `["fake-item"]`, `7`, `true`} {
+		for _, d := range []*DB{{}, mcpEnvDB(t, 0)} { // no database behind either
+			func() {
+				defer func() {
+					if recover() != nil {
+						t.Fatalf("env %s: SaveMCP went on to the database", env)
+					}
+				}()
+				if _, err := d.SaveMCP(&MCPServer{Name: "t-not-object", Transport: "stdio", Command: "true", Env: json.RawMessage(env)}); err == nil {
+					t.Fatalf("env %s was accepted", env)
+				}
+			}()
+		}
+	}
+}
+
 func TestEncryptLegacyMCPEnvsNeedsABox(t *testing.T) {
 	if _, err := (&DB{}).EncryptLegacyMCPEnvs(context.Background()); !errors.Is(err, ErrNoMCPEnvBox) {
 		t.Fatalf("err = %v, want ErrNoMCPEnvBox", err)
@@ -420,5 +440,65 @@ func TestEncryptLegacyMCPEnvsMigratesOnceAndSurvivesInterruption(t *testing.T) {
 		if row, env := storedMCPRow(t, d, id); !isSealedEnvText(env) || strings.Contains(row, "fake-") || strings.Contains(row, nameA) {
 			t.Fatalf("server %d is not sealed after the migration", id)
 		}
+	}
+}
+
+// Rows older versions wrote with an env that is not a JSON object (an agent's
+// create_mcp with env null, a string or an array) do not stop the migration: they
+// are left as they are and named, and the rows after them are still sealed.
+func TestEncryptLegacyMCPEnvsSkipsEnvsThatAreNotObjects(t *testing.T) {
+	d := openMCPSecretsDB(t)
+	ctx := context.Background()
+	insertRaw := func(name, env string) int64 {
+		t.Helper()
+		_, _ = d.Exec(`DELETE FROM mcp_servers WHERE name=$1`, name)
+		var id int64
+		if err := d.QueryRow(`INSERT INTO mcp_servers(name,transport,command,env,enabled) VALUES ($1,'stdio','true',$2::jsonb,false) RETURNING id`, name, env).Scan(&id); err != nil {
+			t.Fatalf("insert %s: %v", name, err)
+		}
+		t.Cleanup(func() { d.Exec(`DELETE FROM mcp_servers WHERE id=$1`, id) })
+		return id
+	}
+	odd := map[int64]string{
+		insertRaw("t-secret-mcp-odd-null", `null`):   "t-secret-mcp-odd-null",
+		insertRaw("t-secret-mcp-odd-string", `"x"`):  "t-secret-mcp-odd-string",
+		insertRaw("t-secret-mcp-odd-array", `["x"]`): "t-secret-mcp-odd-array",
+	}
+	raw, name, value := fixtureMCPEnv("after")
+	plain := &DB{DB: d.DB}
+	after := saveSecretMCP(t, plain, "t-secret-mcp-odd-after", raw)
+	ids := []int64{after}
+	before := map[int64]string{}
+	for id := range odd {
+		ids = append(ids, id)
+		_, before[id] = storedMCPRow(t, d, id)
+		if id > after {
+			t.Fatal("the odd rows must come before the plaintext row; the test would prove nothing")
+		}
+	}
+
+	res, err := d.encryptLegacyMCPEnvs(ctx, ids, mcpEnvMigrationHooks{})
+	if err != nil {
+		t.Fatalf("the migration stopped at a row whose env is not an object: %v", err)
+	}
+	if res.Encrypted != 1 {
+		t.Fatalf("encrypted = %d, want 1", res.Encrypted)
+	}
+	if row, env := storedMCPRow(t, d, after); !isSealedEnvText(env) || strings.Contains(row, value) || strings.Contains(row, name) {
+		t.Fatal("the plaintext row after the odd rows was not sealed")
+	}
+	for id, n := range odd {
+		if _, env := storedMCPRow(t, d, id); env != before[id] {
+			t.Fatalf("the migration rewrote %s", n)
+		}
+	}
+	skipped := strings.Join(res.Skipped, ",")
+	for _, n := range odd {
+		if !strings.Contains(skipped, n) {
+			t.Fatalf("skipped = %v, want it to name %s", res.Skipped, n)
+		}
+	}
+	if res, err = d.encryptLegacyMCPEnvs(ctx, ids, mcpEnvMigrationHooks{}); err != nil || res.Encrypted != 0 || len(res.Skipped) != len(odd) {
+		t.Fatalf("second run: encrypted = %d, skipped = %v, err = %v; want 0, the same names, nil", res.Encrypted, res.Skipped, err)
 	}
 }
