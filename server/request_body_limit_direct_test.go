@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -131,6 +132,56 @@ func TestSyncScopeSentryDatasourceKeepsIgnoringOtherBodies(t *testing.T) {
 		if w.Code != http.StatusInternalServerError {
 			t.Errorf("%s body: status = %d, want 500 from the missing database", name, w.Code)
 		}
+	}
+}
+
+// 規則: 会社の削除は、正しい値のあとに続く部分で上限を超えた本文も 413 で断る（Issue #213）。
+// 最初の値 `{}` は上限の内で読み終わり、後ろの余分な値を確かめる 2 回目の読み取りで上限に
+// 当たる。TestDirectJSONEntrypointsRejectOversizedBody の本文は 1 回目の読み取りで上限に
+// 当たるので、こちらの分岐には届かない。
+func TestDeleteCompanyRejectsOversizedTrailingBody(t *testing.T) {
+	s := newServerWithoutDatabase(t)
+	body := `{}` + strings.Repeat(" ", wantJSONBodyLimit)
+	r := httptest.NewRequest(http.MethodDelete, "/api/companies/1", strings.NewReader(body))
+	r.SetPathValue("id", "1")
+	w := serveOnce(t, "deleteCompany", s.deleteCompany, r)
+	if t.Failed() {
+		return
+	}
+	assertTooLarge(t, "deleteCompany", w)
+}
+
+// 規則: 検索の接続テストは、空の本文を受け付け、保存済みの設定で試す（Issue #213）。
+// 形式の正しくない本文は、これまでどおり 400 で断る。保存済みの検索先は、キーがないと
+// 通信の前に失敗する tavily にしておくので、外へはつながない。
+func TestTestWebSearchFallsBackToSavedConfigOnEmptyBody(t *testing.T) {
+	send := func(body string) *httptest.ResponseRecorder {
+		t.Helper()
+		s := &Server{m: &Manager{webSearchBackend: "tavily"}}
+		r := httptest.NewRequest(http.MethodPost, "/api/settings/web-search/test", strings.NewReader(body))
+		return serveOnce(t, "testWebSearch", s.testWebSearch, r)
+	}
+
+	w := send("")
+	if t.Failed() {
+		return
+	}
+	var got struct {
+		OK      bool   `json:"ok"`
+		Backend string `json:"backend"`
+	}
+	if w.Code != http.StatusOK {
+		t.Fatalf("empty body: status = %d (%s), want 200", w.Code, w.Body.String())
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatalf("empty body: response is not JSON: %v", err)
+	}
+	if got.OK || got.Backend != "tavily" {
+		t.Errorf("empty body: ok = %v, backend = %q, want the saved backend tavily failing without a key", got.OK, got.Backend)
+	}
+
+	if w := send("{"); w.Code != http.StatusBadRequest {
+		t.Errorf("malformed body: status = %d, want 400", w.Code)
 	}
 }
 
