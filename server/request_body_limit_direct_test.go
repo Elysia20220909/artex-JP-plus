@@ -178,9 +178,11 @@ VALUES('t-body-limit','dingtalk',false,'{}','realtime','{}',0) RETURNING id`).Sc
 }
 
 // 規則: server の入口は、*http.Request の本文を、上限を付けずに json.NewDecoder へ渡さない。
-// また、decode の失敗を `_ =` で捨てない（上限を超えた本文が、空の本文として通ってしまう）。
+// また、decode の失敗を `_ =` や、戻り値を受けない呼び出しで捨てない（上限を超えた本文が、
+// 空の本文として通ってしまう）。
 // 上限は decode を使うか、同じ関数の先に `r.Body = http.MaxBytesReader(...)` を置いて付ける。
-// 入口を新しく足したときの抜けも、ここで落ちる。
+// 入口を新しく足したときの抜けも、ここで落ちる（見つけられない書き方は
+// TestUncappedBodyReadsFindsEachForm の注記にある）。
 func TestRequestBodiesAreNotDecodedWithoutLimit(t *testing.T) {
 	names, err := filepath.Glob("*.go")
 	if err != nil {
@@ -254,8 +256,8 @@ func TestUncappedBodyReadsFindsEachForm(t *testing.T) {
 	}
 }
 
-// uncappedBodyReads は、fn の中で、上限なしに本文を JSON として読む箇所と、decode の失敗を
-// 捨てる箇所を返す。上限の付け替え（r.Body = http.MaxBytesReader(...)）より後の読み取りは数えない。
+// uncappedBodyReads は、fn の中で、上限なしに本文を json.NewDecoder へ渡す箇所と、decode の
+// 失敗を捨てる箇所（`_ = decode(...)` と、戻り値を受けない `decode(...)`）を返す。上限の付け替え（r.Body = http.MaxBytesReader(...)）より後の読み取りは数えない。
 func uncappedBodyReads(fn *ast.FuncDecl) []token.Pos {
 	requests := map[string]bool{}
 	for _, field := range fn.Type.Params.List {
@@ -292,6 +294,11 @@ func uncappedBodyReads(fn *ast.FuncDecl) []token.Pos {
 				if ident, ok := lhs.(*ast.Ident); ok && ident.Name == "_" && isCallTo(n.Rhs[i], "", "decode") {
 					found = append(found, n.Pos())
 				}
+			}
+		case *ast.ExprStmt:
+			// 戻り値を受けない decode(r, &v) も、失敗を捨てている。
+			if isCallTo(n.X, "", "decode") {
+				found = append(found, n.Pos())
 			}
 		case *ast.CallExpr:
 			if isCallTo(n, "json", "NewDecoder") && len(n.Args) == 1 {
