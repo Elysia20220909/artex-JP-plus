@@ -28,4 +28,8 @@ rm -f "$conf"
 # proxy_dns：名前は SOCKS5 の待ち受けに渡し、サーバーの側で引く（ランナーからは外の名前を引けない）。
 printf 'strict_chain\nproxy_dns\ntcp_connect_time_out 8000\ntcp_read_time_out 15000\n[ProxyList]\nsocks5 127.0.0.1 %s %s %s\n' \
   "${ARTEX_SOCKS_PORT:-8789}" "${cred%%:*}" "${cred#*:}" >&9
-/usr/bin/proxychains4 -q -f "/proc/$$/fd/9" "$@" 9<&-
+# 包みは、記述子を持つ親として残る。最後のコマンドのままだと、シェル（dash など）が fork せずに exec で
+# 置き換わることがあり、/proc/$$/fd/9 が、記述子を閉じたコマンド自身を指してしまう。終了コードは、そのまま返す。
+status=0
+/usr/bin/proxychains4 -q -f "/proc/$$/fd/9" "$@" 9<&- || status=$?
+exit "$status"
