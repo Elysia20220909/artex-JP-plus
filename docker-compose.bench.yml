@@ -1,3 +1,13 @@
+# 注意: この構成は、このままでは使えません（#189）。
+# build が参照する Dockerfile.bench と、env_file の bench/.env の雛形（bench/.env.example）は、
+# このリポジトリにありません。上流から取り込んだとき（コミット 5487db8）から含まれておらず、
+# このリポジトリの Git の履歴にもありません。上流（jiwoochris/artex-ko）は 37bb386 で bench 一式を
+# 足し、1029c4a で版管理から外しました（上流の .gitignore に /bench/ と /Dockerfile.bench があります）。
+# この構成だけが上流に残り、そのまま取り込まれました。元の Dockerfile.bench は上流の 37bb386 にあります。
+# 上流の構成の記録として、ファイルはそのまま残しています。
+# ARTEX を動かすときは ./scripts/local-start.sh を使ってください。
+# 以下の中国語のコメントは、上流の原文です。
+#
 # ARTEX 腾讯 TSec Benchmark 测评镜像 —— 本地一键 build + run。
 # 与生产用的 docker-compose.yml(多服务:artex+postgres)互不影响。
 # 用法：
