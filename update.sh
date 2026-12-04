@@ -27,8 +27,13 @@ sync_repo(){
 # あり、コンテナを作り直すと消えた。作り直す前に、コンテナから鍵のボリューム（artex-keys）へ写す。
 # 止まっているコンテナ（クラッシュループ中を含む）の書き込み層にも鍵は残っているので、docker cp で取り出す。
 # 鍵はホストのディスクに置かず、メモリとパイプで渡す。写せなかったときは、作り直す前に止まる。
+# 鍵のボリュームの側で、標準入力の鍵を受け取るシェル（$1 は送った長さ）。RFC 0006 の手のコマンドも同じ文を使う。
+# ボリュームにすでに鍵があるとき（前回、写したあとで作り直しに失敗したなど）は、上書きしない。
+# 同じ鍵なら引き継ぎ済みとして進み、違う鍵なら止まる。
+# 一時ファイルに受け、送った長さ（$1 バイト）と一致したときだけ名前を変える。途中で切れた鍵を jwt.key にしない。
+JWT_KEY_PUT='umask 077; if [ -e /app/keys/jwt.key ]; then cmp -s - /app/keys/jwt.key; else cat > /app/keys/jwt.key.tmp && [ $(wc -c < /app/keys/jwt.key.tmp) -eq "$1" ] && mv /app/keys/jwt.key.tmp /app/keys/jwt.key || { rm -f /app/keys/jwt.key.tmp; exit 1; }; fi'
 carry_jwt_key(){
-  local cid mounts key len put
+  local cid mounts key len
   local manual="docs/rfcs/0006-secrets-at-rest.md の「コンテナで動かすとき」"
   cid="$(docker compose ps -aq artex)" || die "artex のコンテナを調べられませんでした。コンテナは作り直していません"
   # コンテナがなければ、引き継ぐ鍵もない（初回）。
@@ -48,11 +53,7 @@ carry_jwt_key(){
   key="${key%x}"
   [ -n "$key" ] || die "コンテナの jwt.key が空です。コンテナは作り直していません。$manual を見てください"
   len=$(( $(printf '%s' "$key" | wc -c) ))
-  # ボリュームにすでに鍵があるとき（前回、写したあとで作り直しに失敗したなど）は、上書きしない。
-  # 同じ鍵なら引き継ぎ済みとして進み、違う鍵なら止まる。
-  # 一時ファイルに受け、送った長さ（$1 バイト）と一致したときだけ名前を変える。途中で切れた鍵を jwt.key にしない。
-  put='umask 077; if [ -e /app/keys/jwt.key ]; then cmp -s - /app/keys/jwt.key; else cat > /app/keys/jwt.key.tmp && [ $(wc -c < /app/keys/jwt.key.tmp) -eq "$1" ] && mv /app/keys/jwt.key.tmp /app/keys/jwt.key || { rm -f /app/keys/jwt.key.tmp; exit 1; }; fi'
-  if ! printf '%s' "$key" | docker compose run --rm --no-deps -T --entrypoint sh artex -c "$put" sh "$len"; then
+  if ! printf '%s' "$key" | docker compose run --rm --no-deps -T --entrypoint sh artex -c "$JWT_KEY_PUT" sh "$len"; then
     die "jwt.key を鍵のボリュームへ引き継げませんでした。コンテナは作り直していません。$manual を見て、手で引き継いでから、もう一度実行してください"
   fi
   ok "jwt.key を引き継ぎました"
