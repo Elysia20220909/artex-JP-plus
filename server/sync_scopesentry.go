@@ -290,7 +290,9 @@ func (s *Server) syncSSRun(w http.ResponseWriter, r *http.Request) {
 	}
 	var req ssSyncReq
 	if err := decode(r, &req); err != nil {
-		writeErr(w, 400, "invalid JSON: "+err.Error())
+		if !rejectTooLarge(w, err) {
+			writeErr(w, 400, "invalid JSON: "+err.Error())
+		}
 		return
 	}
 	if req.Dimension != "project" && req.Dimension != "task" {

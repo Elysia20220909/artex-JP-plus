@@ -219,10 +219,39 @@ func (s *Server) acquireLoginAttempt(w http.ResponseWriter, r *http.Request) (ke
 	key = loginClientKey(r)
 	retryAfter, ok := s.loginLimiter.acquire(key, time.Now())
 	if !ok {
-		w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retryAfter.Seconds()))))
-		writeErr(w, http.StatusTooManyRequests, authErrTooManyAttempts)
+		writeLoginLockedOut(w, retryAfter)
 	}
 	return key, ok
+}
+
+// rejectLockedOutLogin writes the 429 response and returns true when the client is
+// already locked out. It runs before the request body is read, so a locked-out
+// client cannot make the server read one. It counts nothing: acquireLoginAttempt
+// still counts the attempt once the password is about to be checked.
+func (s *Server) rejectLockedOutLogin(w http.ResponseWriter, r *http.Request) bool {
+	retryAfter, locked := s.loginLimiter.lockedFor(loginClientKey(r), time.Now())
+	if locked {
+		writeLoginLockedOut(w, retryAfter)
+	}
+	return locked
+}
+
+func writeLoginLockedOut(w http.ResponseWriter, retryAfter time.Duration) {
+	w.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(retryAfter.Seconds()))))
+	writeErr(w, http.StatusTooManyRequests, authErrTooManyAttempts)
+}
+
+// decodeAuthRequest reads the JSON body of an authentication route, which may
+// arrive before any authentication. A body over maxAuthRequestBytes gets 413.
+func decodeAuthRequest(w http.ResponseWriter, r *http.Request, v any) bool {
+	r.Body = http.MaxBytesReader(w, r.Body, maxAuthRequestBytes)
+	if err := decode(r, v); err != nil {
+		if !rejectTooLarge(w, err) {
+			writeErr(w, 400, authErrBadRequest)
+		}
+		return false
+	}
+	return true
 }
 
 // extractToken reads the JWT from the Authorization header or artex_token cookie.
@@ -288,8 +317,7 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 		Password   string `json:"password"`
 		SetupToken string `json:"setup_token"`
 	}
-	if err := decode(r, &req); err != nil {
-		writeErr(w, 400, authErrBadRequest)
+	if !decodeAuthRequest(w, r, &req) {
 		return
 	}
 	if !setupTokenMatches(s.setupToken, req.SetupToken) {
@@ -342,8 +370,7 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 		OldPassword string `json:"old_password"`
 		NewPassword string `json:"new_password"`
 	}
-	if err := decode(r, &req); err != nil {
-		writeErr(w, 400, authErrBadRequest)
+	if !decodeAuthRequest(w, r, &req) {
 		return
 	}
 	if req.NewPassword == "" {
@@ -401,12 +428,14 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 	if pg == nil {
 		return
 	}
+	if s.rejectLockedOutLogin(w, r) {
+		return
+	}
 	var req struct {
 		Username string `json:"username"`
 		Password string `json:"password"`
 	}
-	if err := decode(r, &req); err != nil {
-		writeErr(w, 400, authErrBadRequest)
+	if !decodeAuthRequest(w, r, &req) {
 		return
 	}
 	hash, ok, err := pg.GetSetting(authPassKey)
