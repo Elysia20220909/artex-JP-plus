@@ -8,6 +8,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Describe the lockout impact of a full login table as the code behaves (#215)
+
+- **README, RFC 0007, and the #197 entry of this changelog now describe, as `server/auth_limiter.go` behaves, the lockout impact once the table of tracked login clients is full.** The changelog said only "up to one hour" and left out that there is no time limit while the attack goes on. They now also say that a successful login removes the client's entry, so while the table is full, a user without recent failures is also counted against the shared entry; that password change is blocked too; that when the shared lockout ends, a single attempt locks it again even with the right password; and that a restart clears the entries. A test now pins this behavior. Behavior does not change.
+
 ### update.sh: carry `jwt.key` over from a stopped container too (#196)
 
 - **The Docker update in `./update.sh` now takes `jwt.key` out of the container with `docker cp` even when the container is stopped (including a crash loop), and carries it into the key volume `artex-keys`.** Before, it skipped the carry when the container was not running and then recreated the container, losing the key. When a container exists but the key cannot be taken out of it, it now stops before recreating. The receiving side puts the key in place only when its length matches what was sent, so a key cut short on the way or an empty key is never used (the same goes for the manual command under "コンテナで動かすとき"). README and RFC 0006 now say that with the upstream image the key does not stay in the volume. Added tests for `carry_jwt_key` (with a fake `docker`) and a test that a `jwt.key` that is writable but cannot be read is not overwritten.
@@ -26,7 +30,7 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 - **Setting `ARTEX_TRUSTED_PROXIES` to `0.0.0.0/0` or `::/0` (including values that mask to them, such as `10.1.2.3/0`) now stops the start.** Every client could otherwise write `X-Forwarded-For` and pick the address it is counted against, so the login limit would bind nobody. These values used to be accepted.
 - The README example is now a single proxy address (`10.0.0.5`), and the README states that listing `127.0.0.1` lets every process on the same host write the header. The Nginx example in `README.zh.md` now sets `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`.
-- The README and RFC 0007 now record a remaining risk: beyond the cap on tracked clients (10,000), new clients share one limit, and a client with many addresses that locks it can keep clients not yet tracked, the administrator included, from logging in for up to one hour. Behavior does not change.
+- The README and RFC 0007 now record a remaining risk: once the table of tracked clients is full (10,000), clients not yet tracked share one entry, and a client with many addresses that locks it can keep clients not yet tracked, the administrator included, from logging in for as long as the attack goes on (with no time limit) and for up to one hour after it stops. Behavior does not change.
 
 ### `install.sh` guidance on Windows shells, and a note on the bench compose file
 
