@@ -1,9 +1,7 @@
 package server
 
 import (
-	"net"
 	"net/http"
-	"net/netip"
 	"sync"
 	"time"
 )
@@ -119,20 +117,17 @@ func loginLockout(excess int) time.Duration {
 	return lockout
 }
 
-// loginClientKey identifies the client by its connection address. Forwarding
-// headers are ignored because a client can set them to any value, so everyone
-// behind one reverse proxy shares a limit. IPv6 clients are grouped by /64,
-// the block a single site typically controls.
+// loginClientKey identifies the client a password check is counted against. It is the
+// connection address; a forwarding header is read only when the connection comes from a
+// reverse proxy the operator named in ARTEX_TRUSTED_PROXIES (see clientAddr), because a
+// client can set the header to any value. Without that setting, everyone behind one reverse
+// proxy shares a limit. IPv6 clients are grouped by /64, the block a single site typically
+// controls.
 func loginClientKey(r *http.Request) string {
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		host = r.RemoteAddr
+	addr, ok := clientAddr(r, TrustedProxies)
+	if !ok {
+		return remoteHost(r.RemoteAddr)
 	}
-	addr, err := netip.ParseAddr(host)
-	if err != nil {
-		return host
-	}
-	addr = addr.WithZone("").Unmap()
 	if addr.Is6() {
 		if prefix, err := addr.Prefix(64); err == nil {
 			return prefix.String()

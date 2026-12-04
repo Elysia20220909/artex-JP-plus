@@ -94,6 +94,14 @@ func run() int {
 		return 1
 	}
 
+	// A reverse proxy list that cannot be read stops the start: ignoring it would leave every
+	// client behind the proxy on one login limit while the operator believes otherwise.
+	server.TrustedProxies, err = server.ParseTrustedProxies(os.Getenv(server.TrustedProxiesVar))
+	if err != nil {
+		log.Printf("[config] %v", err)
+		return 1
+	}
+
 	// hand the build version to the server package so GET /api/health can report it
 	// to the frontend top bar.
 	server.BuildVersion = version
@@ -197,6 +205,9 @@ func run() int {
 		Handler:           server.SandboxGuard(server.HostGuard(srv.Handler(), server.ParseAllowedHosts(os.Getenv("ARTEX_ALLOWED_HOSTS"))), server.SandboxNet),
 		ReadHeaderTimeout: 10 * time.Second,
 		TLSConfig:         tlsConfig,
+	}
+	if len(server.TrustedProxies) > 0 {
+		log.Printf(locale.T("[config] %s: %v からの接続では、ログインの試行回数を X-Forwarded-For の接続元ごとに数えます"), server.TrustedProxiesVar, server.TrustedProxies)
 	}
 	scheme := "https"
 	if tlsConfig != nil {
