@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -219,4 +220,65 @@ func TestAuthEntrypointsRejectOversizedBody(t *testing.T) {
 
 	assertTooLarge(t, "change password", post("/api/auth/change-password", session.Token, oversized("new_password")))
 	assertTooLarge(t, "login", post("/api/auth/login", "", oversized("password")))
+}
+
+// fillLimiter は、記録を上限まで埋める。stale なら、どの記録も忘れてよい古さにする。
+// 共有の記録（overflow）は、いまから 10 分間の締め出し中にする。
+func fillLimiter(l *loginLimiter, now time.Time, stale bool) {
+	l.entries = make(map[string]*loginAttempts, loginMaxTracked)
+	last := now
+	if stale {
+		last = now.Add(-loginForgetAfter)
+	}
+	for i := range loginMaxTracked - 1 {
+		l.entries["client-"+strconv.Itoa(i)] = &loginAttempts{count: 1, last: last}
+	}
+	l.entries[loginOverflowKey] = &loginAttempts{count: loginFreeAttempts, last: now, lockedUntil: now.Add(10 * time.Minute)}
+}
+
+// 規則: 記録が満杯で、締め出し中の共有の記録があるとき、記録を持たない接続元は、
+// 本文を読む前の確認で締め出し中と判定される（共有の記録の判定を外したら落ちる）。
+func TestLockedForUsesOverflowWhenFull(t *testing.T) {
+	var l loginLimiter
+	now := time.Now()
+	fillLimiter(&l, now, false)
+	if _, locked := l.lockedFor("new-client", now); !locked {
+		t.Fatal("lockedFor = not locked, want locked by the shared overflow entry")
+	}
+	if _, ok := l.acquire("new-client", now); ok {
+		t.Fatal("acquire = ok, want refused by the shared overflow entry")
+	}
+}
+
+// 規則: 記録が古いものだけで満杯なら、本文を読む前の確認は acquire と同じく古い記録を数えず、
+// 新しい接続元を共有の記録で締め出さない。
+func TestLockedForIgnoresStaleEntriesWhenFull(t *testing.T) {
+	var l loginLimiter
+	now := time.Now()
+	fillLimiter(&l, now, true)
+	if _, locked := l.lockedFor("new-client", now); locked {
+		t.Fatal("lockedFor = locked, want not locked once stale entries are forgotten")
+	}
+	if _, ok := l.acquire("new-client", now); !ok {
+		t.Fatal("acquire = refused, want ok once stale entries are forgotten")
+	}
+}
+
+// 規則: タスクの削除は、上限を超える本文を 413 で断る（個別に rejectTooLarge を使う入口）。
+func TestDeleteTaskRejectsOversizedBody(t *testing.T) {
+	s := newServerWithoutDatabase(t)
+	r := httptest.NewRequest(http.MethodDelete, "/api/tasks/1", strings.NewReader(paddedJSON(t, "delete_assets", wantJSONBodyLimit+1)))
+	r.SetPathValue("id", "1")
+	w := httptest.NewRecorder()
+	s.pgDeleteTask(w, r)
+	assertTooLarge(t, "delete task", w)
+}
+
+// 規則: ScopeSentry の同期は、上限を超える本文を 413 で断る（個別に rejectTooLarge を使う入口）。
+func TestSyncScopeSentryRunRejectsOversizedBody(t *testing.T) {
+	s := newServerWithoutDatabase(t)
+	r := httptest.NewRequest(http.MethodPost, "/api/sync/scopesentry/sync", strings.NewReader(paddedJSON(t, "dimension", wantJSONBodyLimit+1)))
+	w := httptest.NewRecorder()
+	s.syncSSRun(w, r)
+	assertTooLarge(t, "scopesentry run", w)
 }
