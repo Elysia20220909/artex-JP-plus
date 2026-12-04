@@ -14,6 +14,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - The tools' names, descriptions, arguments, and output are byte-for-byte the same as norma's (tests compare them). Without a scope (no runner), the tools still open files by name as before.
 - `Glob` and `Grep` are still norma's (stage 2).
 
+### The runner's root is read-only, with `/tmp` and `/home/artex` on tmpfs (#175 A)
+
+- **The runner of the attack-simulation build (`docker-compose.runner.yml`) now runs with a read-only root (`read_only: true`), and `/tmp` and `/home/artex` are tmpfs mounts (`exec,mode=1777,size=512m`).** Nothing can be left in the writable places of the image layers (`/var/tmp`, `/run/lock` and so on), and what is put in `/tmp` and `/home/artex` is gone after the runner restarts. The working folders (`data/tasks`, `data/sessions`, `data/.tools`) persist as before. A tmpfs uses memory only for what is stored in it, up to 512 MiB each. The reasoning, and the Landlock availability measured in CI at the same time (the measurement for #175 C), are in RFC 0004, "#175 の残る案の採否（2026-12-04）".
+
 ### RFC 0004: decisions on the runner's remaining options (#175 A, C, D, F)
 
 - **RFC 0004 now records, under "#175 の残る案の採否（2026-12-04）", what was decided for the four remaining options of #175.** A (make the runner container read-only, with `/tmp` and `/home/artex` on tmpfs) and F (keep the file tools on artex's side and close the gap between the check and the open) are adopted. C (show each task only its own folders) waits for a measurement of whether Landlock is available. For D (marking evidence produced after running code), the mark is declined, and D' (showing whether a finding is tied to recorded traffic) is kept for later. The order is A, the C measurement, F's first stage, the decision on C, then F's second stage and D'. The RFC's "構成" now also lists the folders the runner is shown (`data/sessions`, `data/.tools`, `data/cmd-output`). Behavior does not change.
