@@ -13,7 +13,9 @@ import tempfile
 import textwrap
 import unittest
 
-UPDATE_SH = Path(__file__).resolve().parents[2] / "update.sh"
+ROOT = Path(__file__).resolve().parents[2]
+UPDATE_SH = ROOT / "update.sh"
+RFC_0006 = ROOT / "docs" / "rfcs" / "0006-secrets-at-rest.md"
 KEY = b"fake-key-for-tests\n"  # 試験用の偽の鍵。末尾の改行も、そのまま写すこと。
 
 # 偽の docker。呼ばれた引数を calls に残す。知らない呼び出しは 99 で失敗する。
@@ -42,7 +44,10 @@ FAKE_DOCKER = textwrap.dedent(r"""
           all=0
           for a in "$@"; do case "$a" in -a|--all|-aq|-qa) all=1 ;; esac; done
           flag exists || exit 0
-          if [ "$all" = 1 ] || flag running; then echo fakecid; fi
+          if [ "$all" = 1 ] || flag running; then
+            echo fakecid
+            flag two_containers && echo othercid
+          fi
           exit 0 ;;
         exec)
           [ "${1:-}" = -T ] && shift
@@ -220,6 +225,7 @@ class CarryJWTKeyTests(unittest.TestCase):
         result = self.carry()
         self.assertNotEqual(result.returncode, 0)
         self.assertNoKeyInVolume(result)
+        self.assertFalse((self.volume / "jwt.key.tmp").exists(), "the partial key was left in the volume")
 
     def test_the_same_key_already_in_the_volume_is_kept(self):
         self.container_with_key(running=False)
@@ -241,6 +247,67 @@ class CarryJWTKeyTests(unittest.TestCase):
         result = self.carry()
         self.assertNotEqual(result.returncode, 0)
         self.assertNoKeyInVolume(result)
+
+    def test_stops_when_there_are_several_containers(self):
+        # どのコンテナの鍵を引き継ぐか決められない。調べる前に止まる。
+        self.container_with_key(running=True)
+        self.set_flag("two_containers")
+        result = self.carry()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNoKeyInVolume(result)
+        later = [line for line in self.calls().splitlines() if line.startswith(("inspect", "cp", "compose run"))]
+        self.assertEqual(later, [], "carry_jwt_key went on with several containers")
+
+
+class JWTKeyPutTests(unittest.TestCase):
+    """鍵のボリュームの側で鍵を受け取るシェル（JWT_KEY_PUT）を、そのまま動かす。
+
+    RFC 0006 の手のコマンドでは、取り出しに失敗すると、空の入力と長さ 0 が届く。
+    carry_jwt_key は空の鍵を送る前に止まるが、受け側も空の鍵を置かないこと。
+    """
+
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="artex-update-sh-put-")
+        self.addCleanup(self.temp.cleanup)
+        self.volume = Path(self.temp.name) / "volume"
+        self.volume.mkdir()
+
+    def put_script(self):
+        result = subprocess.run(
+            [find_bash(), "-c", 'source "$1"; printf %s "${JWT_KEY_PUT:-}"', "bash", UPDATE_SH.as_posix()],
+            stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+        script = result.stdout.decode()
+        self.assertIn("/app/keys/jwt.key", script, "JWT_KEY_PUT is not defined in update.sh")
+        return script
+
+    def put(self, data, length):
+        script = self.put_script().replace("/app/keys", self.volume.as_posix())
+        return subprocess.run(
+            [find_bash(), "-c", 'exec sh -c "$1" sh "$2"', "bash", script, length],
+            input=data, capture_output=True, timeout=60,
+        )
+
+    def test_puts_a_key_whose_length_matches(self):
+        result = self.put(KEY, str(len(KEY)))
+        self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+        self.assertEqual((self.volume / "jwt.key").read_bytes(), KEY)
+        self.assertFalse((self.volume / "jwt.key.tmp").exists())
+
+    def test_an_empty_input_is_never_put(self):
+        # 取り出しに失敗したときに届くもの。長さ 0 も、長さなしも、jwt.key にしない。
+        for length in ("0", ""):
+            with self.subTest(length=length):
+                self.setUp()
+                result = self.put(b"", length)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse((self.volume / "jwt.key").exists(), "an empty jwt.key was put in the volume")
+                self.assertFalse((self.volume / "jwt.key.tmp").exists())
+
+    def test_the_manual_command_in_rfc_0006_uses_the_same_script(self):
+        # 文書の手のコマンドと update.sh が、同じ受け側の文を使い続けること。
+        self.assertIn("'" + self.put_script() + "'", RFC_0006.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
