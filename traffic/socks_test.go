@@ -347,10 +347,12 @@ func TestProxychainsWrapperUsesTheTasksCredential(t *testing.T) {
 	allowing := newSOCKSFixture(t, "127.0.0.1")
 	refusing := newSOCKSFixture(t) // the same target, and a task whose rules allow nothing
 	// Every program the command starts reads the configuration again, so curl started by a shell
-	// goes through the gate too.
+	// goes through the gate too, even when the shell closed the descriptors it inherited (as
+	// Python's subprocess does by default).
 	for name, command := range map[string][]string{
 		"curl":            curl,
 		"curl in a shell": append([]string{"sh", "-c", `"$@"`, "sh"}, curl...),
+		"curl in a shell that closed its descriptors": append([]string{"sh", "-c", `exec 3<&- 4<&- 5<&- 6<&- 7<&- 8<&- 9<&-; "$@"`, "sh"}, curl...),
 	} {
 		if out, err := run(allowing, allowing.tr.TaskProxyAddr(7), command); err != nil || !strings.Contains(out, "through the gate") {
 			t.Errorf("%s, allowed target: %q, %v", name, out, err)
