@@ -923,6 +923,9 @@ export interface Settings {
   web_search_backend: string; // "ddgs" | "brave-free" | "tavily" | "deepseek"
   brave_key_set: boolean;
   tavily_key_set: boolean;
+  /** 保存済みのキーを復号できない（RFC 0006）。未設定として扱われ、入力し直すまで使えない。 */
+  brave_key_unreadable?: boolean;
+  tavily_key_unreadable?: boolean;
   // write-only: only sent on PUT to store/clear the key.
   brave_search_api_key?: string;
   tavily_search_api_key?: string;
@@ -984,6 +987,8 @@ export interface NotificationChannel {
   // secret_keys 由后端按渠道类型给出，前端据此渲染密码框与「留空即不改」提示，
   // 不硬编码任何渠道知识。
   secret_keys: string[];
+  /** 保存済みの設定を復号できない（RFC 0006）。config は空で、入力し直すまで送信されない。 */
+  config_unreadable?: boolean;
 }
 
 // NotificationKind 是 /api/notify/meta 返回的渠道类型元数据。
