@@ -207,6 +207,53 @@ func TestRequestBodiesAreNotDecodedWithoutLimit(t *testing.T) {
 	}
 }
 
+// 規則: uncappedBodyReads は、上限なしに本文を JSON として読む書き方と、decode の失敗を捨てる
+// 書き方を見つけ、上限を付けた読み方は見つけない（Issue #213）。検査のどれか 1 つを外せば、
+// その件が落ちる。
+//
+// 次の書き方は、この検査では見つけられない（変更履歴にもそう書く）。本文を別の変数に移して
+// から json.NewDecoder へ渡す読み方（b := r.Body）と、io.ReadAll(r.Body) で読んでから
+// json.Unmarshal する読み方である。
+func TestUncappedBodyReadsFindsEachForm(t *testing.T) {
+	cases := []struct {
+		name  string
+		body  string
+		found int
+	}{
+		{"decoder on the body", `json.NewDecoder(r.Body).Decode(&v)`, 1},
+		{"decoder discarded", `_ = json.NewDecoder(r.Body)`, 1},
+		{"decode error discarded", `_ = decode(r, &v)`, 1},
+		{"decode result ignored", `decode(r, &v)`, 1},
+		{"decoder made before the cap", "d := json.NewDecoder(r.Body)\nr.Body = http.MaxBytesReader(w, r.Body, 1)\n_ = d", 1},
+		{"decoder in a closure", `func() { _ = json.NewDecoder(r.Body).Decode(&v) }()`, 1},
+		{"decoder after the cap", "r.Body = http.MaxBytesReader(w, r.Body, 1)\n_ = json.NewDecoder(r.Body).Decode(&v)", 0},
+		{"decode error checked", `if err := decode(r, &v); err != nil { return }`, 0},
+		{"decode error kept", "err := decode(r, &v)\n_ = err", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "package p\nfunc handler(w http.ResponseWriter, r *http.Request) {\nvar v any\n" + tc.body + "\n}\n"
+			file, err := parser.ParseFile(token.NewFileSet(), "handler.go", src, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fn := file.Decls[0].(*ast.FuncDecl)
+			if got := len(uncappedBodyReads(fn)); got != tc.found {
+				t.Errorf("found %d reads without a limit, want %d", got, tc.found)
+			}
+		})
+	}
+	// 本文を読む引数の名前は r に限らない。
+	src := "package p\nfunc handler(w http.ResponseWriter, req *http.Request) {\nvar v any\n_ = json.NewDecoder(req.Body).Decode(&v)\n}\n"
+	file, err := parser.ParseFile(token.NewFileSet(), "handler.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(uncappedBodyReads(file.Decls[0].(*ast.FuncDecl))); got != 1 {
+		t.Errorf("request named req: found %d reads without a limit, want 1", got)
+	}
+}
+
 // uncappedBodyReads は、fn の中で、上限なしに本文を JSON として読む箇所と、decode の失敗を
 // 捨てる箇所を返す。上限の付け替え（r.Body = http.MaxBytesReader(...)）より後の読み取りは数えない。
 func uncappedBodyReads(fn *ast.FuncDecl) []token.Pos {
