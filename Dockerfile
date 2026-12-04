@@ -28,7 +28,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # @playwright/cli: playwright-cli を提供し、導入後に --help で実行できるかを確認する。
 # 次に playwright（ブラウザ管理を提供）を入れ、--with-deps で chromium とそのシステム依存をあらかじめ置く。
 # こうすると、コンテナ内の MCP/CLI は初回起動ですぐ使え、ブラウザをネットワークから取得しない。
-RUN npm install -g @playwright/mcp@0.0.83 @playwright/cli@0.1.22 playwright@1.64.0 \
+# playwright は、@playwright/mcp と @playwright/cli が依存する版に固定する。Playwright は、自分の版で決まった
+# 場所（chromium-<リビジョン>）からブラウザーを探すので、版が違うと、ここで入れた Chromium を見つけられない（#211）。
+# 版がずれたら、ビルドを止める（Dockerfile.local と同じ）。
+# ブラウザー MCP は、引数で決めなければ Chrome（/opt/google/chrome）を探すが、イメージには入れない。
+# 登録の行（db/db.go の browser）の引数を変えずに、イメージの Chromium を使わせる。引数の --browser が優先される。
+ENV PLAYWRIGHT_MCP_BROWSER=chromium
+RUN npm install -g @playwright/mcp@0.0.83 @playwright/cli@0.1.22 playwright@1.64.0-alpha-1790635538000 \
+    && node -e 'const root = process.argv[1], ver = (p) => require(root + "/" + p + "/package.json").version, want = ver("playwright"); for (const p of ["@playwright/mcp", "@playwright/cli"]) { const got = ver(p + "/node_modules/playwright-core"); if (got !== want) throw new Error(p + " の playwright-core（" + got + "）と playwright（" + want + "）の版が違う"); }' "$(npm root -g)" \
     && playwright-cli --help \
     && playwright install --with-deps chromium \
     && npm cache clean --force \
