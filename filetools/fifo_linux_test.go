@@ -72,9 +72,10 @@ func TestNamedPipeAfterCheckDoesNotBlock(t *testing.T) {
 			select {
 			case out = <-done:
 			case <-time.After(pipeWait):
-				// 止まった道具を放すため、反対の端を開く（Linux では、O_RDWR は待たない）。
+				// 止まった道具を放すため、反対の端を開いてすぐ閉じる（Linux では、O_RDWR は待たない）。
+				// 開くところで待っていた道具は進み、読む側は書き手がいないので終わりを読む。
 				if f, err := os.OpenFile(pipe, os.O_RDWR, 0); err == nil {
-					defer f.Close()
+					f.Close()
 				}
 				select {
 				case <-done:
