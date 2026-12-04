@@ -377,6 +377,16 @@ The frontend and the API/SSE are both served by the same backend port (default `
 
 To prevent DNS rebinding, the API does not respond to Host names other than IP addresses and `localhost`. Set the public name the reverse proxy forwards (for example `artex.example.com`) in the `ARTEX_ALLOWED_HOSTS` environment variable (comma-separated). Without it, the API returns 403 and logs the rejected Host. The backend listens on `127.0.0.1:8787` by default, so specify `-addr` explicitly when a proxy on another host connects to it.
 
+Login and password change are limited per client (five failures in a row start a lockout, from 30 seconds up to 15 minutes). By default the client is the address of the connection itself, and headers such as `X-Forwarded-For` are not read, because the sender can write anything in them. Behind a reverse proxy every user therefore has the proxy's address, and one person's failures lock everyone out. To prevent this, set the addresses or CIDR ranges of the reverse proxies that connect to ARTEX in the `ARTEX_TRUSTED_PROXIES` environment variable (comma-separated, for example `127.0.0.1,10.0.0.0/8`).
+
+- Only for connections from those ranges, `X-Forwarded-For` is read from the right, and the first address outside the ranges is the client. With several proxies in a row, list every one of them.
+- Configure the reverse proxy to append the address of the connection it received to `X-Forwarded-For`, or to overwrite the header (Nginx: `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`; Caddy does so by default). A proxy that only passes the user's own header through gives no protection.
+- When the header is missing, cannot be read, or names only addresses inside the ranges, the address of the connection itself is used.
+- List the proxies only. If a range also covers users (a whole office LAN, for example), those users can write the header and escape the limit.
+- A value that cannot be read stops the start. Host names are not accepted.
+- Only this login limit uses the setting. Other checks, such as the Host check (`ARTEX_ALLOWED_HOSTS`), are unchanged.
+- Clients that share an address (behind one NAT, or in one /64 for IPv6) still share one limit, as before.
+
 SSE authentication uses the login cookie same-origin and the `Authorization: Bearer` header cross-origin. External clients should switch from the old URL-query authentication to header authentication. Keep the web UI and the backend on the same version, and reload any page that was already open after updating.
 
 SSE holds a long-lived connection and keeps pushing events, so you **must disable buffering** in the reverse proxy. If you don't, the browser connects but receives no events (the activity stream appears stuck loading). An Nginx configuration example is in [`README.zh.md`](README.zh.md#反向代理部署https--只开放-443).

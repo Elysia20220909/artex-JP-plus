@@ -16,6 +16,21 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - What changes: commands no longer read settings that were placed in `/home/artex`. The `pip` and `npm` caches are no longer shared between tasks. `.artex-home` is listed on the workspace screen and is included in task archives (the size limit counts the caches too).
 - What this does not close: it does not give each task its own filesystem in the runner. Other tasks' folders (their `.artex-home` included), `/home/artex` and `/tmp` can still be written by absolute path, as before. Stdio MCP servers keep running with the shared `HOME`. See "コマンドの HOME と TMPDIR を、実行ごとに分ける" and "残る限界" in RFC 0004.
 
+### Behind a reverse proxy, the login limit is no longer shared by everyone (#186)
+
+- **Added a setting for this problem: behind a reverse proxy, every user shared one login limit, so anyone who could reach the login screen could lock the administrator out without authenticating.** Set the reverse proxies' addresses or CIDR ranges, comma-separated, in the `ARTEX_TRUSTED_PROXIES` environment variable; only for connections from those ranges, attempts are counted per client named in `X-Forwarded-For`.
+- The client is the first address outside the ranges, reading `X-Forwarded-For` from the right. Anything the user wrote sits to the left of it and is not read. When the header is missing, cannot be read, or names only addresses inside the ranges, the address of the connection itself is used.
+- **The default is unchanged.** Without the setting, only the address of the connection itself is used and forwarding headers are not read, as before. A deployment behind a reverse proxy needs the setting ([README](README.en.md)).
+- A value that cannot be read stops the start (host names are not accepted).
+- Grouping IPv6 by /64 and the lockout lengths (five attempts, 30 seconds to 15 minutes) are unchanged. Clients that share an address still share one limit, as before.
+
+### Limit the request body on the authentication routes and the JSON routes (#185)
+
+- **Fixed: login, first-time setup and password change read the request body with no size limit.** Anyone who could reach the port, before any authentication, could make the server use memory in proportion to the body they sent. These three routes now accept a body of up to 4 KiB and refuse a larger one with 413.
+- Login refuses a request from a locked-out client with 429 before reading its body. This check counts nothing (an attempt is still counted just before the password is checked). While a client is locked out, a malformed body also gets 429 instead of 400.
+- The authenticated routes that read a JSON body through the shared reader (`decode`) get a default limit of 8 MiB and refuse a larger body with 413. A route with its own smaller limit keeps refusing at that size. Limits on non-JSON bodies, such as file uploads, are unchanged.
+- This limit does not cover the authenticated routes that read the body directly without `decode`. Those routes still read the body with no limit (follow-up in #194). The two routes that ignore a failure to read the body (the prompt preview and the ScopeSentry data source sync) do not answer 413 to an oversized body; they treat it as an empty body.
+
 ### Hash the admin password with Argon2id (RFC 0007)
 
 - **The admin password hash moves from bcrypt (cost 10) to Argon2id (19 MiB of memory, 2 passes, 1 thread).** If the database leaks, guessing the password costs more.

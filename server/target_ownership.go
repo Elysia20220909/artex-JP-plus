@@ -80,7 +80,7 @@ func (s *Server) createTargetOwnership(w http.ResponseWriter, r *http.Request) {
 		Method string `json:"method"`
 	}
 	if err := decode(r, &req); err != nil {
-		writeErr(w, 400, err.Error())
+		writeDecodeErr(w, err)
 		return
 	}
 	o, err := pg.CreateTargetOwnership(req.Kind, req.Value, req.Method)
