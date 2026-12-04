@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"log"
 	"net/http/httptest"
 	"os"
@@ -399,6 +400,36 @@ func TestLoadOrCreateJWTKeyStopsWhenTheFileCannotBeRead(t *testing.T) {
 	}
 	if info, err := os.Stat(path); err != nil || !info.IsDir() {
 		t.Fatal("the unreadable entry at the key path was replaced")
+	}
+}
+
+// The file is there and could be written, but reading it fails (permissions, an
+// I/O error). Stop with that error; do not replace the file. A directory at the
+// path (above) cannot tell this apart: nothing can be written over a directory.
+func TestLoadOrCreateJWTKeyDoesNotReplaceAWritableFileItCannotRead(t *testing.T) {
+	captureLog(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, jwtKeyFilename)
+	kept := []byte(strings.Repeat("k", secretbox.MinMasterLen))
+	if err := os.WriteFile(path, kept, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cannotRead := func(name string) ([]byte, error) {
+		if name == path {
+			return nil, &fs.PathError{Op: "read", Path: name, Err: fs.ErrPermission}
+		}
+		return os.ReadFile(name)
+	}
+
+	got, created, err := loadOrCreateJWTKeyWith(cannotRead, dir, dir)
+	if err == nil || created || got != nil {
+		t.Fatalf("unreadable key file: created = %v, err = %v; want an error and no key", created, err)
+	}
+	if !errors.Is(err, fs.ErrPermission) {
+		t.Fatalf("err = %v; want the read error, not another way of failing", err)
+	}
+	if now, rerr := os.ReadFile(path); rerr != nil || !bytes.Equal(now, kept) {
+		t.Fatalf("a key file that could not be read was replaced (err = %v)", rerr)
 	}
 }
 
