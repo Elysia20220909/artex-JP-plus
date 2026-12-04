@@ -200,6 +200,7 @@ func TestParseTrustedProxiesRejectsUnreadableValues(t *testing.T) {
 		"127.0.0.1,nonsense",
 		"fe80::1%eth0",
 		"::ffff:10.0.0.0/104",
+		"::ffff:10.0.0.1",
 		"*",
 	} {
 		got, err := ParseTrustedProxies(in)
