@@ -105,7 +105,8 @@ update_local(){
 }
 
 # 読み込まれた（source）ときは、ここで戻る。試験は関数だけを使う（scripts/tests/test_update_sh.py）。
-[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
+# （return が通るのは、読み込まれたときだけ。標準入力から流して実行したときも、メニューへ進む。）
+if (return 0 2>/dev/null); then return 0; fi
 
 echo "=============================="
 echo "  ARTEX 更新"
