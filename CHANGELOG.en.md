@@ -10,7 +10,7 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ### `install.sh` guidance on Windows shells, and a note on the bench compose file
 
-- **When docker is not found, `install.sh` now points to Docker Desktop on Windows Git Bash (MINGW), MSYS2, and Cygwin** (#190). It used to point to the Docker Engine instructions for Linux. The macOS and Linux guidance is unchanged. Also, `docker-compose.bench.yml` now states at the top that it cannot be used as is (#189): the `Dockerfile.bench` its build refers to and `bench/.env.example` were never included since the upstream import and do not appear in the Git history. The file is kept as a record of the upstream setup. Use `./scripts/local-start.sh` to run ARTEX.
+- **When docker is not found, `install.sh` now points to Docker Desktop on Windows Git Bash (MINGW), MSYS2, and Cygwin** (#190). It used to point to the Docker Engine instructions for Linux. The macOS and Linux guidance is unchanged. Also, `docker-compose.bench.yml` now states at the top that it cannot be used as is (#189): the `Dockerfile.bench` its build refers to and `bench/.env.example` were never included since the upstream import and do not appear in this repository's Git history. Upstream (jiwoochris/artex-ko) added the bench files in 37bb386 and took them out of version control in 1029c4a, leaving only this compose file, which was imported as is. The note also says that the original `Dockerfile.bench` is in upstream 37bb386. The file is kept as a record of the upstream setup. Use `./scripts/local-start.sh` to run ARTEX.
 
 ### RFC 0004: decisions on the runner's remaining options (#175 A, C, D, F)
 

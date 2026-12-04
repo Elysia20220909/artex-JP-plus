@@ -11,7 +11,7 @@
 
 ### `install.sh` の Windows のシェルでの案内と、ベンチの構成の注意書き
 
-- **`install.sh` は、Windows の Git Bash（MINGW）・MSYS2・Cygwin で docker が見つからないとき、Docker Desktop を案内するようにしました**（#190）。これまでは、Linux 向けの Docker Engine の手順を案内していました。macOS と Linux の案内は変わりません。あわせて、`docker-compose.bench.yml` の冒頭に、この構成はこのままでは使えないと書きました（#189）。build が参照する `Dockerfile.bench` と `bench/.env.example` は、上流から取り込んだときから含まれておらず、Git の履歴にもありません。上流の構成の記録として、ファイルは残します。ARTEX を動かすときは `./scripts/local-start.sh` を使ってください。
+- **`install.sh` は、Windows の Git Bash（MINGW）・MSYS2・Cygwin で docker が見つからないとき、Docker Desktop を案内するようにしました**（#190）。これまでは、Linux 向けの Docker Engine の手順を案内していました。macOS と Linux の案内は変わりません。あわせて、`docker-compose.bench.yml` の冒頭に、この構成はこのままでは使えないと書きました（#189）。build が参照する `Dockerfile.bench` と `bench/.env.example` は、上流から取り込んだときから含まれておらず、このリポジトリの Git の履歴にもありません。上流（jiwoochris/artex-ko）は 37bb386 で bench 一式を足し、1029c4a で版管理から外しました。この構成だけが上流に残り、そのまま取り込まれていました。元の `Dockerfile.bench` は上流の 37bb386 にあり、そのことも冒頭に書きました。上流の構成の記録として、ファイルは残します。ARTEX を動かすときは `./scripts/local-start.sh` を使ってください。
 
 ### RFC 0004：ランナーの残る案（#175 の A・C・D・F）の採否を決める
 
