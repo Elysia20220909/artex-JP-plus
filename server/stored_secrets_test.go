@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http/httptest"
 	"strings"
@@ -333,5 +334,20 @@ func TestServerSealsChannelConfigAndAsksAgainAfterKeyChange(t *testing.T) {
 		if strings.Contains(text, secretbox.Prefix) {
 			t.Fatalf("the %s carries a stored ciphertext", name)
 		}
+	}
+}
+
+// A config that carries the envelope's key is an input error on create and on
+// update alike: 400 with the reason, not 500. Other save failures stay 500.
+func TestChannelSaveErrorStatus(t *testing.T) {
+	w := httptest.NewRecorder()
+	writeChannelSaveErr(w, fmt.Errorf("save: %w", db.ErrChannelConfigSealed))
+	if w.Code != 400 || !strings.Contains(w.Body.String(), db.ErrChannelConfigSealed.Error()) {
+		t.Fatalf("a config with the envelope's key: %d %s; want 400 with the reason", w.Code, w.Body)
+	}
+	w = httptest.NewRecorder()
+	writeChannelSaveErr(w, errors.New("simulated failure"))
+	if w.Code != 500 {
+		t.Fatalf("another save failure: %d; want 500", w.Code)
 	}
 }
