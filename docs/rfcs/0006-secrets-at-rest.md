@@ -220,13 +220,14 @@ jwt.key
   - **宛先（`transport`・`command`・`args`・`url`）を変えた更新**は、伏せ字の値が 1 つでも残っていれば 400 です。`env` を送らずに宛先を変え、保存値に値があるときも 400 です。値を入れ直すか、空にして送ります。
   - 要求の `env_unreadable` は読みません。保存値を保つかは、サーバーが保存値から決めます。
 - **復号できないとき。** `env` を `{}` にし、`EnvUnreadable` を立てます。API は `env_unreadable: true` を返し、画面は「値を再入力」と出します。
-  - その MCP サーバーには、つなぎません（`connectMCP` が断ります）。空の `env` で起動すると、設定した認証情報なしでコマンドが動くか、要求が送られ、原因と違う失敗になるためです。エージェントの組み立てと起動時の自動検出はログに名前を出して飛ばし、ツールの再取得は理由を返します。ScopeSentry の同期も断ります。
+  - その MCP サーバーには、つなぎません（`connectMCP` が断ります）。空の `env` で起動すると、設定した認証情報なしでコマンドが動くか、要求が送られ、原因と違う失敗になるためです。エージェントの組み立てはログに名前を出して飛ばし、起動時の自動検出は黙って飛ばします（名前は起動時の移行のログに出ます）。ツールの再取得は理由を返します。ScopeSentry の同期も断ります。
   - `env` を送らない、または空で送る更新（有効・無効、名前）は、`env` の列に触れません。元の `jwt.key` を戻せば読めます。その間に宛先を変える更新は、値を入れ直さない限り 400 です。
-  - browser MCP のプロキシの同期は、`env` を書き換えるので、復号できない間は行いません。`NewManager` は鍵を入れる前に同期するので、`unlockStoredSecrets` が鍵を入れたあとにもう一度同期します。
+  - browser MCP のプロキシの同期は、`env` を書き換えるので、復号できない間は行いません。`NewManager` は鍵を入れる前に同期するので、`unlockStoredSecrets` が鍵を入れたあとにもう一度同期します。同期は、引数か `env` を変える必要があるときだけ保存します。保存のたびに、そのプロセスの鍵で封じ直すためです（一時的な鍵で動くテストのサーバーが、共有するデータベースの行を封じないように）。
 - `_sealed` という名前を持つ `env` は、400 で断ります（`ErrMCPEnvSealed`）。
-- **ScopeSentry のデータソース**（`POST /api/sync/scopesentry/datasource`）も、URL を変えるときは API Key を入れ直さない限り 400 です。保存した API Key は `mcp_servers.env` にあります。
-- **エージェントの道具（`create_mcp`・`update_mcp`）** は、これまでどおり `env` をまるごと置き換えます。エージェントには値を見せていないので、伏せ字の規則は使いません。
-- **起動時の移行。** `EncryptStoredSecrets` が、第 2 段階の移行のあとに `EncryptLegacyMCPEnvs` を呼びます。やり方は同じです（`WHERE env=<読んだ値>::jsonb`）。開けない行には触れず、サーバー名と件数だけをログに出します。
+- `env` は、ないか `null`、または JSON のオブジェクトに限ります。文字列・配列・数などは、`SaveMCP` が問い合わせの前に断ります（`ErrMCPEnvNotObject`）。暗号化すると `env` として開けず、平文でもどの読み手も空として扱う値だからです。
+- **ScopeSentry のデータソース**（`POST /api/sync/scopesentry/datasource`）も、URL を変えるときは API Key を入れ直さない限り 400 です。保存した API Key は `mcp_servers.env` にあります。API Key を復号できない間に Key なしで送っても（画面がプレースホルダーを作る空の本文を含む）、有効・無効は変えません。元の `jwt.key` を戻せば、そのまま使えます。
+- **エージェントの道具（`create_mcp`・`update_mcp`）** は、これまでどおり `env` をまるごと置き換えます。エージェントには値を見せていないので、伏せ字の規則は使いません。`_sealed` を持つ `env` と、オブジェクトでない `env` には、`SaveMCP` のエラー（`ErrMCPEnvSealed`・`ErrMCPEnvNotObject`）が返ります。
+- **起動時の移行。** `EncryptStoredSecrets` が、第 2 段階の移行のあとに `EncryptLegacyMCPEnvs` を呼びます。やり方は同じです（`WHERE env=<読んだ値>::jsonb`）。開けない行には触れず、サーバー名と件数だけをログに出します。JSON のオブジェクトでない平文の行（以前の版のエージェントの道具は、`null`・文字列・配列を検証せずに保存し得ました）は、書き換えずに残し、サーバー名をログに出して次の行へ進みます。その行で止まると、後ろの行がいつまでも平文のまま残るためです。
 
 ### 暗号化の鍵を入れていない `db` の扱い
 
@@ -253,6 +254,7 @@ jwt.key
 | `enc:v1:` で始まる検索の API キー、`_sealed` を持つ通知の設定を保存しようとした | 400 で断ります | 正しい値を入力します |
 | `jwt.key` を失った、または替えた（MCP サーバー） | 一覧に「値を再入力」と出ます。そのサーバーにはつなぎません（エージェントのツールから消え、ツールの再取得は理由を返します）。有効・無効の切り替えはできます。起動のログに、サーバー名が出ます | 元の `jwt.key` を戻すか、サーバーを開いて環境変数・ヘッダーを入力し直します |
 | MCP サーバーのコマンド・引数・URL を、値を入れ直さずに変えようとした | 400 で断ります。保存値は変わりません | 値を一緒に入力し直します |
+| `env` が JSON のオブジェクトでない MCP サーバーの行（以前の版のエージェントの道具が保存したもの） | 移行は、その行を平文のまま残し、起動のたびにサーバー名をログに出します。ほかの行は暗号化します | システム → MCP でそのサーバーを開いて保存し直すと、空の `env` として暗号化します |
 
 **バックアップ。** データベースのバックアップを戻すには、同じ `jwt.key` が要ります。`jwt.key` は、データベースと対にして保管します。ただし、**同じ場所に、保護なしで一緒に置かないでください。** 一緒に漏れると、暗号化の意味がなくなります。
 
@@ -338,6 +340,8 @@ jwt.key
 | 起動のログは、鍵名・チャネル名と件数だけを出す | `server`：`TestStoredSecretsMigrationLogNamesNotValues` |
 | サーバーが保存した検索の API キーは平文で残らない。再起動で読み戻せる。鍵が替わると未設定と印になり、エージェントへ渡らず、移行も書き換えない | `server`：`TestServerSealsSearchKeysAndAsksAgainAfterKeyChange`（PostgreSQL） |
 | サーバーが保存した通知チャネルの設定は平文で残らない。鍵が替わると印が出て、テスト送信は断り、無効化は保存値を残し、配信は理由を付けて失敗にする。応答にもログにも、平文も暗号文も出ない | `server`：`TestServerSealsChannelConfigAndAsksAgainAfterKeyChange`（PostgreSQL） |
+| （第 3 段階）オブジェクトでない `env` は保存しない。移行はオブジェクトでない平文の行で止まらず、その行を残して名前を返し、後ろの行を暗号化する。ログは飛ばした名前を出す | `db`：`TestSaveMCPRejectsEnvThatIsNotAnObject`、`TestEncryptLegacyMCPEnvsSkipsEnvsThatAreNotObjects`（PostgreSQL）。`server`：`TestMCPEnvMigrationLogNamesSkippedServers` |
+| （第 3 段階）ScopeSentry のハンドラーは、Key なしの URL の変更を 400 で断り、何も変えない。復号できない Key の行に Key なしで送っても、有効・無効と保存値を変えない。browser MCP の同期は、変えることがなければ保存しない | `server`：`TestScopeSentryDatasourceRefusesNewURLWithoutTheKey`、`TestScopeSentryDatasourceKeepsTheSwitchWhenTheKeyIsUnreadable`、`TestBrowserMCPProxySyncLeavesAnUnchangedRowAlone`（PostgreSQL） |
 | （第 3 段階）MCP の `env` は名前ごと暗号化して保存し、読み戻せる。行と用途に結び付く | `db`：`TestMCPEnvIsSealedAndReadsBack`、`TestMCPEnvBoundToItsRow`、`TestMCPEnvDoesNotOpenUnderAnotherPurpose` |
 | マスターキーが違う・ない、封筒が壊れているとき、空の `env` と印になる。以前の平文は読める | `db`：`TestMCPEnvUnreadableWithOtherOrMissingMasterKey`、`TestMCPEnvDamagedEnvelopeIsUnreadable`、`TestMCPEnvLegacyPlaintextStillReads` |
 | `_sealed` を持つ `env` は保存しない。鍵がなければ移行しない。開けない `env` は、`env` を持たない保存だけが残す | `db`：`TestSaveMCPRejectsSealedLookingEnv`、`TestEncryptLegacyMCPEnvsNeedsABox`、`TestKeepsStoredMCPEnvOnlyWithoutANewEnv` |
@@ -395,6 +399,7 @@ jwt.key
 - **（第 2 段階）復号できないチャネルへの配信は、失敗のまま残ります。** 元の `jwt.key` を戻しても、自動では送り直しません。配信の履歴から再送します。
 - **（第 2 段階）復号できない検索の API キーは、移行も設定の保存も書き換えません。** 入力し直すまで、暗号文は行に残ります。
 - **（第 3 段階）MCP サーバーの `insecure`（TLS の検証を飛ばす）を有効にする更新は、宛先の変更として扱いません。** 保存値は同じ URL に送られますが、経路の途中で読まれる余地が増えます（決定事項 12）。
+- **（第 3 段階）stdio の MCP サーバーでは、宛先を変えずに環境変数を足すと、伏せ字の保存値を保ったまま、動くプログラムや通信先を変えられます。** `NODE_OPTIONS`・`NPM_CONFIG_REGISTRY`・`HTTPS_PROXY` などです。この段階が断るのは、宛先の 4 項目（`transport`・`command`・`args`・`url`）の変更だけで、保存値が別の宛先へ渡る道をすべて塞いではいません。同じ API を使える人は、任意のコマンドの stdio MCP を作れるので、新しくできることが増えるわけではないと見ています（推測）。
 - **（第 3 段階）値の末尾 6 文字は、伏せ字に入ります。** 通知チャネルと同じです（`notify.MaskedValue`）。
 - **（第 3 段階）動いている MCP サーバーの環境変数は守りません。** 復号した値は子プロセスに平文で渡ります。ランナーで起動するとき（`runner.Wrap`）は `env KEY=値` のコマンドの引数で渡すので、ランナーの中で同じ利用者として動くコマンドは、引数からも環境変数からも読めます。暗号化の前からの動きで、この段階では変えていません。
 

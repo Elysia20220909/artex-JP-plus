@@ -32,6 +32,9 @@ var (
 	// ErrMCPEnvSealed rejects an env that carries the envelope's key: stored as
 	// given it would be read back as an env that does not open.
 	ErrMCPEnvSealed = errors.New(locale.T("MCP サーバーの環境変数・ヘッダーに「") + sealedConfigKey + locale.T("」という名前は使えません"))
+	// ErrMCPEnvNotObject rejects an env that is not a JSON object of names and values.
+	// Sealed, it would never open as an env; in plaintext every reader takes it for none.
+	ErrMCPEnvNotObject = errors.New(locale.T("MCP サーバーの環境変数・ヘッダーは、名前と値の組（JSON のオブジェクト）で指定してください"))
 )
 
 // SetMCPEnvBox sets the box that seals mcp_servers.env. The server sets it once at
@@ -55,6 +58,24 @@ func mcpEnvText(env json.RawMessage) string {
 		return s
 	}
 	return "{}"
+}
+
+// isMCPEnvObject reports whether raw is a JSON object (null is not one).
+func isMCPEnvObject(raw []byte) bool {
+	var fields map[string]json.RawMessage
+	return json.Unmarshal(raw, &fields) == nil && fields != nil
+}
+
+// checkMCPEnv is what SaveMCP accepts for env: absent, null or a JSON object that is
+// not an envelope. It runs before any query.
+func checkMCPEnv(env json.RawMessage) error {
+	if _, isEnvelope := sealedJSONEnvelope(env); isEnvelope {
+		return ErrMCPEnvSealed
+	}
+	if !isMCPEnvObject([]byte(mcpEnvText(env))) {
+		return ErrMCPEnvNotObject
+	}
+	return nil
 }
 
 // sealMCPEnv returns the JSON text to store for the env of row id.
@@ -82,8 +103,7 @@ func (d *DB) openMCPEnv(m *MCPServer) {
 		return // written before RFC 0006, or by a process without a box
 	}
 	plain, err := d.mcpEnvs.Open(sealed, mcpEnvContext(m.ID))
-	var object map[string]json.RawMessage
-	if err != nil || json.Unmarshal(plain, &object) != nil || object == nil {
+	if err != nil || !isMCPEnvObject(plain) {
 		m.Env, m.EnvUnreadable = json.RawMessage(`{}`), true
 		return
 	}
@@ -141,7 +161,9 @@ type MCPEnvMigration struct {
 // number of times and can be interrupted anywhere: each row is changed by one
 // UPDATE that only applies while the row still holds the env it read, so a row is
 // always either the old plaintext or a sealed env that was checked to open before
-// it was written.
+// it was written. A plaintext env that is not a JSON object (older versions let an
+// agent store null, a string or an array) is left as it is and named in Skipped: it
+// would not open as an env once sealed, and every reader already takes it for none.
 func (d *DB) EncryptLegacyMCPEnvs(ctx context.Context) (MCPEnvMigration, error) {
 	return d.encryptLegacyMCPEnvs(ctx, nil, mcpEnvMigrationHooks{})
 }
@@ -193,6 +215,10 @@ func (d *DB) encryptLegacyMCPEnvs(ctx context.Context, onlyIDs []int64, hooks mc
 			if _, err := d.mcpEnvs.Open(sealed, mcpEnvContext(r.id)); err != nil {
 				out.Unreadable = append(out.Unreadable, r.name)
 			}
+			continue
+		}
+		if !isMCPEnvObject([]byte(r.stored)) {
+			out.Skipped = append(out.Skipped, r.name)
 			continue
 		}
 		stored, err := d.sealMCPEnv(r.id, json.RawMessage(r.stored))

@@ -962,15 +962,15 @@ ON CONFLICT (server_id, tool_name) DO UPDATE SET description=EXCLUDED.descriptio
 }
 
 // SaveMCP inserts (ID 0) or updates a server. The env is sealed to the row (RFC 0006,
-// mcp_secrets.go). An update of a server whose env does not open (EnvUnreadable)
-// that brings no env leaves the stored env as it is.
+// mcp_secrets.go); it must be absent, null or a JSON object. An update of a server
+// whose env does not open (EnvUnreadable) that brings no env leaves the stored env as it is.
 func (d *DB) SaveMCP(m *MCPServer) (int64, error) {
 	args := string(m.Args)
 	if args == "" {
 		args = "[]"
 	}
-	if _, isEnvelope := sealedJSONEnvelope(m.Env); isEnvelope {
-		return 0, ErrMCPEnvSealed
+	if err := checkMCPEnv(m.Env); err != nil {
+		return 0, err
 	}
 	if m.ID == 0 {
 		if d.mcpEnvs != nil {

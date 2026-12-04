@@ -178,8 +178,11 @@ func (s *Server) syncSSDatasource(w http.ResponseWriter, r *http.Request) {
 		env, _ := json.Marshal(map[string]string{"X-API-Key": body.APIKey})
 		m.Env, m.EnvUnreadable = env, false
 	}
-	// Enable only once it can actually be used.
-	m.Enabled = m.URL != "" && envHasValue(m.Env)
+	// Enable only once it can actually be used. An API key this process cannot decrypt
+	// (RFC 0006) is still stored, and with the old jwt.key back it works: keep the switch.
+	if !m.EnvUnreadable {
+		m.Enabled = m.URL != "" && envHasValue(m.Env)
+	}
 
 	id, err := pg.SaveMCP(m)
 	if err != nil {

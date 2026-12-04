@@ -220,6 +220,13 @@ func logMCPEnvMigration(res db.MCPEnvMigration, err error) {
 		}
 		log.Printf(locale.T("[secrets] MCP サーバー %s の環境変数・ヘッダーを復号できません。jwt.key が変わったか、失われた可能性があります。このサーバーにはつなぎません。システム → MCP で値を入力し直してください（RFC 0006）"), strings.Join(names, ", "))
 	}
+	if len(res.Skipped) > 0 {
+		names := make([]string, 0, len(res.Skipped))
+		for _, n := range res.Skipped {
+			names = append(names, strconv.Quote(n))
+		}
+		log.Printf(locale.T("[secrets] MCP サーバー %s の環境変数・ヘッダーは名前と値の組（JSON のオブジェクト）でないため、暗号化せずに残しました。どこからも使われていない値です。システム → MCP で開いて保存し直すと、空の組として暗号化します（RFC 0006）"), strings.Join(names, ", "))
+	}
 	if err != nil {
 		log.Printf(locale.T("[secrets] MCP サーバーの環境変数・ヘッダーの暗号化を完了できませんでした。平文の行は読めるままで、次の起動でやり直します: %v"), err)
 	}

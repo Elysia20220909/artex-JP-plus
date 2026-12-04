@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net"
 	"os"
 	"path/filepath"
@@ -805,6 +806,11 @@ func (m *Manager) syncBrowserMCPProxy() {
 		if cert != "" {
 			env["NODE_EXTRA_CA_CERTS"] = cert
 		}
+	}
+	if sameStrSlice(args, decodeStrSlice(srv.Args)) && maps.Equal(env, decodeStrMap(srv.Env)) {
+		// Nothing to change. Saving anyway would seal the env anew under this process's
+		// key (RFC 0006), also in a server started with a throwaway key for a test.
+		return
 	}
 	srv.Args = encodeJSON(args)
 	srv.Env = encodeJSON(env)
