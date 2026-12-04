@@ -292,6 +292,7 @@ jwt.key
 | マスターキーが違う・ない、封筒が壊れているとき、空の設定と印になる。以前の平文は読める | `db`：`TestChannelConfigUnreadableWithOtherOrMissingMasterKey`、`TestChannelConfigDamagedEnvelopeIsUnreadable`、`TestChannelConfigLegacyPlaintextStillReads` |
 | `_sealed` を持つ設定は保存しない。鍵がなければ移行しない | `db`：`TestSaveNotificationChannelRejectsSealedLookingConfig`、`TestEncryptLegacyChannelConfigsNeedsABox` |
 | 行のどの列にも平文の設定がない。読み出しはどれも設定を返す。別の行に写した封筒は開けない。開けない設定は、設定なしの更新で書き換えない | `db`：`TestSaveNotificationChannelStoresOnlyCiphertext`、`TestChannelConfigCopiedToAnotherRowDoesNotOpen`、`TestSaveUnreadableChannelKeepsStoredConfig`（PostgreSQL） |
+| 開けないチャネルの保存は、設定を持たないときだけ保存値を残し、設定を入力し直せば置き換える | `db`：`TestKeepsStoredChannelConfigOnlyWithoutANewConfig` |
 | 通知チャネルの移行は 1 回だけで、途中で止まっても失わず、移行中に保存された設定を上書きしない | `db`：`TestEncryptLegacyChannelConfigsMigratesOnceAndSurvivesInterruption`（PostgreSQL） |
 | API の応答に `config_unreadable` が出る。設定を送らない更新は保存値を残す。`_sealed` は作成でも更新でも 400 | `server`：`TestNotifyChannelDTOReportsUnreadableConfig`、`TestUnreadableChannelUpdateKeepsStoredConfig`、`TestChannelSaveErrorStatus` |
 | 起動のログは、鍵名・チャネル名と件数だけを出す | `server`：`TestStoredSecretsMigrationLogNamesNotValues` |
@@ -300,7 +301,7 @@ jwt.key
 
 「（PostgreSQL）」のテストは、データベースがないと飛ばされます。CI の `go` ジョブで動きます。
 
-第 2 段階のテストは、実装の前に書き、ビルドの失敗を確かめました（`5286ff6`、`9279dfd`、`36798da`）。PostgreSQL が要るテストは、手元にデータベースがないので、CI でだけ動きます。
+第 2 段階のテストは、実装の前に書き、ビルドの失敗を確かめました（`5286ff6`、`9279dfd`、`36798da`、`cd90245`）。`cd90245` の規則は、CI の `TestChannelConfigCopiedToAnotherRowDoesNotOpen` の失敗（`c94046a`）で見つけたものです。PostgreSQL が要るテストは、手元にデータベースがないので、CI でだけ動きます。
 
 既知の答え（`TestSealedFormatKnownAnswer`）の期待値は、Go の実装とは別に、Python（標準ライブラリの HMAC で HKDF、`cryptography` の AES-GCM）で計算して一致を確かめました（実測）。
 

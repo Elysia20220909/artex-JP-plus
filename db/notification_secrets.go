@@ -135,6 +135,21 @@ VALUES($1,$2,$3,'{}',$4,$5,$6) RETURNING id`,
 	return id, tx.Commit()
 }
 
+// keepsStoredChannelConfig reports a save that must leave the stored config alone:
+// the channel's config does not open for this process, and the caller brings no
+// config to replace it (the empty object a read of such a channel returns counts
+// as none). A caller that brings a config replaces the stored one, sealed anew.
+func keepsStoredChannelConfig(c *NotificationChannel) bool {
+	if !c.ConfigUnreadable {
+		return false
+	}
+	var fields map[string]json.RawMessage
+	if len(c.Config) == 0 || json.Unmarshal(c.Config, &fields) != nil {
+		return true
+	}
+	return len(fields) == 0
+}
+
 // updateNotificationChannelKeepingConfig saves every column of c except config. It
 // is the update of a channel whose stored config this process cannot open: the
 // sealed value stays as it is, so the master key it was sealed under still opens it.

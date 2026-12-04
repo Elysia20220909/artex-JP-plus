@@ -169,7 +169,7 @@ VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
 			c.Name, c.Kind, enabled, string(c.Config), c.Mode, string(c.Filter), c.RatePerMin).Scan(&id)
 		return id, err
 	}
-	if c.ConfigUnreadable {
+	if keepsStoredChannelConfig(c) {
 		// 開けない設定（RFC 0006）は、設定なしの更新では書き換えない。
 		return d.updateNotificationChannelKeepingConfig(ctx, c, enabled)
 	}
