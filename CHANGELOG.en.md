@@ -8,6 +8,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Rename a notification channel whose settings cannot be decrypted from the UI
+
+- **A notification channel whose stored settings cannot be decrypted (shown as "設定を再入力") can now be saved from the edit drawer with only its name or enabled state changed.** Before, the page sent the empty settings fields as the new settings, the server refused them on its required-field checks, and the save failed. Now, when the kind is unchanged and no settings field was filled in, the page sends no settings and the stored settings are kept. Filling in settings or changing the kind still replaces them. Tests were also added for the stage 2 encryption of RFC 0006: refusing a search key that starts with `enc:v1:` and settings that carry `_sealed` with 400, and how unreadable values are treated (#199).
+
 ### Limit the request body on the authenticated JSON routes that read it directly (#194)
 
 - **The 24 authenticated routes that read the JSON body directly, without the shared reader (`decode`), now get the same default limit of 8 MiB and refuse a larger body with 413.** They include creating and controlling tasks, chat, saving and testing the LLM and the settings, goals and constraints, notification channels, deleting assets and companies, adding assets, testing a custom tool, and saving an agent's configuration. Answers to bodies of 8 MiB or less, including the 400 messages, are unchanged.

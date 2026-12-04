@@ -123,6 +123,32 @@ func TestChannelConfigDamagedEnvelopeIsUnreadable(t *testing.T) {
 	}
 }
 
+// An envelope is exactly one key. A sealed value that opens is still not used when
+// the envelope carries another key beside it: the other key is not dropped silently.
+func TestChannelConfigEnvelopeWithExtraKeyIsUnreadable(t *testing.T) {
+	d := channelDB(t, 0)
+	raw, _, _ := fixtureChannelConfig("extra")
+	stored, err := d.sealChannelConfig(7, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var envelope map[string]any
+	if err := json.Unmarshal([]byte(stored), &envelope); err != nil {
+		t.Fatal(err)
+	}
+	envelope["webhook"] = "https://example.com/hook/fake-beside"
+	withExtra, _ := json.Marshal(envelope)
+
+	if sealed, isEnvelope := sealedChannelConfig(withExtra); !isEnvelope || sealed != "" {
+		t.Fatalf("an envelope with another key: isEnvelope = %v, sealed is empty = %v; want true, true", isEnvelope, sealed == "")
+	}
+	c := NotificationChannel{ID: 7, Config: withExtra}
+	d.openChannelConfig(&c)
+	if !c.ConfigUnreadable || string(c.Config) != `{}` {
+		t.Fatalf("an envelope with another key beside a sealed value that opens: unreadable = %v, config = %s; want true, {}", c.ConfigUnreadable, c.Config)
+	}
+}
+
 // A row written before this stage holds the plaintext config and keeps working until it is migrated.
 func TestChannelConfigLegacyPlaintextStillReads(t *testing.T) {
 	d := channelDB(t, 0)

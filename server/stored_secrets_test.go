@@ -97,6 +97,52 @@ func TestStoredSecretsMigrationLogNamesNotValues(t *testing.T) {
 	}
 }
 
+// A search key that looks sealed is refused before anything is saved: with no
+// database behind the Manager, going on to save would panic on the nil pg.
+func TestSetWebSearchRejectsSealedKeyBeforeSaving(t *testing.T) {
+	sealedLooking := secretbox.Prefix + "AAAA"
+	for name, keys := range map[string][2]*string{
+		"brave":  {&sealedLooking, nil},
+		"tavily": {nil, &sealedLooking},
+	} {
+		m := &Manager{}
+		func() {
+			defer func() {
+				if recover() != nil {
+					t.Fatalf("%s: SetWebSearch went on to save a sealed-looking key", name)
+				}
+			}()
+			if err := m.SetWebSearch(true, "brave", keys[0], keys[1], nil); !errors.Is(err, db.ErrSettingSecretSealed) {
+				t.Fatalf("%s: err = %v, want ErrSettingSecretSealed", name, err)
+			}
+		}()
+		if m.webSearchOn || m.webSearchBackend != "" || m.braveKey != "" || m.tavilyKey != "" {
+			t.Fatalf("%s: a refused request changed the settings in memory", name)
+		}
+	}
+}
+
+// The settings API answers a sealed-looking search key with 400 and the reason:
+// it is an input error, not a server failure.
+func TestPutSettingsRejectsSealedSearchKey(t *testing.T) {
+	s := &Server{m: &Manager{}}
+	for _, field := range []string{"brave_search_api_key", "tavily_search_api_key"} {
+		body, _ := json.Marshal(map[string]string{field: secretbox.Prefix + "AAAA"})
+		w := httptest.NewRecorder()
+		func() {
+			defer func() {
+				if recover() != nil {
+					t.Fatalf("%s: the settings API went on to save a sealed-looking key", field)
+				}
+			}()
+			s.putSettings(w, httptest.NewRequest("PUT", "/api/settings", bytes.NewReader(body)))
+		}()
+		if w.Code != 400 || !strings.Contains(w.Body.String(), db.ErrSettingSecretSealed.Error()) {
+			t.Fatalf("%s: %d %s; want 400 with the reason", field, w.Code, w.Body)
+		}
+	}
+}
+
 // ---- PostgreSQL-backed (skipped without a database; CI runs them) ----
 
 // A server seals the search keys it stores. A server on another master key
@@ -334,6 +380,71 @@ func TestServerSealsChannelConfigAndAsksAgainAfterKeyChange(t *testing.T) {
 		if strings.Contains(text, secretbox.Prefix) {
 			t.Fatalf("the %s carries a stored ciphertext", name)
 		}
+	}
+}
+
+// The channel handlers answer a config that carries the envelope's key with 400
+// and leave the stored config as it was. The update merges the key into the stored
+// config, so only the database layer refuses it: this checks that the handler
+// passes that refusal on as an input error.
+func TestNotifyChannelHandlersRejectEnvelopeKey(t *testing.T) {
+	m, err := NewManager(t.TempDir(), "")
+	if err != nil {
+		t.Skipf("postgres unavailable (%v) — skipping", err)
+	}
+	defer m.Close()
+	ctx := context.Background()
+	td := t.TempDir()
+	s := New(ctx, m, td, td, td)
+
+	hook := "https://example.com/hook/" + fixtureFakeValue("envelope")
+	raw, _ := json.Marshal(map[string]any{"webhook": hook})
+	id, err := m.pg.SaveNotificationChannel(ctx, &db.NotificationChannel{
+		Name: "t-envelope-key-channel", Kind: notify.KindDingTalk, Mode: db.NotifyModeRealtime, Config: raw, RatePerMin: 100,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = m.pg.Exec(`DELETE FROM notification_channels WHERE id=$1`, id) }()
+	storedConfig := func() string {
+		var config string
+		if err := m.pg.QueryRow(`SELECT config::text FROM notification_channels WHERE id=$1`, id).Scan(&config); err != nil {
+			t.Fatal(err)
+		}
+		return config
+	}
+	before := storedConfig()
+	envelopeKey := `"_sealed":"` + secretbox.Prefix + `AAAA"`
+
+	for name, body := range map[string]string{
+		"update":                `{"config":{` + envelopeKey + `}}`,
+		"update and switch off": `{"enabled":false,"config":{` + envelopeKey + `}}`,
+	} {
+		req := httptest.NewRequest("PATCH", "/api/notify/channels/x", strings.NewReader(body))
+		req.SetPathValue("id", i64s(id))
+		w := httptest.NewRecorder()
+		s.notifyUpdateChannel(w, req)
+		if w.Code != 400 || !strings.Contains(w.Body.String(), db.ErrChannelConfigSealed.Error()) {
+			t.Fatalf("%s: %d %s; want 400 with the reason", name, w.Code, w.Body)
+		}
+		if after := storedConfig(); after != before {
+			t.Fatalf("%s: a refused update changed the stored config", name)
+		}
+	}
+
+	create := `{"name":"t-envelope-key-new","kind":"` + notify.KindDingTalk + `","config":{"webhook":"` + hook + `",` + envelopeKey + `}}`
+	w := httptest.NewRecorder()
+	s.notifyCreateChannel(w, httptest.NewRequest("POST", "/api/notify/channels", strings.NewReader(create)))
+	if w.Code != 400 || !strings.Contains(w.Body.String(), db.ErrChannelConfigSealed.Error()) {
+		t.Fatalf("create: %d %s; want 400 with the reason", w.Code, w.Body)
+	}
+	var created int
+	if err := m.pg.QueryRow(`SELECT count(*) FROM notification_channels WHERE name='t-envelope-key-new'`).Scan(&created); err != nil {
+		t.Fatal(err)
+	}
+	if created != 0 {
+		_, _ = m.pg.Exec(`DELETE FROM notification_channels WHERE name='t-envelope-key-new'`)
+		t.Fatal("a refused create left a channel behind")
 	}
 }
 
