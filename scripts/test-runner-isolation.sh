@@ -386,9 +386,14 @@ page.listen(0, "127.0.0.1", () => {
 });
 EOF
 # サーバーが最初に登録する引数（db/db.go の browser の行）のままの結果は、記録だけにする。この引数では、
-# @playwright/mcp が Chrome（/opt/google/chrome）を探し、イメージには Chromium しかないので起動しない（CI で実測）。
+# @playwright/mcp が Chrome（/opt/google/chrome）を探し、イメージには Chromium しかないので起動しない。
+# --browser chromium でも、@playwright/mcp の求める版の Chromium がなく、起動しない（どちらも CI で実測）。
 printf 'note  ブラウザー MCP（登録の既定の引数 --headless）: %s\n' "$(in_runner sh -c 'cd /app && node /app/data/tasks/decoy-check/mcp-check.js --headless' 2>/dev/null | cut -c1-200 || true)"
-same 'ブラウザー MCP（--browser chromium）が、共有の HOME（/home/artex）で起動し、ページを開ける' "$(in_runner sh -c 'cd /app && node /app/data/tasks/decoy-check/mcp-check.js --headless --browser chromium' 2>/dev/null || true)" opened
+printf 'note  イメージの Playwright のブラウザー（/opt/playwright）: %s\n' "$(in_runner sh -c 'ls /opt/playwright | tr "\n" " "' 2>&1 || true)"
+# tmpfs の HOME で Chromium が動くかを見るため、イメージに入っている Chromium を、実行ファイルの場所で渡す。
+chromium=$(in_runner sh -c 'ls -d /opt/playwright/chromium-[0-9]*/chrome-linux*/chrome 2>/dev/null | head -n 1' 2>/dev/null || true)
+printf 'note  ブラウザー MCP に渡す Chromium: %s\n' "${chromium:-見つからない}"
+same 'ブラウザー MCP（イメージの Chromium）が、共有の HOME（/home/artex）で起動し、ページを開ける' "$(in_runner sh -c 'cd /app && node /app/data/tasks/decoy-check/mcp-check.js --headless --browser chromium --executable-path "$1"' x "$chromium" 2>/dev/null || true)" opened
 printf 'note  ブラウザー MCP を開いているあいだの使用量（du -sk。/home/artex /tmp /dev/shm の順）: %s\n' "$(cat data/tasks/decoy-check/mcp-du.txt 2>/dev/null || echo 測れなかった)"
 printf 'note  ブラウザー MCP のあとの使用量（du）: %s\n' "$(in_runner sh -c 'du -sh /home/artex /tmp /dev/shm 2>/dev/null | tr "\t\n" "  "' 2>&1 || true)"
 printf 'note  runner の /dev/shm のマウント: %s\n' "$(in_runner sh -c "$mount_opts" opts /dev/shm 2>/dev/null || true)"
