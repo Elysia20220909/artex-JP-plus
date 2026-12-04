@@ -91,6 +91,9 @@ update_local(){
   warn "変更を適用するには、実行中の artex プロセスを再起動してください（再起動時に schema を自動でマイグレーションします）"
 }
 
+# 読み込まれた（source）ときは、ここで戻る。試験は関数だけを使う（scripts/tests/test_update_sh.py）。
+[ "${BASH_SOURCE[0]}" = "$0" ] || return 0
+
 echo "=============================="
 echo "  ARTEX 更新"
 echo "  1) Docker 更新（新しいイメージを取得して再構成）"
