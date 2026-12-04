@@ -334,24 +334,32 @@ func TestProxychainsWrapperUsesTheTasksCredential(t *testing.T) {
 	}
 	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "through the gate") }))
 	defer web.Close()
-	// run fetches the page through f's gate, with httpProxy as the command's HTTP_PROXY.
-	run := func(f *socksFixture, httpProxy string) (string, error) {
+	// --noproxy: curl must connect by itself, so that proxychains carries the connection.
+	curl := []string{"curl", "--silent", "--max-time", "10", "--noproxy", "*", web.URL}
+	// run runs command through the wrapper and f's gate, with httpProxy as the command's HTTP_PROXY.
+	run := func(f *socksFixture, httpProxy string, command []string) (string, error) {
 		_, socksPort, _ := net.SplitHostPort(f.socks)
-		// --noproxy: curl must connect by itself, so that proxychains carries the connection.
-		cmd := exec.Command("sh", "../scripts/proxychains-task.sh", "curl", "--silent", "--max-time", "10", "--noproxy", "*", web.URL)
+		cmd := exec.Command("sh", append([]string{"../scripts/proxychains-task.sh"}, command...)...)
 		cmd.Env = append(os.Environ(), "ARTEX_SOCKS_PORT="+socksPort, "HTTP_PROXY="+httpProxy)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
 	allowing := newSOCKSFixture(t, "127.0.0.1")
-	if out, err := run(allowing, allowing.tr.TaskProxyAddr(7)); err != nil || !strings.Contains(out, "through the gate") {
-		t.Errorf("allowed target: %q, %v", out, err)
-	}
 	refusing := newSOCKSFixture(t) // the same target, and a task whose rules allow nothing
-	if out, err := run(refusing, refusing.tr.TaskProxyAddr(7)); err == nil {
-		t.Errorf("target outside the gate: the command succeeded: %q", out)
+	// Every program the command starts reads the configuration again, so curl started by a shell
+	// goes through the gate too.
+	for name, command := range map[string][]string{
+		"curl":            curl,
+		"curl in a shell": append([]string{"sh", "-c", `"$@"`, "sh"}, curl...),
+	} {
+		if out, err := run(allowing, allowing.tr.TaskProxyAddr(7), command); err != nil || !strings.Contains(out, "through the gate") {
+			t.Errorf("%s, allowed target: %q, %v", name, out, err)
+		}
+		if out, err := run(refusing, refusing.tr.TaskProxyAddr(7), command); err == nil {
+			t.Errorf("%s, target outside the gate: the command succeeded: %q", name, out)
+		}
 	}
-	if out, err := run(allowing, "http://127.0.0.1:8788"); err == nil || strings.Contains(out, "through the gate") {
+	if out, err := run(allowing, "http://127.0.0.1:8788", curl); err == nil || strings.Contains(out, "through the gate") {
 		t.Errorf("no task credential: %q, %v; want a refusal", out, err)
 	}
 }
