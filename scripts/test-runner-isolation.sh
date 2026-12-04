@@ -271,6 +271,8 @@ if [ "$seen" = yes ]; then ok 'runner の別のコマンドは、動いている
 
 # 13c. /tmp と /home/artex は tmpfs（#175 の A）。ランナーを再起動すると、置いたものが消える。
 #      実行できる形（exec）でマウントし、大きさの上限を決めてある。
+# オプションを書かなかったときの tmpfs の既定（構成に exec をはっきり書く理由）を、同じイメージで測って残す。
+printf 'note  Docker の tmpfs の既定のオプション（オプションなしの --tmpfs）: %s\n' "$(docker run --rm --network none --entrypoint sh --tmpfs /isolation-default "$(docker inspect -f '{{.Config.Image}}' "$(compose ps -q runner)")" -c 'awk '"'"'$2 == "/isolation-default" { print $4 }'"'"' /proc/mounts' 2>&1 || true)"
 for d in /tmp /home/artex; do
   opts=$(in_runner sh -c "$mount_opts" opts "$d" 2>/dev/null || true)
   printf 'note  runner の %s のマウント: %s\n' "$d" "${opts:-なし（ルートの一部）}"
@@ -311,8 +313,10 @@ done
 # ブラウザー MCP（@playwright/mcp）が、tmpfs の共有の HOME で動くか。サーバーが起動するときと同じく、
 # 実行のフォルダーの外の HOME（/home/artex）で、標準入出力の MCP として起動し、ランナーの中に立てた
 # ページを開かせる（外への通信はしない）。プロファイルとキャッシュは、HOME の下に置かれる。
+# node mcp-check.js のあとに渡した引数を、そのまま @playwright/mcp に渡す。
 cat > data/tasks/decoy-check/mcp-check.js <<'EOF'
 // 標準入出力の MCP サーバーとして @playwright/mcp を起動し、browser_navigate でローカルのページを開く。
+// 開けたら、開いているあいだの使用量（du -sk）を、このファイルの隣の mcp-du.txt に書く。
 const { spawn, execFileSync } = require("child_process");
 const http = require("http");
 const path = require("path");
@@ -328,8 +332,7 @@ const page = http.createServer((_req, res) => {
 });
 page.listen(0, "127.0.0.1", () => {
   const url = `http://127.0.0.1:${page.address().port}/`;
-  // 引数は、サーバーが最初に登録するもの（db/db.go の browser の行）と同じ。
-  const mcp = spawn(process.execPath, [cli, "--headless"], { stdio: ["pipe", "pipe", "pipe"] });
+  const mcp = spawn(process.execPath, [cli, ...process.argv.slice(2)], { stdio: ["pipe", "pipe", "pipe"] });
   let stderr = "";
   mcp.stderr.on("data", (chunk) => {
     stderr = (stderr + chunk).slice(-400);
@@ -361,8 +364,16 @@ page.listen(0, "127.0.0.1", () => {
       } else if (msg.id === 2) {
         clearTimeout(timer);
         const text = JSON.stringify(msg.result ?? msg.error ?? {});
-        if (!msg.result?.isError && text.includes("isolation-mcp-ok")) finish(0, "opened");
-        else finish(1, text.slice(0, 400));
+        if (!msg.result?.isError && text.includes("isolation-mcp-ok")) {
+          let du;
+          try {
+            du = execFileSync("sh", ["-c", "du -sk /home/artex /tmp /dev/shm 2>/dev/null"], { encoding: "utf8" });
+          } catch (e) {
+            du = String(e.stdout || e.message);
+          }
+          require("fs").writeFileSync(path.join(__dirname, "mcp-du.txt"), du.replace(/\s+/g, " "));
+          finish(0, "opened");
+        } else finish(1, text.slice(0, 400));
       }
     }
   });
@@ -374,7 +385,11 @@ page.listen(0, "127.0.0.1", () => {
   });
 });
 EOF
-same 'ブラウザー MCP が、共有の HOME（/home/artex）で起動し、ページを開ける' "$(in_runner sh -c 'cd /app && node /app/data/tasks/decoy-check/mcp-check.js' 2>/dev/null || true)" opened
+# サーバーが最初に登録する引数（db/db.go の browser の行）のままの結果は、記録だけにする。この引数では、
+# @playwright/mcp が Chrome（/opt/google/chrome）を探し、イメージには Chromium しかないので起動しない（CI で実測）。
+printf 'note  ブラウザー MCP（登録の既定の引数 --headless）: %s\n' "$(in_runner sh -c 'cd /app && node /app/data/tasks/decoy-check/mcp-check.js --headless' 2>/dev/null | cut -c1-200 || true)"
+same 'ブラウザー MCP（--browser chromium）が、共有の HOME（/home/artex）で起動し、ページを開ける' "$(in_runner sh -c 'cd /app && node /app/data/tasks/decoy-check/mcp-check.js --headless --browser chromium' 2>/dev/null || true)" opened
+printf 'note  ブラウザー MCP を開いているあいだの使用量（du -sk。/home/artex /tmp /dev/shm の順）: %s\n' "$(cat data/tasks/decoy-check/mcp-du.txt 2>/dev/null || echo 測れなかった)"
 printf 'note  ブラウザー MCP のあとの使用量（du）: %s\n' "$(in_runner sh -c 'du -sh /home/artex /tmp /dev/shm 2>/dev/null | tr "\t\n" "  "' 2>&1 || true)"
 printf 'note  runner の /dev/shm のマウント: %s\n' "$(in_runner sh -c "$mount_opts" opts /dev/shm 2>/dev/null || true)"
 
