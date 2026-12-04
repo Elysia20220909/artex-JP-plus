@@ -11,6 +11,8 @@ import (
 	"errors"
 	"log"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -160,7 +162,7 @@ func TestSecretsMigrationLogNamesProfilesNotKeys(t *testing.T) {
 	log.SetOutput(&buf)
 	defer log.SetOutput(prev)
 
-	logProfileKeyMigration(db.ProfileKeyMigration{Encrypted: 2, Unreadable: []string{"t-profile-lost"}}, errors.New("simulated failure"))
+	logProfileKeyMigration(db.ProfileKeyMigration{Encrypted: 2, Unreadable: []string{"t-profile-lost"}}, errors.New("simulated failure"), false)
 	out := buf.String()
 	for _, want := range []string{"2", "t-profile-lost", "simulated failure", "jwt.key"} {
 		if !strings.Contains(out, want) {
@@ -168,7 +170,7 @@ func TestSecretsMigrationLogNamesProfilesNotKeys(t *testing.T) {
 		}
 	}
 	buf.Reset()
-	logProfileKeyMigration(db.ProfileKeyMigration{}, nil)
+	logProfileKeyMigration(db.ProfileKeyMigration{}, nil, false)
 	if buf.Len() != 0 {
 		t.Fatalf("nothing to report, yet the log says: %s", buf.String())
 	}
@@ -261,5 +263,276 @@ func TestServerSealsProfileKeysAndAsksAgainAfterKeyChange(t *testing.T) {
 		if strings.Contains(text, stored) {
 			t.Fatalf("the %s carries the stored ciphertext", name)
 		}
+	}
+}
+
+// ---- review of #184 ----
+
+func captureLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
+	var buf bytes.Buffer
+	prev := log.Writer()
+	log.SetOutput(&buf)
+	t.Cleanup(func() { log.SetOutput(prev) })
+	return &buf
+}
+
+// While the stored key does not open (jwt.key differs), an update without a key
+// must not move the profile to another endpoint: once the old jwt.key is back, the
+// stored key would be sent there.
+func TestUnreadableStoredKeyBlocksEndpointChange(t *testing.T) {
+	stored := &db.LLMProfile{ID: 3, Format: "openai", BaseURL: "https://llm.example.test/v1", APIKeyUnreadable: true}
+	moved := &db.LLMProfile{ID: 3, Format: "openai", BaseURL: "https://other.example.test/v1"}
+	if !storedKeyBlocksUpdate(moved, stored) {
+		t.Fatal("an update without a key moved a profile with an unreadable stored key to another Base URL")
+	}
+	otherFormat := &db.LLMProfile{ID: 3, Format: "anthropic", BaseURL: "https://llm.example.test/v1"}
+	if !storedKeyBlocksUpdate(otherFormat, stored) {
+		t.Fatal("an update without a key moved a profile with an unreadable stored key to another provider")
+	}
+	same := &db.LLMProfile{ID: 3, Format: "openai", BaseURL: "https://llm.example.test/v1/", Model: "renamed"}
+	if storedKeyBlocksUpdate(same, stored) {
+		t.Fatal("an update that keeps the endpoint was refused")
+	}
+	// The rules for a readable key and for no key at all stay as they were.
+	readable := &db.LLMProfile{ID: 3, Format: "openai", BaseURL: "https://llm.example.test/v1", APIKey: fixtureSecretValue("kept")}
+	if !storedKeyBlocksUpdate(moved, readable) || storedKeyBlocksUpdate(same, readable) {
+		t.Fatal("the rule for a readable stored key changed")
+	}
+	if storedKeyBlocksUpdate(moved, &db.LLMProfile{ID: 3, Format: "openai", BaseURL: "https://llm.example.test/v1"}) {
+		t.Fatal("a profile without any stored key cannot change its endpoint any more")
+	}
+}
+
+func TestSealedLookingKeyIsRefusedWithAMessage(t *testing.T) {
+	if msg := sealedLookingKeyError(secretbox.Prefix + "AAAA"); msg != errLLMKeySealedLooking {
+		t.Fatalf("message = %q, want %q", msg, errLLMKeySealedLooking)
+	}
+	for _, ok := range []string{"", fixtureSecretValue("plain"), "x" + secretbox.Prefix} {
+		if msg := sealedLookingKeyError(ok); msg != "" {
+			t.Fatalf("an ordinary key was refused: %q", msg)
+		}
+	}
+}
+
+func TestUnreadableActiveProfileIsLogged(t *testing.T) {
+	buf := captureLog(t)
+	logUnreadableActiveProfile(&db.LLMProfile{ID: 3, Name: "t-profile-active", APIKeyHint: "…wxyz", APIKeyUnreadable: true})
+	if out := buf.String(); !strings.Contains(out, "t-profile-active") || strings.Contains(out, "wxyz") {
+		t.Fatalf("the log must name the profile and carry nothing of the key: %q", out)
+	}
+	buf.Reset()
+	logUnreadableActiveProfile(nil)
+	logUnreadableActiveProfile(&db.LLMProfile{ID: 3, Name: "t-profile-active"})
+	if buf.Len() != 0 {
+		t.Fatalf("nothing to report, yet the log says: %s", buf.String())
+	}
+}
+
+// A jwt.key made at this very start cannot open what an earlier key sealed. That is
+// the sign of a key location that does not survive a restart, and the log says so.
+func TestSecretsMigrationLogWarnsWhenTheKeyIsNewAndRowsAreSealed(t *testing.T) {
+	buf := captureLog(t)
+	logProfileKeyMigration(db.ProfileKeyMigration{Unreadable: []string{"t-profile-lost"}}, nil, true)
+	out := buf.String()
+	for _, want := range []string{"t-profile-lost", "ARTEX_KEY_DIR"} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("the warning lacks %q: %s", want, out)
+		}
+	}
+	// A new key and nothing sealed is an ordinary first start.
+	buf.Reset()
+	logProfileKeyMigration(db.ProfileKeyMigration{Encrypted: 1}, nil, true)
+	if strings.Contains(buf.String(), "ARTEX_KEY_DIR") {
+		t.Fatalf("a first start was reported as a lost key: %s", buf.String())
+	}
+}
+
+func TestLoadOrCreateJWTKeyCreatesOnlyWhenTheFileIsMissing(t *testing.T) {
+	captureLog(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, jwtKeyFilename)
+
+	key, created, err := loadOrCreateJWTKey(dir, dir)
+	if err != nil || !created || len(key) < secretbox.MinMasterLen {
+		t.Fatalf("first start: %d bytes, created = %v, err = %v; want a new key", len(key), created, err)
+	}
+	again, created, err := loadOrCreateJWTKey(dir, dir)
+	if err != nil || created || !bytes.Equal(again, key) {
+		t.Fatalf("second start: same key = %v, created = %v, err = %v; want the same key, not created", bytes.Equal(again, key), created, err)
+	}
+
+	// Too short: stop, and leave the file as it is.
+	short := []byte(strings.Repeat("s", secretbox.MinMasterLen-1))
+	if err := os.WriteFile(path, short, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, created, err := loadOrCreateJWTKey(dir, dir); err == nil || created || got != nil {
+		t.Fatalf("short key file: %d bytes, created = %v, err = %v; want an error and no key", len(got), created, err)
+	}
+	if now, _ := os.ReadFile(path); !bytes.Equal(now, short) {
+		t.Fatal("a key file that is too short was overwritten")
+	}
+	// Empty: the same.
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, created, err := loadOrCreateJWTKey(dir, dir); err == nil || created || got != nil {
+		t.Fatalf("empty key file: created = %v, err = %v; want an error and no key", created, err)
+	}
+	if now, _ := os.ReadFile(path); len(now) != 0 {
+		t.Fatal("an empty key file was overwritten")
+	}
+}
+
+// The file exists but cannot be read (here: a directory sits at its path, which is
+// what Docker makes of a file mount whose source is missing). Stop; do not replace it.
+func TestLoadOrCreateJWTKeyStopsWhenTheFileCannotBeRead(t *testing.T) {
+	captureLog(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, jwtKeyFilename)
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got, created, err := loadOrCreateJWTKey(dir, dir); err == nil || created || got != nil {
+		t.Fatalf("unreadable key file: created = %v, err = %v; want an error and no key", created, err)
+	}
+	if info, err := os.Stat(path); err != nil || !info.IsDir() {
+		t.Fatal("the unreadable entry at the key path was replaced")
+	}
+}
+
+// ---- PostgreSQL-backed ----
+
+// The whole-table startup migration, as the binary runs it. The log names profiles
+// and counts; neither a key nor a stored ciphertext reaches it. Like
+// TestChatUnavailableReasonDistinguishesStates, this touches every profile row of
+// the test database: plaintext rows left by other tests are sealed under this
+// test's throwaway key.
+func TestStartupMigrationLogCarriesNoKeyOrCiphertext(t *testing.T) {
+	m, err := NewManager(t.TempDir(), "")
+	if err != nil {
+		t.Skipf("postgres unavailable (%v) — skipping", err)
+	}
+	defer m.Close()
+	buf := captureLog(t)
+	td := t.TempDir()
+	s := New(context.Background(), m, td, td, td)
+
+	legacyKey, lostKey := fixtureSecretValue("legacy"), fixtureSecretValue("lost")
+	legacyID, err := m.pg.SaveProfile(&db.LLMProfile{Name: "t-secrets-startup-legacy", Format: "openai", Model: "m"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = m.pg.Exec(`DELETE FROM llm_profiles WHERE id=$1`, legacyID) }()
+	if _, err := m.pg.Exec(`UPDATE llm_profiles SET api_key=$1 WHERE id=$2`, legacyKey, legacyID); err != nil {
+		t.Fatal(err)
+	}
+	// Sealed under another master key: this row cannot be opened by s.
+	other, err := secretbox.New(fixtureMasterKey("o"), db.ProfileKeyPurpose)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.pg.SetProfileKeyBox(other)
+	lostID, err := m.pg.SaveProfile(&db.LLMProfile{Name: "t-secrets-startup-lost", Format: "openai", Model: "m", APIKey: lostKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _, _ = m.pg.Exec(`DELETE FROM llm_profiles WHERE id=$1`, lostID) }()
+	current, err := secretbox.New(s.jwtKey, db.ProfileKeyPurpose)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.pg.SetProfileKeyBox(current)
+
+	buf.Reset()
+	s.EncryptStoredSecrets(context.Background())
+	out := buf.String()
+
+	var legacyStored, lostStored string
+	if err := m.pg.QueryRow(`SELECT api_key FROM llm_profiles WHERE id=$1`, legacyID).Scan(&legacyStored); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.pg.QueryRow(`SELECT api_key FROM llm_profiles WHERE id=$1`, lostID).Scan(&lostStored); err != nil {
+		t.Fatal(err)
+	}
+	if !secretbox.IsSealed(legacyStored) {
+		t.Fatal("the startup migration left a plaintext key in the table")
+	}
+	if p, err := m.pg.ProfileByID(legacyID); err != nil || p.APIKey != legacyKey {
+		t.Fatalf("the migrated key does not read back (err = %v)", err)
+	}
+	if !strings.Contains(out, "t-secrets-startup-lost") {
+		t.Fatalf("the log does not name the profile whose key does not open: %s", out)
+	}
+	if !strings.Contains(out, "ARTEX_KEY_DIR") {
+		t.Fatalf("jwt.key was made at this start and a sealed row does not open, yet the log does not say so: %s", out)
+	}
+	for name, secret := range map[string]string{"legacy key": legacyKey, "lost key": lostKey, "legacy ciphertext": legacyStored, "lost ciphertext": lostStored} {
+		if strings.Contains(out, secret) {
+			t.Fatalf("the startup log carries the %s", name)
+		}
+	}
+}
+
+// Through the API: a key that looks sealed is a bad request, not a server error;
+// and an update without a key cannot move a profile whose stored key does not open.
+func TestProfileSaveAPIRefusesSealedLookingKeyAndBlindEndpointChange(t *testing.T) {
+	m, err := NewManager(t.TempDir(), "")
+	if err != nil {
+		t.Skipf("postgres unavailable (%v) — skipping", err)
+	}
+	defer m.Close()
+	captureLog(t)
+	td := t.TempDir()
+	s := New(context.Background(), m, td, td, td)
+	save := func(body map[string]any) *httptest.ResponseRecorder {
+		raw, _ := json.Marshal(body)
+		w := httptest.NewRecorder()
+		s.pgSaveProfile(w, httptest.NewRequest("POST", "/api/llm/profiles", bytes.NewReader(raw)))
+		return w
+	}
+	name := "t-secrets-api"
+	defer func() { _, _ = m.pg.Exec(`DELETE FROM llm_profiles WHERE name=$1`, name) }()
+
+	w := save(map[string]any{"name": name, "format": "openai", "model": "m", "base_url": "https://llm.example.test/v1", "api_key": secretbox.Prefix + "AAAA"})
+	if w.Code != 400 || !strings.Contains(w.Body.String(), errLLMKeySealedLooking) {
+		t.Fatalf("sealed-looking key: %d %s; want 400 and the message", w.Code, w.Body)
+	}
+
+	key := fixtureSecretValue("api")
+	if w = save(map[string]any{"name": name, "format": "openai", "model": "m", "base_url": "https://llm.example.test/v1", "api_key": key}); w.Code != 200 {
+		t.Fatalf("create: %d %s", w.Code, w.Body)
+	}
+	var id int64
+	if err := m.pg.QueryRow(`SELECT id FROM llm_profiles WHERE name=$1`, name).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	// jwt.key was replaced.
+	other, err := secretbox.New(fixtureMasterKey("o"), db.ProfileKeyPurpose)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.pg.SetProfileKeyBox(other)
+
+	w = save(map[string]any{"id": id, "name": name, "format": "openai", "model": "m", "base_url": "https://other.example.test/v1"})
+	if w.Code != 400 || !strings.Contains(w.Body.String(), errLLMKeyEndpointChanged) {
+		t.Fatalf("endpoint change without a key while the stored key does not open: %d %s; want 400", w.Code, w.Body)
+	}
+	var baseURL string
+	if err := m.pg.QueryRow(`SELECT COALESCE(base_url,'') FROM llm_profiles WHERE id=$1`, id).Scan(&baseURL); err != nil {
+		t.Fatal(err)
+	}
+	if baseURL != "https://llm.example.test/v1" {
+		t.Fatalf("the refused update changed the Base URL to %q", baseURL)
+	}
+	// With the key entered again, the endpoint may change.
+	again := fixtureSecretValue("again")
+	w = save(map[string]any{"id": id, "name": name, "format": "openai", "model": "m", "base_url": "https://other.example.test/v1", "api_key": again})
+	if w.Code != 200 {
+		t.Fatalf("endpoint change with the key entered again: %d %s", w.Code, w.Body)
+	}
+	if p, err := m.pg.ProfileByID(id); err != nil || p.APIKey != again || p.BaseURL != "https://other.example.test/v1" {
+		t.Fatalf("the update with a new key was not stored (err = %v)", err)
 	}
 }

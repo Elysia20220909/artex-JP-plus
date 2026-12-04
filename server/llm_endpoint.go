@@ -13,6 +13,9 @@ import (
 // 宛先が違うときは補わず、キーを入力し直してもらう。
 
 // errLLMKeyEndpointChanged は、宛先が違うので保存済みのキーを使わなかったときの文言である。
+// errLLMKeySealedLooking は、暗号化した値の印（"enc:v1:"）で始まる API Key を断るときの文言である（RFC 0006）。
+var errLLMKeySealedLooking = locale.T("API Key は「enc:v1:」で始められません。プロバイダーが発行した API Key を入力してください")
+
 var errLLMKeyEndpointChanged = locale.T("宛先（プロバイダーまたは Base URL）が、API Key を保存したときと違います。API Key を入力し直してください")
 
 // sameLLMEndpoint は、二組の「プロバイダーと Base URL」が同じ宛先を指すかを返す。

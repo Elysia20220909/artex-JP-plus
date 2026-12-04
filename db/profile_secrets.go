@@ -106,13 +106,20 @@ type ProfileKeyMigration struct {
 // row is always either the old plaintext or a sealed value that was checked to
 // open before it was written.
 func (d *DB) EncryptLegacyProfileKeys(ctx context.Context) (ProfileKeyMigration, error) {
-	return d.encryptLegacyProfileKeys(ctx, nil, nil)
+	return d.encryptLegacyProfileKeys(ctx, nil, legacyKeyHooks{})
 }
 
-// encryptLegacyProfileKeys does the work. onlyIDs (nil = every row) and afterRow
+// legacyKeyHooks let the tests stop or interleave a run. beforeWrite runs after a
+// row was read and before it is rewritten; afterRow runs after the rewrite.
+type legacyKeyHooks struct {
+	beforeWrite func(id int64)
+	afterRow    func(id int64) error
+}
+
+// encryptLegacyProfileKeys does the work. onlyIDs (nil = every row) and the hooks
 // exist for the tests: a shared test database must not have other rows sealed
-// under a throwaway key, and afterRow simulates an interruption.
-func (d *DB) encryptLegacyProfileKeys(ctx context.Context, onlyIDs []int64, afterRow func(id int64) error) (ProfileKeyMigration, error) {
+// under a throwaway key, and the hooks simulate an interruption or a concurrent save.
+func (d *DB) encryptLegacyProfileKeys(ctx context.Context, onlyIDs []int64, hooks legacyKeyHooks) (ProfileKeyMigration, error) {
 	var out ProfileKeyMigration
 	if d.profileKeys == nil {
 		return out, ErrNoProfileKeyBox
@@ -159,6 +166,9 @@ func (d *DB) encryptLegacyProfileKeys(ctx context.Context, onlyIDs []int64, afte
 		if back, err := d.profileKeys.Open(sealed, profileKeyContext(r.id)); err != nil || string(back) != r.stored {
 			return out, errors.New("a sealed LLM profile API key did not open again; the row was left unchanged")
 		}
+		if hooks.beforeWrite != nil {
+			hooks.beforeWrite(r.id)
+		}
 		// Compare-and-swap on the plaintext: a key the operator saved in between wins.
 		res, err := d.ExecContext(ctx, `UPDATE llm_profiles SET api_key=$1 WHERE id=$2 AND api_key=$3`, sealed, r.id, r.stored)
 		if err != nil {
@@ -167,8 +177,8 @@ func (d *DB) encryptLegacyProfileKeys(ctx context.Context, onlyIDs []int64, afte
 		if n, _ := res.RowsAffected(); n == 1 {
 			out.Encrypted++
 		}
-		if afterRow != nil {
-			if err := afterRow(r.id); err != nil {
+		if hooks.afterRow != nil {
+			if err := hooks.afterRow(r.id); err != nil {
 				return out, err
 			}
 		}

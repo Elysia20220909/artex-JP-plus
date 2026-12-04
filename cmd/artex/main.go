@@ -163,6 +163,13 @@ func run() int {
 		log.Print(locale.T("[config] hostexec のビルドです。エージェントのコマンドをサーバーと同じ場所で実行し、通信の出口を絞りません（開発用）"))
 	}
 
+	// jwt.key の置き場所（RFC 0006）。DB を開く前に決める。決められなければ、何も書かずに止まる。
+	keys, err := keyDir(os.Getenv, config.BaseDir(), *dataDir)
+	if err != nil {
+		log.Printf("[config] %v", err)
+		return 1
+	}
+
 	mgr, err := server.NewManager(*dataDir, *proxy)
 	if err != nil {
 		log.Fatalf("open stores: %v", err)
@@ -190,7 +197,7 @@ func run() int {
 	if server.DefenseOnly {
 		log.Print(locale.T("[config] 防御専用のビルドです。攻撃シミュレーションは -tags offensive のビルドでだけ動きます"))
 	}
-	srv := server.New(ctx, mgr, skillDir, *dataDir, config.BaseDir())
+	srv := server.New(ctx, mgr, skillDir, *dataDir, keys)
 	// 以前の版が平文で保存した LLM の API キーを暗号化する（RFC 0006）。何度動いても同じ結果になる。
 	srv.EncryptStoredSecrets(ctx)
 	srv.AnnounceSetup(*addr)

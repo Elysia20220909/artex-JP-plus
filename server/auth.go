@@ -5,7 +5,9 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"math"
 	"math/big"
@@ -18,7 +20,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Autumn-27/artex/locale"
 )
@@ -31,7 +32,8 @@ const (
 
 	// passwordMinChars matches the check on the web setup page.
 	passwordMinChars = 8
-	// passwordMaxBytes is the most bcrypt accepts.
+	// passwordMaxBytes is the most bcrypt reads. Argon2id has no such limit, but
+	// the web setup page, reset-password.sh and dev_autosetup.py share this rule.
 	passwordMaxBytes = 72
 )
 
@@ -56,6 +58,7 @@ var (
 	authErrPasswordTooShort     = locale.T("パスワードは8文字以上にしてください")
 	authErrPasswordTooLong      = locale.T("パスワードは72バイト以下にしてください")
 	authErrTooManyAttempts      = locale.T("試行回数が多すぎます。しばらくしてから、もう一度お試しください")
+	authErrPasswordBusy         = locale.T("サーバーが混み合っていて、パスワードを確認できませんでした。少し待ってから、もう一度お試しください")
 )
 
 // loadOrCreateJWTKey reads the 32-byte signing key from keyDir/jwt.key. keyDir is
@@ -64,8 +67,9 @@ var (
 // manager. Legacy installs kept it at dataDir/jwt.key; if present there and not yet
 // at the new location, it is migrated (key preserved, so sessions stay valid) and
 // the old file removed so it disappears from the workspace. On first run a random
-// key is generated and persisted.
-func loadOrCreateJWTKey(keyDir, dataDir string) ([]byte, error) {
+// key is generated and persisted; created reports that. A file that exists but is
+// unreadable, empty or too short stops the start and is left as it is.
+func loadOrCreateJWTKey(keyDir, dataDir string) (key []byte, created bool, err error) {
 	path := filepath.Join(keyDir, jwtKeyFilename)
 	// one-time migration out of the old in-workspace location.
 	if legacy := filepath.Join(dataDir, jwtKeyFilename); legacy != path {
@@ -78,22 +82,41 @@ func loadOrCreateJWTKey(keyDir, dataDir string) ([]byte, error) {
 			}
 		}
 	}
-	if data, err := os.ReadFile(path); err == nil && len(strings.TrimSpace(string(data))) >= 32 {
-		return []byte(strings.TrimSpace(string(data))), nil
+	// このキーは、保存した秘密の暗号化にも使う（RFC 0006）。作り直すと、保存した秘密は開けなくなる。
+	// 作るのは、ファイルがないときだけ。読めない・短い・空のときは、上書きせずに起動を止める。
+	data, err := os.ReadFile(path)
+	switch {
+	case err == nil:
+		k := strings.TrimSpace(string(data))
+		if len(k) < 32 {
+			return nil, false, fmt.Errorf(locale.T("%s が空か、32 文字より短いです。上書きはしません。元のファイルを戻してください。戻せないときは、このファイルを消してから起動します（保存した API キーなどは入力し直しになります。RFC 0006）"), path)
+		}
+		return []byte(k), false, nil
+	case !errors.Is(err, fs.ErrNotExist):
+		return nil, false, fmt.Errorf(locale.T("%s を読めません。上書きはしません。ファイルの権限と、マウントの設定を確認してください: %w"), path, err)
 	}
 	buf := make([]byte, 32)
 	for i := range buf {
 		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(keyChars))))
 		if err != nil {
-			return nil, fmt.Errorf("generate jwt key: %w", err)
+			return nil, false, fmt.Errorf("generate jwt key: %w", err)
 		}
 		buf[i] = keyChars[n.Int64()]
 	}
-	if err := os.WriteFile(path, buf, 0600); err != nil {
-		return nil, fmt.Errorf("write jwt key: %w", err)
+	// O_EXCL：あいだに置かれたファイルを上書きしない。
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return nil, false, fmt.Errorf("write jwt key: %w", err)
+	}
+	if _, err := f.Write(buf); err != nil {
+		f.Close()
+		return nil, false, fmt.Errorf("write jwt key: %w", err)
+	}
+	if err := f.Close(); err != nil {
+		return nil, false, fmt.Errorf("write jwt key: %w", err)
 	}
 	log.Printf(locale.T("[auth] 新しい JWT キーを %s に記録"), path)
-	return buf, nil
+	return buf, true, nil
 }
 
 // sessionClaims binds a token to the password it was issued under.
@@ -103,7 +126,7 @@ type sessionClaims struct {
 }
 
 // passwordFingerprint derives the token's password binding. It is keyed because
-// JWT payloads are readable by the browser and must not expose the bcrypt hash.
+// JWT payloads are readable by the browser and must not expose the stored hash.
 func passwordFingerprint(key []byte, passwordHash string) string {
 	if passwordHash == "" {
 		return ""
@@ -162,7 +185,16 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) bool {
 		writeErr(w, 500, authErrPasswordStore)
 		return false
 	}
-	if !hmac.Equal([]byte(claims.PasswordFingerprint), []byte(passwordFingerprint(s.jwtKey, hash))) {
+	current := passwordFingerprint(s.jwtKey, hash)
+	if hmac.Equal([]byte(claims.PasswordFingerprint), []byte(current)) {
+		return true
+	}
+	carryover, _, err := s.m.pg.GetSetting(authCarryoverKey)
+	if err != nil {
+		writeErr(w, 500, authErrPasswordStore)
+		return false
+	}
+	if !sessionCarriedOver(carryover, claims.PasswordFingerprint, current) {
 		writeErr(w, 401, authErrTokenInvalid)
 		return false
 	}
@@ -241,7 +273,7 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 	if pg == nil {
 		return
 	}
-	// Reject requests against initialized installations before doing bcrypt
+	// Reject requests against initialized installations before doing hashing
 	// work. InitializeSetting makes the final decision for concurrent callers.
 	existing, _, err := pg.GetSetting(authPassKey)
 	if err != nil {
@@ -272,17 +304,17 @@ func (s *Server) authInit(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, msg)
 		return
 	}
-	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	hash, err := hashPassword(r.Context(), req.Password)
 	if err != nil {
-		writeErr(w, 500, authErrPasswordHash)
+		writeHashError(w, err)
 		return
 	}
-	tok, err := signSessionJWT(s.jwtKey, string(hash))
+	tok, err := signSessionJWT(s.jwtKey, hash)
 	if err != nil {
 		writeErr(w, 500, authErrTokenGen)
 		return
 	}
-	initialized, err := pg.InitializeSetting(authPassKey, string(hash))
+	initialized, err := pg.InitializeSetting(authPassKey, hash)
 	if err != nil {
 		writeErr(w, 500, authErrPasswordStore)
 		return
@@ -335,23 +367,28 @@ func (s *Server) authChangePassword(w http.ResponseWriter, r *http.Request) {
 	if !allowed {
 		return
 	}
-	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.OldPassword)); err != nil {
+	ok, _, busy := verifyStoredPassword(r, hash, req.OldPassword)
+	if busy {
+		writePasswordBusy(w)
+		return
+	}
+	if !ok {
 		// 403, not 401: the session is still valid, and the web client signs out on 401.
 		writeErr(w, 403, authErrCurrentPasswordWrong)
 		return
 	}
 	s.loginLimiter.reset(clientKey)
-	newHash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
+	newHash, err := hashPassword(r.Context(), req.NewPassword)
 	if err != nil {
-		writeErr(w, 500, authErrPasswordHash)
+		writeHashError(w, err)
 		return
 	}
-	tok, err := signSessionJWT(s.jwtKey, string(newHash))
+	tok, err := signSessionJWT(s.jwtKey, newHash)
 	if err != nil {
 		writeErr(w, 500, authErrTokenGen)
 		return
 	}
-	if err := pg.SetSetting(authPassKey, string(newHash)); err != nil {
+	if err := pg.SetSetting(authPassKey, newHash); err != nil {
 		writeErr(w, 500, authErrSaveFailedPrefix+err.Error())
 		return
 	}
@@ -389,11 +426,19 @@ func (s *Server) authLogin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 401, authErrBadCredential)
 		return
 	}
-	if err := bcrypt.CompareHashAndPassword([]byte(hash), []byte(req.Password)); err != nil {
+	ok, needsRehash, busy := verifyStoredPassword(r, hash, req.Password)
+	if busy {
+		writePasswordBusy(w)
+		return
+	}
+	if !ok {
 		writeErr(w, 401, authErrBadCredential)
 		return
 	}
 	s.loginLimiter.reset(clientKey)
+	if needsRehash {
+		hash = s.upgradePasswordHash(r, pg, hash, req.Password)
+	}
 	tok, err := signSessionJWT(s.jwtKey, hash)
 	if err != nil {
 		writeErr(w, 500, authErrTokenGen)

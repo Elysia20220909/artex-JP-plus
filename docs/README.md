@@ -39,6 +39,7 @@
 - [RFC 0004：コマンドを別のコンテナで実行し、通信の出口を絞る](rfcs/0004-command-runner.md)
 - [RFC 0005：決まりを破ろうとしたタスクを隔離し、通信を段階的に絞り、エージェントの判断を試験する](rfcs/0005-task-quarantine.md)
 - [RFC 0006：保存している秘密を暗号化する](rfcs/0006-secrets-at-rest.md)
+- [RFC 0007：管理者パスワードのハッシュを Argon2id にする](rfcs/0007-password-hashing.md)
 
 ## 検証の記録と例
 

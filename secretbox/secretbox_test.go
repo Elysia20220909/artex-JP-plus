@@ -130,6 +130,64 @@ func TestOpenRejectsEveryChangedCharacter(t *testing.T) {
 	}
 }
 
+// base64 leaves spare bits in the last character when the byte count is not a
+// multiple of three. A text that differs only in those bits decodes, leniently, to
+// the very same bytes, so only strict decoding tells it apart.
+func TestOpenRejectsSpareBitChange(t *testing.T) {
+	const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+	b := mustBox(t, fixtureMaster(0), "spare-bits")
+	nonce := bytes.Repeat([]byte{0xA5}, 12)
+	checked := 0
+	for extra := 0; extra < 3; extra++ {
+		plain := append(fixturePlain(), bytes.Repeat([]byte{'x'}, extra)...)
+		if (12+len(plain)+16)%3 == 0 {
+			continue // no spare bits at this length
+		}
+		sealed := b.sealWithNonce(nonce, plain, nil)
+		if _, err := b.Open(sealed, nil); err != nil {
+			t.Fatalf("the unchanged value does not open: %v", err)
+		}
+		last := strings.IndexByte(alphabet, sealed[len(sealed)-1])
+		if last < 0 || last%4 != 0 {
+			t.Fatalf("the canonical text ends in %q, whose spare bits are not zero", sealed[len(sealed)-1])
+		}
+		changed := sealed[:len(sealed)-1] + string(alphabet[last+1])
+		want, err1 := base64.RawURLEncoding.DecodeString(sealed[len(Prefix):])
+		got, err2 := base64.RawURLEncoding.DecodeString(changed[len(Prefix):])
+		if err1 != nil || err2 != nil || !bytes.Equal(want, got) {
+			t.Fatalf("the changed text is not a second spelling of the same bytes (%v, %v)", err1, err2)
+		}
+		if _, err := b.Open(changed, nil); !errors.Is(err, ErrOpen) {
+			t.Fatalf("a second spelling of the same value opened: err = %v, want ErrOpen", err)
+		}
+		checked++
+	}
+	if checked != 2 {
+		t.Fatalf("checked %d tail lengths, want 2", checked)
+	}
+}
+
+// base64 decoding skips line breaks, also when strict. A stored value has none.
+func TestOpenRejectsLineBreaks(t *testing.T) {
+	b := mustBox(t, fixtureMaster(0), "line-breaks")
+	sealed, err := b.Seal(fixturePlain(), nil)
+	if err != nil {
+		t.Fatalf("Seal: %v", err)
+	}
+	mid := len(Prefix) + 8
+	for name, changed := range map[string]string{
+		"LF at the end":     sealed + "\n",
+		"CRLF at the end":   sealed + "\r\n",
+		"LF in the middle":  sealed[:mid] + "\n" + sealed[mid:],
+		"CR in the middle":  sealed[:mid] + "\r" + sealed[mid:],
+		"LF after the mark": Prefix + "\n" + sealed[len(Prefix):],
+	} {
+		if _, err := b.Open(changed, nil); !errors.Is(err, ErrOpen) {
+			t.Fatalf("%s: err = %v, want ErrOpen", name, err)
+		}
+	}
+}
+
 // A value sealed for one row does not open in another row or another column.
 func TestOpenRejectsOtherContext(t *testing.T) {
 	b := mustBox(t, fixtureMaster(0), "context")

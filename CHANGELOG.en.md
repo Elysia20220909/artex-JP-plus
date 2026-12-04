@@ -15,7 +15,19 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - The encryption keys are derived per purpose from `jwt.key` (HKDF-SHA256, AES-256-GCM, in the new `secretbox` package). Newly saved Splunk log-source credentials use the same scheme; existing values still open.
 - **If `jwt.key` is lost or replaced, the stored API keys can no longer be read.** The LLM settings show "Key を再入力" (re-enter the key); enter the API key again. Back up `jwt.key` as a pair with the database, but do not keep the two together in one unprotected place.
 - **There is no in-place downgrade.** After the keys are encrypted, an earlier binary treats the ciphertext as the API key. To go back, restore the database backup taken before the upgrade, or enter the API keys again after going back. Take a database backup before upgrading.
+- **`jwt.key` is now created only when the file is missing.** If the file exists but cannot be read, is empty, or is shorter than 32 characters, the server stops without overwriting it. It used to replace the file silently with a new key.
+- **With `docker-compose.yml`, `jwt.key` was replaced every time the container was recreated.** The compose file now has a volume just for the key, `artex-keys`, and the new environment variable `ARTEX_KEY_DIR` points the server at it. If you already run this setup, **carry the key over before recreating the container.** The Docker update in `./update.sh` does this automatically before it recreates the container; the manual steps are in RFC 0006, "コンテナで動かすとき". The standard entry point (`./scripts/local-start.sh`) already kept the key and is unchanged.
+- When `jwt.key` was created at this start although API keys sealed under an earlier key exist, the startup log carries a warning.
+- While a stored API key cannot be opened, the profile's endpoint (provider, Base URL) cannot be changed without entering the key again. An API key that starts with `enc:v1:` is refused with 400.
 - Web-search API keys, notification channel settings, MCP server environment variables and similar values are still stored as plaintext (see "残る限界" in RFC 0006).
+
+### Hash the admin password with Argon2id (RFC 0007)
+
+- **The admin password hash moves from bcrypt (cost 10) to Argon2id (19 MiB of memory, 2 passes, 1 thread).** If the database leaks, guessing the password costs more.
+- Your current password keeps working. On your next login the server re-hashes the same password. Sessions on other screens stay signed in. Changing the password and `reset-password.sh` still end every session, as before.
+- `reset-password.sh` is used the same way (it writes a bcrypt hash, which is re-hashed on the next login). The password rule (at least 8 characters, at most 72 bytes) and the login attempt limit are unchanged.
+- When the value in the database asks for too much memory or too many passes, or is malformed, the server refuses the login without computing anything. At most 4 hashes are computed at once. When no slot comes free within 3 seconds, the server answers 503 and says it is too busy to check the password.
+- **Before rolling back to an older version:** versions before this change cannot verify Argon2id hashes. After the re-hash, an older version refuses the correct password. Run `./reset-password.sh` to set the password again, and login works.
 
 ### With a runner, WebFetch in a chat that belongs to no task no longer reaches the outside (#175)
 
