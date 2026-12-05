@@ -47,8 +47,8 @@ function pbtp122RandQuery(rng) {
 test("PBTP #122: wrapped-list AegisLoop GET endpoints always return wrapper objects (never [] fallback) across random queries", async () => {
   const rng = pbtp122Rng(12201);
   const endpoints = [
-    { path: "/closed-loop/iterations", key: "iterations", checkExtra: () => {} },
-    { path: "/closed-loop/live-cycles", key: "cycles", checkExtra: () => {} },
+    { path: "/closed-loop/iterations", key: "iterations" },
+    { path: "/closed-loop/live-cycles", key: "cycles" },
     {
       path: "/defensive/cases",
       key: "cases",
@@ -73,7 +73,7 @@ test("PBTP #122: wrapped-list AegisLoop GET endpoints always return wrapper obje
       `${full}: expected wrapper object, got ${Array.isArray(res) ? "Array" : typeof res}`,
     );
     assert.ok(Array.isArray(res[ep.key]), `${full}: res.${ep.key} must be array, got ${JSON.stringify(res)}`);
-    ep.checkExtra(res, full);
+    ep.checkExtra?.(res, full);
   }
 });
 
