@@ -121,6 +121,8 @@ type Server struct {
 
 	loginLimiter loginLimiter // throttles password checks per client
 
+	pollEpoch string // per-instance part of every polling ETag (poll_etag.go)
+
 	setupToken        string // init requires it until the admin password is set (setup_guard.go)
 	setupTokenFromEnv bool   // the operator supplied it, so it is not printed
 
@@ -246,7 +248,8 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		triggerActive: map[string]int{}, triggerCfg: map[string]triggerBehavior{},
 		profChatAgents: map[int64]*agent.ChatAgent{},
 		provByProfile:  map[int64]*provEntry{}, llmHealth: newLLMHealthRegistry(m.pg),
-		taskAgents: map[string]*taskAgentBundle{}, archiveWake: make(chan struct{}, 1)}
+		taskAgents: map[string]*taskAgentBundle{}, archiveWake: make(chan struct{}, 1),
+		pollEpoch: newPollEpoch()}
 	s.initSideQuestions()
 	// 検索の API キーと通知チャネルの設定も、用途ごとの鍵で暗号化して保存する（RFC 0006）。
 	s.unlockStoredSecrets()
@@ -2099,11 +2102,21 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	taskParam := q.Get("task")
 	if taskParam == "" {
+		var done bool
+		if w, done = s.revalidatePoll(w, r); done {
+			return
+		}
 		// 带 page/limit → 服务端分页 {items,total,...}；不带 → 裸数组（dashboard 汇总用，
 		// 与 intents 端点的兼容策略一致）。筛选/排序统一下推到 SQL。
 		if q.Get("page") == "" && q.Get("limit") == "" {
-			fs, _ := s.m.pg.ListFindings(500)
-			assets := s.resolveFindingAssets(fs)
+			fs, err := s.m.pg.ListFindings(500)
+			if err != nil {
+				dropPollETag(w)
+			}
+			assets, err := s.loadAssetIDs(findingAssetIDs(fs))
+			if err != nil {
+				dropPollETag(w)
+			}
 			out := make([]FindingDTO, 0, len(fs))
 			for _, f := range fs {
 				out = append(out, findingFromDB(f, assets))
@@ -2118,7 +2131,10 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 500, err.Error())
 			return
 		}
-		assets := s.resolveFindingAssets(fs)
+		assets, err := s.loadAssetIDs(findingAssetIDs(fs))
+		if err != nil {
+			dropPollETag(w)
+		}
 		out := make([]FindingDTO, 0, len(fs))
 		for _, f := range fs {
 			out = append(out, findingFromDB(f, assets))
@@ -2131,6 +2147,10 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, []any{})
 		return
 	}
+	w, done := s.revalidatePoll(w, r, t.ID, strconv.FormatInt(t.ExpID, 10), t.Description)
+	if done {
+		return
+	}
 	f, err := t.Store.ListByKind(db.KindFinding, 200)
 	if err != nil {
 		writeErr(w, 500, err.Error())
@@ -2140,12 +2160,16 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
 	meta, err := s.m.pg.FindingMetaByNodeID(tid)
 	if err != nil {
 		log.Printf("[findings] task=%s meta: %v", t.ID, err)
+		dropPollETag(w)
 	}
 	var aidSet []int64
 	for _, m := range meta {
 		aidSet = append(aidSet, m.AssetIDs...)
 	}
-	assets := s.resolveAssetIDs(aidSet)
+	assets, err := s.loadAssetIDs(aidSet)
+	if err != nil {
+		dropPollETag(w)
+	}
 	out := findingDTOsForTask(t, f, meta, assets)
 
 	// Related-task findings are a live, read-only view. Provenance metadata lets
@@ -2168,17 +2192,22 @@ func (s *Server) findings(w http.ResponseWriter, r *http.Request) {
 		sourceMeta, metaErr := s.m.pg.FindingMetaByNodeID(source.Task.TaskID)
 		if metaErr != nil {
 			log.Printf("[findings] source_task=%d meta: %v", source.Task.TaskID, metaErr)
+			dropPollETag(w)
 		}
 		var sourceAssetIDs []int64
 		for _, item := range sourceMeta {
 			sourceAssetIDs = append(sourceAssetIDs, item.AssetIDs...)
+		}
+		sourceAssets, assetErr := s.loadAssetIDs(sourceAssetIDs)
+		if assetErr != nil {
+			dropPollETag(w)
 		}
 		out = append(out, findingDTOsForOwner(
 			i64s(source.Task.TaskID),
 			source.Task.Description,
 			nodes,
 			sourceMeta,
-			s.resolveAssetIDs(sourceAssetIDs),
+			sourceAssets,
 		)...)
 	}
 	writeJSON(w, 200, out)
@@ -2196,15 +2225,26 @@ func normFilter(v string) string {
 // resolveFindingAssets loads every asset anchored by the given findings, keyed by
 // id, so each finding DTO can render its assets' labels.
 func (s *Server) resolveFindingAssets(fs []*db.DBFinding) map[int64]*db.Asset {
+	return s.resolveAssetIDs(findingAssetIDs(fs))
+}
+
+func findingAssetIDs(fs []*db.DBFinding) []int64 {
 	var ids []int64
 	for _, f := range fs {
 		ids = append(ids, f.AssetIDs...)
 	}
-	return s.resolveAssetIDs(ids)
+	return ids
 }
 
 // resolveAssetIDs de-dupes ids and loads their asset rows into an id→asset map.
 func (s *Server) resolveAssetIDs(ids []int64) map[int64]*db.Asset {
+	assets, _ := s.loadAssetIDs(ids)
+	return assets
+}
+
+// loadAssetIDs is resolveAssetIDs that also returns the read error it logs, so
+// a polled response missing some labels is not revalidated later.
+func (s *Server) loadAssetIDs(ids []int64) (map[int64]*db.Asset, error) {
 	assets := map[int64]*db.Asset{}
 	seen := map[int64]bool{}
 	var uniq []int64
@@ -2215,7 +2255,7 @@ func (s *Server) resolveAssetIDs(ids []int64) map[int64]*db.Asset {
 		}
 	}
 	if len(uniq) == 0 {
-		return assets
+		return assets, nil
 	}
 	list, err := s.m.pg.Assets().GetByIDs(uniq)
 	if err != nil {
@@ -2224,7 +2264,7 @@ func (s *Server) resolveAssetIDs(ids []int64) map[int64]*db.Asset {
 	for _, a := range list {
 		assets[a.ID] = a
 	}
-	return assets
+	return assets, err
 }
 
 // findingStats serves the whole-table aggregates (stat cards + vuln-class filter)
@@ -2557,6 +2597,10 @@ func (s *Server) intents(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 200, []any{})
 		return
 	}
+	w, done := s.revalidatePoll(w, r, t.ID, strconv.FormatInt(t.ExpID, 10))
+	if done {
+		return
+	}
 	q := r.URL.Query()
 	limit := min(atoiDefault(q.Get("limit"), 300), 500)
 	// No paging params → preserve the legacy bare-array response so existing callers
@@ -2679,6 +2723,10 @@ func (s *Server) explorationGraph(w http.ResponseWriter, r *http.Request) {
 	t := s.m.ResolveTask(r.URL.Query().Get("task"))
 	if t == nil {
 		writeJSON(w, 200, map[string]any{"nodes": []any{}, "edges": []any{}})
+		return
+	}
+	w, done := s.revalidatePoll(w, r, t.ID, strconv.FormatInt(t.ExpID, 10))
+	if done {
 		return
 	}
 	nodes, err := t.Store.Nodes(2000)
@@ -3001,6 +3049,10 @@ func (s *Server) tokenStats(w http.ResponseWriter, r *http.Request) {
 			"sessions": []db.SessionTokenUsage{},
 			"total":    tokenTotalDTO(db.TokenUsage{}),
 		})
+		return
+	}
+	w, done := s.revalidatePoll(w, r, t.ID, strconv.FormatInt(t.ExpID, 10))
+	if done {
 		return
 	}
 	stats, err := t.Store.TokenStatsByWorker()

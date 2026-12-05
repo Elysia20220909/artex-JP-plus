@@ -8,6 +8,7 @@ import type { ChatMention } from "@/lib/chat-mentions";
 import { connectEventStream } from "@/lib/event-stream";
 import { MOCK } from "@/lib/mock/enabled";
 import { mockHandle } from "@/lib/mock/handler";
+import { PollCache } from "@/lib/poll-cache";
 import type {
   ActiveFindingRetest,
   Activity,
@@ -123,17 +124,29 @@ export class HttpError extends Error {
   }
 }
 
-export async function http<T>(path: string, init?: RequestInit, responseType: "json" | "blob" = "json"): Promise<T> {
+// Bodies of polled GETs, revalidated with If-None-Match (see poll-cache.ts).
+const pollCache = new PollCache();
+
+export async function http<T>(
+  path: string,
+  init?: RequestInit,
+  responseType: "json" | "blob" = "json",
+  revalidate = false,
+): Promise<T> {
   if (MOCK) return mockHandle<T>(init?.method ?? "GET", path, init?.body ?? null);
   const token = getToken();
+  const remembered = revalidate ? pollCache.lookup(path, token) : undefined;
   const r = await fetch(`/api${path}`, {
     ...init,
+    ...(revalidate ? { cache: "no-store" as const } : {}),
     headers: {
       ...(init?.body ? { "Content-Type": "application/json" } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(remembered ? { "If-None-Match": remembered.etag } : {}),
       ...(init?.headers as Record<string, string> | undefined),
     },
   });
+  if (r.status === 304 && remembered) return remembered.value as T;
   // A failed sign-in is not an expired session: leave it to the login page to report.
   if (r.status === 401 && path !== "/auth/login") {
     if (typeof window !== "undefined") {
@@ -158,7 +171,10 @@ export async function http<T>(path: string, init?: RequestInit, responseType: "j
   }
   if (r.status === 204) return undefined as T;
   if (responseType === "blob") return (await r.blob()) as T;
-  return r.json();
+  if (!revalidate) return r.json();
+  const value = (await r.json()) as T;
+  pollCache.remember(path, token, r.headers.get("ETag"), value);
+  return value;
 }
 
 // mockReport returns a canned Markdown report for the demo.
@@ -195,6 +211,8 @@ export function openSse(path: string) {
 }
 
 const get = <T>(p: string) => http<T>(p);
+// For endpoints the screens poll: an unchanged poll costs a 304 without a body.
+const poll = <T>(p: string) => http<T>(p, undefined, "json", true);
 const post = <T>(p: string, body?: unknown) =>
   http<T>(p, { method: "POST", body: body ? JSON.stringify(body) : undefined });
 const put = <T>(p: string, body?: unknown) =>
@@ -550,12 +568,12 @@ export const api = {
 
   // ---- exploration (per task) ----
   frontier: (task?: string) => get<TaskNode[]>(`/exploration/frontier${tq(task)}`).then(arr),
-  findings: (task?: string) => get<Finding[]>(`/exploration/findings${tq(task)}`).then(arr),
+  findings: (task?: string) => poll<Finding[]>(`/exploration/findings${tq(task)}`).then(arr),
   findingsPage: (q: FindingQuery) => {
     const p = findingFilterParams(q);
     p.set("page", String(q.page));
     p.set("limit", String(q.pageSize));
-    return get<FindingsPage>(`/exploration/findings?${p.toString()}`);
+    return poll<FindingsPage>(`/exploration/findings?${p.toString()}`);
   },
   findingGroups: (q: FindingQuery) => {
     const p = findingFilterParams(q);
@@ -697,9 +715,9 @@ export const api = {
     }),
   deepenFinding: (id: string, description: string) =>
     post<FindingDeepenResponse>(`/exploration/findings/${id}/deepen`, { description }),
-  intents: (task?: string) => get<TaskNode[]>(`/exploration/intents${tq(task)}`).then(arr),
+  intents: (task?: string) => poll<TaskNode[]>(`/exploration/intents${tq(task)}`).then(arr),
   tokenStats: (task?: string) =>
-    get<{ workers: TokenUsage[]; sessions: SessionTokenUsage[]; total: TokenTotal }>(
+    poll<{ workers: TokenUsage[]; sessions: SessionTokenUsage[]; total: TokenTotal }>(
       `/exploration/tokens${tq(task)}`,
     ).then((r) => ({
       workers: arr(r.workers),
@@ -711,7 +729,7 @@ export const api = {
     get<ConvTokenSummary[]>("/tokens/conversations")
       .then(arr)
       .catch(() => [] as ConvTokenSummary[]),
-  explorationGraph: (task?: string) => get<{ nodes: TaskNode[]; edges: Edge[] }>(`/exploration/graph${tq(task)}`),
+  explorationGraph: (task?: string) => poll<{ nodes: TaskNode[]; edges: Edge[] }>(`/exploration/graph${tq(task)}`),
   // 播报板:服务端按创建顺序分页的探索节点(默认最新在前)。
   explorationNodes: (task: string, query: ExplorationNodeQuery = {}) => {
     const q = new URLSearchParams();
@@ -769,7 +787,7 @@ export const api = {
     if (task) q.set("task", task);
     q.set("before", String(before > 0 ? before : 0));
     q.set("page", "1"); // marker so the backend returns the paged {items,has_more} shape
-    return get<{ items: TaskNode[]; has_more: boolean }>(`/exploration/intents?${q.toString()}`).then((r) => ({
+    return poll<{ items: TaskNode[]; has_more: boolean }>(`/exploration/intents?${q.toString()}`).then((r) => ({
       items: arr(r.items),
       hasMore: !!r.has_more,
     }));
