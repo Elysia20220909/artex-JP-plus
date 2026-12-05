@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/Autumn-27/artex/intercept"
 )
@@ -143,6 +144,12 @@ func checkFileScope(ctx context.Context, tool string, input []byte) ([]byte, str
 	}
 	real, err := resolveExisting(filepath.Clean(p))
 	if err != nil || !within(real, rw) && (spec.write || !within(real, ro)) {
+		return nil, fileScopeReason, true
+	}
+	// 判定したパスは、JSON の文字列にしてツールへ渡す。UTF-8 として正しくないバイト（リンクの
+	// 先の名前に入りうる）は、encoding/json が U+FFFD に置き換えるので、ツールは判定していない
+	// 別の名前を開いてしまう（#230）。そのまま渡せないパスは断る。
+	if !utf8.ValidString(real) {
 		return nil, fileScopeReason, true
 	}
 	// ランナーが置いた名前付きパイプやデバイスを開くと、サーバーの側のツールが止まる。

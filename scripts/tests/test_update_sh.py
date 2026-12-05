@@ -182,6 +182,17 @@ class CarryJWTKeyTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
         self.assertEqual((self.volume / "jwt.key").read_bytes(), KEY)
 
+    def test_a_key_with_nul_bytes_is_carried_unchanged(self):
+        # 手で作ったバイナリの鍵。bash の変数は NUL を持てないので、そのまま入れると NUL が消える。
+        for running in (False, True):
+            with self.subTest(running=running):
+                self.setUp()
+                key = b"fake\x00key\x00\xff\n"
+                self.container_with_key(running=running, key=key)
+                result = self.carry()
+                self.assertEqual(result.returncode, 0, result.stderr.decode(errors="replace"))
+                self.assertEqual((self.volume / "jwt.key").read_bytes(), key)
+
     def test_stops_when_the_key_cannot_be_taken_out(self):
         # コンテナはあるのに鍵を取り出せない。暗号化した API キーがありうるので、作り直させない。
         for running in (False, True):

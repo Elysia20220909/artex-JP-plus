@@ -289,14 +289,41 @@ ON CONFLICT (name) DO NOTHING`,
 	return nil
 }
 
+// seedOnce runs insert and marks flag "done" in one transaction. The rule tables have
+// no unique key for ON CONFLICT to act on, so a seed that stopped midway (a lost
+// connection, a killed process) and ran again would add its first rows twice; in one
+// transaction, a stop leaves neither rows nor flag, and the next start runs it whole.
+// A flag already "done" skips the seed, so rows the user removed are not brought back.
+// A failure to read the flag stops the start rather than seeding again.
+func (d *DB) seedOnce(flag string, insert func(*sql.Tx) error) error {
+	tx, err := d.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback() //nolint:errcheck // no effect after Commit
+	var v string
+	switch err := tx.QueryRow(`SELECT value FROM settings WHERE key=$1`, flag).Scan(&v); {
+	case err == nil && v == "done":
+		return nil
+	case err != nil && !errors.Is(err, sql.ErrNoRows):
+		return fmt.Errorf("read %s: %w", flag, err)
+	}
+	if err := insert(tx); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`
+INSERT INTO settings(key, value) VALUES ($1, $2)
+ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()`, flag, "done"); err != nil {
+		return fmt.Errorf("mark %s: %w", flag, err)
+	}
+	return tx.Commit()
+}
+
 // seedDefaultAssetInterceptRules inserts the built-in asset blocklist (fuzzy
 // domain matches for government / education sites) once on first startup. Gated
 // by a settings flag so a user's later disable/delete is never resurrected on
 // restart — same policy as the intercept-rule seed.
 func (d *DB) seedDefaultAssetInterceptRules() error {
-	if v, _, _ := d.GetSetting("asset_intercept_default_rules_v1"); v == "done" {
-		return nil
-	}
 	rules := []struct {
 		kind    string
 		pattern string
@@ -307,15 +334,17 @@ func (d *DB) seedDefaultAssetInterceptRules() error {
 		{"fuzzy_domain", ".edu", "[内置] 教育网站 (.edu)"},
 		{"fuzzy_domain", ".edu.cn", "[内置] 教育网站 (.edu.cn)"},
 	}
-	for _, r := range rules {
-		if _, err := d.Exec(`
+	return d.seedOnce("asset_intercept_default_rules_v1", func(tx *sql.Tx) error {
+		for _, r := range rules {
+			if _, err := tx.Exec(`
 INSERT INTO asset_intercept_rules(enabled, kind, pattern, note, builtin)
 VALUES (true, $1, $2, $3, true)
 ON CONFLICT DO NOTHING`, r.kind, r.pattern, r.note); err != nil {
-			return fmt.Errorf("asset rule %q: %w", r.pattern, err)
+				return fmt.Errorf("asset rule %q: %w", r.pattern, err)
+			}
 		}
-	}
-	return d.SetSetting("asset_intercept_default_rules_v1", "done")
+		return nil
+	})
 }
 
 // builtinSkillVisibility maps a shipped skill's directory name → the built-in
@@ -350,9 +379,6 @@ ON CONFLICT (agent_id, skill_name) DO NOTHING`, key, skillName); err != nil {
 // first startup. The seed is gated by a settings flag so user edits (disable,
 // delete, re-order) are never overwritten on subsequent restarts.
 func (d *DB) seedDefaultInterceptRules() error {
-	if v, _, _ := d.GetSetting("intercept_default_rules_v1"); v == "done" {
-		return nil
-	}
 	type rule struct {
 		name     string
 		target   string // tool_name | tool_input
@@ -524,17 +550,19 @@ func (d *DB) seedDefaultInterceptRules() error {
 			priority: 80,
 		},
 	}
-	for _, r := range rules {
-		if _, err := d.Exec(`
+	return d.seedOnce("intercept_default_rules_v1", func(tx *sql.Tx) error {
+		for _, r := range rules {
+			if _, err := tx.Exec(`
 INSERT INTO intercept_rules(name, enabled, priority, match_target, match_type, pattern, action, message, timeout_enabled, timeout_seconds, timeout_action)
 VALUES ($1, true, $2, $3, $4, $5, $6, $7, false, 60, 'deny')
 ON CONFLICT DO NOTHING`,
-			r.name, r.priority, r.target, r.typ, r.pattern, r.action, r.message,
-		); err != nil {
-			return fmt.Errorf("rule %q: %w", r.name, err)
+				r.name, r.priority, r.target, r.typ, r.pattern, r.action, r.message,
+			); err != nil {
+				return fmt.Errorf("rule %q: %w", r.name, err)
+			}
 		}
-	}
-	return d.SetSetting("intercept_default_rules_v1", "done")
+		return nil
+	})
 }
 
 // seedDefaultInterceptRulesV2 migrates the two safety patterns that used to be
@@ -545,9 +573,6 @@ ON CONFLICT DO NOTHING`,
 // curl/wget/nc pipe pattern mis-fires on legitimate CTF/pentest reverse-shell and
 // data-transfer pipes); enable it manually when exfil gating is actually wanted.
 func (d *DB) seedDefaultInterceptRulesV2() error {
-	if v, _, _ := d.GetSetting("intercept_default_rules_v2"); v == "done" {
-		return nil
-	}
 	rules := []struct {
 		name     string
 		pattern  string
@@ -573,17 +598,19 @@ func (d *DB) seedDefaultInterceptRulesV2() error {
 			priority: 80,
 		},
 	}
-	for _, r := range rules {
-		if _, err := d.Exec(`
+	return d.seedOnce("intercept_default_rules_v2", func(tx *sql.Tx) error {
+		for _, r := range rules {
+			if _, err := tx.Exec(`
 INSERT INTO intercept_rules(name, enabled, priority, match_target, match_type, pattern, action, message, timeout_enabled, timeout_seconds, timeout_action)
 VALUES ($1, $2, $3, 'tool_input', 'regex', $4, $5, $6, false, 60, 'deny')
 ON CONFLICT DO NOTHING`,
-			r.name, r.enabled, r.priority, r.pattern, r.action, r.message,
-		); err != nil {
-			return fmt.Errorf("rule %q: %w", r.name, err)
+				r.name, r.enabled, r.priority, r.pattern, r.action, r.message,
+			); err != nil {
+				return fmt.Errorf("rule %q: %w", r.name, err)
+			}
 		}
-	}
-	return d.SetSetting("intercept_default_rules_v2", "done")
+		return nil
+	})
 }
 
 // seedDefaultInterceptRulesV3 adds the delete-endpoint path rule. The v1 HTTP rules

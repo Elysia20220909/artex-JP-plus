@@ -657,6 +657,11 @@ func (m *Manager) WebSearchOpts() agent.WebSearchOpts {
 	if backend == deepSeekWebSearchBackend {
 		o.DeepSeekBaseURL, o.DeepSeekAPIKey, o.DeepSeekModel = m.deepSeekSearchCreds()
 	}
+	// norma は解析できないプロキシを付けずに直接つなぐので、そのときは検索を渡さない（#234）。
+	// 保存のときに断る（SetWebSearch）が、以前の版で保存した値がある。
+	if proxy != "" && proxyAddrUnusable(proxy) { // as norma gets it: norma does not trim it
+		o.Enabled = false
+	}
 	return o
 }
 
@@ -768,6 +773,10 @@ func (m *Manager) WebSearchKeysUnreadable() (brave, tavily bool) {
 	return m.braveKeyUnreadable, m.tavilyKeyUnreadable
 }
 
+// errWebSearchProxyInvalid refuses a search proxy that cannot be used (#234). It does not
+// quote the URL: a password may be in it.
+var errWebSearchProxyInvalid = errors.New(locale.T("検索用プロキシの URL が正しくありません。http://、https://、または socks5:// で始まり、ホストを含む URL を入力してください（空にすると直接接続します）"))
+
 // SetWebSearch persists and applies the web-search settings. braveKey, tavilyKey, and
 // proxy are each left untouched when nil (so toggling the switch doesn't wipe a saved
 // key/proxy; pass a pointer to "" to clear). Callers must rebuild agents (applyLLM)
@@ -794,6 +803,12 @@ func (m *Manager) SetWebSearch(on bool, backend string, braveKey, tavilyKey, pro
 	for _, key := range []*string{braveKey, tavilyKey} {
 		if key != nil && secretbox.IsSealed(*key) {
 			return pgdb.ErrSettingSecretSealed
+		}
+	}
+	// 使えないプロキシを保存すると、検索がそれを付けずに直接つなぐ（#234）。
+	if proxy != nil && strings.TrimSpace(*proxy) != "" {
+		if _, err := traffic.ValidateProxyURL(*proxy); err != nil {
+			return errWebSearchProxyInvalid // not err: it quotes the URL
 		}
 	}
 	if err := m.pg.SetBool(settingWebSearchOn, on); err != nil {

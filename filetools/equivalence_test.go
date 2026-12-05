@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Autumn-27/norma/permission"
 	actool "github.com/Autumn-27/norma/tool"
@@ -23,12 +24,13 @@ import (
 
 func TestMain(m *testing.M) { os.Exit(egresstest.Run(m)) }
 
-var toolNames = []string{"Read", "Write", "Edit", "MultiEdit", "LS"}
+var toolNames = []string{"Read", "Write", "Edit", "MultiEdit", "LS", "Glob", "Grep"}
 
 func normaTools() map[string]actool.CoreTool {
 	return map[string]actool.CoreTool{
 		"Read": actool.NewRead(), "Write": actool.NewWrite(), "Edit": actool.NewEdit(),
 		"MultiEdit": actool.NewMultiEdit(), "LS": actool.NewLS(),
+		"Glob": actool.NewGlob(), "Grep": actool.NewGrep(),
 	}
 }
 
@@ -36,6 +38,7 @@ func ourTools(s Scope) map[string]actool.CoreTool {
 	return map[string]actool.CoreTool{
 		"Read": NewRead(s), "Write": NewWrite(s), "Edit": NewEdit(s),
 		"MultiEdit": NewMultiEdit(s), "LS": NewLS(s),
+		"Glob": NewGlob(s), "Grep": NewGrep(s),
 	}
 }
 
@@ -83,20 +86,37 @@ func seed(t *testing.T, dir string) {
 	for i := 1; i <= 40000; i++ {
 		fmt.Fprintf(&big, "line %d\n", i)
 	}
-	for _, d := range []string{"dir/sub", "emptydir"} {
+	for _, d := range []string{"dir/sub", "emptydir", ".git", "node_modules"} {
 		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
 			t.Fatal(err)
 		}
 	}
-	for name, body := range map[string]string{
-		"a.txt":     "alpha\nbeta\ngamma\nbeta\n",
-		"empty.txt": "",
-		"bin.dat":   "\x00\x01\x02",
-		"long.txt":  strings.Repeat("x", 2500) + "\nshort\n",
-		"big.txt":   big.String(),
-		"dir/b.txt": "b",
-	} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+	files := map[string]string{
+		"a.txt":             "alpha\nbeta\ngamma\nbeta\n",
+		"empty.txt":         "",
+		"bin.dat":           "\x00\x01\x02",
+		"long.txt":          strings.Repeat("x", 2500) + "\nshort\n",
+		"big.txt":           big.String(),
+		"dir/b.txt":         "b",
+		"dir/sub/c.go":      "package c\n\nfunc beta() {}\n",
+		".hidden.txt":       "beta hidden\n",
+		".git/config":       "beta in git\n",
+		"node_modules/m.js": "beta in node_modules\n",
+	}
+	// Glob は更新の新しい順に並べるので、時刻をファイルごとに決めておく（同じ時刻だと、並びが
+	// 書いた順に左右される）。
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for i, name := range names {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte(files[name]), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		mod := time.Date(2026, 1, 1, 0, 0, i, 0, time.UTC)
+		if err := os.Chtimes(p, mod, mod); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -180,12 +200,49 @@ var equivalenceCases = []struct{ tool, input string }{
 	{"LS", `{"path":"dir"}`},
 	{"LS", `{"path":"emptydir"}`},
 	{"LS", `{"path":"missing"}`},
+	{"Glob", `{"pattern":"*.txt"}`},
+	{"Glob", `{"pattern":"**/*.txt"}`},
+	{"Glob", `{"pattern":"**"}`},
+	{"Glob", `{"pattern":"dir/**/*"}`},
+	{"Glob", `{"pattern":"*","path":"dir"}`},
+	{"Glob", `{"pattern":"*.none"}`},
+	{"Glob", `{"pattern":"*","path":"missing"}`},
+	{"Glob", `{"pattern":"*","path":"a.txt"}`},
+	{"Glob", `{"pattern":"["}`},
+	{"Glob", `{"pattern":`},
+	{"Grep", `{"pattern":"beta"}`},
+	{"Grep", `{"pattern":"beta","output_mode":"content"}`},
+	{"Grep", `{"pattern":"beta","output_mode":"count"}`},
+	{"Grep", `{"pattern":"BETA","-i":true,"output_mode":"content"}`},
+	{"Grep", `{"pattern":"beta","output_mode":"content","-n":false}`},
+	{"Grep", `{"pattern":"gamma","output_mode":"content","-B":1,"-A":1}`},
+	{"Grep", `{"pattern":"^line 1\\d$","output_mode":"content","-C":2}`},
+	{"Grep", `{"pattern":"line","output_mode":"content"}`},
+	{"Grep", `{"pattern":"line","output_mode":"content","head_limit":0}`},
+	{"Grep", `{"pattern":"line","output_mode":"count","head_limit":0}`},
+	{"Grep", `{"pattern":"beta","offset":1,"head_limit":1}`},
+	{"Grep", `{"pattern":"beta","offset":100}`},
+	{"Grep", `{"pattern":"alpha.beta","multiline":true,"output_mode":"content"}`},
+	{"Grep", `{"pattern":"beta","glob":"*.txt"}`},
+	{"Grep", `{"pattern":"beta","type":"go","output_mode":"content"}`},
+	{"Grep", `{"pattern":"beta","type":"txt"}`},
+	{"Grep", `{"pattern":"beta","path":"a.txt","output_mode":"content"}`},
+	{"Grep", `{"pattern":"b","path":"dir"}`},
+	{"Grep", `{"pattern":"x","path":"bin.dat"}`},
+	{"Grep", `{"pattern":"x","path":"missing"}`},
+	{"Grep", `{"pattern":"("}`},
+	{"Grep", `{"pattern":"zzz"}`},
+	{"Grep", `{"pattern":`},
 }
 
 // 道具の結果と、フォルダーに残るものは、norma の道具と 1 バイトも変わらない。範囲を設定しない
 // とき（名前で開く）も、範囲の根で開くときも、同じ入力で突き合わせる。どちらも同じフォルダーで
 // 動かす（エラーの文に、フォルダーのパスが入るため）。
+//
+// Grep は rg を使わない構成で比べる（rg の出力の並びは決まらず、範囲を設定したときの写しは rg を
+// 使わないため。rg を使う経路は ripgrep_test.go）。
 func TestOutputIsByteIdenticalToNormas(t *testing.T) {
+	t.Setenv("NORMA_DISABLE_RIPGREP", "1")
 	dir := t.TempDir()
 	tc := &actool.ToolContext{WorkingDir: dir}
 	theirs := normaTools()
@@ -255,7 +312,7 @@ func diffKeys(a, b map[string]string) []string {
 // 写した元のファイルが変わったら、落とす。上の突き合わせは、用意した入力でしか比べないので、
 // norma を上げたときに、比べていない所の変更を見落とす。落ちたら、norma の差分をこのフォルダーに
 // 取り込み（範囲の根で開くことは保つ）、下の値を新しくする。tool.go は、always と allowReadOnly を
-// 写した元である。
+// 写した元である。search.go は Glob と Grep、ripgrep.go は Grep が rg を動かす所を写した元である。
 //
 // 元のソースを読めない所（-trimpath でのビルド、vendor など）では飛ばす。ただし CI（環境変数 CI が
 // ある所。GitHub Actions は CI=true にする）では、黙って通らないように落とす。
@@ -278,6 +335,8 @@ func TestNormaSourceIsTheVersionThisWasCopiedFrom(t *testing.T) {
 		"ls.go":        "9a16dd8237aee7081c8ed82c64077461acdb37c298aed8448367dab4fe6edb6d",
 		"helpers.go":   "e600c5f3ad1b95cf035501164887c9df6e69cbc77b45857968d67d7425ae2fda",
 		"tool.go":      "3127bd7857198c72e69ddd21030962a6ffe9e7295a8434d3063bd6d31013b099",
+		"search.go":    "ff0bfd271b540096395e5f7141125cb8e3702e7f14fe7abc8241032cd8ab5108",
+		"ripgrep.go":   "e3360805c2dc01a3c3ef8c952e2109aa2ba8957bdb07734f444e85c5234432c3",
 	}
 	for name, sum := range want {
 		b, err := os.ReadFile(filepath.Join(filepath.Dir(src), name))

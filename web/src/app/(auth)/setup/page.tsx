@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { api } from "@/lib/api";
 import { auth } from "@/lib/auth";
+import { passwordTooShort } from "@/lib/password-policy";
 
 export default function SetupPage() {
   const router = useRouter();
@@ -38,7 +39,7 @@ export default function SetupPage() {
       setError(t("setup.errorMismatch"));
       return;
     }
-    if (password.length < 8) {
+    if (passwordTooShort(password)) {
       setError(t("setup.errorTooShort"));
       return;
     }
