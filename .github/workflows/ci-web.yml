@@ -1,0 +1,60 @@
+# web の型検査・lint・単体テスト・静的エクスポートのビルド。
+# PR では web/ かこのワークフローを変えたときだけ動く。main への push では毎回動き、
+# web/ の外の変更（依存の更新など）で web が壊れた場合も、マージのあとで拾う。
+name: ci-web
+
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - ".github/workflows/ci-web.yml"
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-web-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        # husky などのインストールスクリプトは CI では不要なので動かさない。
+        run: npm ci --ignore-scripts
+
+      - name: Type check
+        run: npx --no-install tsc --noEmit --incremental false
+
+      - name: Lint
+        run: npx --no-install biome lint .
+
+      # 画面を使わない単体テスト。Node の組み込みのテストランナーが、TypeScript をそのまま読み込む。
+      - name: Unit tests
+        run: node --test "src/**/*.test.mjs"
+
+      - name: Build static export
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build:static

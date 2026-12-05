@@ -12,7 +12,7 @@
    再現して作る。
 
 壊れた参照が一つでもあれば終了コード 1 で終わるので、CI のマージゲート
-（`.github/workflows/ci.yml` の `docs` ジョブ）と貢献者のローカル検証にそのまま使える。
+（`.github/workflows/ci.yml` の `docs-and-scripts` ジョブ）と貢献者のローカル検証にそのまま使える。
 
 PR テンプレート（`.github/PULL_REQUEST_TEMPLATE.md`）だけは、相対リンクの読み方が違う。
 テンプレートは PR の本文になり、GitHub は本文のリンクを `…/pull/<番号>` から解決する。
