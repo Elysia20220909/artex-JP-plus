@@ -35,10 +35,10 @@ func (metricsFakeDriver) Open(name string) (driver.Conn, error) {
 
 type metricsFakeConn struct{ st *metricsFakeState }
 
-func (c *metricsFakeConn) Prepare(string) (driver.Stmt, error)       { return nil, driver.ErrSkip }
-func (c *metricsFakeConn) Close() error                              { return nil }
-func (c *metricsFakeConn) Begin() (driver.Tx, error)                 { return nil, driver.ErrSkip }
-func (c *metricsFakeConn) CheckNamedValue(*driver.NamedValue) error  { return nil }
+func (c *metricsFakeConn) Prepare(string) (driver.Stmt, error)      { return nil, driver.ErrSkip }
+func (c *metricsFakeConn) Close() error                             { return nil }
+func (c *metricsFakeConn) Begin() (driver.Tx, error)                { return nil, driver.ErrSkip }
+func (c *metricsFakeConn) CheckNamedValue(*driver.NamedValue) error { return nil }
 
 func (c *metricsFakeConn) QueryContext(_ context.Context, query string, args []driver.NamedValue) (driver.Rows, error) {
 	c.st.mu.Lock()

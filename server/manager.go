@@ -231,14 +231,14 @@ type DeleteTaskResult struct {
 // Manager owns the PostgreSQL data source (asset graph + every task's exploration
 // graph + config) and the in-memory set of task handles.
 type Manager struct {
-	dir         string
-	pg          *pgdb.DB
-	assets      *pgdb.AssetStore
-	traffic     *traffic.Traffic       // process-wide recording proxy (may be nil)
-	enrich      *enrich.Engine         // engine-side asset auto-completion (DNS/HTTP)
-	interceptor *intercept.Interceptor // user-configured tool-call interception rules
-	containment *containment.Policy
-	notices     containmentNotices // queue for quarantine and cooldown notices (RFC 0005)
+	dir                 string
+	pg                  *pgdb.DB
+	assets              *pgdb.AssetStore
+	traffic             *traffic.Traffic       // process-wide recording proxy (may be nil)
+	enrich              *enrich.Engine         // engine-side asset auto-completion (DNS/HTTP)
+	interceptor         *intercept.Interceptor // user-configured tool-call interception rules
+	containment         *containment.Policy
+	notices             containmentNotices // queue for quarantine and cooldown notices (RFC 0005)
 	forbiddenMu         sync.RWMutex
 	onForbidden         func(t *Task, tool, reason string)
 	metricsInvMu        sync.RWMutex
