@@ -74,6 +74,10 @@ func webUIFixture() fstest.MapFS {
 		"favicon.ico":                            {Data: append([]byte{0, 0, 1, 0}, bytes.Repeat([]byte{0x7f, 0x01}, 1500)...)},
 		"robots":                                 {Data: []byte(strings.Repeat("User-agent: *\nDisallow:\n", 80))},
 		"assets/nested/data.json":                {Data: []byte("{\"items\":[" + strings.Repeat("{\"id\":1,\"name\":\"x\"},", 100) + "{}]}")},
+		// Text formats the gzip list covers but Go's built-in MIME table may not
+		// know: their type is sniffed, and must be sniffed from the plain bytes.
+		"_next/static/chunks/app-3f9a1c.js.map": {Data: []byte("{\"version\":3,\"mappings\":\"" + strings.Repeat("AAAA,CAAC;", 200) + "\"}")},
+		"site.webmanifest":                      {Data: []byte("{\"name\":\"ARTEX\",\"icons\":[" + strings.Repeat("{\"src\":\"/i.png\"},", 80) + "{}]}")},
 	}
 }
 
@@ -145,7 +149,7 @@ var (
 		"", ".", "..", "index.html", "index", "index.txt", "login", "dashboard", "_next", "static",
 		"chunks", "app-3f9a1c.js", "tiny-0b1c2d.js", "css", "main-77aa01.css", "media",
 		"geist-9c8d.woff2", "favicon.ico", "robots", "assets", "nested", "data.json", "404",
-		"nope", "b1d-xyz", "_buildManifest.js", "a b", "..\\x", "%2e%2e",
+		"nope", "b1d-xyz", "_buildManifest.js", "app-3f9a1c.js.map", "site.webmanifest", "a b", "..\\x", "%2e%2e",
 	}
 	webUIAcceptEncodings = []string{"", "gzip", "gzip, deflate, br", "br", "gzip;q=0", "identity", "*", "GZIP", "deflate, gzip;q=0.5"}
 	webUIRanges          = []string{"", "", "", "bytes=0-9", "bytes=10-", "bytes=-5", "bytes=0-1,4-6", "bytes=999999-"}
