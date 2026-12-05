@@ -66,6 +66,8 @@ var (
 	errCustomToolBadBody            = locale.T("リクエスト本文が正しくありません")
 	errCustomToolShellNoExec        = locale.T("shell 種類のツールは bash 環境の宣言のため、実行する内容はありません")
 	errCustomToolUnknownKindPrefix  = locale.T("不明なツールの種類です: ")
+	// 入力した URL は引用しない（パスワードが入りうるため）。
+	errCustomToolProxyInvalid = locale.T("http ツールのプロキシの URL が正しくありません。http://、https://、または socks5:// で始まり、ホストを含む URL を入力してください（空にすると直接接続します）")
 )
 
 func (s *Server) pgCreateCustomTool(w http.ResponseWriter, r *http.Request) {

@@ -704,6 +704,10 @@ func (m *Manager) WebSearchKeysUnreadable() (brave, tavily bool) {
 	return m.braveKeyUnreadable, m.tavilyKeyUnreadable
 }
 
+// errWebSearchProxyInvalid refuses a search proxy that cannot be used (#234). It does not
+// quote the URL: a password may be in it.
+var errWebSearchProxyInvalid = errors.New(locale.T("検索用プロキシの URL が正しくありません。http://、https://、または socks5:// で始まり、ホストを含む URL を入力してください（空にすると直接接続します）"))
+
 // SetWebSearch persists and applies the web-search settings. braveKey, tavilyKey, and
 // proxy are each left untouched when nil (so toggling the switch doesn't wipe a saved
 // key/proxy; pass a pointer to "" to clear). Callers must rebuild agents (applyLLM)
