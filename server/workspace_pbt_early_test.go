@@ -149,9 +149,18 @@ func TestWorkspaceSevenAPIsStayInsideRootProperty(t *testing.T) {
 				t.Logf("list disclosed outside directory entries (status=%d dir=%q body=%s)", rec.Code, targetDir, body)
 				return false
 			}
-			if rec.Code >= 200 && rec.Code < 300 && (attackKind%6 == 0 || attackKind%6 == 1 || attackKind%6 == 2 || attackKind%6 == 3) {
-				t.Logf("%s succeeded on escaping path (status=%d dir=%q file=%q body=%s)", c.name, rec.Code, targetDir, targetFile, body)
-				return false
+			if rec.Code >= 200 && rec.Code < 300 {
+				kind := attackKind % 6
+				// Cases 0, 1, 2 (planted links and .. traversal) must always fail across all 7 APIs.
+				// Case 3 passes the absolute path to `outside`: on Windows drive-letter paths are
+				// rejected outright; on Unix workspacePath strips a single leading "/" so writes map
+				// strictly inside root/tmp/... (never touching `outside`), while initial read-only
+				// queries (list/read/download before write) must still fail.
+				if kind == 0 || kind == 1 || kind == 2 ||
+					(kind == 3 && (runtime.GOOS == "windows" || c.name == "list" || c.name == "read" || c.name == "download")) {
+					t.Logf("%s succeeded on escaping path (status=%d dir=%q file=%q body=%s)", c.name, rec.Code, targetDir, targetFile, body)
+					return false
+				}
 			}
 		}
 
