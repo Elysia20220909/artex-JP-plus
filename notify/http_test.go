@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 // 本文件覆盖 doJSON 的 HTTP 层错误分级。
@@ -115,5 +116,38 @@ func TestDoJSONRejectsOversizedResponse(t *testing.T) {
 	}
 	if len(err.Error()) > 400 {
 		t.Errorf("超大响应应被限长读取并截断，错误信息长度 %d", len(err.Error()))
+	}
+}
+
+// Regression (#254): 4xx/5xx/429 error bodies containing NUL bytes or invalid UTF-8
+// must be sanitized before entering error strings so PostgreSQL last_error writes do not fail.
+func TestDoJSONSanitizesNULAndInvalidUTF8ErrorBody(t *testing.T) {
+	rawBody := string([]byte{'b', 'a', 'd', 0x00, ' ', 0xff, 0xfe, ' ', 'b', 'o', 'd', 'y', 0x00})
+	for _, status := range []int{400, 429, 500} {
+		srv := replyServer(t, status, rawBody)
+		_, err := doJSON(context.Background(), "POST", srv.URL, nil, map[string]any{"ok": true})
+		if err == nil {
+			t.Fatalf("HTTP %d expected error", status)
+		}
+		msg := err.Error()
+		if strings.ContainsRune(msg, 0) {
+			t.Errorf("HTTP %d error contains NUL byte: %q", status, msg)
+		}
+		if !utf8.ValidString(msg) {
+			t.Errorf("HTTP %d error contains invalid UTF-8: %q", status, msg)
+		}
+		if !strings.Contains(msg, "bad") || !strings.Contains(msg, "body") {
+			t.Errorf("HTTP %d error dropped readable body snippet: %q", status, msg)
+		}
+	}
+
+	// Also verify through webhookChannel.Send end-to-end.
+	srv := replyServer(t, 502, rawBody)
+	_, err := (webhookChannel{}).Send(context.Background(), map[string]any{"url": srv.URL}, singleMsg())
+	if err == nil {
+		t.Fatal("webhook Send expected error on HTTP 502")
+	}
+	if strings.ContainsRune(err.Error(), 0) || !utf8.ValidString(err.Error()) {
+		t.Fatalf("webhook Send error not sanitized: %q", err.Error())
 	}
 }

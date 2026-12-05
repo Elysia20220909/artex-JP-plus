@@ -75,11 +75,11 @@ func (c emailChannel) Send(ctx context.Context, cfg map[string]any, m Message) (
 	}
 
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
-	client, err := emailDial(ctx, addr, host, implicitTLS)
+	client, cleanup, err := emailDial(ctx, addr, host, implicitTLS)
 	if err != nil {
 		return 0, err
 	}
-	defer client.Close()
+	defer cleanup()
 
 	// STARTTLS：对端支持就升级。明文会话下不能发凭据（见下面的 auth 说明）。
 	if !implicitTLS {
@@ -91,6 +91,9 @@ func (c emailChannel) Send(ctx context.Context, cfg map[string]any, m Message) (
 	}
 	if username != "" {
 		if err := client.Auth(smtp.PlainAuth("", username, password, host)); err != nil {
+			if ctx.Err() != nil {
+				return 0, fmt.Errorf(locale.T("SMTP 認証に失敗しました: %w"), err)
+			}
 			// smtp.PlainAuth 会拒绝在未加密连接上发送凭据（除非目标是 localhost）。
 			// 这是**正确**的安全行为，不能绕过，但需要把原因翻译清楚——
 			// 否则使用者只会看到「unencrypted connection」而不知道该怎么办。
@@ -137,25 +140,41 @@ func (c emailChannel) Send(ctx context.Context, cfg map[string]any, m Message) (
 // 而 smtp.NewClient 握手失败时会把对端返回的那一行包进错误、经 last_error
 // 由投递历史接口回显，构成半盲读原语；「连接被拒 vs 超时」的耗时差异还能
 // 用来探测端口。拨号阶段是最终生效点，也覆盖 DNS 重绑定。
-func emailDial(ctx context.Context, addr, host string, implicitTLS bool) (*smtp.Client, error) {
+func emailDial(ctx context.Context, addr, host string, implicitTLS bool) (*smtp.Client, func(), error) {
 	d := &net.Dialer{Timeout: emailDialTimeout, Control: blockInternalDial}
 	var conn net.Conn
 	var err error
 	if implicitTLS {
-		conn, err = tls.DialWithDialer(d, "tcp", addr, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12})
+		td := &tls.Dialer{
+			NetDialer: d,
+			Config:    &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12},
+		}
+		conn, err = td.DialContext(ctx, "tcp", addr)
 	} else {
 		conn, err = d.DialContext(ctx, "tcp", addr)
 	}
 	if err != nil {
-		return nil, fmt.Errorf(locale.T("SMTP サーバーへの接続に失敗しました: %w"), err)
+		return nil, nil, fmt.Errorf(locale.T("SMTP サーバーへの接続に失敗しました: %w"), err)
 	}
-	_ = conn.SetDeadline(time.Now().Add(emailSessionTimeout))
+	deadline := time.Now().Add(emailSessionTimeout)
+	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
+		deadline = ctxDeadline
+	}
+	_ = conn.SetDeadline(deadline)
+	stopCancel := context.AfterFunc(ctx, func() {
+		_ = conn.Close()
+	})
 	client, err := smtp.NewClient(conn, host)
 	if err != nil {
-		conn.Close()
-		return nil, fmt.Errorf(locale.T("SMTP ハンドシェイクに失敗しました: %w"), err)
+		stopCancel()
+		_ = conn.Close()
+		return nil, nil, fmt.Errorf(locale.T("SMTP ハンドシェイクに失敗しました: %w"), err)
 	}
-	return client, nil
+	cleanup := func() {
+		stopCancel()
+		_ = client.Close()
+	}
+	return client, cleanup, nil
 }
 
 // smtpStageError 按 SMTP 应答码把某个阶段的失败分成「可重试」与「永久失败」。

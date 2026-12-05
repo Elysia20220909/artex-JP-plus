@@ -149,6 +149,42 @@ func TestContainmentNoticeFailureIsLogged(t *testing.T) {
 	}
 }
 
+// Regression (#254): announceContainment must read Task.Name via lifecycleSnapshot so concurrent
+// updateLifecycle calls do not trigger a data race.
+func TestAnnounceContainmentReadsNameUnderLock(t *testing.T) {
+	rec := &recordingNotices{}
+	m := &Manager{notices: rec}
+	task := &Task{ID: "7", Name: "initial"}
+	const iters = 200
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for i := 0; i < iters; i++ {
+			name := "name-" + strconv.Itoa(i)
+			task.updateLifecycle(func(s *taskLifecycleState) {
+				s.Name = name
+			})
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		for i := 0; i < iters; i++ {
+			m.announceContainment(task, notify.EventTaskCooldown, containmentReasonRepeatedDenials)
+		}
+	}()
+	wg.Wait()
+	snaps := rec.snapshots()
+	if len(snaps) != iters {
+		t.Fatalf("got %d notices, want %d", len(snaps), iters)
+	}
+	for _, snap := range snaps {
+		if snap.Name != "initial" && !strings.HasPrefix(snap.Name, "name-") {
+			t.Fatalf("unexpected task name in snapshot: %q", snap.Name)
+		}
+	}
+}
+
 // A digest channel batches findings under a "new vulnerabilities" heading. A containment notice
 // must not be counted as one: it goes out on its own.
 func TestDigestKeepsContainmentNoticesOutOfBatches(t *testing.T) {

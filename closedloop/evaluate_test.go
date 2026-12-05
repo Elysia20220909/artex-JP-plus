@@ -206,3 +206,24 @@ func TestUTF8BOMPreservesUploadedByteHash(t *testing.T) {
 		t.Fatal("original UTF-8 bytes lost from provenance")
 	}
 }
+
+// Regression (#254): uniqueJSONKeys must reject case-folded duplicate keys (both ASCII and
+// Unicode EqualFold variants) so encoding/json struct decoding cannot silently override labels.
+func TestCaseFoldedDuplicateJSONKeysRejected(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+	}{
+		{"label vs LABEL", `{"event_id":"1","label":"attack","LABEL":"benign","fields":{"path":"/a"}}`},
+		{"event_id vs EVENT_ID", `{"event_id":"1","EVENT_ID":"2","label":"attack","fields":{"path":"/a"}}`},
+		{"nested fields path vs PATH", `{"event_id":"1","label":"attack","fields":{"path":"/a","PATH":"/b"}}`},
+		{"unicode long-s EqualFold", "{\"event_id\":\"1\",\"label\":\"attack\",\"fields\":{\"path\":\"/a\"},\"field\u017f\":{\"path\":\"/b\"}}"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := ParseDataset(tc.raw); !errors.Is(err, ErrInvalid) {
+				t.Fatalf("case-folded duplicate key accepted (%s): err=%v", tc.name, err)
+			}
+		})
+	}
+}
