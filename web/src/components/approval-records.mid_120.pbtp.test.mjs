@@ -2,6 +2,8 @@
 // 出典が policy の行には policyNoModelInputNote が出て「ルールが直接判定したか…」が出ないこと、
 // policy 以外の行では従来の注記の選び方（digestOnlyNote / noModelInputNote）が変わらないことを確かめる。
 // クライアントコンポーネントのため、出荷するソースから source() と注記選択式を直接読み出して評価する。
+
+import { approvalModelInputNoteKey, approvalSource } from "../lib/approval-note.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -39,18 +41,19 @@ function pbtp120BuildEvaluator(tsx) {
 
   let prelude = "";
   if (renderedExpr === "modelInputNote") {
-    const noteBlock = tsx.match(/(let modelInputNote\s*=[\s\S]*?)(?=\n\s*const agentName\b)/);
+    const noteBlock = tsx.match(/((?:const|let)\s+modelInputNote\s*=[\s\S]*?)(?=\n\s*const agentName\b)/);
     assert.ok(noteBlock, "modelInputNote assignment block must exist in approval-records.tsx");
     prelude = noteBlock[1];
   }
 
   const evaluator = new Function(
-    "row",
-    "audit",
-    "t",
-    `${sourceFnJS}\n${prelude}\nreturn (${renderedExpr});`,
+    "approvalSource",
+    "approvalModelInputNoteKey",
+    `return (row, audit, t) => {\n${sourceFnJS}\n${prelude}\nreturn (${renderedExpr});\n};`,
+  )(approvalSource, approvalModelInputNoteKey);
+  const sourceFn = new Function("approvalSource", `return (row) => {\n${sourceFnJS}\nreturn source(row);\n};`)(
+    approvalSource,
   );
-  const sourceFn = new Function("row", `${sourceFnJS}\nreturn source(row);`);
   return { evaluator, sourceFn };
 }
 
@@ -64,7 +67,11 @@ const pbtp120T = (key) => {
 
 test("PBTP #120: policy rows (without model_input_digest) always show policyNoModelInputNote and never the rule/error note", () => {
   const rng = pbtp120Rng(12001);
-  assert.equal(typeof jaMessages.approval?.policyNoModelInputNote, "string", "ja.json must define approval.policyNoModelInputNote");
+  assert.equal(
+    typeof jaMessages.approval?.policyNoModelInputNote,
+    "string",
+    "ja.json must define approval.policyNoModelInputNote",
+  );
   const wantPolicyNote = jaMessages.approval.policyNoModelInputNote;
   const ruleNote = jaMessages.approval.noModelInputNote;
   assert.notEqual(wantPolicyNote, ruleNote);
@@ -120,15 +127,9 @@ test("PBTP #120: non-policy rows keep digestOnlyNote vs noModelInputNote selecti
   }
 });
 
-test(
-  "PBTP #120 counterexample: policy row with non-empty audit.model_input_digest falls through to digestOnlyNote",
-  {
-    todo: "counterexample: in approval-records.tsx:360-361, `if (audit?.model_input_digest) modelInputNote = t('digestOnlyNote')` runs after `if (source(row) === 'policy')`, so `{decision_source:'policy'}` + `{model_input_digest:'sha256:abc'}` returns digestOnlyNote instead of policyNoModelInputNote",
-  },
-  () => {
-    const row = { id: 1, decision_source: "policy", rule_id: null, reason: "always ask" };
-    const audit = { model_input: null, model_input_digest: "sha256:deadbeef" };
-    const got = pbtp120EvalNote(row, audit, pbtp120T);
-    assert.equal(got, jaMessages.approval.policyNoModelInputNote);
-  },
-);
+test("PBTP #120 counterexample: policy row with non-empty audit.model_input_digest still shows policyNoModelInputNote", () => {
+  const row = { id: 1, decision_source: "policy", rule_id: null, reason: "always ask" };
+  const audit = { model_input: null, model_input_digest: "sha256:deadbeef" };
+  const got = pbtp120EvalNote(row, audit, pbtp120T);
+  assert.equal(got, jaMessages.approval.policyNoModelInputNote);
+});
