@@ -1306,11 +1306,7 @@ type TaskListMetrics struct {
 	Findings       FindingSeverityCounts // findings 表里该任务的漏洞数（按严重度分档）
 }
 
-// TaskListMetricsAll returns list aggregates for every live task in one query.
-// The lateral lookups use the per-exploration indexes instead of grouping the
-// complete activity history on every poll.
-func (d *DB) TaskListMetricsAll() (map[int64]TaskListMetrics, error) {
-	rows, err := d.Query(`
+const taskListMetricsQueryBase = `
 		SELECT task.exploration_id,
 		       COALESCE(token_metrics.input_tokens,0),
 		       COALESCE(token_metrics.output_tokens,0),
@@ -1359,10 +1355,9 @@ func (d *DB) TaskListMetricsAll() (map[int64]TaskListMetrics, error) {
 			FROM findings
 			WHERE task_id=task.id
 		) finding_metrics ON true
-		WHERE task.deleted_at IS NULL`)
-	if err != nil {
-		return nil, err
-	}
+		WHERE task.deleted_at IS NULL`
+
+func scanTaskListMetrics(rows *sql.Rows) (map[int64]TaskListMetrics, error) {
 	defer rows.Close()
 	out := map[int64]TaskListMetrics{}
 	for rows.Next() {
@@ -1388,6 +1383,31 @@ func (d *DB) TaskListMetricsAll() (map[int64]TaskListMetrics, error) {
 		out[explorationID] = metrics
 	}
 	return out, rows.Err()
+}
+
+// TaskListMetricsAll returns list aggregates for every live task in one query.
+// The lateral lookups use the per-exploration indexes instead of grouping the
+// complete activity history on every poll.
+func (d *DB) TaskListMetricsAll() (map[int64]TaskListMetrics, error) {
+	rows, err := d.Query(taskListMetricsQueryBase)
+	if err != nil {
+		return nil, err
+	}
+	return scanTaskListMetrics(rows)
+}
+
+// TaskListMetricsByExplorationIDs returns list aggregates only for the requested
+// live exploration IDs. Callers that cache immutable/terminal tasks can pass only
+// active or invalidated IDs to avoid rescanning historical tasks on every poll.
+func (d *DB) TaskListMetricsByExplorationIDs(explorationIDs []int64) (map[int64]TaskListMetrics, error) {
+	if len(explorationIDs) == 0 {
+		return map[int64]TaskListMetrics{}, nil
+	}
+	rows, err := d.Query(taskListMetricsQueryBase+` AND task.exploration_id = ANY($1::bigint[])`, explorationIDs)
+	if err != nil {
+		return nil, err
+	}
+	return scanTaskListMetrics(rows)
 }
 
 // GoalCountsAll returns goal totals (total / met) per exploration id, one query

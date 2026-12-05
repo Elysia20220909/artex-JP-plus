@@ -201,6 +201,7 @@ type Server struct {
 	archiveWake chan struct{}
 	archiveWG   sync.WaitGroup
 	side        *sideQuestionState
+	taskMetrics taskListMetricsCache
 }
 
 // provEntry is a cached provider + its config for one LLM profile id.
@@ -248,6 +249,9 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		provByProfile:  map[int64]*provEntry{}, llmHealth: newLLMHealthRegistry(m.pg),
 		taskAgents: map[string]*taskAgentBundle{}, archiveWake: make(chan struct{}, 1)}
 	s.initSideQuestions()
+	if m != nil {
+		m.SetMetricsInvalidator(s.taskMetrics.InvalidateAll)
+	}
 	// 検索の API キーと通知チャネルの設定も、用途ごとの鍵で暗号化して保存する（RFC 0006）。
 	s.unlockStoredSecrets()
 	// 熔断阈值/冷却是失败路径上的热参数，启动时把全局重试策略推给 Registry 一次；
@@ -1075,7 +1079,20 @@ func (s *Server) Handler() http.Handler {
 	// no-embed build the webui handler just 404s (run `next dev` separately).
 	// The artex_token cookie also reaches us from pages on other localhost ports, so writes from
 	// another origin are refused before auth (Sec-Fetch-Site / Origin vs Host; reads pass).
-	api := cors(http.NewCrossOriginProtection().Handler(s.requireAuth(mux)))
+	// Any non-read API request can mutate task status, findings, goals, or activity
+	// (including on a completed task). Invalidating before and after prevents both
+	// stale reads and TOCTOU cache fills from an in-flight listTasks query.
+	mutatingInvalidator := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			mux.ServeHTTP(w, r)
+		default:
+			s.taskMetrics.InvalidateAll()
+			defer s.taskMetrics.InvalidateAll()
+			mux.ServeHTTP(w, r)
+		}
+	})
+	api := cors(http.NewCrossOriginProtection().Handler(s.requireAuth(mutatingInvalidator)))
 	root := http.NewServeMux()
 	root.Handle("/api/", defenseOnlyGate(api))
 	root.Handle("/", s.webuiHandler())
@@ -1179,7 +1196,7 @@ func (s *Server) listTasks(w http.ResponseWriter, r *http.Request) {
 		active = t.ID
 	}
 	list := s.m.List()
-	metrics, _ := s.m.PG().TaskListMetricsAll()
+	metrics, _ := s.taskMetrics.Resolve(list, s.resolvedTaskStatus, s.engine.LastActivity, s.m.PG().TaskListMetricsByExplorationIDs)
 	archiveBlockers, _ := s.m.PG().TaskArchiveBlockers()
 	dtos := make([]TaskDTO, 0, len(list))
 	for _, t := range list {
