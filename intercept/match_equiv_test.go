@@ -110,17 +110,16 @@ func testRules(tb testing.TB) []compiledRule {
 
 	out := make([]compiledRule, 0, len(defs))
 	for _, r := range defs {
-		out = append(out, compileForTest(tb, r))
+		out = append(out, compileForTest(r))
 	}
 	return out
 }
 
 // compileForTest compiles one rule the way loadLocked does.
-func compileForTest(tb testing.TB, r db.InterceptRule) compiledRule {
-	tb.Helper()
+func compileForTest(r db.InterceptRule) compiledRule {
 	cr := compiledRule{InterceptRule: r}
 	if r.MatchType == "regex" {
-		cr.re = regexp.MustCompile(r.Pattern)
+		cr.setRegex(regexp.MustCompile(r.Pattern))
 	}
 	return cr
 }

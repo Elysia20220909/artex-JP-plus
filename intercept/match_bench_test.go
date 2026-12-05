@@ -2,10 +2,8 @@ package intercept
 
 import (
 	"encoding/json"
-	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/Autumn-27/artex/db"
 )
@@ -13,9 +11,10 @@ import (
 // Fixed scenarios for timing Match against the rules users get by default (every seeded pattern,
 // none matching), so the whole rule list is scanned:
 //
-//	go test -run '^$' -bench BenchmarkMatch -benchmem ./intercept
+//	go test -run '^$' -bench BenchmarkMatch -benchmem -count 10 ./intercept
 //
-// Each benchmark warms up first, then also reports the median and p95 of single calls.
+// Each benchmark warms up with a few calls first. Take the median and p95 over the -count runs:
+// single calls are not timed, as time.Now is too coarse on Windows for the small input.
 
 var (
 	benchSmallBash = map[string]any{
@@ -39,7 +38,7 @@ var (
 func seededOnly(tb testing.TB) []compiledRule {
 	var out []compiledRule
 	for i, p := range seededPatterns(tb) {
-		out = append(out, compileForTest(tb, db.InterceptRule{ID: int64(i + 1), Name: "seed", Enabled: true, MatchTarget: "tool_input", MatchType: "regex", Pattern: p, Action: "deny"}))
+		out = append(out, compileForTest(db.InterceptRule{ID: int64(i + 1), Name: "seed", Enabled: true, MatchTarget: "tool_input", MatchType: "regex", Pattern: p, Action: "deny"}))
 	}
 	return out
 }
@@ -58,17 +57,11 @@ func benchMatch(b *testing.B, tool string, v map[string]any) {
 	for range 5 {
 		call()
 	}
-	var took []time.Duration
 	b.SetBytes(int64(len(input)))
 	b.ReportAllocs()
 	for b.Loop() {
-		start := time.Now()
 		call()
-		took = append(took, time.Since(start))
 	}
-	slices.Sort(took)
-	b.ReportMetric(float64(took[len(took)/2].Nanoseconds()), "p50-ns")
-	b.ReportMetric(float64(took[(len(took)*95)/100].Nanoseconds()), "p95-ns")
 }
 
 func BenchmarkMatchSmallBash(b *testing.B)     { benchMatch(b, "Bash", benchSmallBash) }

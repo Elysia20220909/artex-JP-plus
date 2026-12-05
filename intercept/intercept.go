@@ -100,6 +100,15 @@ func taskEmitFromCtx(ctx context.Context) func(db.Activity) {
 type compiledRule struct {
 	db.InterceptRule
 	re *regexp.Regexp
+	// need holds the folded literals one of which any text re matches contains (see
+	// requiredLiterals); nil means none are known and the regex always runs.
+	need []string
+}
+
+// setRegex installs the compiled pattern of a regex rule and the literals its matches need.
+func (r *compiledRule) setRegex(re *regexp.Regexp) {
+	r.re = re
+	r.need = requiredLiterals(r.Pattern)
 }
 
 // pendingManager tracks in-flight "ask" requests via per-request channels.
@@ -229,7 +238,7 @@ func (i *Interceptor) loadLocked() error {
 				log.Printf("[intercept] rule %q (#%d) has a bad regex; gated tools are refused until it is fixed or disabled: %v", r.Name, r.ID, err)
 				return fmt.Errorf("intercept rule %q (#%d): %w", r.Name, r.ID, err)
 			}
-			cr.re = re
+			cr.setRegex(re)
 		}
 		out = append(out, cr)
 	}
@@ -551,8 +560,9 @@ func (i *Interceptor) Match(toolName string, input []byte) (Decision, bool) {
 		return Decision{}, false
 	}
 	forms := inputForms(input)
+	in := newJudged(forms)
 	for _, r := range rules {
-		if ruleMatches(r, toolName, forms) {
+		if r.mayMatch(in) && ruleMatches(r, toolName, forms) {
 			msg := r.Message
 			if msg == "" {
 				msg = defaultMessage(r.Action, r.Name)
