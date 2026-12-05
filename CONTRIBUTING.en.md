@@ -97,10 +97,15 @@ The original (Chinese) is preserved as `finding-traffic-evidence-zh.md` in the s
 If Go is installed locally, run the following from the repository root.
 
 ```bash
-go build ./...
+go build $(./scripts/go-packages.sh)
 go vet ./agent/
 go test ./agent/
 ```
+
+To name every package, use `$(./scripts/go-packages.sh)` instead of `./...`. `web/` has no `go.mod`, so when Go
+expands `./...` it walks all of `web/node_modules` (tens of thousands of files after `npm ci`), which alone can take
+from tens of seconds to minutes locally. The script lists the same packages as `./...` without walking
+`node_modules` and the like (the CI `go` job checks that they match). Pass build tags like `./scripts/go-packages.sh -tags offensive`.
 
 If you do not have Go locally, you can verify the same way with Docker. Keeping the module and
 build caches in named volumes makes re-runs faster.
@@ -108,7 +113,7 @@ build caches in named volumes makes re-runs faster.
 ```bash
 docker run --rm -v "$PWD":/src -w /src \
   -v artexko-gomod:/go/pkg/mod -v artexko-gocache:/root/.cache/go-build \
-  golang:1.26 sh -c 'go build ./... && go vet ./agent/ && go test ./agent/'
+  golang:1.26 sh -c 'go build $(./scripts/go-packages.sh) && go vet ./agent/ && go test ./agent/'
 ```
 
 #### DB integration tests (postgres required)

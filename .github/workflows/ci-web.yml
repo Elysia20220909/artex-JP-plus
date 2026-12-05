@@ -44,8 +44,15 @@ jobs:
         # husky などのインストールスクリプトは CI では不要なので動かさない。
         run: npm ci --ignore-scripts
 
+      # ビルドが作る経路の型（.next/types）を先に作り、tsc がそれも含めて 1 回で検査する。
+      # 同じ範囲を検査するビルドの中の型検査は、Build static export で飛ばす（web/next.config.mjs）。
       - name: Type check
-        run: npx --no-install tsc --noEmit --incremental false
+        env:
+          NEXT_EXPORT: "1"
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npx --no-install next typegen
+          npx --no-install tsc --noEmit --incremental false
 
       - name: Lint
         run: npx --no-install biome lint .
@@ -54,7 +61,19 @@ jobs:
       - name: Unit tests
         run: node --test "src/**/*.test.mjs"
 
+      # Next.js のビルドのキャッシュ（Turbopack）を持ち越し、変わっていないモジュールのコンパイルを省く。
+      # 依存（package-lock.json）が変わったら作り直す。PR は main のキャッシュも読める。
+      - name: Restore the Next.js build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: web/.next/cache
+          key: next-build-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-${{ hashFiles('web/src/**', 'web/messages/**', 'web/public/**', 'web/*.mjs', 'web/*.json') }}
+          restore-keys: |
+            next-build-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-
+
       - name: Build static export
         env:
           NEXT_TELEMETRY_DISABLED: "1"
+          # 型検査は Type check の段で済ませている。
+          ARTEX_SKIP_BUILD_TYPECHECK: "1"
         run: npm run build:static

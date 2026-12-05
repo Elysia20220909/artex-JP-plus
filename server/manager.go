@@ -2133,28 +2133,42 @@ func (m *Manager) ResolveTask(id string) *Task {
 	return t
 }
 
+// taskListKey は List が並べ替えに使う鍵。並べる前にタスクごとに一度だけ取り出し、
+// 比較のたびに lifecycleSnapshot（状態の複製）と ID の解析をしないようにする。
+type taskListKey struct {
+	task     *Task
+	pinnedAt int64
+	id       int64
+}
+
 func (m *Manager) List() []*Task {
 	m.mu.RLock()
-	defer m.mu.RUnlock()
-	out := make([]*Task, 0, len(m.tasks))
+	keys := make([]taskListKey, 0, len(m.tasks))
 	for _, t := range m.tasks {
-		out = append(out, t)
+		t.lifecycleMu.RLock()
+		pinnedAt := t.PinnedAt
+		t.lifecycleMu.RUnlock()
+		id, _ := strconv.ParseInt(t.ID, 10, 64)
+		keys = append(keys, taskListKey{task: t, pinnedAt: pinnedAt, id: id})
 	}
+	m.mu.RUnlock()
 	// 置顶任务优先，组内按置顶时间倒序；普通任务按 id 倒序。m.tasks 是 map，
 	// 每次轮询都必须重排，id 则为同刻创建任务提供稳定且唯一的兜底顺序。
-	sort.Slice(out, func(i, j int) bool {
-		iState := out[i].lifecycleSnapshot()
-		jState := out[j].lifecycleSnapshot()
-		if (iState.PinnedAt > 0) != (jState.PinnedAt > 0) {
-			return iState.PinnedAt > 0
+	// 鍵は取り出し済みなので、並べ替えの間は m.mu を握らない。
+	sort.Slice(keys, func(i, j int) bool {
+		a, b := keys[i], keys[j]
+		if (a.pinnedAt > 0) != (b.pinnedAt > 0) {
+			return a.pinnedAt > 0
 		}
-		if iState.PinnedAt != jState.PinnedAt {
-			return iState.PinnedAt > jState.PinnedAt
+		if a.pinnedAt != b.pinnedAt {
+			return a.pinnedAt > b.pinnedAt
 		}
-		ai, _ := strconv.ParseInt(out[i].ID, 10, 64)
-		aj, _ := strconv.ParseInt(out[j].ID, 10, 64)
-		return ai > aj
+		return a.id > b.id
 	})
+	out := make([]*Task, len(keys))
+	for i := range keys {
+		out[i] = keys[i].task
+	}
 	return out
 }
 
