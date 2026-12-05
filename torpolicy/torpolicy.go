@@ -1,6 +1,6 @@
 // Package torpolicy は、Tor を経由・対象とする操作を拒否するための判定を集めた、
-// 依存のない葉パッケージである（docs/whitehat-policy.md §2-3「監査性」、§2-6
-// 「検知回避をしない」）。
+// リポジトリの他のパッケージに依存しない葉パッケージである（docs/whitehat-policy.md
+// §2-3「監査性」、§2-6「検知回避をしない」）。
 //
 // 許可された診断は、どこから来た操作かを対象の所有者が追えてこそ正当である。
 // 出どころを隠す経路（Tor）と、所有も許可も証明できない対象（.onion）は、
@@ -15,8 +15,12 @@
 // 床である。設定で外せない。
 //
 // 限界（正直に書く）: 判定は文字列と既定ポートに基づく。別名にしたバイナリや
-// 既定以外のポートで動かした Tor はすり抜ける。これは「うっかりと安易な悪用を
-// 止める柵」であり、対象を限定する本命は段階 3 のスコープ allowlist である。
+// 既定以外のポートで動かした Tor はすり抜ける。出口プロキシと URL の判定
+// （ProxyIsTor・HostIsOnion・InputTargetsOnion）は、同じ宛先の別の綴り（先頭に 0 を
+// 付けたポート、% で書いた名前、IDNA で写すと .onion になる全角の綴り）も拒む（#233）。
+// シェルのコマンドの判定（CommandUsesTor）は正規表現の文字列照合なので、その
+// 別の綴りをまだ見逃す。これは「うっかりと安易な悪用を止める柵」であり、
+// 対象を限定する本命は段階 3 のスコープ allowlist である。
 // Tor 出口ノード一覧との照合は、外部通信が要りローカル優先の設計と合わないため、
 // 意図して入れていない。
 package torpolicy
@@ -27,18 +31,37 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"unicode/utf8"
+
+	"golang.org/x/net/idna"
 )
 
 // Tor の既定 SOCKS ポート（9050: tor デーモン、9150: Tor Browser）。
+// 先頭の 0 を除いた数字で引く（dial は 09050 も 9050 としてつなぐ。#233）。
 var torSocksPorts = map[string]bool{"9050": true, "9150": true}
 
 // HostIsOnion は、ホスト名（ポート・スキーム・パスが付いていてもよい）が
 // .onion のものかを返す。
+//
+// 同じ宛先の別の綴りも .onion とみなす（#233）。net/http は、URL の名前の % を
+// 戻し（url.Parse）、ASCII 以外を含む名前を IDNA（UTS #46 の Lookup）で写してから
+// つなぐ。そのため、全角の終止符（．）・句点（。）・全角の ｏｎｉｏｎ も .onion へ届く。
+// 写しが失敗しても、写した結果が .onion なら止める側に倒す（net/http 以外の
+// クライアントは、写しの失敗の扱いが違い得るため）。
 func HostIsOnion(raw string) bool {
-	h := strings.ToLower(strings.TrimSpace(raw))
-	if h == "" {
-		return false
+	h := hostPart(raw)
+	if nameIsOnion(h) {
+		return true
 	}
+	if u, err := url.Parse(strings.TrimSpace(raw)); err == nil && u.Host != "" && nameIsOnion(u.Hostname()) {
+		return true // url.Parse が読む名前（% を戻した名前など）
+	}
+	return false
+}
+
+// hostPart は、URL・host:port・名前だけのどの形からも、小文字にした名前の部分を取り出す。
+func hostPart(raw string) string {
+	h := strings.ToLower(strings.TrimSpace(raw))
 	if i := strings.Index(h, "://"); i >= 0 {
 		h = h[i+3:]
 	}
@@ -51,13 +74,40 @@ func HostIsOnion(raw string) bool {
 	if host, _, err := net.SplitHostPort(h); err == nil {
 		h = host
 	}
-	h = strings.TrimSuffix(h, ".")
+	return h
+}
+
+// nameIsOnion は、名前（ポートやパスを含まない）が .onion かを返す。ASCII 以外を
+// 含む名前は、net/http と同じ IDNA の写しのあとでも確かめる。写しで現れた区切り
+// （全角の ： ／ ＠ など）があり得るので、写したあとの名前も hostPart に通す。
+func nameIsOnion(h string) bool {
+	if isOnion(h) {
+		return true
+	}
+	if isASCII(h) {
+		return false
+	}
+	mapped, _ := idna.Lookup.ToASCII(h)
+	return isOnion(hostPart(mapped))
+}
+
+func isOnion(h string) bool {
+	h = strings.TrimSuffix(strings.ToLower(h), ".")
 	return h == "onion" || strings.HasSuffix(h, ".onion")
 }
 
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
 // ProxyIsTor は、プロキシ URL が Tor を指すとみなせるかを返す。
-// SOCKS 系スキームで既定の Tor ポート（9050 / 9150）を指す場合と、
-// プロキシのホスト自体が .onion の場合が該当する。空文字（直結）は false。
+// SOCKS 系スキームで既定の Tor ポート（9050 / 9150。先頭に 0 を付けた書き方も）を
+// 指す場合と、プロキシのホスト自体が .onion の場合が該当する。空文字（直結）は false。
 func ProxyIsTor(raw string) bool {
 	raw = strings.TrimSpace(raw)
 	if raw == "" {
@@ -70,7 +120,7 @@ func ProxyIsTor(raw string) bool {
 	if HostIsOnion(u.Hostname()) {
 		return true
 	}
-	return strings.HasPrefix(strings.ToLower(u.Scheme), "socks") && torSocksPorts[u.Port()]
+	return strings.HasPrefix(strings.ToLower(u.Scheme), "socks") && torSocksPorts[strings.TrimLeft(u.Port(), "0")]
 }
 
 // RedactProxy は、ログに書くためにプロキシ URL から認証情報（user:pass@）を除き、
