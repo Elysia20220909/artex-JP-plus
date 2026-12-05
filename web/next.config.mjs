@@ -25,6 +25,9 @@ const nextConfig = {
   compiler: {
     removeConsole: process.env.NODE_ENV === "production",
   },
+  // CI の web ジョブは、型検査を `next typegen` のあとの tsc で 1 回だけ行い（ビルドが作る経路の型も含む）、
+  // ビルドの中の型検査を ARTEX_SKIP_BUILD_TYPECHECK=1 で飛ばす。手元と Docker のビルドでは、これまでどおり検査する。
+  typescript: { ignoreBuildErrors: process.env.ARTEX_SKIP_BUILD_TYPECHECK === "1" },
   ...(isExport
     ? {
         // 纯静态导出：无 Node 运行时；图片不经优化；每个路由产出 <route>/index.html。

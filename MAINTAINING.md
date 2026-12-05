@@ -220,7 +220,7 @@ detections/tests/indicators/run.sh   # Docker で隔離実行。RESULT: PASS な
 ```bash
 docker run --rm -v "$PWD":/src -w /src \
   -v artexko-gomod:/go/pkg/mod -v artexko-gocache:/root/.cache/go-build \
-  golang:1.26 sh -c 'go build ./... && go vet ./... && go test ./... -count=1'
+  golang:1.26 sh -c 'pkgs=$(./scripts/go-packages.sh) && go build $pkgs && go vet $pkgs && go test -count=1 $pkgs'
 ```
 
 環境変数を付けない `go test` は日本語で動きます。`ARTEX_LOCALE=ko` を付けても日本語のままです。

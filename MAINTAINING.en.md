@@ -234,7 +234,7 @@ If you do not have Go locally, you can run the same thing under Docker.
 ```bash
 docker run --rm -v "$PWD":/src -w /src \
   -v artexko-gomod:/go/pkg/mod -v artexko-gocache:/root/.cache/go-build \
-  golang:1.26 sh -c 'go build ./... && go vet ./... && go test ./... -count=1'
+  golang:1.26 sh -c 'pkgs=$(./scripts/go-packages.sh) && go build $pkgs && go vet $pkgs && go test -count=1 $pkgs'
 ```
 
 When you translate a user-facing string, add a regression test (`*_localized_test.go`) that asserts

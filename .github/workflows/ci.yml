@@ -77,22 +77,15 @@ jobs:
       - name: Install proxychains
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends proxychains4
 
+      # パッケージごとに新しい DB を作り、パッケージを並べてテストする（scripts/ci-go-test-packages.sh）。
       - name: Test each package on its own database
-        run: |
-          failed=()
-          for pkg in $(go list ./...); do
-            db="ci_$(printf '%s' "$pkg" | sha256sum | cut -c1-16)"
-            createdb "$db"
-            dsn="postgres://artex@localhost:5432/${db}?sslmode=disable"
-            if ! ARTEX_PG_DSN="$dsn" ARTEX_AUTH_TEST_PG_DSN="$dsn" go test -count=1 -timeout 10m "$pkg"; then
-              failed+=("$pkg")
-            fi
-            dropdb "$db"
-          done
-          if [ ${#failed[@]} -gt 0 ]; then
-            printf 'テストが失敗したパッケージ: %s\n' "${failed[@]}" >&2
-            exit 1
-          fi
+        run: ./scripts/ci-go-test-packages.sh
+
+      # 手元で ./... の代わりに使う scripts/go-packages.sh が、./... と同じパッケージを並べること。
+      - name: Test the package list script
+        env:
+          ARTEX_GO_TESTS: "1"
+        run: python3 -m unittest discover -s scripts/tests -p test_go_packages.py -v
 
   web:
     runs-on: ubuntu-latest
@@ -117,8 +110,15 @@ jobs:
         # husky などのインストールスクリプトは CI では不要なので動かさない。
         run: npm ci --ignore-scripts
 
+      # ビルドが作る経路の型（.next/types）を先に作り、tsc がそれも含めて 1 回で検査する。
+      # 同じ範囲を検査するビルドの中の型検査は、Build static export で飛ばす（web/next.config.mjs）。
       - name: Type check
-        run: npx --no-install tsc --noEmit --incremental false
+        env:
+          NEXT_EXPORT: "1"
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npx --no-install next typegen
+          npx --no-install tsc --noEmit --incremental false
 
       - name: Lint
         run: npx --no-install biome lint .
@@ -127,9 +127,21 @@ jobs:
       - name: Unit tests
         run: node --test "src/**/*.test.mjs"
 
+      # Next.js のビルドのキャッシュ（Turbopack）を持ち越し、変わっていないモジュールのコンパイルを省く。
+      # 依存（package-lock.json）が変わったら作り直す。PR は main のキャッシュも読める。
+      - name: Restore the Next.js build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: web/.next/cache
+          key: next-build-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-${{ hashFiles('web/src/**', 'web/messages/**', 'web/public/**', 'web/*.mjs', 'web/*.json') }}
+          restore-keys: |
+            next-build-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}-
+
       - name: Build static export
         env:
           NEXT_TELEMETRY_DISABLED: "1"
+          # 型検査は Type check の段で済ませている。
+          ARTEX_SKIP_BUILD_TYPECHECK: "1"
         run: npm run build:static
 
   # 追跡している Markdown の、リポジトリ内のリンク・画像・アンカーが実在する対象を指しているかを確かめる。

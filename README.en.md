@@ -573,14 +573,14 @@ Local development and testing:
 
 - Backend: `go run ./cmd/artex` (without `-tags embedui` the frontend is not embedded)
 - Frontend: `cd web && npm run dev` (proxies `/api` to the backend, with hot reload)
-- Tests: `go test ./...`
+- Tests: `go test $(./scripts/go-packages.sh)` (lists the same packages as `./...` without walking `web/node_modules`)
 - Mock preview (no backend): `cd web && NEXT_PUBLIC_MOCK=1 npm run dev` (the mock demo data is in Japanese and covers only the attack-simulation side; investigations, log connections, and the improvement cycle are shown empty)
 
 For other development topics (such as manual vulnerability re-verification), see the "开发" (Development) section of [`README.zh.md`](README.zh.md#开发).
 
 The changes that the Korean edition and this Japanese edition add on top of upstream ARTEX are tracked in the [changelog (CHANGELOG.en.md)](CHANGELOG.en.md).
 
-> **Japanese-edition note:** the tests pass with `go test ./...`. See the [local run guide](docs/local-development.md) (Japanese) for details.
+> **Japanese-edition note:** the tests pass with `go test $(./scripts/go-packages.sh)`. See the [local run guide](docs/local-development.md) (Japanese) for details.
 
 ---
 

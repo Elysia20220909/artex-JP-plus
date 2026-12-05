@@ -96,10 +96,15 @@ ARTEX は、LLM マルチエージェントが**自律的に**ペネトレーシ
 ローカルに Go がインストールされていれば、リポジトリーのルートで次を実行します。
 
 ```bash
-go build ./...
+go build $(./scripts/go-packages.sh)
 go vet ./agent/
 go test ./agent/
 ```
+
+すべてのパッケージを指すときは、`./...` ではなく `$(./scripts/go-packages.sh)` を使います。`web/` には
+`go.mod` がないので、Go は `./...` を展開するとき `web/node_modules`(`npm ci` のあとは数万のファイル)まで歩き、
+手元ではそれだけで数十秒から数分かかります。このスクリプトは、`./...` と同じパッケージを `node_modules` などを
+歩かずに並べます(一致は CI の `go` ジョブが確かめます)。ビルドタグは `./scripts/go-packages.sh -tags offensive` のように渡します。
 
 ローカルに Go がなければ、Docker で同じ検証ができます。モジュール・ビルドキャッシュを named volume に
 置くと、再実行が速くなります。
@@ -107,7 +112,7 @@ go test ./agent/
 ```bash
 docker run --rm -v "$PWD":/src -w /src \
   -v artexko-gomod:/go/pkg/mod -v artexko-gocache:/root/.cache/go-build \
-  golang:1.26 sh -c 'go build ./... && go vet ./agent/ && go test ./agent/'
+  golang:1.26 sh -c 'go build $(./scripts/go-packages.sh) && go vet ./agent/ && go test ./agent/'
 ```
 
 #### DB 統合テスト (postgres が必要)
