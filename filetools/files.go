@@ -2,7 +2,7 @@
 //
 // github.com/Autumn-27/norma v0.4.4 の tool/files.go・tool/multiedit.go・tool/ls.go と、
 // tool/helpers.go・tool/tool.go の補助の関数を写したものです（Copyright 2026 Autumn-27、
-// Apache License 2.0。全文は、このフォルダーの LICENSE-APACHE-2.0）。artex で変えたのは 1 点です。
+// Apache License 2.0。全文は、このフォルダーの LICENSE-APACHE-2.0）。artex で変えたのは 2 点です。
 //
 // norma の道具は、渡されたパスを名前で開きます。artex では、ファイルの道具の範囲（guard の
 // SetFileScope）を判定してから道具を呼ぶので、判定と開くまでのあいだに、パスの途中をリンクに
@@ -10,15 +10,22 @@
 // 採否」の F。#201）。ここでは、範囲が設定されていれば、ファイルを範囲の根で開いた os.Root の
 // 中でだけ開きます（disk.go）。範囲が設定されていなければ、norma と同じく名前で開きます。
 //
-// 道具の名前、説明、引数、出力は、norma のものと同じに保ちます（エージェントが読むため）。
+// もう 1 点は、読むファイルの大きさの上限です（limits.go。#231）。norma の Read・Edit・MultiEdit は、
+// ファイルの見かけの大きさのぶんを一度に確保して読むので、疎なファイルでサーバーが落ちえます。
+// 上限を超えるファイルは読まずに断り、Read は offset・limit の範囲の行までしか読みません。
+//
+// 道具の名前、説明、引数、出力は、norma のものと同じに保ちます（エージェントが読むため。上限を
+// 超えるファイルを断る文だけは、norma に同じ場面の文がないので足しました）。
 // equivalence_test.go が、norma の道具と突き合わせて確かめます。norma を上げたときにこのテストが
 // 落ちたら、差分をこのフォルダーに取り込みます。
 package filetools
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"path/filepath"
 	"strings"
 
@@ -67,44 +74,95 @@ func runRead(d disk, _ context.Context, input json.RawMessage, tc *actool.ToolCo
 	if info.IsDir() {
 		return actool.Errorf(fmt.Sprintf("Error: %s is a directory, not a file. Use LS or Glob to list its contents.", in.FilePath)), nil
 	}
-	data, err := d.ReadFile(path)
+	f, _, err := openWithin(d, path, maxFileBytes)
 	if err != nil {
 		return actool.Errorf(fmt.Sprintf("Error reading %s: %v", in.FilePath, err)), nil
 	}
-	if isBinary(data) {
-		return actool.Text(fmt.Sprintf("[binary file %s not shown — %d bytes]", in.FilePath, len(data))), nil
+	defer f.Close()
+	r := bufio.NewReaderSize(f, readBufferSize)
+	// norma は、全体を読んでから先頭の binarySniffLen バイトで見分ける。ここでは先頭だけを見る。
+	head, err := r.Peek(binarySniffLen)
+	if err != nil && err != io.EOF {
+		return actool.Errorf(fmt.Sprintf("Error reading %s: %v", in.FilePath, err)), nil
 	}
-	lines := strings.Split(string(data), "\n")
+	if isBinary(head) {
+		n, err := io.Copy(io.Discard, r) // 大きさは、norma と同じく読んだバイト数にする
+		if err != nil {
+			return actool.Errorf(fmt.Sprintf("Error reading %s: %v", in.FilePath, err)), nil
+		}
+		return actool.Text(fmt.Sprintf("[binary file %s not shown — %d bytes]", in.FilePath, n)), nil
+	}
 	start := 0
 	if in.Offset > 0 {
 		start = in.Offset - 1
-	}
-	if start > len(lines) {
-		start = len(lines)
 	}
 	limit := in.Limit
 	if limit <= 0 {
 		limit = 2000
 	}
+	// norma は、行に分けてから start を行の数で抑え、end = start + limit とする。行が start 以上
+	// あるときだけ行を書くので、抑える前の start で足しても、書く行は変わらない（あふれも同じ）。
 	end := start + limit
-	if end > len(lines) {
-		end = len(lines)
-	}
 	var b strings.Builder
-	for i := start; i < end; i++ {
-		line := lines[i]
-		if len(line) > maxLineLen {
-			line = line[:maxLineLen] + "… [line truncated]"
+	line := make([]byte, 0, maxLineLen+1)
+	// i 番目の行は、norma の strings.Split(data, "\n") の i 番目である。end より先は読まない。
+	for i := 0; i < end; i++ {
+		var last bool
+		line, last, err = nextLine(r, line)
+		if err != nil {
+			return actool.Errorf(fmt.Sprintf("Error reading %s: %v", in.FilePath, err)), nil
 		}
-		fmt.Fprintf(&b, "%6d\t%s\n", i+1, line)
+		if i >= start {
+			if len(line) > maxLineLen {
+				fmt.Fprintf(&b, "%6d\t%s… [line truncated]\n", i+1, line[:maxLineLen])
+			} else {
+				fmt.Fprintf(&b, "%6d\t%s\n", i+1, line)
+			}
+		}
+		if last {
+			break
+		}
 	}
 	if b.Len() == 0 {
-		if len(data) == 0 {
+		if len(head) == 0 {
 			return actool.Text("(file is empty)"), nil
 		}
 		return actool.Text("(no lines in the requested range)"), nil
 	}
 	return actool.Text(readCapture(tc, b.String(), start)), nil
+}
+
+// binarySniffLen は、isBinary が見る先頭のバイト数である。readBufferSize は、それを一度に
+// 見られる大きさにする。
+const (
+	binarySniffLen = 8000
+	readBufferSize = 64 << 10
+)
+
+// nextLine は、r から次の 1 行（"\n" の手前まで）を読み、先頭の maxLineLen+1 バイトまでを buf に
+// 入れて返す（それより後ろは読み捨てる。長い行かどうかは、長さが maxLineLen を超えるかでわかる）。
+// last は、終わりまで読んだ（"\n" で終わらない最後の行だった）ことを表す。
+func nextLine(r *bufio.Reader, buf []byte) (line []byte, last bool, err error) {
+	buf = buf[:0]
+	for {
+		frag, err := r.ReadSlice('\n')
+		ended := err == nil
+		if ended {
+			frag = frag[:len(frag)-1]
+		}
+		if room := maxLineLen + 1 - len(buf); room > 0 {
+			buf = append(buf, frag[:min(room, len(frag))]...)
+		}
+		switch {
+		case ended:
+			return buf, false, nil
+		case err == bufio.ErrBufferFull:
+		case err == io.EOF:
+			return buf, true, nil
+		default:
+			return nil, false, err
+		}
+	}
 }
 
 // readOutputBonus lifts the Read tool's output budget above the shared default
@@ -147,8 +205,8 @@ func headWithinBudget(s string, max int) (string, int) {
 // common heuristic of a NUL byte in the first chunk.
 func isBinary(data []byte) bool {
 	n := len(data)
-	if n > 8000 {
-		n = 8000
+	if n > binarySniffLen {
+		n = binarySniffLen
 	}
 	for i := 0; i < n; i++ {
 		if data[i] == 0 {
@@ -241,7 +299,7 @@ func runEdit(d disk, _ context.Context, input json.RawMessage, tc *actool.ToolCo
 		return actool.Errorf("Error: old_string and new_string are identical"), nil
 	}
 	path := resolvePath(tc, in.FilePath)
-	data, err := d.ReadFile(path)
+	data, err := readFile(d, path)
 	if err != nil {
 		return actool.Errorf(fmt.Sprintf("Error reading %s: %v", in.FilePath, err)), nil
 	}

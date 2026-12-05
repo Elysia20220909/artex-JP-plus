@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/net/idna"
 )
 
 // RFC 0002 stage 4: an allow rule opens a public target only once someone has shown they own it,
@@ -46,7 +48,8 @@ func (o OwnedTargets) Covers(host string) bool {
 		if t.VerifiedAt == nil || time.Since(*t.VerifiedAt) > OwnershipValidity {
 			continue
 		}
-		if h == t.Value || (t.Method == "dns" && strings.HasSuffix(h, "."+t.Value)) {
+		v := normalizeHost(t.Value) // rows stored before addresses were normalized
+		if h == v || (t.Method == "dns" && strings.HasSuffix(h, "."+v)) {
 			return true
 		}
 	}
@@ -101,14 +104,47 @@ func integerIPv4Spelling(h string) bool {
 	return true
 }
 
-// normalizeHost lower-cases host and drops a port, IPv6 brackets and a trailing dot.
+// normalizeHost drops a port and IPv6 brackets from host and returns its canonicalHost spelling.
+// The gates judge and the ownership checks compare hosts in this one spelling (#232).
 func normalizeHost(host string) string {
 	h := strings.TrimSpace(host)
 	if hp, _, err := net.SplitHostPort(h); err == nil {
 		h = hp
 	}
-	h = strings.TrimSuffix(strings.TrimPrefix(h, "["), "]")
-	return strings.TrimSuffix(strings.ToLower(h), ".")
+	return canonicalHost(strings.TrimSuffix(strings.TrimPrefix(h, "["), "]"))
+}
+
+// canonicalHost spells a bare host (no port or brackets) the one way the gates compare it, so
+// two spellings of one destination get one answer: an IP in its standard form (an IPv4-mapped
+// IPv6 address as IPv4), a name in lower-case ASCII as resolvers look it up (IDNA) without the
+// trailing dot of a fully qualified name. It is "" for what no resolver reads as one host, which
+// the gates refuse: a name IDNA rejects, a second trailing dot, or a colon or bracket in a name.
+func canonicalHost(host string) string {
+	h := strings.TrimSpace(host)
+	if !isASCII(h) {
+		a, err := idna.Lookup.ToASCII(h)
+		if err != nil {
+			return ""
+		}
+		h = a
+	}
+	h = strings.TrimSuffix(strings.ToLower(h), ".")
+	if ip := net.ParseIP(h); ip != nil {
+		return ip.String()
+	}
+	if strings.HasSuffix(h, ".") || strings.ContainsAny(h, ":[]") {
+		return ""
+	}
+	return h
+}
+
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
 }
 
 // candidateHost is the host a gate candidate (a domain, an IP or a URL) points at.
@@ -193,7 +229,9 @@ func validateOwnershipTarget(kind, value, method string) (string, error) {
 	v := normalizeHost(value)
 	switch kind {
 	case "domain":
-		if net.ParseIP(v) != nil || !validDomainName(v) {
+		// Only ASCII names, as before IDNA joined normalizeHost: the gates read other spellings,
+		// but what is registered is spelled as it is looked up.
+		if !isASCII(value) || net.ParseIP(v) != nil || !validDomainName(v) {
 			return "", fmt.Errorf("ドメイン名として読めません: %q", value)
 		}
 		if integerIPv4Spelling(v) {
