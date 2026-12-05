@@ -220,7 +220,7 @@ detections/tests/indicators/run.sh   # Docker で隔離実行。RESULT: PASS な
 ```bash
 docker run --rm -v "$PWD":/src -w /src \
   -v artexko-gomod:/go/pkg/mod -v artexko-gocache:/root/.cache/go-build \
-  golang:1.26 sh -c 'pkgs=$(./scripts/go-packages.sh) && go build $pkgs && go vet $pkgs && go test -count=1 $pkgs'
+  golang:1.26 sh -c 'go build ./... && go vet ./... && go test ./... -count=1'
 ```
 
 環境変数を付けない `go test` は日本語で動きます。`ARTEX_LOCALE=ko` を付けても日本語のままです。
@@ -259,19 +259,22 @@ chore(upstream): 上流 d003372..b55ceb1 を反映（intercept トークン計�
 `upstream`（Autumn-27/ARTEX）が一緒に登録されています（3 節を参照）。この状態で `gh` コマンドに
 リポジトリを指定しないと、`gh` が **上流リポジトリを既定に選び**、こちらのワークフローがない上流の
 実行結果を見せます。すると上流 CI が緑なのを見て **こちらの CI が通過したと誤解** したり、こちらの
-ワークフロー（`ci.yml`、`detections.yml`、`runner-isolation.yml`）を「HTTP 404 … not found」と誤って判断したりします。
+ワークフロー（`ci.yml`、`ci-go.yml`、`ci-web.yml`、`detections.yml`、`runner-isolation.yml`）を「HTTP 404 … not found」と誤って判断したりします。
 
 そのため CI を確認するときは、常にリポジトリを明示します。
 
 ```bash
 gh run list -R Elysia20220909/artex-JP-plus --workflow ci.yml --limit 5
+gh run list -R Elysia20220909/artex-JP-plus --workflow ci-go.yml --limit 5
+gh run list -R Elysia20220909/artex-JP-plus --workflow ci-web.yml --limit 5
 gh run list -R Elysia20220909/artex-JP-plus --workflow detections.yml --limit 5
 gh run list -R Elysia20220909/artex-JP-plus --workflow runner-isolation.yml --limit 5
 ```
 
-`ci.yml` は PR と `main` への push のたびに動き、`go`・`web`・`docs`・`scripts` の 4 つのジョブを持ちます。`scripts` ジョブ（#115）は、`scripts/` と `lab/` の道具のテストです。
-`runner-isolation.yml`（RFC 0004 のランナーの隔離を Docker で確かめる）は、関係するファイルを変えた PR と手動の実行でだけ動きます。
-対象のファイルは、ワークフローの `paths` にあります。PR にこのワークフローの実行が 1 件もなくても、失敗ではありません。
+`ci.yml` は PR と `main` への push のたびに動き、文書のリンクの検査と `scripts/`・`lab/` の道具のテスト（#115）を、`docs-and-scripts` の 1 つのジョブで行います。
+`ci-go.yml`（`go` ジョブ）は文書・`lab/`・`detections/`・`skills/`・`web/` だけの変更では動かず、`ci-web.yml`（`web` ジョブ）は PR では `web/` を変えたときだけ動きます。
+`runner-isolation.yml`（RFC 0004 のランナーの隔離を Docker で確かめる）は、関係するファイルを変えた PR で、ドラフトでない PR を開いたときか Ready for review にしたときに 1 回だけ動きます。ラベル `run-isolation` を付けるか、手動で実行すると、もう一度動きます。
+対象のファイルは、各ワークフローの `paths` にあります。PR にこれらのワークフローの実行が 1 件もなくても、失敗ではありません。
 各ジョブの中身は、[CONTRIBUTING.md の「CI が動かす検査」](CONTRIBUTING.md#ci-が動かす検査)にあります。
 
 一度設定すれば `-R` を省略してもこちらのリポジトリを既定にできます。ただしこの設定は **ローカルの gh

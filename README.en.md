@@ -387,7 +387,7 @@ Login and password change are limited per client (five failures in a row start a
 - A value that cannot be read stops the start. Host names are not accepted. A range that covers every address (`0.0.0.0/0`, `::/0`) also stops the start.
 - Only this login limit uses the setting. Other checks, such as the Host check (`ARTEX_ALLOWED_HOSTS`), are unchanged.
 - Clients that share an address (behind one NAT, or in one /64 for IPv6) still share one limit, as before.
-- Remaining risk: the number of tracked clients is capped (10,000). Beyond the cap, every client not yet tracked shares one limit. A client with many addresses (one IPv6 /48 holds 65,536 /64s) can fill the table and then lock that shared limit. While it does, and until its entries are forgotten after it stops (up to one hour), clients not yet tracked, the administrator included, may be unable to log in. The same holds when ARTEX is exposed directly.
+- Remaining risk: the number of tracked clients is capped (10,000). Once the table is full, every client not yet tracked is counted against one shared entry. A successful login removes a client's entry, so a user without recent failures is normally not tracked. A client with many addresses (one IPv6 /48 holds 65,536 /64s) can fill the table and then lock the shared entry. Clients not yet tracked, the administrator included, may then be unable to log in or change the password. This lasts as long as the attack goes on (with no time limit), and after it stops, until the attacker's entries are forgotten (up to one hour). Meanwhile, each time the shared lockout ends, one person gets a single attempt, and that attempt locks the shared entry again even with the right password. The entries live only in memory, so restarting the server clears them if you cannot wait after the attack stops. The same holds when ARTEX is exposed directly.
 
 SSE authentication uses the login cookie same-origin and the `Authorization: Bearer` header cross-origin. External clients should switch from the old URL-query authentication to header authentication. Keep the web UI and the backend on the same version, and reload any page that was already open after updating.
 
@@ -573,14 +573,14 @@ Local development and testing:
 
 - Backend: `go run ./cmd/artex` (without `-tags embedui` the frontend is not embedded)
 - Frontend: `cd web && npm run dev` (proxies `/api` to the backend, with hot reload)
-- Tests: `go test $(./scripts/go-packages.sh)` (lists the same packages as `./...` without walking `web/node_modules`)
+- Tests: `go test ./...`
 - Mock preview (no backend): `cd web && NEXT_PUBLIC_MOCK=1 npm run dev` (the mock demo data is in Japanese and covers only the attack-simulation side; investigations, log connections, and the improvement cycle are shown empty)
 
 For other development topics (such as manual vulnerability re-verification), see the "开发" (Development) section of [`README.zh.md`](README.zh.md#开发).
 
 The changes that the Korean edition and this Japanese edition add on top of upstream ARTEX are tracked in the [changelog (CHANGELOG.en.md)](CHANGELOG.en.md).
 
-> **Japanese-edition note:** the tests pass with `go test $(./scripts/go-packages.sh)`. See the [local run guide](docs/local-development.md) (Japanese) for details.
+> **Japanese-edition note:** the tests pass with `go test ./...`. See the [local run guide](docs/local-development.md) (Japanese) for details.
 
 ---
 
