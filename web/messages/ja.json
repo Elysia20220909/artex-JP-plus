@@ -3884,7 +3884,6 @@
     "viewTasks": "タスクを見る",
     "finding": "脆弱性",
     "severity": "深刻度",
-    "defenseState": "検証の状態",
     "action": "管理",
     "openFinding": "検証を開く",
     "unnamedFinding": "名前のない脆弱性",

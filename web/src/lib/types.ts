@@ -214,12 +214,6 @@ export interface TaskAssetItem extends AssetNode {
   params?: TaskAssetRef[];
 }
 
-export interface TaskAssetView {
-  counts: Record<string, number>;
-  total: number;
-  items: TaskAssetItem[];
-}
-
 // ---- New unified asset model (new backend) ----
 export type NewAssetType = "root_domain" | "ip" | "subdomain" | "app" | "service" | "endpoint";
 
@@ -409,10 +403,7 @@ export interface Company {
 
 // ---- Exploration graph (per task) ----
 export type ExploreKind = "task" | "begin" | "goal" | "intent" | "fact" | "finding" | "hint" | "digest";
-export type GoalState = "open" | "met" | "abandoned";
 export type IntentState = "open" | "running" | "paused" | "done" | "blocked" | "exhausted" | "stopped";
-export type FindingState = "confirmed" | "dismissed";
-export type HintState = "active" | "consumed";
 export type ExploreRel = "spawns" | "derived_from" | "yields" | "proves" | "covers";
 
 export interface TaskNode {
@@ -614,9 +605,6 @@ export interface FindingAssetTree {
   truncated: boolean;
   dropped_kinds?: string[];
 }
-
-// FINDING_UNASSIGNED_ASSET 与后端 db.FindingUnassignedAsset 对应。
-export const FINDING_UNASSIGNED_ASSET = "__none__";
 
 // ---- Activity / sessions ----
 export type ActivityKind =
