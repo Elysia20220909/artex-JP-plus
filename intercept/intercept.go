@@ -280,21 +280,30 @@ func (i *Interceptor) IsToolEnabled(name string) bool {
 	return i.enabledTools[name]
 }
 
+func copyDefaultEnabledTools() []string {
+	out := make([]string, len(defaultEnabledTools))
+	copy(out, defaultEnabledTools)
+	return out
+}
+
 // GetEnabledTools returns the ordered list of tool names that are currently
 // configured to enter the intercept rule system. When the setting has never been
-// saved the hard-coded default list is returned.
+// saved or contains invalid JSON, a copy of the hard-coded default list is
+// returned (matching loadLocked / IsToolEnabled).
 func (i *Interceptor) GetEnabledTools() ([]string, error) {
 	val, ok, err := i.db.GetSetting("intercept_enabled_tools")
 	if err != nil {
 		return nil, err
 	}
 	if !ok {
-		out := make([]string, len(defaultEnabledTools))
-		copy(out, defaultEnabledTools)
-		return out, nil
+		return copyDefaultEnabledTools(), nil
 	}
 	var names []string
 	if err := json.Unmarshal([]byte(val), &names); err != nil {
+		log.Printf("[intercept] intercept_enabled_tools is not valid JSON; using the default tool set: %v", err)
+		return copyDefaultEnabledTools(), nil
+	}
+	if names == nil {
 		return []string{}, nil
 	}
 	return names, nil

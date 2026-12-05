@@ -2740,17 +2740,26 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (path === "/closed-loop/iterations" && m === "GET") return { iterations: [] };
   if (path === "/closed-loop/live-cycles" && m === "GET") return { cycles: [] };
   if (path === "/defensive/cases" && m === "GET") return { cases: [], total: 0 };
+  if (seg[0] === "defensive" && seg[1] === "cases" && seg[3] === "runs" && seg.length === 4 && m === "GET")
+    return { runs: [] };
   // 評価と保存は、サーバーがログを解析した結果を返す。下の書き込みのフォールバックの { ok: true } を
   // 結果として読むと、画面が落ちる。demo では評価も保存もしないので、画面が出せるエラーで返す。
   if (
     m === "POST" &&
-    [
+    ([
       "/closed-loop/suggest",
       "/closed-loop/evaluate",
       "/closed-loop/iterations",
+      "/closed-loop/live-cycles",
       "/defensive/cases",
       "/defensive/cases/preview",
-    ].includes(path)
+    ].includes(path) ||
+      (seg[0] === "defensive" && seg[1] === "cases" && seg[3] === "runs" && seg.length === 4) ||
+      (seg[0] === "exploration" &&
+        seg[1] === "findings" &&
+        seg[3] === "defense" &&
+        (seg[4] === "validations" || seg[4] === "replays") &&
+        seg.length === 5))
   )
     throw new Error("デモモードでは、ログの評価と保存に対応していません");
   if (path === "/purple/overview" && m === "GET") {
@@ -2799,6 +2808,15 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
 
   if (seg[0] === "exploration" && seg[1] === "findings" && seg[3] === "defense" && seg.length === 4 && m === "GET")
     return { source_fingerprint: "", plan: null, evidence_version: 0, validations: [], state: "unplanned" };
+  if (
+    seg[0] === "exploration" &&
+    seg[1] === "findings" &&
+    seg[3] === "defense" &&
+    seg[4] === "replays" &&
+    seg.length === 5 &&
+    m === "GET"
+  )
+    return { runs: [] };
 
   // ── notify ──
   // チャネルの種類は notify パッケージの登録内容と同じ。

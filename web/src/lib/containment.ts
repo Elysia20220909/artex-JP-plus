@@ -19,6 +19,19 @@ export function canProposeAllowRule(event: DenialRecord): boolean {
   return event.reason !== COOLING_DENIAL_REASON;
 }
 
+// サーバーが記録する種類（server/containment.go、server/manager.go、server/quarantine.go）。知らない種類はそのまま出す。
+// Object.prototype のプロパティ名（"constructor" や "toString" など）を誤って返さないよう Map を使う。
+const kindLabels = new Map<string, string>([
+  ["http", "HTTP"],
+  ["socks5", "SOCKS5"],
+  ["guard", "ツールの呼び出し"],
+  ["quarantine", "隔離"],
+]);
+
+export function containmentKindLabel(kind: string): string {
+  return kindLabels.get(kind) ?? kind;
+}
+
 // 候補を作った結果。すでに有効なルールがあれば、有効にするよう勧めず、それでも断られた理由を伝える。
 export type CandidateOutcome = "created" | "exists" | "enabled";
 

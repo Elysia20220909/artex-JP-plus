@@ -29,6 +29,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DATE_LOCALE } from "@/i18n/config";
 import { api } from "@/lib/api";
+import { approvalModelInputNoteKey, approvalSource } from "@/lib/approval-note";
 import type {
   InterceptApprovalFilter,
   InterceptApprovalRow,
@@ -52,9 +53,7 @@ function fmtTime(value?: string) {
 }
 
 function source(row: InterceptApprovalRow) {
-  if (row.decision_source) return row.decision_source;
-  if (row.rule_id) return "rule";
-  return row.reason?.startsWith("[模型]") ? "model" : "unknown";
+  return approvalSource(row);
 }
 
 function originLabel(row: InterceptApprovalRow, t: Translator) {
@@ -356,9 +355,7 @@ export function ApprovalDetail({
   if (source(row) === "policy") initialLabel = t("policyInitial");
   if (audit?.model_fallback) initialLabel = t("modelFallback");
   // モデルのレビュー入力がない理由。固定の決まりによる承認は、モデルに渡していない。
-  let modelInputNote = t("noModelInputNote");
-  if (source(row) === "policy") modelInputNote = t("policyNoModelInputNote");
-  if (audit?.model_input_digest) modelInputNote = t("digestOnlyNote");
+  const modelInputNote = t(approvalModelInputNoteKey(row, audit));
   const agentName = current.agent_name || current.conv_agent_key || t("agentFallback");
 
   return (
