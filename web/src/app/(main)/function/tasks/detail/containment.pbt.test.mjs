@@ -7,11 +7,12 @@
 // reads the two expressions the row renders straight from the source, with the helpers they call,
 // and evaluates them: it checks the code that ships, not a copy.
 // Run: `node --test "src/app/(main)/function/tasks/detail/containment.pbt.test.mjs"` (from web/)
+
+import { DATE_LOCALE } from "../../../../../i18n/config.ts";
+import { containmentKindLabel } from "../../../../../lib/containment.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-
-import { DATE_LOCALE } from "../../../../../i18n/config.ts";
 
 const source = readFileSync(new URL("./containment.tsx", import.meta.url), "utf8");
 
@@ -37,8 +38,9 @@ test("the row's time and kind expressions are found in containment.tsx", () => {
 
 const render = new Function(
   "DATE_LOCALE",
+  "containmentKindLabel",
   `${helpers}\nreturn (item) => [${timeExpr}, ${kindExpr}];`,
-)(DATE_LOCALE);
+)(DATE_LOCALE, containmentKindLabel);
 
 function makeRng(seed) {
   let state = seed >>> 0;
@@ -118,16 +120,8 @@ test("#162 PBT (2): known kinds get their label, any other string is shown as is
   }
 });
 
-// Counterexample found by this property: a kind that names an Object.prototype member reads the
-// inherited member (a function) instead of falling back to the kind. The server only records
-// http, socks5, guard and quarantine, so the screen cannot meet one today. Kept as a todo so the
-// run stays green and the report names it; see the PR description.
-test(
-  "#162 PBT (2, counterexample): kinds named like Object.prototype members are shown as is",
-  { todo: "kindLabels is a plain object literal; `kindLabels[kind] ?? kind` returns inherited members" },
-  () => {
-    for (const kind of ["constructor", "toString", "hasOwnProperty", "valueOf", "__proto__"]) {
-      assert.equal(render({ time: "2026-12-01T00:00:00Z", kind })[1], kind, kind);
-    }
-  },
-);
+test("#162 PBT (2, counterexample): kinds named like Object.prototype members are shown as is", () => {
+  for (const kind of ["constructor", "toString", "hasOwnProperty", "valueOf", "__proto__"]) {
+    assert.equal(render({ time: "2026-12-01T00:00:00Z", kind })[1], kind, kind);
+  }
+});
