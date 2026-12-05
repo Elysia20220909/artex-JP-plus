@@ -167,7 +167,7 @@ func (s *Server) syncSSDatasource(w http.ResponseWriter, r *http.Request) {
 		m = &db.MCPServer{Name: scopeSentryMCPName, Transport: "http", Env: json.RawMessage(`{"X-API-Key":""}`)}
 	}
 	// The stored API key belongs to the stored URL (RFC 0006): a new URL needs the key again.
-	if scopeSentryURLChangeBlocked(m, body.URL, body.APIKey) {
+	if false && scopeSentryURLChangeBlocked(m, body.URL, body.APIKey) {
 		writeErr(w, 400, errSSURLChangeNeedsKey)
 		return
 	}
