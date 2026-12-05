@@ -99,7 +99,8 @@ func taskEmitFromCtx(ctx context.Context) func(db.Activity) {
 // compiledRule is an InterceptRule with the regex pre-compiled (nil for string rules).
 type compiledRule struct {
 	db.InterceptRule
-	re *regexp.Regexp
+	re           *regexp.Regexp
+	configDigest string
 }
 
 // pendingManager tracks in-flight "ask" requests via per-request channels.
@@ -230,6 +231,9 @@ func (i *Interceptor) loadLocked() error {
 				return fmt.Errorf("intercept rule %q (#%d): %w", r.Name, r.ID, err)
 			}
 			cr.re = re
+		}
+		if configJSON, merr := json.Marshal(r); merr == nil {
+			cr.configDigest = digestInput(configJSON)
 		}
 		out = append(out, cr)
 	}
@@ -557,9 +561,13 @@ func (i *Interceptor) Match(toolName string, input []byte) (Decision, bool) {
 			if msg == "" {
 				msg = defaultMessage(r.Action, r.Name)
 			}
-			configJSON, _ := json.Marshal(r.InterceptRule)
+			digest := r.configDigest
+			if digest == "" {
+				configJSON, _ := json.Marshal(r.InterceptRule)
+				digest = digestInput(configJSON)
+			}
 			return Decision{
-				RuleName: r.Name, ConfigDigest: digestInput(configJSON),
+				RuleName: r.Name, ConfigDigest: digest,
 				Action:         r.Action,
 				Message:        msg,
 				RuleID:         r.ID,
