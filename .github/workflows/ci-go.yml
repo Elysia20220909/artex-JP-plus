@@ -105,19 +105,12 @@ jobs:
       - name: Install proxychains
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends proxychains4
 
+      # パッケージごとに新しい DB を作り、パッケージを並べてテストする（scripts/ci-go-test-packages.sh）。
       - name: Test each package on its own database
-        run: |
-          failed=()
-          for pkg in $(go list ./...); do
-            db="ci_$(printf '%s' "$pkg" | sha256sum | cut -c1-16)"
-            createdb "$db"
-            dsn="postgres://artex@localhost:5432/${db}?sslmode=disable"
-            if ! ARTEX_PG_DSN="$dsn" ARTEX_AUTH_TEST_PG_DSN="$dsn" go test -count=1 -timeout 10m "$pkg"; then
-              failed+=("$pkg")
-            fi
-            dropdb "$db"
-          done
-          if [ ${#failed[@]} -gt 0 ]; then
-            printf 'テストが失敗したパッケージ: %s\n' "${failed[@]}" >&2
-            exit 1
-          fi
+        run: ./scripts/ci-go-test-packages.sh
+
+      # 手元で ./... の代わりに使う scripts/go-packages.sh が、./... と同じパッケージを並べること。
+      - name: Test the package list script
+        env:
+          ARTEX_GO_TESTS: "1"
+        run: python3 -m unittest discover -s scripts/tests -p test_go_packages.py -v

@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"net"
 	"net/netip"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -531,8 +533,8 @@ ORDER BY a.id`, taskID)
 	}
 
 	// Connector root domains: any subdomain whose root domain is not itself an
-	// in-scope node. Pull the real asset row if one exists (so the drawer shows
-	// real detail), else synthesize a bare "r:<domain>" placeholder. Both gray.
+	// in-scope node. Pull the real asset rows in one batched query (so the drawer
+	// shows real detail), else synthesize a bare "r:<domain>" placeholder. Both gray.
 	missingRoots := map[string]bool{}
 	for _, n := range g.Nodes {
 		if n.Kind == "subdomain" && n.RootDomain != "" {
@@ -541,36 +543,63 @@ ORDER BY a.id`, taskID)
 			}
 		}
 	}
-	for root := range missingRoots {
-		var id, companyID int64
-		err := s.db.QueryRow(`SELECT id, COALESCE(company_id,0) FROM assets
-WHERE type='root_domain' AND domain=$1 LIMIT 1`, root).Scan(&id, &companyID)
-		var node CoverageGraphNode
-		if err == nil && id > 0 {
-			node = CoverageGraphNode{Key: assetKey(id), Kind: "root_domain", AssetID: id,
-				CompanyID: companyID, Domain: root, Label: root}
-			if companyID > 0 {
-				companyIDs[companyID] = true
-			}
-		} else {
-			node = CoverageGraphNode{Key: "r:" + root, Kind: "root_domain", Domain: root, Label: root}
+	if len(missingRoots) > 0 {
+		domains := make([]string, 0, len(missingRoots))
+		for root := range missingRoots {
+			domains = append(domains, root)
 		}
-		add(node)
-		rootByDomain[root] = node.Key
+		sort.Strings(domains)
+		type rootHit struct{ id, companyID int64 }
+		found := make(map[string]rootHit, len(domains))
+		if rrows, err := s.db.Query(`SELECT DISTINCT ON (domain) domain, id, COALESCE(company_id,0) FROM assets
+WHERE type='root_domain' AND domain = ANY($1::text[]) ORDER BY domain, id`, domains); err == nil {
+			for rrows.Next() {
+				var domain string
+				var id, companyID int64
+				if scanErr := rrows.Scan(&domain, &id, &companyID); scanErr == nil && id > 0 {
+					found[domain] = rootHit{id: id, companyID: companyID}
+				}
+			}
+			rrows.Close()
+		}
+		for _, root := range domains {
+			var node CoverageGraphNode
+			if hit, ok := found[root]; ok {
+				node = CoverageGraphNode{Key: assetKey(hit.id), Kind: "root_domain", AssetID: hit.id,
+					CompanyID: hit.companyID, Domain: root, Label: root}
+				if hit.companyID > 0 {
+					companyIDs[hit.companyID] = true
+				}
+			} else {
+				node = CoverageGraphNode{Key: "r:" + root, Kind: "root_domain", Domain: root, Label: root}
+			}
+			add(node)
+			rootByDomain[root] = node.Key
+		}
 	}
 
 	// Company nodes for every referenced company id — always gray context.
-	for id := range companyIDs {
-		key := companyKey(id)
-		if _, ok := byKey[key]; ok {
-			continue
+	if len(companyIDs) > 0 {
+		needIDs := make([]int64, 0, len(companyIDs))
+		for id := range companyIDs {
+			if _, ok := byKey[companyKey(id)]; !ok {
+				needIDs = append(needIDs, id)
+			}
 		}
-		var name string
-		if err := s.db.QueryRow(`SELECT name FROM companies WHERE id=$1`, id).Scan(&name); err != nil {
-			continue
+		if len(needIDs) > 0 {
+			slices.Sort(needIDs)
+			if crows, err := s.db.Query(`SELECT id, name FROM companies WHERE id = ANY($1::bigint[]) ORDER BY id`, needIDs); err == nil {
+				for crows.Next() {
+					var id int64
+					var name string
+					if scanErr := crows.Scan(&id, &name); scanErr == nil {
+						add(CoverageGraphNode{Key: companyKey(id), Kind: "company", CompanyID: id,
+							Label: name, AssetID: 0})
+					}
+				}
+				crows.Close()
+			}
 		}
-		add(CoverageGraphNode{Key: key, Kind: "company", CompanyID: id,
-			Label: name, AssetID: 0})
 	}
 
 	// Derived containment edges (only when the parent node exists).
