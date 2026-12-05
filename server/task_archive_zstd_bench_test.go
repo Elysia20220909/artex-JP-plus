@@ -23,6 +23,7 @@ import (
 //   - JSONL transcript (~4 MiB of semi-structured tool outputs & messages)
 //   - fetched web pages / HTML + Markdown (~2 MiB)
 //   - compressed/high-entropy binary blob (~1 MiB, e.g. PNG/pcap/screenshot)
+//
 // Total ~7 MiB uncompressed.
 func buildRealisticArchivePayload(tb testing.TB) string {
 	tb.Helper()
