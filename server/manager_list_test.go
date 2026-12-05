@@ -165,6 +165,21 @@ func TestManagerListEmpty(t *testing.T) {
 	}
 }
 
+// List は並べる前に各タスクの鍵を一度だけ取り出し、比較の中では状態の複製も ID の
+// 解析もしない。比較のたびに lifecycleSnapshot を呼ぶ形に戻ると、割り当ての回数が
+// 件数とともに（比較の回数に比例して）増えるので、ここで落ちる。
+func TestManagerListAllocsDoNotGrowWithTasks(t *testing.T) {
+	const maxAllocs = 8
+	small := benchListManager(16)
+	large := benchListManager(2000)
+	smallAllocs := testing.AllocsPerRun(20, func() { _ = small.List() })
+	largeAllocs := testing.AllocsPerRun(20, func() { _ = large.List() })
+	if largeAllocs > maxAllocs || largeAllocs > smallAllocs {
+		t.Fatalf("List の割り当てが件数とともに増えている: 16 件で %.0f 回、2000 件で %.0f 回（上限 %d 回）",
+			smallAllocs, largeAllocs, maxAllocs)
+	}
+}
+
 // benchListManager は件数だけを変えた固定のシナリオ。50 件に 1 件を置顶にする。
 func benchListManager(n int) *Manager {
 	ids := make([]string, n)
