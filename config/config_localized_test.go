@@ -8,10 +8,6 @@ import (
 	"testing"
 )
 
-// hasHan reports whether s contains a simplified-Chinese-only character (the Chinese
-// source text we are replacing). Kanji shared with Japanese and ASCII identifiers are fine.
-func hasHan(s string) bool { return localetest.ChineseLeak(s) }
-
 func assertJapanese(t *testing.T, label, s string) {
 	t.Helper()
 	localetest.Assert(t, label, s)

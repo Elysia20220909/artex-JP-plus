@@ -8,7 +8,6 @@
 package localetest
 
 import (
-	"fmt"
 	"testing"
 	"unicode"
 )
@@ -87,11 +86,3 @@ func Fatal(t testing.TB, label, s string) {
 	}
 }
 
-// ErrorOf formats Leak's verdict as an error (nil when fine), for helpers that
-// return errors instead of failing the test directly.
-func ErrorOf(label, s string) error {
-	if why := Leak(s); why != "" {
-		return fmt.Errorf("%s: %s: %q", label, why, s)
-	}
-	return nil
-}
