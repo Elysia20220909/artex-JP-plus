@@ -1,7 +1,7 @@
-# PR と main への push ごとに、Go と web の検査・テスト・ビルド、文書のリンクの検査、
-# scripts/ と lab/ のテストを行う。
-# Go の統合テストはパッケージ同士が DB を共有すると干渉するため、
-# docs/local-development.md の手順どおりパッケージごとに新しい DB を作る。
+# PR と main への push のたびに、文書のリンクの検査と、scripts/ と lab/ の道具のテストを行う。
+# Go の検査は ci-go.yml、web の検査は ci-web.yml にある。
+# どちらも数秒で終わる検査なので、1 つのジョブにまとめている。GitHub Actions はジョブごとに
+# 分単位へ切り上げて数えるため、ジョブを分けると、それだけで 1 回ごとに 1 分ずつ多く使う。
 name: ci
 
 on:
@@ -19,155 +19,38 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  go:
+  # 前の手順が失敗しても残りの検査を続けるよう、2 つ目からの手順に if: ${{ !cancelled() }} を付ける。
+  docs-and-scripts:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: artex
-          # ジョブの間だけ使う DB なので、パスワードの代わりに trust 認証にする。
-          POSTGRES_HOST_AUTH_METHOD: trust
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U artex"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-    env:
-      PGHOST: localhost
-      PGUSER: artex
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - name: Setup Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-
-      - name: Check formatting
-        run: |
-          unformatted=$(gofmt -l $(git ls-files '*.go'))
-          if [ -n "$unformatted" ]; then
-            echo "gofmt が必要なファイルがあります:" >&2
-            echo "$unformatted" >&2
-            exit 1
-          fi
-
-      # 既定のビルドに加え、offensive（RFC 0003）と offensive,hostexec（RFC 0004）の
-      # タグでも検査とビルドを行う。タグ付きのファイルは、タグなしでは型検査されないため。
-      - name: Vet
-        run: |
-          go vet ./...
-          go vet -tags offensive ./...
-          go vet -tags offensive,hostexec ./...
-
-      - name: Build
-        run: |
-          go build ./...
-          go build -tags offensive ./...
-          go build -tags offensive,hostexec ./...
-
-      # traffic のテストが、イメージに入れる proxychains の包みを、本物の proxychains4 で動かす。
-      - name: Install proxychains
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends proxychains4
-
-      - name: Test each package on its own database
-        run: |
-          failed=()
-          for pkg in $(go list ./...); do
-            db="ci_$(printf '%s' "$pkg" | sha256sum | cut -c1-16)"
-            createdb "$db"
-            dsn="postgres://artex@localhost:5432/${db}?sslmode=disable"
-            if ! ARTEX_PG_DSN="$dsn" ARTEX_AUTH_TEST_PG_DSN="$dsn" go test -count=1 -timeout 10m "$pkg"; then
-              failed+=("$pkg")
-            fi
-            dropdb "$db"
-          done
-          if [ ${#failed[@]} -gt 0 ]; then
-            printf 'テストが失敗したパッケージ: %s\n' "${failed[@]}" >&2
-            exit 1
-          fi
-
-  web:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Setup Node
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-
-      - name: Install dependencies
-        # husky などのインストールスクリプトは CI では不要なので動かさない。
-        run: npm ci --ignore-scripts
-
-      - name: Type check
-        run: npx --no-install tsc --noEmit --incremental false
-
-      - name: Lint
-        run: npx --no-install biome lint .
-
-      # 画面を使わない単体テスト。Node の組み込みのテストランナーが、TypeScript をそのまま読み込む。
-      - name: Unit tests
-        run: node --test "src/**/*.test.mjs"
-
-      - name: Build static export
-        env:
-          NEXT_TELEMETRY_DISABLED: "1"
-        run: npm run build:static
-
-  # 追跡している Markdown の、リポジトリ内のリンク・画像・アンカーが実在する対象を指しているかを確かめる。
-  # Python の標準ライブラリだけを使い、ネットワークには接続しない。pre-commit の docs フックと同じ検査。
-  docs:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
+      # 追跡している Markdown の、リポジトリ内のリンク・画像・アンカーが実在する対象を指しているかを確かめる。
+      # Python の標準ライブラリだけを使い、ネットワークには接続しない。pre-commit の docs フックと同じ検査。
       - name: Check links, images and anchors
         run: python3 -I scripts/check-doc-links.py
 
-  # scripts/ と lab/ の道具のテスト。Python と Node の標準ライブラリだけを使い、
-  # ネットワークにも Docker にも接続しない（待ち受けるのは 127.0.0.1 だけ）。
-  # 文書のリンクの検査のテスト（test_check_doc_links.py）も、ここで動く。
-  scripts:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
+      # scripts/ と lab/ の道具のテスト。Python と Node の標準ライブラリだけを使い、
+      # ネットワークにも Docker にも接続しない（待ち受けるのは 127.0.0.1 だけ）。
+      # 文書のリンクの検査のテスト（test_check_doc_links.py）も、ここで動く。
       - name: Test scripts (Python)
+        if: ${{ !cancelled() }}
         run: python3 -m unittest discover -s scripts/tests
 
       - name: Test scripts (Node)
+        if: ${{ !cancelled() }}
         run: node --test scripts/practice-audit-proxy.test.mjs
 
       - name: Test the Attack Range lab tools
+        if: ${{ !cancelled() }}
         run: python3 -m unittest discover -s lab/attack-range/tests
 
       - name: Test the purple lab tools
+        if: ${{ !cancelled() }}
         run: |
           python3 -m unittest discover -s lab/purple/tests
           python3 -m unittest discover -s lab/purple/collector -p 'test_*.py'

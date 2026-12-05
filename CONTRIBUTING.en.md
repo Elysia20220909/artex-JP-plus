@@ -144,7 +144,7 @@ docker run --rm --network artexko-db -v "$PWD":/src -w /src \
 docker rm -f artexko-pg && docker network rm artexko-db
 ```
 
-CI (the `go` job in `.github/workflows/ci.yml`) **runs every package against its own fresh database**
+CI (the `go` job in `.github/workflows/ci-go.yml`) **runs every package against its own fresh database**
 before merge. If you changed a DB integration package, we
 recommend verifying that package directly with the method above before you open the PR.
 
@@ -188,12 +188,12 @@ docker compose up -d     # start artex + postgres → http://localhost:8787
 
 ### What CI runs
 
-- [`.github/workflows/ci.yml`](.github/workflows/ci.yml): runs on every pull request and every push to `main`. It has four jobs.
-  - `go`: formatting, `go vet`, `go build`, and the tests of each package against its own fresh database.
-  - `web`: type check, `biome lint`, unit tests, and the static export build.
-  - `docs`: `python3 -I scripts/check-doc-links.py`.
-  - `scripts`: the tests of the tools under `scripts/` and `lab/` (`scripts/tests`, `scripts/practice-audit-proxy.test.mjs`, `lab/attack-range/tests`, `lab/purple/tests`, `lab/purple/collector`). They use only the Python and Node standard libraries and connect to neither the network nor Docker.
-- [`.github/workflows/runner-isolation.yml`](.github/workflows/runner-isolation.yml): starts the attack-simulation build in Docker and checks that the command runner cannot reach anything other than the recording proxy ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese). Building the images takes a while, so it runs only on pull requests that change the related files (`docker-compose.local.yml`, `docker-compose.runner.yml`, `Dockerfile.local`, `scripts/local-start.sh`, `scripts/test-runner-isolation.sh`, `scripts/proxychains-task.sh`, `traffic/socks.go`, `traffic/connect_gate.go`, `runner/`, `cmd/artex/`, the workflow itself) and when started by hand. Locally, `./scripts/test-runner-isolation.sh` runs the same check (Docker required).
+- [`.github/workflows/ci.yml`](.github/workflows/ci.yml): runs the `docs-and-scripts` job on every pull request and every push to `main`.
+  - `python3 -I scripts/check-doc-links.py` (the documentation link check).
+  - The tests of the tools under `scripts/` and `lab/` (`scripts/tests`, `scripts/practice-audit-proxy.test.mjs`, `lab/attack-range/tests`, `lab/purple/tests`, `lab/purple/collector`). They use only the Python and Node standard libraries and connect to neither the network nor Docker.
+- [`.github/workflows/ci-go.yml`](.github/workflows/ci-go.yml): the `go` job runs formatting, `go vet`, `go build`, and the tests of each package against its own fresh database. It runs on pull requests and pushes to `main`, except when only documentation (`*.md` and `docs/`), `lab/`, `detections/`, `skills/` or `web/` changed.
+- [`.github/workflows/ci-web.yml`](.github/workflows/ci-web.yml): the `web` job runs the type check, `biome lint`, unit tests, and the static export build. On pull requests it runs only when `web/` changed; on pushes to `main` it always runs.
+- [`.github/workflows/runner-isolation.yml`](.github/workflows/runner-isolation.yml): starts the attack-simulation build in Docker and checks that the command runner cannot reach anything other than the recording proxy ([RFC 0004](docs/rfcs/0004-command-runner.md), Japanese). Building the images takes a while, so it runs once per pull request that changes the related files (`docker-compose.local.yml`, `docker-compose.runner.yml`, `Dockerfile.local`, `scripts/local-start.sh`, `scripts/test-runner-isolation.sh`, `scripts/proxychains-task.sh`, `traffic/socks.go`, `traffic/connect_gate.go`, `runner/`, `cmd/artex/`, the workflow itself): when a non-draft pull request is opened or a draft is marked ready for review. To check later pushes again, add the `run-isolation` label to the pull request or start it by hand. Locally, `./scripts/test-runner-isolation.sh` runs the same check (Docker required).
 - [`.github/workflows/detections.yml`](.github/workflows/detections.yml): runs the detection-rule tests on pushes and pull requests that change detection rules or the sources they pin ([see below](#contributing-detection-rules-and-detection-tests)).
 
 ---

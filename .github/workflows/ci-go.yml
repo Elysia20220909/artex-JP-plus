@@ -1,0 +1,123 @@
+# Go の検査・ビルド・テスト。PR と main への push のたびに動くが、文書（*.md と docs/）、
+# lab/・detections/・skills/・web/ だけを変えたときは動かさない。どれも Go のビルドとテストが
+# 読まないファイルである（例外は paths に書いた）。Go のテストが新しくリポジトリ内のファイルを
+# 読むようにしたら、そのファイルが下の除外に入っていないか確かめる。
+# Go の統合テストはパッケージ同士が DB を共有すると干渉するため、
+# docs/local-development.md の手順どおりパッケージごとに新しい DB を作る。
+name: ci-go
+
+on:
+  pull_request:
+    paths:
+      - "**"
+      # 文書と、Go が読まないディレクトリだけの変更では動かさない。
+      - "!**/*.md"
+      - "!docs/**"
+      - "!lab/**"
+      - "!detections/**"
+      - "!skills/**"
+      - "!web/**"
+      - "!.github/**"
+      # server/server_mgmt_localized_test.go が読むので、web/ の中でもこのファイルは対象に戻す。
+      - "web/src/app/(main)/system/skills/page.tsx"
+      - ".github/workflows/ci-go.yml"
+  push:
+    branches:
+      - main
+    paths:
+      - "**"
+      # 文書と、Go が読まないディレクトリだけの変更では動かさない。
+      - "!**/*.md"
+      - "!docs/**"
+      - "!lab/**"
+      - "!detections/**"
+      - "!skills/**"
+      - "!web/**"
+      - "!.github/**"
+      # server/server_mgmt_localized_test.go が読むので、web/ の中でもこのファイルは対象に戻す。
+      - "web/src/app/(main)/system/skills/page.tsx"
+      - ".github/workflows/ci-go.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-go-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: artex
+          # ジョブの間だけ使う DB なので、パスワードの代わりに trust 認証にする。
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U artex"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      PGHOST: localhost
+      PGUSER: artex
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l $(git ls-files '*.go'))
+          if [ -n "$unformatted" ]; then
+            echo "gofmt が必要なファイルがあります:" >&2
+            echo "$unformatted" >&2
+            exit 1
+          fi
+
+      # 既定のビルドに加え、offensive（RFC 0003）と offensive,hostexec（RFC 0004）の
+      # タグでも検査とビルドを行う。タグ付きのファイルは、タグなしでは型検査されないため。
+      - name: Vet
+        run: |
+          go vet ./...
+          go vet -tags offensive ./...
+          go vet -tags offensive,hostexec ./...
+
+      - name: Build
+        run: |
+          go build ./...
+          go build -tags offensive ./...
+          go build -tags offensive,hostexec ./...
+
+      # traffic のテストが、イメージに入れる proxychains の包みを、本物の proxychains4 で動かす。
+      - name: Install proxychains
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends proxychains4
+
+      - name: Test each package on its own database
+        run: |
+          failed=()
+          for pkg in $(go list ./...); do
+            db="ci_$(printf '%s' "$pkg" | sha256sum | cut -c1-16)"
+            createdb "$db"
+            dsn="postgres://artex@localhost:5432/${db}?sslmode=disable"
+            if ! ARTEX_PG_DSN="$dsn" ARTEX_AUTH_TEST_PG_DSN="$dsn" go test -count=1 -timeout 10m "$pkg"; then
+              failed+=("$pkg")
+            fi
+            dropdb "$db"
+          done
+          if [ ${#failed[@]} -gt 0 ]; then
+            printf 'テストが失敗したパッケージ: %s\n' "${failed[@]}" >&2
+            exit 1
+          fi
