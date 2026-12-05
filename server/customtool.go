@@ -93,6 +93,10 @@ func (s *Server) pgCreateCustomTool(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, errCustomToolHTTPSchemaRequired)
 		return
 	}
+	if httpToolProxyInvalid(req.Kind, req.Exec) {
+		writeErr(w, 400, errCustomToolProxyInvalid)
+		return
+	}
 	if exist, _ := pg.GetTool(req.Key); exist != nil {
 		writeErr(w, 409, errCustomToolKeyExists)
 		return
@@ -133,6 +137,10 @@ func (s *Server) pgUpdateCustomTool(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Kind == "http" && !hasSchemaProps(req.Schema) {
 		writeErr(w, 400, errCustomToolHTTPSchemaRequired)
+		return
+	}
+	if httpToolProxyInvalid(req.Kind, req.Exec) {
+		writeErr(w, 400, errCustomToolProxyInvalid)
 		return
 	}
 	if err := pg.UpdateCustomTool(&db.Tool{
@@ -478,6 +486,32 @@ const httpToolAllowLocalEnv = "ARTEX_HTTP_TOOL_ALLOW_LOCAL"
 
 const httpToolNoRetry = " Do not retry or work around this."
 
+// proxyAddrUnusable reports whether a proxy address, exactly as the client will be given it,
+// cannot be dialed: it does not parse, or it has no host. A client given such an address must
+// send nothing (#234): net/http and norma leave the proxy off when it does not parse, so the
+// request would leave this machine directly. The scheme is not checked here; net/http refuses
+// one it does not know.
+func proxyAddrUnusable(raw string) bool {
+	u, err := url.Parse(raw)
+	return err != nil || u.Host == ""
+}
+
+// httpToolProxyInvalid reports whether an http tool's exec names a proxy that is not a valid
+// proxy URL (traffic.ValidateProxyURL), for the editor to refuse before saving. An empty proxy
+// (direct) and the other kinds pass.
+func httpToolProxyInvalid(kind string, execRaw json.RawMessage) bool {
+	if kind != "http" {
+		return false
+	}
+	var spec httpExec
+	_ = json.Unmarshal(execRaw, &spec)
+	if strings.TrimSpace(spec.Proxy) == "" {
+		return false
+	}
+	_, err := traffic.ValidateProxyURL(spec.Proxy)
+	return err != nil
+}
+
 // directHTTPToolTransport is the transport of an HTTP tool that has no proxy of its own. The
 // request leaves from the server process, so the address is checked when the connection is made
 // (after name resolution, on redirects too): loopback and link-local hold artex's own API, the
@@ -548,6 +582,12 @@ func (s *Server) runHTTPTool(ctx context.Context, execRaw json.RawMessage, param
 	// 組み立てた後の宛先と、実際に使うプロキシを、送信の直前に検査する（package torpolicy）。
 	if torpolicy.HostIsOnion(rawURL) || torpolicy.ProxyIsTor(spec.Proxy) {
 		return actool.Errorf(guard.TorBlockMessage()), nil
+	}
+	// 道具のプロキシを解析できないときは送らない。httpProxyTransport は、解析できないと nil
+	// （直接の接続）を返すので、プロキシを通すつもりの要求が、黙ってこの機械から出ていく（#234）。
+	// 画面からの保存では断る（httpToolProxyInvalid）が、以前の版で保存した値と、エージェントが作った道具がある。
+	if p := strings.TrimSpace(spec.Proxy); p != "" && proxyAddrUnusable(p) { // httpProxyTransport trims it too
+		return actool.Errorf("the HTTP tool's proxy address cannot be parsed, so the request was not sent." + httpToolNoRetry), nil
 	}
 	// http://host{path} に「@別のホスト/」を入れると、host はユーザー名になり、宛先が入れ替わる。
 	if u, err := url.Parse(rawURL); err != nil {
