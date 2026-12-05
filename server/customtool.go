@@ -626,6 +626,10 @@ func (s *Server) runHTTPTool(ctx context.Context, execRaw json.RawMessage, param
 	return actool.Text(actool.Capture(tc, string(b))), nil
 }
 
+// errHTTPToolProxyUnusable is what an HTTP tool call returns when its proxy cannot be used.
+// The agent reads it, like the other errors of the call, so it is not localized.
+var errHTTPToolProxyUnusable = errors.New("the proxy address cannot be used; the request was not sent")
+
 // httpProxyTransport builds a Transport for the http tool's proxy config, or nil
 // (direct). use_recording_proxy routes through the recording proxy + trusts its CA.
 // While the session is recording, the session's own proxy always wins (see sessionRecordingProxy).
@@ -644,8 +648,11 @@ func (s *Server) httpProxyTransport(spec httpExec, tc *actool.ToolContext) *http
 		return nil
 	}
 	pu, err := url.Parse(proxyStr)
-	if err != nil {
-		return nil
+	if err != nil || pu.Host == "" {
+		// A proxy that cannot be used fails the call rather than sending it directly. An address
+		// without a host is also the server's "no way out" (RFC 0006: a global proxy that cannot
+		// be used); net/http would dial ":80" on this machine for it.
+		return &http.Transport{Proxy: func(*http.Request) (*url.URL, error) { return nil, errHTTPToolProxyUnusable }}
 	}
 	tr := &http.Transport{Proxy: http.ProxyURL(pu)}
 	if caFile != "" {

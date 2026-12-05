@@ -3305,9 +3305,10 @@ func (s *Server) getTraffic(w http.ResponseWriter, r *http.Request) {
 		Order:   q.Get("order"),
 	}, page, size)
 	count, _ := tr.Count() // global total, for the stat card
+	// With capture off, "proxy" is the global proxy: its password stays hidden (RFC 0006).
 	writeJSON(w, 200, map[string]any{
 		"enabled":   s.m.TrafficEnabled(), // reflect the capture toggle
-		"proxy":     s.m.ProxyAddr(),
+		"proxy":     maskProxyURL(s.m.ProxyAddr()),
 		"count":     count,   // total recorded (unfiltered)
 		"total":     matched, // rows matching the current filter (for pagination)
 		"page":      page,
@@ -3474,6 +3475,9 @@ func (s *Server) getSettings(w http.ResponseWriter, r *http.Request) {
 func (s *Server) settingsPayload() map[string]any {
 	on, backend, braveKey, tavilyKey, proxy := s.m.WebSearch()
 	braveUnreadable, tavilyUnreadable := s.m.WebSearchKeysUnreadable()
+	// The proxies are shown with the password masked (RFC 0006).
+	proxy, globalProxy := maskProxyURL(proxy), maskProxyURL(s.m.GlobalProxy())
+	proxyUnreadable, globalProxyUnreadable := s.m.ProxiesUnreadable()
 	pyStored, _, _ := s.m.pg.GetSetting(settingPythonInterp)
 	concOn, concLimit := s.m.ConcurrencyLimit()
 	if concLimit == 0 {
@@ -3490,7 +3494,7 @@ func (s *Server) settingsPayload() map[string]any {
 		"brave_key_unreadable":     braveUnreadable,             // 保存済みのキーを復号できない（RFC 0006）。未設定として扱い、画面が入力し直しを促す
 		"tavily_key_unreadable":    tavilyUnreadable,            // 同上
 		"web_search_proxy":         proxy,                       // 独立出口代理(http/https/socks5)，空=直连
-		"global_proxy":             s.m.GlobalProxy(),           // 全局出口代理(http/https/socks5)，所有目标流量走它，空=直连
+		"global_proxy":             globalProxy,                 // 全局出口代理(http/https/socks5)，所有目标流量走它，空=直连
 		"python_interpreter":       strings.TrimSpace(pyStored), // 用户/自动设的值(空=用运行时检测)
 		"workers":                  s.m.Workers(),               // 并发工作 agent 数(默认3)；对之后启动的任务生效
 		"task_concurrency_enabled": concOn,                      // 任务并发上限开关(默认关)
@@ -3510,6 +3514,10 @@ func (s *Server) settingsPayload() map[string]any {
 		"notify_enabled":             s.m.pg.GetBool(settingNotifyEnabled, true),
 		"notify_public_base_url":     notifyPublicBaseURL(s.m.pg),
 		"notify_digest_interval_min": notifyDigestIntervalMin(s.m.pg),
+
+		// 保存済みの出口プロキシを復号できない（RFC 0006）。値は空だが直結ではない：検索はオフ、対象への通信はつながない
+		"web_search_proxy_unreadable": proxyUnreadable,
+		"global_proxy_unreadable":     globalProxyUnreadable,
 	}
 }
 
@@ -3728,7 +3736,7 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := s.m.SetWebSearch(on, backend, req.BraveKey, req.TavilyKey, req.WebSearchProxy); err != nil {
 			// Tor プロキシの拒否は入力の誤りであり、サーバー障害（500）ではない。
-			if errors.Is(err, ErrTorProxy) || errors.Is(err, db.ErrSettingSecretSealed) {
+			if errors.Is(err, ErrTorProxy) || errors.Is(err, db.ErrSettingSecretSealed) || isProxyInputError(err) {
 				writeErr(w, 400, err.Error())
 				return
 			}
@@ -3769,13 +3777,23 @@ func (s *Server) testWebSearch(w http.ResponseWriter, r *http.Request) {
 		writeDecodeErr(w, err)
 		return
 	}
-	_, backend, storedBraveKey, storedTavilyKey, _ := s.m.WebSearch()
+	_, backend, storedBraveKey, storedTavilyKey, storedProxy := s.m.WebSearch()
 	if strings.TrimSpace(req.Backend) != "" {
 		backend = req.Backend
 	}
 	// Proxy is taken from the form as-is (empty = direct), so testing reflects exactly
 	// what's shown — including an intentional "clear proxy to test direct" before saving.
-	proxy := strings.TrimSpace(req.Proxy)
+	// A masked password is resolved as a save would (RFC 0006): the stored one, and only
+	// toward its own destination.
+	proxyUnreadable, _ := s.m.ProxiesUnreadable()
+	proxy, err := resolveProxyUpdate(storedProxy, proxyUnreadable, req.Proxy)
+	if err == nil && proxy == "" && proxyUnreadable {
+		err = errProxyUnreadableMasked // the form shows no proxy only because the stored one does not open
+	}
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
 	// 固定の床（Tor の拒否）: 「テスト」は保存前のプロキシで実際に検索の通信を出すので、
 	// 保存（SetWebSearch）と同じ検査をここにも掛ける。
 	if torpolicy.ProxyIsTor(proxy) {

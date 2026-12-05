@@ -294,3 +294,24 @@ func TestProxyRefusesACredentialItCannotRead(t *testing.T) {
 		t.Errorf("runner setup, no header, from the runner: want 407, got ok=%v %d", ok, rec.Code)
 	}
 }
+
+// A global egress proxy that is stored but cannot be used (its password does not open:
+// RFC 0006) blocks the recording proxy's way out. The request is not dialed directly, which
+// would go around the egress the operator set. Setting a proxy, or none, lifts the block.
+func TestBlockedUpstreamDialsNothing(t *testing.T) {
+	svc := newCountingServer(t, nil, false, nil)
+	tr := runningProxy(t, false)
+	tr.BlockUpstreamProxy()
+	if got := getVia(proxyClient(t, tr.ProxyAddr()), svc.URL); got == http.StatusOK {
+		t.Errorf("GET %s with the egress blocked: status %d", svc.URL, got)
+	}
+	if n := svc.hits.Load(); n != 0 {
+		t.Fatalf("the target was reached %d time(s) directly while the egress proxy is blocked", n)
+	}
+	if err := tr.SetUpstreamProxy(""); err != nil {
+		t.Fatal(err)
+	}
+	if got := getVia(proxyClient(t, tr.ProxyAddr()), svc.URL); got != http.StatusOK || svc.hits.Load() != 1 {
+		t.Fatalf("after clearing the block: status %d, hits %d; want 200, 1", got, svc.hits.Load())
+	}
+}
