@@ -71,6 +71,6 @@ func benchMatch(b *testing.B, tool string, v map[string]any) {
 	b.ReportMetric(float64(took[(len(took)*95)/100].Nanoseconds()), "p95-ns")
 }
 
-func BenchmarkMatchSmallBash(b *testing.B)    { benchMatch(b, "Bash", benchSmallBash) }
+func BenchmarkMatchSmallBash(b *testing.B)     { benchMatch(b, "Bash", benchSmallBash) }
 func BenchmarkMatchWrite64K(b *testing.B)      { benchMatch(b, "Write", benchWrite64K) }
 func BenchmarkMatchWrite64KWords(b *testing.B) { benchMatch(b, "Write", benchWrite64KWords) }
