@@ -8,6 +8,11 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### A mistyped proxy no longer sends HTTP tools and search directly (#234)
+
+- **The proxy of an HTTP custom tool and the search proxy are now checked when they are saved, and a URL that cannot be used (does not parse, has no host, or is not http, https or socks5) is refused with 400.** Before, a typo such as `http://proxy corp:8080` was saved as it was, and at run time the request left this machine directly, without the proxy. The search "Test" button also refuses such a value with 400 instead of sending (it used to succeed directly, so the setting looked right). The refusal does not quote the URL that was entered.
+- When a value saved by an earlier version, or a tool an agent created, has a proxy that does not parse, the HTTP tool returns an error without sending, and search is not handed to the agents (it is turned off). `socks5h://` is refused when saving, but a value already saved keeps working at run time as before.
+
 ### update.sh: carry `jwt.key` over from a stopped container too (#196)
 
 - **The Docker update in `./update.sh` now takes `jwt.key` out of the container with `docker cp` even when the container is stopped (including a crash loop), and carries it into the key volume `artex-keys`.** Before, it skipped the carry when the container was not running and then recreated the container, losing the key. When a container exists but the key cannot be taken out of it, it now stops before recreating. The receiving side puts the key in place only when its length matches what was sent, so a key cut short on the way or an empty key is never used (the same goes for the manual command under "コンテナで動かすとき"). README and RFC 0006 now say that with the upstream image the key does not stay in the volume. Added tests for `carry_jwt_key` (with a fake `docker`) and a test that a `jwt.key` that is writable but cannot be read is not overwritten.
