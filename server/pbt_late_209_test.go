@@ -80,7 +80,7 @@ func TestPBT209LoadOrCreateJWTKeyProperties(t *testing.T) {
 				unchanged("O_EXCL")
 				continue
 			}
-			if err != nil || !created || len(key) != 32 {
+			if err != nil || !created || len(key) != 64 {
 				t.Fatalf("iter %d: create gave (%q, %v, %v)", iter, key, created, err)
 			}
 			for _, c := range key {
