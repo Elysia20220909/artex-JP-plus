@@ -14,6 +14,11 @@ import (
 // server test suite so cross-package DELETE cleanup races with db/agent
 // packages are avoided when running `go test ./...`.
 func TestMain(m *testing.M) {
+	// Started as a stdio MCP server by a test (mcp_secrets_test.go): serve, run no tests.
+	if os.Getenv(fakeMCPEnvFlag) == "1" {
+		serveFakeMCP()
+		os.Exit(0)
+	}
 	// server.New starts the realtime notifier's background delivery loop
 	// (notifyTick) unless this env var is set. The notify integration tests
 	// drive stepRealtime/stepDigest directly (see newNotifyFixture) and only

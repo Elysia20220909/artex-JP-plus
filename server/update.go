@@ -252,7 +252,14 @@ func (s *Server) updateCheck(w http.ResponseWriter, r *http.Request) {
 
 	// 顶栏提示走缓存（默认）；用户点"检查更新"时带 force=1 强制回源。
 	force := r.URL.Query().Get("force") != ""
-	client := selfupdate.NewClient(s.m.GlobalProxy())
+	proxy, err := s.m.UpdateProxy() // a global proxy that does not open is not replaced by a direct check
+	if err != nil {
+		out["error"] = err.Error()
+		out["error_kind"] = selfupdate.KindOther
+		writeJSON(w, 200, out)
+		return
+	}
+	client := selfupdate.NewClient(proxy)
 	rel, err := relCache.get(r.Context(), client, force)
 	if err != nil {
 		out["error"] = err.Error()
@@ -315,7 +322,12 @@ func (s *Server) updateApply(w http.ResponseWriter, r *http.Request) {
 	current := BuildVersion
 
 	// Reuse the cache, but only stage the exact tag confirmed by the user.
-	client := selfupdate.NewClient(s.m.GlobalProxy())
+	proxy, err := s.m.UpdateProxy() // a global proxy that does not open is not replaced by a direct download
+	if err != nil {
+		writeErr(w, 409, err.Error())
+		return
+	}
+	client := selfupdate.NewClient(proxy)
 	rel, err := relCache.get(r.Context(), client, false)
 	if err != nil {
 		writeErr(w, 502, err.Error())

@@ -29,13 +29,13 @@ func TestValidateProxyURL(t *testing.T) {
 
 func TestSetUpstreamProxyStoreClear(t *testing.T) {
 	tr := &Traffic{}
-	if got := tr.upstream.Load(); got != nil {
+	if got := tr.upstreamURL(); got != nil {
 		t.Fatalf("initial upstream = %v, want nil", got)
 	}
 	if err := tr.SetUpstreamProxy("socks5://user:pass@10.0.0.1:1080"); err != nil {
 		t.Fatalf("SetUpstreamProxy: %v", err)
 	}
-	u := tr.upstream.Load()
+	u := tr.upstreamURL()
 	if u == nil || u.Scheme != "socks5" || u.Host != "10.0.0.1:1080" {
 		t.Fatalf("stored upstream = %v, want socks5://10.0.0.1:1080", u)
 	}
@@ -46,15 +46,51 @@ func TestSetUpstreamProxyStoreClear(t *testing.T) {
 	if err := tr.SetUpstreamProxy("  "); err != nil {
 		t.Fatalf("SetUpstreamProxy(clear): %v", err)
 	}
-	if got := tr.upstream.Load(); got != nil {
+	if got := tr.upstreamURL(); got != nil {
 		t.Fatalf("after clear upstream = %v, want nil", got)
 	}
 	// Invalid value is rejected and does not mutate current state.
 	if err := tr.SetUpstreamProxy("nope://x"); err == nil {
 		t.Fatal("SetUpstreamProxy(invalid) expected error")
 	}
-	if got := tr.upstream.Load(); got != nil {
+	if got := tr.upstreamURL(); got != nil {
 		t.Fatalf("invalid set mutated upstream to %v, want nil", got)
+	}
+}
+
+// Moving between a blocked upstream (startup / unreadable proxy) and a configured
+// upstream proxy must never leave a window where SOCKS5 or HTTP upstream selection
+// allows a direct dial.
+func TestBlockedToProxyTransitionNeverAllowsDirectSOCKS(t *testing.T) {
+	tr := &Traffic{connectGate: func(int64, string) error { return nil }}
+	tr.BlockUpstreamProxy()
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				if err := tr.SetUpstreamProxy("http://127.0.0.1:9"); err != nil {
+					return
+				}
+				tr.BlockUpstreamProxy()
+			}
+		}
+	}()
+	defer func() {
+		close(stop)
+		<-done
+	}()
+	for i := 0; i < 200000; i++ {
+		if ip, err := tr.socksTarget(1, "198.51.100.1"); err == nil {
+			t.Fatalf("iteration %d: socksTarget allowed direct dial to %v during blocked<->proxy transition", i, ip)
+		}
+		if u, err := tr.upstreamForDial(); u == nil && err == nil {
+			t.Fatalf("iteration %d: upstreamForDial returned direct (nil, nil) during blocked<->proxy transition", i)
+		}
 	}
 }
 

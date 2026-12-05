@@ -331,3 +331,31 @@ func TestEvidenceGCGraceAndActiveRestore(t *testing.T) {
 		t.Fatal("accepted tampered snapshot")
 	}
 }
+
+// Regression (#254): writing a new evidence blob must succeed on Windows without failing
+// on directory Sync (ERROR_ACCESS_DENIED), and repeat writes of the same blob remain idempotent.
+func TestStoreWriteBodySucceedsOnFirstWrite(t *testing.T) {
+	store := New(nil, nil, filepath.Join(t.TempDir(), "evidence"))
+	body := []byte("first evidence body payload")
+	sum := sha256.Sum256(body)
+	wantHash := hex.EncodeToString(sum[:])
+
+	gotHash, err := store.writeBody(bytes.NewReader(body), int64(len(body)), wantHash)
+	if err != nil {
+		t.Fatalf("first writeBody failed: %v", err)
+	}
+	if gotHash != wantHash {
+		t.Fatalf("hash = %q, want %q", gotHash, wantHash)
+	}
+	blobPath, err := hashPath(store.Dir, gotHash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := verifyFile(blobPath, wantHash, int64(len(body))); err != nil {
+		t.Fatalf("written blob failed verification: %v", err)
+	}
+	// Second write hits the existing-file verification/Chtimes path.
+	if gotHash2, err := store.writeBody(bytes.NewReader(body), int64(len(body)), wantHash); err != nil || gotHash2 != wantHash {
+		t.Fatalf("idempotent rewrite failed: hash=%q err=%v", gotHash2, err)
+	}
+}

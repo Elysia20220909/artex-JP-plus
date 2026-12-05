@@ -179,11 +179,35 @@ type Traffic struct {
 	// checked holds, per client connection (its remote address), the target authorize last
 	// checked for a task's request on it, for the dials that request did not name (pinDial).
 	checked sync.Map // string -> *checkedTarget
-	// upstream is the global egress proxy every captured request is forwarded
-	// through (nil = dial targets directly). Both the intercepted and the
-	// transparent-passthrough paths honor it (go-mitmproxy's getUpstreamConn),
-	// so no host escapes it. Hot-swappable at runtime via SetUpstreamProxy.
-	upstream atomic.Pointer[url.URL]
+	// upstream holds the global egress proxy and block state as one immutable
+	// snapshot (nil = dial targets directly). Storing both together avoids any
+	// window between BlockUpstreamProxy and SetUpstreamProxy where a concurrent
+	// dial sees neither a proxy nor a block (RFC 0006). Both intercepted and
+	// transparent-passthrough paths honor it (go-mitmproxy's getUpstreamConn).
+	upstream atomic.Pointer[upstreamState]
+}
+
+type upstreamState struct {
+	url     *url.URL
+	blocked bool
+}
+
+func (t *Traffic) upstreamForDial() (*url.URL, error) {
+	st := t.upstream.Load()
+	if st == nil {
+		return nil, nil
+	}
+	if st.blocked {
+		return nil, errUpstreamBlocked
+	}
+	return st.url, nil
+}
+
+func (t *Traffic) upstreamURL() *url.URL {
+	if st := t.upstream.Load(); st != nil {
+		return st.url
+	}
+	return nil
 }
 
 // Open initializes the traffic tree, blob store and SQLite index under dir.
@@ -243,7 +267,7 @@ func Open(dir, addr string) (*Traffic, error) {
 			log.Printf("[traffic] 记录代理：不予连接 %s：%v", req.Host, err)
 			return nil, err
 		}
-		return t.upstream.Load(), nil
+		return t.upstreamForDial()
 	})
 	// Fail-open: MITM every host by default, EXCEPT ones a prior request proved we
 	// can't intercept without breaking (see maybePassthrough). Those are tunneled
@@ -350,8 +374,17 @@ func (t *Traffic) SetUpstreamProxy(raw string) error {
 	if err != nil {
 		return err
 	}
-	t.upstream.Store(u)
+	t.upstream.Store(&upstreamState{url: u})
 	return nil
+}
+
+// errUpstreamBlocked is why a request is not dialed while the egress proxy is blocked.
+var errUpstreamBlocked = errors.New("全体の出口プロキシを復号できないため、つなぎません（RFC 0006）")
+
+// BlockUpstreamProxy stops every dial until SetUpstreamProxy is called again. The server
+// calls it when a global egress proxy is stored but cannot be used, instead of going direct.
+func (t *Traffic) BlockUpstreamProxy() {
+	t.upstream.Store(&upstreamState{blocked: true})
 }
 
 // ValidateProxyURL parses and checks a proxy URL (http/https/socks5, optional

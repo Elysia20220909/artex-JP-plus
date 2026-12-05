@@ -16,6 +16,7 @@
 package webfetch
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
@@ -28,6 +29,7 @@ import (
 	"regexp"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/Autumn-27/norma/permission"
@@ -217,12 +219,11 @@ func webFetchRunner(cfg Config) func(context.Context, json.RawMessage, *actool.T
 }
 
 var (
-	reWS         = regexp.MustCompile(`[ \t]+`)
-	reLineTrim   = regexp.MustCompile(` *\n *`) // strip spaces hugging a newline
-	reBlankLines = regexp.MustCompile(`\n{2,}`) // collapse blank lines → one newline
 	// reEndpoint matches quoted absolute URLs and root-relative paths in inline JS.
 	reEndpoint = regexp.MustCompile("[\"'`](https?://[^\"'`\\s]+|/[A-Za-z0-9._~$&'()*+,;=:@%/?#\\[\\]-]{2,})[\"'`]")
 )
+
+var headingPrefixes = [7]string{"", "\n\n# ", "\n\n## ", "\n\n### ", "\n\n#### ", "\n\n##### ", "\n\n###### "}
 
 // skipMarkdown are elements whose subtree carries no readable prose.
 var skipMarkdown = map[string]bool{"script": true, "style": true, "noscript": true, "svg": true, "template": true}
@@ -230,18 +231,64 @@ var skipMarkdown = map[string]bool{"script": true, "style": true, "noscript": tr
 // htmlToMarkdown renders the visible content of a parsed document as Markdown.
 // Text nodes are already entity-decoded by the parser, so no unescaping is needed.
 func htmlToMarkdown(doc *html.Node) string {
-	var b strings.Builder
-	renderNode(&b, doc)
-	s := reWS.ReplaceAllString(b.String(), " ")
-	s = reLineTrim.ReplaceAllString(s, "\n")   // drop indentation / trailing spaces per line
-	s = reBlankLines.ReplaceAllString(s, "\n") // no blank lines — compact, token-lean output
-	return strings.TrimSpace(s)
+	buf := make([]byte, 0, 4096)
+	renderNode(&buf, doc)
+	return string(bytes.TrimSpace(collapseMarkdownWS(buf)))
 }
 
-func renderNode(b *strings.Builder, n *html.Node) {
+// collapseMarkdownWS applies the exact byte-for-byte equivalent of:
+//
+//	reWS([ \t]+ → " "), reLineTrim( *\n * → "\n"), reBlankLines(\n{2,} → "\n")
+//
+// in a single in-place linear scan (output length is always <= len(b)).
+func collapseMarkdownWS(b []byte) []byte {
+	out := b[:0]
+	hasOut := false
+	pendingSpace := false
+	pendingNL := false
+	for _, c := range b {
+		switch c {
+		case ' ', '\t':
+			if hasOut && !pendingNL {
+				pendingSpace = true
+			}
+		case '\n':
+			if hasOut {
+				pendingNL = true
+				pendingSpace = false
+			}
+		default:
+			if pendingNL {
+				out = append(out, '\n')
+				pendingNL = false
+			} else if pendingSpace {
+				out = append(out, ' ')
+				pendingSpace = false
+			}
+			out = append(out, c)
+			hasOut = true
+		}
+	}
+	return out
+}
+
+func appendTextSpaces(b *[]byte, s string) {
+	for {
+		i := strings.IndexByte(s, '\n')
+		if i < 0 {
+			*b = append(*b, s...)
+			return
+		}
+		*b = append(*b, s[:i]...)
+		*b = append(*b, ' ')
+		s = s[i+1:]
+	}
+}
+
+func renderNode(b *[]byte, n *html.Node) {
 	switch n.Type {
 	case html.TextNode:
-		b.WriteString(strings.ReplaceAll(n.Data, "\n", " "))
+		appendTextSpaces(b, n.Data)
 		return
 	case html.ElementNode:
 		if skipMarkdown[n.Data] {
@@ -258,59 +305,94 @@ func renderNode(b *strings.Builder, n *html.Node) {
 	}
 	switch tag {
 	case "h1", "h2", "h3", "h4", "h5", "h6":
-		b.WriteString("\n\n" + strings.Repeat("#", int(tag[1]-'0')) + " ")
+		*b = append(*b, headingPrefixes[tag[1]-'0']...)
 		renderChildren(b, n)
-		b.WriteString("\n\n")
+		*b = append(*b, '\n', '\n')
 	case "title":
-		b.WriteString("\n\n# ")
+		*b = append(*b, "\n\n# "...)
 		renderChildren(b, n)
-		b.WriteString("\n\n")
+		*b = append(*b, '\n', '\n')
 	case "p", "div", "section", "article", "header", "footer", "main", "ul", "ol", "table", "tr", "blockquote":
-		b.WriteString("\n\n")
+		*b = append(*b, '\n', '\n')
 		renderChildren(b, n)
-		b.WriteString("\n\n")
+		*b = append(*b, '\n', '\n')
 	case "br":
-		b.WriteString("\n")
+		*b = append(*b, '\n')
 	case "hr":
-		b.WriteString("\n\n---\n\n")
+		*b = append(*b, "\n\n---\n\n"...)
 	case "li":
-		b.WriteString("\n- ")
+		*b = append(*b, "\n- "...)
 		renderChildren(b, n)
 	case "a":
-		var inner strings.Builder
-		renderChildren(&inner, n)
-		text := strings.TrimSpace(inner.String())
-		if href := attr(n, "href"); href != "" && text != "" {
-			fmt.Fprintf(b, "[%s](%s)", text, href)
+		start := len(*b)
+		renderChildren(b, n)
+		trimmed := bytes.TrimSpace((*b)[start:])
+		tlen := len(trimmed)
+		copy((*b)[start:], trimmed)
+		if href := attr(n, "href"); href != "" && tlen > 0 {
+			need := start + 1 + tlen + 2 + len(href) + 1
+			if cap(*b) < need {
+				grown := make([]byte, need, max(need, cap(*b)*2))
+				copy(grown, (*b)[:start+tlen])
+				*b = grown
+			} else {
+				*b = (*b)[:need]
+			}
+			copy((*b)[start+1:start+1+tlen], (*b)[start:start+tlen])
+			(*b)[start] = '['
+			pos := start + 1 + tlen
+			(*b)[pos] = ']'
+			(*b)[pos+1] = '('
+			copy((*b)[pos+2:], href)
+			(*b)[pos+2+len(href)] = ')'
 		} else {
-			b.WriteString(text)
+			*b = (*b)[:start+tlen]
 		}
 	case "img":
 		if src := attr(n, "src"); src != "" {
-			fmt.Fprintf(b, "![%s](%s)", attr(n, "alt"), src)
+			*b = append(*b, '!', '[')
+			*b = append(*b, attr(n, "alt")...)
+			*b = append(*b, ']', '(')
+			*b = append(*b, src...)
+			*b = append(*b, ')')
 		}
 	case "strong", "b":
-		b.WriteString("**")
+		*b = append(*b, '*', '*')
 		renderChildren(b, n)
-		b.WriteString("**")
+		*b = append(*b, '*', '*')
 	case "em", "i":
-		b.WriteString("*")
+		*b = append(*b, '*')
 		renderChildren(b, n)
-		b.WriteString("*")
+		*b = append(*b, '*')
 	case "code":
-		b.WriteString("`")
+		*b = append(*b, '`')
 		renderChildren(b, n)
-		b.WriteString("`")
+		*b = append(*b, '`')
 	case "pre":
-		var inner strings.Builder
-		textOnly(&inner, n)
-		b.WriteString("\n\n```\n" + strings.TrimSpace(inner.String()) + "\n```\n\n")
+		start := len(*b)
+		textOnlyBytes(b, n)
+		trimmed := bytes.TrimSpace((*b)[start:])
+		tlen := len(trimmed)
+		copy((*b)[start:], trimmed)
+		const preOpen = "\n\n```\n"
+		const preClose = "\n```\n\n"
+		need := start + len(preOpen) + tlen + len(preClose)
+		if cap(*b) < need {
+			grown := make([]byte, need, max(need, cap(*b)*2))
+			copy(grown, (*b)[:start+tlen])
+			*b = grown
+		} else {
+			*b = (*b)[:need]
+		}
+		copy((*b)[start+len(preOpen):start+len(preOpen)+tlen], (*b)[start:start+tlen])
+		copy((*b)[start:], preOpen)
+		copy((*b)[start+len(preOpen)+tlen:], preClose)
 	default:
 		renderChildren(b, n)
 	}
 }
 
-func renderChildren(b *strings.Builder, n *html.Node) {
+func renderChildren(b *[]byte, n *html.Node) {
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
 		renderNode(b, c)
 	}
@@ -321,6 +403,7 @@ func renderChildren(b *strings.Builder, n *html.Node) {
 func extractRecon(doc *html.Node) string {
 	var comments, scriptSrcs, inlineEndpoints, forms, metas, links []string
 	seenLink := map[string]bool{}
+	var scratch []byte
 
 	var walk func(n *html.Node)
 	walk = func(n *html.Node) {
@@ -335,14 +418,16 @@ func extractRecon(doc *html.Node) string {
 				if src := attr(n, "src"); src != "" {
 					scriptSrcs = append(scriptSrcs, src)
 				} else {
-					var body strings.Builder
-					textOnly(&body, n)
-					for _, m := range reEndpoint.FindAllStringSubmatch(body.String(), 40) {
-						inlineEndpoints = append(inlineEndpoints, m[1])
+					scratch = scratch[:0]
+					textOnlyBytes(&scratch, n)
+					if bytes.IndexByte(scratch, '/') >= 0 {
+						for _, m := range reEndpoint.FindAllSubmatch(scratch, 40) {
+							inlineEndpoints = append(inlineEndpoints, string(m[1]))
+						}
 					}
 				}
 			case "form":
-				forms = append(forms, describeForm(n))
+				forms = append(forms, describeForm(&scratch, n))
 			case "meta":
 				name := attr(n, "name")
 				if name == "" {
@@ -380,28 +465,41 @@ func extractRecon(doc *html.Node) string {
 
 // describeForm summarizes a <form> as "METHOD action → name(type[=value]) …".
 // Hidden inputs keep their value (CSRF tokens, parameter defaults matter in recon).
-func describeForm(form *html.Node) string {
-	method := strings.ToUpper(attr(form, "method"))
+func describeForm(buf *[]byte, form *html.Node) string {
+	*buf = (*buf)[:0]
+	method := attr(form, "method")
 	if method == "" {
-		method = "GET"
+		*buf = append(*buf, "GET"...)
+	} else {
+		*buf = appendUpperASCII(*buf, method)
 	}
-	var inputs []string
+	*buf = append(*buf, ' ')
+	*buf = append(*buf, attr(form, "action")...)
+	*buf = append(*buf, " → "...)
+	firstInput := true
 	var walk func(n *html.Node)
 	walk = func(n *html.Node) {
 		if n.Type == html.ElementNode {
 			switch n.Data {
 			case "input", "textarea", "select":
+				if !firstInput {
+					*buf = append(*buf, ' ')
+				}
+				firstInput = false
 				typ := attr(n, "type")
 				if typ == "" {
 					typ = n.Data
 				}
-				desc := attr(n, "name") + "(" + typ
+				*buf = append(*buf, attr(n, "name")...)
+				*buf = append(*buf, '(')
+				*buf = append(*buf, typ...)
 				if typ == "hidden" {
 					if v := attr(n, "value"); v != "" {
-						desc += "=" + oneLine(v, 60)
+						*buf = append(*buf, '=')
+						*buf = appendOneLine(*buf, v, 60)
 					}
 				}
-				inputs = append(inputs, desc+")")
+				*buf = append(*buf, ')')
 			}
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
@@ -409,7 +507,21 @@ func describeForm(form *html.Node) string {
 		}
 	}
 	walk(form)
-	return fmt.Sprintf("%s %s → %s", method, attr(form, "action"), strings.Join(inputs, " "))
+	return string(*buf)
+}
+
+func appendUpperASCII(b []byte, s string) []byte {
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c >= utf8.RuneSelf {
+			return append(b, strings.ToUpper(s[i:])...)
+		}
+		if 'a' <= c && c <= 'z' {
+			c -= 'a' - 'A'
+		}
+		b = append(b, c)
+	}
+	return b
 }
 
 // --- small helpers ---
@@ -423,31 +535,71 @@ func attr(n *html.Node, key string) string {
 	return ""
 }
 
-func textOnly(b *strings.Builder, n *html.Node) {
+func textOnlyBytes(b *[]byte, n *html.Node) {
 	if n.Type == html.TextNode {
-		b.WriteString(n.Data)
+		*b = append(*b, n.Data...)
 		return
 	}
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		textOnly(b, c)
+		textOnlyBytes(b, c)
 	}
 }
 
-func oneLine(s string, max int) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if len(s) > max {
-		return s[:max] + "…"
+func oneLine(s string, maxLen int) string {
+	return string(appendOneLine(make([]byte, 0, min(len(s), maxLen+3)), s, maxLen))
+}
+
+func appendOneLine(dst []byte, s string, maxLen int) []byte {
+	start := len(dst)
+	inSpace := false
+	hasOut := false
+	for i := 0; i < len(s); {
+		var r rune
+		var sz int
+		if s[i] < utf8.RuneSelf {
+			r, sz = rune(s[i]), 1
+		} else {
+			r, sz = utf8.DecodeRuneInString(s[i:])
+		}
+		if unicode.IsSpace(r) {
+			if hasOut {
+				inSpace = true
+			}
+			i += sz
+			continue
+		}
+		if inSpace {
+			if len(dst)-start >= maxLen {
+				return append(dst[:start+maxLen], "…"...)
+			}
+			dst = append(dst, ' ')
+			inSpace = false
+		}
+		if len(dst)-start+sz > maxLen {
+			rem := maxLen - (len(dst) - start)
+			if rem > 0 {
+				dst = append(dst, s[i:i+rem]...)
+			}
+			return append(dst, "…"...)
+		}
+		dst = append(dst, s[i:i+sz]...)
+		hasOut = true
+		i += sz
 	}
-	return s
+	return dst
 }
 
 func reconSection(b *strings.Builder, title string, items []string) {
 	if len(items) == 0 {
 		return
 	}
-	b.WriteString("\n\n## " + title + "\n")
+	b.WriteString("\n\n## ")
+	b.WriteString(title)
+	b.WriteByte('\n')
 	for _, it := range items {
-		b.WriteString("- " + it + "\n")
+		b.WriteString("- ")
+		b.WriteString(it)
+		b.WriteByte('\n')
 	}
 }
 

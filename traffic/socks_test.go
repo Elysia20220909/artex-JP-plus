@@ -365,3 +365,13 @@ func TestProxychainsWrapperUsesTheTasksCredential(t *testing.T) {
 		t.Errorf("no task credential: %q, %v; want a refusal", out, err)
 	}
 }
+
+// While the global egress proxy is blocked (stored, but its password does not open: RFC 0006),
+// dialing directly would go around it just the same, so the gate connects to nothing.
+func TestSOCKSRefusesWhileTheEgressProxyIsBlocked(t *testing.T) {
+	f := newSOCKSFixture(t, "127.0.0.1")
+	f.tr.BlockUpstreamProxy()
+	if f.echo(t, &proxy.Auth{User: f.user, Password: f.secret}, f.target) {
+		t.Error("connected directly although the egress proxy is blocked")
+	}
+}

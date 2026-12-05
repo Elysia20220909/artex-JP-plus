@@ -245,6 +245,7 @@ func (s *Server) archiveTask(job *pgdb.TaskArchive) (runErr error) {
 	delete(s.taskAgents, taskID)
 	s.taskAgentMu.Unlock()
 	s.m.forgetTask(taskID, job.TaskID)
+	s.taskMetrics.InvalidateAll()
 	return nil
 }
 
@@ -386,6 +387,7 @@ func (s *Server) restoreTaskArchivePayload(job *pgdb.TaskArchive, snapshot *pgdb
 		return err
 	}
 	s.loadRestoredTask(job.TaskID)
+	s.taskMetrics.InvalidateAll()
 	return nil
 }
 

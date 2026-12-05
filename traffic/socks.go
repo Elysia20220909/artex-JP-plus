@@ -193,7 +193,7 @@ func (t *Traffic) socksTarget(taskID int64, host string) (net.IP, error) {
 	}
 	// shortcut: no dialing through the global egress proxy; while one is set nothing is
 	// connected (dialing directly would go around it). Upgrade when someone needs both.
-	if t.upstream.Load() != nil {
+	if st := t.upstream.Load(); st != nil && (st.url != nil || st.blocked) {
 		return nil, errors.New("全体の出口プロキシを設定しているあいだ、SOCKS5 は使えません")
 	}
 	return t.targetAddr(host)

@@ -3,14 +3,17 @@ package main
 import (
 	"bytes"
 	"context"
-	"github.com/Autumn-27/artex/locale"
-	"github.com/Autumn-27/artex/locale/localetest"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"io"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/Autumn-27/artex/agent"
+	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/locale/localetest"
 )
 
 // Before the admin password is set, init needs only the setup token printed in the log; the
@@ -105,5 +108,64 @@ func TestSandboxConfigFailsClosed(t *testing.T) {
 		if (n != nil) != c.wantNet || (err != nil) != c.wantErr {
 			t.Errorf("%s: net=%v err=%v, want net=%v err=%v", c.name, n, err, c.wantNet, c.wantErr)
 		}
+	}
+}
+
+// #251: server.NewManager は内部で server.DefenseOnly を参照するため、
+// run() は server.NewManager を呼ぶ前に server.DefenseOnly を確定させなければならない。
+func TestDefenseOnlySetBeforeNewManager(t *testing.T) {
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "main.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse main.go: %v", err)
+	}
+	var runBody *ast.BlockStmt
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if ok && fn.Name.Name == "run" {
+			runBody = fn.Body
+			break
+		}
+	}
+	if runBody == nil {
+		t.Fatal("run() not found in main.go")
+	}
+
+	var defenseOnlyPos, newManagerPos token.Pos
+	ast.Inspect(runBody, func(n ast.Node) bool {
+		switch node := n.(type) {
+		case *ast.AssignStmt:
+			for _, lhs := range node.Lhs {
+				sel, ok := lhs.(*ast.SelectorExpr)
+				if !ok {
+					continue
+				}
+				pkg, ok := sel.X.(*ast.Ident)
+				if ok && pkg.Name == "server" && sel.Sel.Name == "DefenseOnly" && !defenseOnlyPos.IsValid() {
+					defenseOnlyPos = node.Pos()
+				}
+			}
+		case *ast.CallExpr:
+			sel, ok := node.Fun.(*ast.SelectorExpr)
+			if !ok {
+				return true
+			}
+			pkg, ok := sel.X.(*ast.Ident)
+			if ok && pkg.Name == "server" && sel.Sel.Name == "NewManager" && !newManagerPos.IsValid() {
+				newManagerPos = node.Pos()
+			}
+		}
+		return true
+	})
+
+	if !defenseOnlyPos.IsValid() {
+		t.Fatal("server.DefenseOnly assignment not found in run()")
+	}
+	if !newManagerPos.IsValid() {
+		t.Fatal("server.NewManager call not found in run()")
+	}
+	if defenseOnlyPos >= newManagerPos {
+		t.Errorf("server.DefenseOnly (%s) must be set before server.NewManager (%s)",
+			fset.Position(defenseOnlyPos), fset.Position(newManagerPos))
 	}
 }

@@ -934,6 +934,11 @@ export interface Settings {
   // 全局出口代理(http/https/socks5，可带 user:pass)，所有目标流量走它。开启流量捕获时作为
   // MITM 上游；关闭捕获时直接注入 agent 的 bash/WebFetch。空=直连。
   global_proxy?: string;
+  // 2 つのプロキシの応答は、パスワードだけを "__masked__" に伏せる（RFC 0006）。伏せ字のまま送り返すと、
+  // 宛先（スキーム・ホスト・ポート・ユーザー名）が同じときだけ保存済みのパスワードを使う。宛先を変えたら 400。
+  /** 保存済みのプロキシを復号できない（RFC 0006）。値は空だが直接接続ではない：検索はオフ、対象への通信はつながない。 */
+  web_search_proxy_unreadable?: boolean;
+  global_proxy_unreadable?: boolean;
   python_interpreter?: string; // 自定义脚本工具的 python 解释器路径(空=运行时检测)
   workers?: number; // 并发工作 agent 数(默认3)；对之后启动的任务生效
   // 任务并发上限:同时「运行中」的任务数上限。关闭=不限;开启后新建任务超限则排队,有空位自动启动。
@@ -1187,7 +1192,8 @@ export interface MCPServer {
   transport: "stdio" | "http" | "sse";
   command?: string;
   args: string[];
-  env: Record<string, string>;
+  env: Record<string, string>; // 値は伏せ字（RFC 0006）。伏せ字のまま保存すると保存値を使う
+  env_unreadable?: boolean; // 保存値を復号できない（jwt.key が変わった）。env は空
   url?: string;
   enabled: boolean;
   insecure?: boolean; // http: skip TLS cert verification (self-signed servers)

@@ -329,3 +329,32 @@ func TestTimelineSortedAndEveryRefExists(t *testing.T) {
 		}
 	}
 }
+
+// Regression (#254): MatchPath must not misidentify "://" inside a query string, fragment,
+// or path segment as an absolute URL scheme.
+func TestMatchPathWithURLInQueryAndFragment(t *testing.T) {
+	cases := []struct {
+		path   string
+		prefix string
+		want   bool
+	}{
+		{"/login?next=https://evil.example/", "/login", true},
+		{"/login#https://evil.example/", "/login", true},
+		{"/proxy/https://evil.example/a", "/proxy", true},
+		{"https://juice-shop:3000/login?next=https://evil.example/", "/login", true},
+		{"http://juice-shop:3000/ftp/file?redirect=https://evil.example/", "/ftp", true},
+		{"/other?next=https://evil.example/login", "/login", false},
+		{"ftp://evil.example/login", "/login", false},
+		{"javascript://foo/%0aalert(1)", "/", false},
+	}
+	for _, tc := range cases {
+		if got := MatchPath(tc.path, tc.prefix); got != tc.want {
+			t.Errorf("MatchPath(%q, %q) = %v, want %v", tc.path, tc.prefix, got, tc.want)
+		}
+	}
+
+	c := parse(t, row("url-in-query", "/ftp/download?next=https://evil.example/", nil))
+	if !c.Complete || len(c.Events) != 1 || c.Stats.InvalidEvents != 0 {
+		t.Fatalf("valid path with URL in query was dropped or marked invalid: %+v", c.Stats)
+	}
+}

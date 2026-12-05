@@ -184,9 +184,15 @@ func doJSON(ctx context.Context, method, url string, headers map[string]string, 
 }
 
 // snippet 把响应体压成一行短文本，用于错误信息。响应里可能带换行与大量空白，
-// 直接塞进 last_error 会让投递历史页面排版崩掉。
+// 直接塞进 last_error 会让投递历史页面排版崩掉；也可能包含 NUL (0x00) 或非法 UTF-8
+// 字节序列，会导致 PostgreSQL 写入 last_error 失败，因此必须先清洗。
 func snippet(raw []byte) string {
-	return OneLine(string(raw), 200)
+	s := string(raw)
+	if strings.IndexByte(s, 0) >= 0 {
+		s = strings.ReplaceAll(s, "\x00", "")
+	}
+	s = strings.ToValidUTF8(s, "\uFFFD")
+	return OneLine(s, 200)
 }
 
 // redactRequestTarget 把投递地址压成「scheme://host/…」，用于错误信息。

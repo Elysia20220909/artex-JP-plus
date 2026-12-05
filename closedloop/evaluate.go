@@ -169,7 +169,8 @@ func strictDecode(raw []byte, target any) error {
 	return nil
 }
 
-// Reject duplicate keys so conflicting labels/IDs cannot be silently overridden.
+// Reject duplicate keys (including case-folded duplicates, since Go's encoding/json
+// matches struct fields with EqualFold) so conflicting labels/IDs cannot be silently overridden.
 func uniqueJSONKeys(raw []byte) error {
 	d := json.NewDecoder(bytes.NewReader(raw))
 	var walk func(int) error
@@ -188,16 +189,34 @@ func uniqueJSONKeys(raw []byte) error {
 		switch delimiter {
 		case '{':
 			keys := map[string]bool{}
+			var seen []string
+			hasNonASCII := false
 			for d.More() {
 				keyToken, err := d.Token()
 				if err != nil {
 					return err
 				}
 				key, ok := keyToken.(string)
-				if !ok || keys[key] {
+				if !ok {
 					return errors.New("duplicate JSON key")
 				}
-				keys[key] = true
+				lower := strings.ToLower(key)
+				if keys[lower] {
+					return errors.New("duplicate JSON key")
+				}
+				nonASCII := !isASCIIString(key)
+				if nonASCII || hasNonASCII {
+					for _, prev := range seen {
+						if strings.EqualFold(prev, key) {
+							return errors.New("duplicate JSON key")
+						}
+					}
+					if nonASCII {
+						hasNonASCII = true
+					}
+				}
+				keys[lower] = true
+				seen = append(seen, key)
 				if err := walk(depth + 1); err != nil {
 					return err
 				}
@@ -215,6 +234,15 @@ func uniqueJSONKeys(raw []byte) error {
 		return err
 	}
 	return walk(0)
+}
+
+func isASCIIString(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 func reservedField(field string) bool {
 	switch strings.ToLower(field) {

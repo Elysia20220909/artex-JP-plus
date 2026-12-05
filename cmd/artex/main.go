@@ -178,6 +178,12 @@ func run() int {
 		return 1
 	}
 
+	// RFC 0003: NewManager 内の初期化（containment 等）も DefenseOnly を参照するため、必ず先に確定する（#251）。
+	server.DefenseOnly = !offensiveBuild
+	if server.DefenseOnly {
+		log.Print(locale.T("[config] 防御専用のビルドです。攻撃シミュレーションは -tags offensive のビルドでだけ動きます"))
+	}
+
 	mgr, err := server.NewManager(*dataDir, *proxy)
 	if err != nil {
 		log.Fatalf("open stores: %v", err)
@@ -200,10 +206,6 @@ func run() int {
 			log.Printf("[config] %v", err)
 			return 1
 		}
-	}
-	server.DefenseOnly = !offensiveBuild
-	if server.DefenseOnly {
-		log.Print(locale.T("[config] 防御専用のビルドです。攻撃シミュレーションは -tags offensive のビルドでだけ動きます"))
 	}
 	srv := server.New(ctx, mgr, skillDir, *dataDir, keys)
 	// 以前の版が平文で保存した LLM の API キーを暗号化する（RFC 0006）。何度動いても同じ結果になる。

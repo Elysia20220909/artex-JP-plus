@@ -132,7 +132,7 @@ func eventTargetParts(eventTarget string) (string, string, bool) {
 	return eh, ep, true
 }
 func normalizedPath(path string) (string, bool) {
-	if strings.Contains(path, "://") {
+	if i := strings.Index(path, "://"); i >= 0 && !strings.ContainsAny(path[:i], "/?#") {
 		u, e := url.Parse(path)
 		if e != nil || (u.Scheme != "http" && u.Scheme != "https") {
 			return "", false

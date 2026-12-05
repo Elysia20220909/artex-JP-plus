@@ -66,7 +66,7 @@ func (m *Manager) announceContainment(t *Task, kind, reason string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), containmentNoticeTimeout)
 	defer cancel()
-	snap := containmentSnapshot(kind, id, t.Name, reason, time.Now())
+	snap := containmentSnapshot(kind, id, t.lifecycleSnapshot().Name, reason, time.Now())
 	if _, err := m.notices.AddNotificationEvent(ctx, kind, 0, snap); err != nil {
 		log.Printf("[containment] task %d: %s notification not queued (containment unchanged): %v", id, kind, err)
 		if m.pg != nil {

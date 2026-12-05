@@ -8,6 +8,7 @@ package enrich
 
 import (
 	"crypto/tls"
+	"errors"
 	"html"
 	"io"
 	"log"
@@ -87,6 +88,9 @@ func New(as *db.AssetStore, proxy func() string, workers int) *Engine {
 	return e
 }
 
+// errProxyUnusable fails a probe whose proxy address cannot be used, instead of probing directly.
+var errProxyUnusable = errors.New("enrich: the proxy address cannot be used; the probe is not sent")
+
 // buildClient returns an HTTP client that dials via the recording proxy (resolved
 // per-request via proxy(), so the traffic-capture toggle applies live) and skips
 // TLS verification (the proxy re-signs with its MITM CA; targets are often
@@ -103,7 +107,13 @@ func buildClient(proxy func() string) *http.Client {
 			if p == "" {
 				return nil, nil // direct
 			}
-			return url.Parse(p)
+			// An address without a host is the server's "no way out" (RFC 0006: a global
+			// proxy that cannot be used). net/http would dial ":80" on this machine for it.
+			u, err := url.Parse(p)
+			if err != nil || u.Host == "" {
+				return nil, errProxyUnusable
+			}
+			return u, nil
 		}
 	}
 	return &http.Client{

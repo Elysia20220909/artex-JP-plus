@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -23,6 +25,7 @@ import (
 	"github.com/Autumn-27/artex/guard"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/notify"
 	"github.com/Autumn-27/artex/secretbox"
 	"github.com/Autumn-27/artex/torpolicy"
 	"github.com/Autumn-27/artex/traffic"
@@ -231,16 +234,18 @@ type DeleteTaskResult struct {
 // Manager owns the PostgreSQL data source (asset graph + every task's exploration
 // graph + config) and the in-memory set of task handles.
 type Manager struct {
-	dir         string
-	pg          *pgdb.DB
-	assets      *pgdb.AssetStore
-	traffic     *traffic.Traffic       // process-wide recording proxy (may be nil)
-	enrich      *enrich.Engine         // engine-side asset auto-completion (DNS/HTTP)
-	interceptor *intercept.Interceptor // user-configured tool-call interception rules
-	containment *containment.Policy
-	notices     containmentNotices // queue for quarantine and cooldown notices (RFC 0005)
-	forbiddenMu sync.RWMutex
-	onForbidden func(t *Task, tool, reason string)
+	dir                 string
+	pg                  *pgdb.DB
+	assets              *pgdb.AssetStore
+	traffic             *traffic.Traffic       // process-wide recording proxy (may be nil)
+	enrich              *enrich.Engine         // engine-side asset auto-completion (DNS/HTTP)
+	interceptor         *intercept.Interceptor // user-configured tool-call interception rules
+	containment         *containment.Policy
+	notices             containmentNotices // queue for quarantine and cooldown notices (RFC 0005)
+	forbiddenMu         sync.RWMutex
+	onForbidden         func(t *Task, tool, reason string)
+	metricsInvMu        sync.RWMutex
+	onMetricsInvalidate func()
 
 	companyMu sync.Mutex // serializes task/company-scope commits with live handle registration
 	// taskStateMu preserves commit order between PostgreSQL lifecycle writes and
@@ -268,6 +273,10 @@ type Manager struct {
 	// capture is on it becomes the MITM's upstream; when capture is off it is
 	// injected into agent bash env / WebFetch directly. See ProxyAddr.
 	globalProxy string
+	// 保存済みの出口プロキシを復号できない（RFC 0006）。値は空だが、直結の意味ではない。
+	// 検索はオフにし、対象への通信はどこへもつながない。画面が入力し直しを促す。
+	webSearchProxyUnreadable bool
+	globalProxyUnreadable    bool
 }
 
 // Settings keys the UI toggles at runtime.
@@ -457,6 +466,9 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 				log.Printf("[traffic] SOCKS5 gate on %s (task credential required)", SocksAddr)
 				go func() { log.Printf("[traffic] SOCKS5 gate stopped: %v", tr.ServeSOCKS(ln)) }()
 			}
+			// Nothing is dialed until loadProxies below has decided whether the stored global
+			// proxy opens: a request in between would otherwise go direct (RFC 0006).
+			tr.BlockUpstreamProxy()
 			go func() {
 				log.Printf("[traffic] recording proxy on %s (set HTTP_PROXY=%s + trust _ca CA)", proxyAddr, tr.ProxyAddr())
 				if err := tr.Start(); err != nil {
@@ -494,30 +506,9 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 	// 検索の API キーは暗号化して保存している（RFC 0006）。鍵はサーバー（server.New）が入れるので、
 	// ここで読めるのは以前の版の平文だけ。暗号化された値は、鍵が入ったあとで読み直す。
 	m.loadSearchKeys()
-	if v, ok, _ := pg.GetSetting(settingWebSearchProxy); ok {
-		if torpolicy.ProxyIsTor(v) {
-			// 以前の版で保存された Tor プロキシは使わない（DB の値は消さず、無視して直結）。
-			log.Printf("[proxy] 保存済みの検索用プロキシ %q は Tor を指すため無視します（docs/whitehat-policy.md）", torpolicy.RedactProxy(v))
-		} else {
-			m.webSearchProxy = v
-		}
-	}
-	// Global egress proxy (default: direct). When capture is on, feed it to the
-	// MITM as its upstream so recorded traffic exits through it; when capture is
-	// off, ProxyAddr hands it to agents directly (bash env / WebFetch).
-	if v, ok, _ := pg.GetSetting(settingGlobalProxy); ok {
-		if torpolicy.ProxyIsTor(v) {
-			// 以前の版で保存された Tor プロキシは使わない（DB の値は消さず、無視して直結）。
-			log.Printf("[proxy] 保存済みのグローバルプロキシ %q は Tor を指すため無視します（docs/whitehat-policy.md）", torpolicy.RedactProxy(v))
-		} else {
-			m.globalProxy = strings.TrimSpace(v)
-		}
-	}
-	if m.traffic != nil {
-		if err := m.traffic.SetUpstreamProxy(m.globalProxy); err != nil {
-			log.Printf("[proxy] 全局代理 %q 无效，已忽略: %v", m.globalProxy, err)
-		}
-	}
+	// The egress proxies are sealed too. Here a sealed one reads as unreadable and blocks
+	// the egress until server.New has set the key and read them again (loadProxies).
+	m.loadProxies()
 	m.enrich = enrich.New(m.assets, m.ProxyAddr, 4)
 	// Reconcile the seeded browser MCP with the persisted capture state, so a
 	// restart with capture already on keeps Playwright routed through the proxy.
@@ -656,6 +647,12 @@ func (m *Manager) WebSearchOpts() agent.WebSearchOpts {
 	if on && backend == "tavily" && strings.TrimSpace(tavilyKey) == "" {
 		on = false
 	}
+	m.mu.RLock()
+	proxyUnreadable := m.webSearchProxyUnreadable
+	m.mu.RUnlock()
+	if proxyUnreadable {
+		on = false // its proxy does not open: searching directly would go around it
+	}
 	o := agent.WebSearchOpts{Enabled: on, Backend: backend, BraveKey: braveKey, TavilyKey: tavilyKey, Proxy: proxy}
 	if backend == deepSeekWebSearchBackend {
 		o.DeepSeekBaseURL, o.DeepSeekAPIKey, o.DeepSeekModel = m.deepSeekSearchCreds()
@@ -696,6 +693,73 @@ func (m *Manager) loadSearchKeys() {
 	m.tavilyKey, m.tavilyKeyUnreadable = tavily, tavilyUnreadable
 }
 
+// loadProxies reads the stored egress proxies into memory and applies the global one to
+// the recording proxy. Global egress proxy (default: direct): when capture is on, it is
+// the MITM's upstream so recorded traffic exits through it; when capture is off,
+// ProxyAddr hands it to agents directly (bash env / WebFetch). A sealed proxy that does
+// not open — no box yet, or another master key — is marked unreadable and blocks instead
+// of going direct (RFC 0006). server.New calls it again once the box is set.
+func (m *Manager) loadProxies() {
+	search, searchUnreadable := m.readProxySetting(settingWebSearchProxy)
+	global, globalUnreadable := m.readProxySetting(settingGlobalProxy)
+	m.mu.Lock()
+	m.webSearchProxy, m.webSearchProxyUnreadable = search, searchUnreadable
+	m.globalProxy, m.globalProxyUnreadable = global, globalUnreadable
+	m.mu.Unlock()
+	m.applyUpstreamProxy()
+}
+
+// readProxySetting returns one stored proxy (see proxySettingFrom).
+func (m *Manager) readProxySetting(key string) (value string, unreadable bool) {
+	return proxySettingFrom(m.pg.GetSecretSetting, key)
+}
+
+// proxySettingFrom reads one stored proxy through get. A read error counts as unreadable:
+// the proxy may well be set, so going direct is not safe either.
+func proxySettingFrom(get func(string) (string, bool, error), key string) (value string, unreadable bool) {
+	v, unreadable, err := get(key)
+	if err != nil {
+		log.Printf(locale.T("[secrets] 出口プロキシの設定（%s）を読めませんでした。そのプロキシは使わず、直接接続もしません: %v"), key, err)
+		return "", true
+	}
+	v = strings.TrimSpace(v)
+	if torpolicy.ProxyIsTor(v) {
+		// 以前の版で保存された Tor プロキシは使わない（DB の値は消さず、無視して直結）。
+		log.Printf("[proxy] 保存済みのプロキシ %s（%s）は Tor を指すため無視します（docs/whitehat-policy.md）", key, torpolicy.RedactProxy(v))
+		return "", unreadable
+	}
+	return v, unreadable
+}
+
+// applyUpstreamProxy hands the global proxy to the recording proxy, or blocks its way
+// out while the stored proxy does not open.
+func (m *Manager) applyUpstreamProxy() {
+	if m.traffic == nil {
+		return
+	}
+	m.mu.RLock()
+	raw, blocked := m.globalProxy, m.globalProxyUnreadable
+	m.mu.RUnlock()
+	if blocked {
+		m.traffic.BlockUpstreamProxy()
+		return
+	}
+	if err := m.traffic.SetUpstreamProxy(raw); err != nil {
+		// The error quotes the URL, password included: log only where it points.
+		log.Printf("[proxy] 全局代理 %s 无效，已忽略", torpolicy.RedactProxy(raw))
+		// Ignored as before RFC 0006: a stored value that does not parse means no proxy.
+		// This also lifts the block NewManager starts the recording proxy with.
+		_ = m.traffic.SetUpstreamProxy("")
+	}
+}
+
+// ProxiesUnreadable reports the stored egress proxies that do not open (RFC 0006).
+func (m *Manager) ProxiesUnreadable() (webSearch, global bool) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.webSearchProxyUnreadable, m.globalProxyUnreadable
+}
+
 // WebSearchKeysUnreadable reports the stored search keys that do not open (RFC 0006).
 // Such a key reads as empty; the settings page asks for it again.
 func (m *Manager) WebSearchKeysUnreadable() (brave, tavily bool) {
@@ -714,8 +778,18 @@ func (m *Manager) SetWebSearch(on bool, backend string, braveKey, tavilyKey, pro
 		backend = defaultWebSearchBackend
 	}
 	// 何も保存する前に検査する（拒否したのに他の設定だけ書き換わる、を避ける）。
-	if proxy != nil && torpolicy.ProxyIsTor(*proxy) {
-		return ErrTorProxy
+	if proxy != nil {
+		m.mu.RLock()
+		stored, unreadable := m.webSearchProxy, m.webSearchProxyUnreadable
+		m.mu.RUnlock()
+		resolved, err := resolveProxyUpdate(stored, unreadable, *proxy)
+		if err != nil {
+			return err
+		}
+		if torpolicy.ProxyIsTor(resolved) {
+			return ErrTorProxy
+		}
+		proxy = &resolved
 	}
 	for _, key := range []*string{braveKey, tavilyKey} {
 		if key != nil && secretbox.IsSealed(*key) {
@@ -749,12 +823,11 @@ func (m *Manager) SetWebSearch(on bool, backend string, braveKey, tavilyKey, pro
 		m.mu.Unlock()
 	}
 	if proxy != nil {
-		p := strings.TrimSpace(*proxy)
-		if err := m.pg.SetSetting(settingWebSearchProxy, p); err != nil {
+		if err := m.pg.SetSecretSetting(settingWebSearchProxy, *proxy); err != nil {
 			return err
 		}
 		m.mu.Lock()
-		m.webSearchProxy = p
+		m.webSearchProxy, m.webSearchProxyUnreadable = *proxy, false
 		m.mu.Unlock()
 	}
 	return nil
@@ -785,9 +858,20 @@ func (m *Manager) syncBrowserMCPProxy() {
 	if srv == nil {
 		return // user removed/renamed it — leave it alone
 	}
+	if srv.EnvUnreadable {
+		// Rewriting the env would replace the sealed one (RFC 0006). Before the server sets
+		// the key every sealed env reads as unreadable; it syncs again once the key is set.
+		if m.pg.HasMCPEnvBox() {
+			log.Print(locale.T("[mcp] browser MCP の環境変数を復号できないため、キャプチャープロキシの設定を更新しませんでした"))
+		}
+		return
+	}
 
 	proxy := m.ProxyAddr()  // "" when capture off
 	cert := m.ProxyCACert() // "" when capture off
+	if proxy != "" {
+		proxy = browserProxyArg(proxy)
+	}
 
 	args := stripProxyArgs(decodeStrSlice(srv.Args))
 	env := decodeStrMap(srv.Env)
@@ -797,6 +881,11 @@ func (m *Manager) syncBrowserMCPProxy() {
 		if cert != "" {
 			env["NODE_EXTRA_CA_CERTS"] = cert
 		}
+	}
+	if sameStrSlice(args, decodeStrSlice(srv.Args)) && maps.Equal(env, decodeStrMap(srv.Env)) {
+		// Nothing to change. Saving anyway would seal the env anew under this process's
+		// key (RFC 0006), also in a server started with a throwaway key for a test.
+		return
 	}
 	srv.Args = encodeJSON(args)
 	srv.Env = encodeJSON(env)
@@ -809,6 +898,20 @@ func (m *Manager) syncBrowserMCPProxy() {
 	} else {
 		log.Print(locale.T("[mcp] browser MCP キャプチャープロキシの設定を削除"))
 	}
+}
+
+// browserProxyArg is the --proxy-server value the browser MCP gets for proxy. The MCP's
+// args are stored and listed as they are, so the user name and password are left out
+// (RFC 0006); Chromium does not take credentials there anyway. An address that cannot
+// be used — the unusable one of a global proxy that does not open — becomes one where
+// nothing listens: Chromium is not known to refuse an address without a host.
+func browserProxyArg(proxy string) string {
+	u, err := url.Parse(proxy)
+	if err != nil || u.Host == "" {
+		return browserProxyUnusable
+	}
+	u.User = nil
+	return u.String()
 }
 
 // stripProxyArgs removes any --proxy-server/--proxy-bypass flags (both "--flag val"
@@ -883,6 +986,11 @@ func (m *Manager) ProxyAddr() string {
 	}
 	m.mu.RLock()
 	defer m.mu.RUnlock()
+	if m.globalProxyUnreadable {
+		// The stored global proxy does not open (RFC 0006). "" would mean direct, around the
+		// egress the operator set; the agents get an address nothing goes through instead.
+		return chatProxyUnusable
+	}
 	return m.globalProxy
 }
 
@@ -899,6 +1007,10 @@ func (m *Manager) TaskProxyAddr(taskID string) string {
 // chatProxyUnusable is a proxy address nothing can be fetched through: WebFetch refuses an address
 // without a host instead of connecting directly (package webfetch).
 const chatProxyUnusable = "http://"
+
+// browserProxyUnusable is chatProxyUnusable for the browser MCP: the discard port on the
+// loopback, where normally nothing listens, so the browser's connections fail.
+const browserProxyUnusable = "http://127.0.0.1:9"
 
 // ChatProxyAddr is ProxyAddr for the agent of a chat that belongs to no task. With a runner the
 // address names the chat, and the recording proxy refuses it: such a chat does not reach the
@@ -936,11 +1048,23 @@ func (m *Manager) ProxyCACert() string {
 // 外せない（docs/whitehat-policy.md §2-3 / §2-6、package torpolicy）。
 var ErrTorProxy = errors.New(locale.T("Tor を経由するプロキシは設定できません。許可された診断は、どこから来た操作かを追跡できる必要があります（ホワイトハット方針）。直結、または通常の出口プロキシを指定してください"))
 
-// GlobalProxy returns the configured global egress proxy URL (empty = direct).
+// GlobalProxy returns the configured global egress proxy URL (empty = direct, unless
+// GlobalProxyUnreadable: see UpdateProxy).
 func (m *Manager) GlobalProxy() string {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
 	return m.globalProxy
+}
+
+// UpdateProxy is the proxy the update check and download go through. It refuses while the
+// stored global proxy does not open, rather than reaching GitHub directly.
+func (m *Manager) UpdateProxy() (string, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if m.globalProxyUnreadable {
+		return "", errGlobalProxyUnreadable
+	}
+	return m.globalProxy, nil
 }
 
 // SetGlobalProxy validates, persists and applies the global egress proxy
@@ -948,24 +1072,36 @@ func (m *Manager) GlobalProxy() string {
 // upstream immediately; callers must rebuild agents (applyLLM) afterwards so the
 // capture-off path (bash env / WebFetch) picks up the change too.
 func (m *Manager) SetGlobalProxy(raw string) error {
-	raw = strings.TrimSpace(raw)
+	m.mu.RLock()
+	stored, unreadable := m.globalProxy, m.globalProxyUnreadable
+	m.mu.RUnlock()
+	raw, err := resolveProxyUpdate(stored, unreadable, raw)
+	if err != nil {
+		return err
+	}
 	if raw != "" {
+		// The validation error quotes the URL. A stored password may be in it now, so
+		// the error is checked on the masked form, which is what the client sent.
 		if _, err := traffic.ValidateProxyURL(raw); err != nil {
-			return err
+			masked := maskProxyURL(raw)
+			if _, err := traffic.ValidateProxyURL(masked); err != nil && masked != notify.MaskedPrefix {
+				return err
+			}
+			return errProxyInvalid
 		}
 		if torpolicy.ProxyIsTor(raw) {
 			return ErrTorProxy
 		}
 	}
-	if err := m.pg.SetSetting(settingGlobalProxy, raw); err != nil {
+	if err := m.pg.SetSecretSetting(settingGlobalProxy, raw); err != nil {
 		return err
 	}
 	m.mu.Lock()
-	m.globalProxy = raw
+	m.globalProxy, m.globalProxyUnreadable = raw, false
 	m.mu.Unlock()
 	if m.traffic != nil {
 		if err := m.traffic.SetUpstreamProxy(raw); err != nil {
-			return err
+			return errProxyInvalid
 		}
 	}
 	// Keep the browser MCP's egress in sync with the new global proxy too.
@@ -1370,6 +1506,7 @@ func (m *Manager) SetTaskPaused(id string, paused bool) error {
 		})
 	}
 	m.mu.Unlock()
+	m.notifyMetricsInvalidated()
 	return nil
 }
 
@@ -1460,6 +1597,7 @@ func (m *Manager) ApplyTaskAdmission(id, expectedStatus, status string, queued b
 		})
 	}
 	m.mu.Unlock()
+	m.notifyMetricsInvalidated()
 	return nil
 }
 
@@ -1496,6 +1634,7 @@ func (m *Manager) ApplyTaskPause(id string) error {
 		})
 	}
 	m.mu.Unlock()
+	m.notifyMetricsInvalidated()
 	return nil
 }
 
@@ -1536,6 +1675,7 @@ func (m *Manager) EnqueueTask(id, mode string) error {
 		})
 	}
 	m.mu.Unlock()
+	m.notifyMetricsInvalidated()
 	return nil
 }
 
@@ -1562,6 +1702,7 @@ func (m *Manager) DequeueTask(id string, clearMode bool) error {
 		})
 	}
 	m.mu.Unlock()
+	m.notifyMetricsInvalidated()
 	return nil
 }
 
@@ -1666,6 +1807,7 @@ func (m *Manager) SetTaskStatus(id, status string) error {
 		})
 	}
 	m.mu.Unlock()
+	m.notifyMetricsInvalidated()
 	return nil
 }
 
@@ -1796,6 +1938,24 @@ func (m *Manager) forgetTask(id string, numericID int64) {
 		}
 	}
 	m.mu.Unlock()
+	m.notifyMetricsInvalidated()
+}
+
+// SetMetricsInvalidator registers a callback invoked whenever task lifecycle
+// state or live membership changes (status transitions, deletion, archiving).
+func (m *Manager) SetMetricsInvalidator(fn func()) {
+	m.metricsInvMu.Lock()
+	m.onMetricsInvalidate = fn
+	m.metricsInvMu.Unlock()
+}
+
+func (m *Manager) notifyMetricsInvalidated() {
+	m.metricsInvMu.RLock()
+	fn := m.onMetricsInvalidate
+	m.metricsInvMu.RUnlock()
+	if fn != nil {
+		fn()
+	}
 }
 
 type stagedTaskPath struct {

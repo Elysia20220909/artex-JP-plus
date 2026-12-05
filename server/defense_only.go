@@ -2,6 +2,7 @@ package server
 
 import (
 	"net/http"
+	"net/url"
 	"path"
 	"strings"
 )
@@ -30,8 +31,30 @@ var defenseOnlyAPI = []string{
 	"/api/closed-loop/iterations",
 }
 
-func defenseOnlyAllowed(p string) bool {
-	p = path.Clean(p) // ServeMux と同じ正規化。"/api/defensive/../tasks" を許可扱いにしない
+func hasForbiddenPathEncoding(p string) bool {
+	if strings.ContainsRune(p, '\\') {
+		return true
+	}
+	lower := strings.ToLower(p)
+	return strings.Contains(lower, "%2f") || strings.Contains(lower, "%5c")
+}
+
+func hasDotSegment(p string) bool {
+	for _, seg := range strings.Split(p, "/") {
+		if seg == "." || seg == ".." {
+			return true
+		}
+		if strings.ContainsRune(seg, '%') {
+			unescaped, err := url.PathUnescape(seg)
+			if err != nil || unescaped == "." || unescaped == ".." {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func matchesDefenseOnlyPrefix(p string) bool {
 	for _, prefix := range defenseOnlyAPI {
 		if p == prefix || strings.HasPrefix(p, prefix+"/") {
 			return true
@@ -40,9 +63,43 @@ func defenseOnlyAllowed(p string) bool {
 	return false
 }
 
+func defenseOnlyAllowed(p string) bool {
+	if p == "" || !strings.HasPrefix(p, "/") {
+		return false
+	}
+	if hasForbiddenPathEncoding(p) || hasDotSegment(p) {
+		return false
+	}
+	return matchesDefenseOnlyPrefix(path.Clean(p))
+}
+
+// defenseOnlyRequestAllowed は、ServeMux が参照する EscapedPath とデコード済みの Path の
+// 両方を検証し、%2F/%5C やドットセグメント（. / ..）、あるいは正規化後の不一致を使って
+// 攻撃系ルートへすり抜ける細工を fail-closed で遮断する（#251）。
+func defenseOnlyRequestAllowed(u *url.URL) bool {
+	if u == nil {
+		return false
+	}
+	escaped := u.EscapedPath()
+	decoded := u.Path
+	if u.RawPath != "" && (u.RawPath != escaped || hasForbiddenPathEncoding(u.RawPath) || hasDotSegment(u.RawPath)) {
+		return false
+	}
+	if !defenseOnlyAllowed(escaped) || !defenseOnlyAllowed(decoded) {
+		return false
+	}
+	cleanEscaped := path.Clean(escaped)
+	cleanDecoded := path.Clean(decoded)
+	unescapedClean, err := url.PathUnescape(cleanEscaped)
+	if err != nil || unescapedClean != cleanDecoded {
+		return false
+	}
+	return true
+}
+
 func defenseOnlyGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if DefenseOnly && !defenseOnlyAllowed(r.URL.Path) {
+		if DefenseOnly && !defenseOnlyRequestAllowed(r.URL) {
 			http.NotFound(w, r)
 			return
 		}
