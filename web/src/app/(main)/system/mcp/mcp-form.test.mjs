@@ -75,6 +75,48 @@ test("a remote server sends its headers as env and no command", () => {
   assert.deepEqual(payload.env, { Authorization: "__masked__:…fakecd" });
 });
 
+// #236: 空白を含む引数を持つ stdio サーバーを触らずに保存しても、引数が分割されない。
+test("saving an untouched stdio server preserves arguments containing spaces (#236)", () => {
+  const editing = server({
+    args: ["--header", "A B", "/path/with spaces/dir"],
+  });
+  const form = formFromServer(editing);
+  assert.equal(form.args, "--header\nA B\n/path/with spaces/dir");
+  const payload = serverPayload(form, editing);
+  assert.deepEqual(payload.args, ["--header", "A B", "/path/with spaces/dir"]);
+});
+
+// #236: 1行に1つの引数として編集した場合も、各行内の空白はそのまま保たれる。
+test("editing stdio args line-by-line preserves spaces within each argument (#236)", () => {
+  const editing = server({ args: ["-y", "fake-pkg"] });
+  const form = { ...formFromServer(editing), args: "-y\n--flag value with spaces\n\n/opt/my dir\n" };
+  const payload = serverPayload(form, editing);
+  assert.deepEqual(payload.args, ["-y", "--flag value with spaces", "/opt/my dir"]);
+});
+
+// #236: 既存の args を持つ http / sse サーバーを触らずに保存しても、args を空配列で上書きしない。
+test("saving an untouched http/sse server preserves its stored args (#236)", () => {
+  for (const transport of ["http", "sse"]) {
+    const editing = server({
+      transport,
+      command: "",
+      args: ["--legacy", "a b"],
+      url: "https://example.com/mcp",
+      env: { Authorization: "__masked__:…fakecd" },
+    });
+    const payload = serverPayload(formFromServer(editing), editing);
+    assert.deepEqual(payload.args, ["--legacy", "a b"]);
+  }
+});
+
+// #236: stdio から http へトランスポートを変えた場合は古い stdio 引数を引き継がない。
+test("switching transport from stdio to http clears stale stdio args (#236)", () => {
+  const editing = server({ transport: "stdio", args: ["-y", "fake-pkg"] });
+  const form = { ...formFromServer(editing), transport: "http", url: "https://example.com/mcp" };
+  const payload = serverPayload(form, editing);
+  assert.deepEqual(payload.args, []);
+});
+
 // 有効・無効の切り替えは env を送らない。読めるサーバーでも読めないサーバーでも、保存値はそのまま。
 test("the switch sends no env", () => {
   for (const s of [server(), server({ env: {}, env_unreadable: true })]) {

@@ -229,10 +229,11 @@ export default function MCPPage() {
             </div>
             <div className="grid gap-2">
               <Label htmlFor="m-args">{t("argsLabel")}</Label>
-              <Input
+              <Textarea
                 id="m-args"
                 className="font-mono"
-                placeholder="-y @modelcontextprotocol/server-filesystem /data"
+                rows={3}
+                placeholder={"-y\n@modelcontextprotocol/server-filesystem\n/data"}
                 value={form.args}
                 onChange={(e) => setF({ args: e.target.value })}
               />

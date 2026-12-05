@@ -36,12 +36,21 @@ export function envToText(env: Record<string, string> | undefined): string {
     .join("\n");
 }
 
+export function argsToText(args: string[] | undefined): string {
+  return (args ?? []).join("\n");
+}
+
+export function parseArgs(text: string): string[] {
+  if (!text) return [];
+  return text.split(/\r?\n/).filter((line) => line.length > 0);
+}
+
 export function formFromServer(s: MCPServer): FormState {
   return {
     name: s.name,
     transport: s.transport,
     command: s.command ?? "",
-    args: (s.args ?? []).join(" "),
+    args: argsToText(s.args),
     url: s.url ?? "",
     env: envToText(s.env),
     insecure: s.insecure ?? false,
@@ -52,13 +61,21 @@ export function serverPayload(form: FormState, editing: MCPServer | null): Parti
   const env = parseEnv(form.env);
   // 復号できない保存値は、空欄のまま保存しても残す（env を送らない）。
   const keepUnreadable = editing?.env_unreadable === true && Object.keys(env).length === 0;
+  // stdio の引数欄が未編集なら保存済み配列をそのまま返し、1 引数内の空白や特殊文字を崩さない。
+  // http / sse は引数欄を出さないため、同じトランスポートの編集では保存済み args をそのまま残す（#236）。
+  const stdioArgs =
+    editing && editing.transport === "stdio" && form.args === argsToText(editing.args)
+      ? [...(editing.args ?? [])]
+      : parseArgs(form.args);
+  const remoteArgs =
+    editing && editing.transport === form.transport ? [...(editing.args ?? [])] : ([] as string[]);
   const base =
     form.transport !== "stdio"
-      ? { transport: form.transport, url: form.url.trim(), command: "", args: [] as string[], insecure: form.insecure } // リモートでは env がリクエストヘッダーになる
+      ? { transport: form.transport, url: form.url.trim(), command: "", args: remoteArgs, insecure: form.insecure } // リモートでは env がリクエストヘッダーになる
       : {
           transport: "stdio" as const,
           command: form.command.trim(),
-          args: form.args.trim() ? form.args.trim().split(/\s+/) : [],
+          args: stdioArgs,
           insecure: false,
         };
   return {

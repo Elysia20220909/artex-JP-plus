@@ -1984,7 +1984,7 @@
     "transportSse": "sse（旧バージョン）",
     "nameLabel": "名前",
     "cmdLabel": "コマンド",
-    "argsLabel": "引数（空白で区切る）",
+    "argsLabel": "引数（1行に1つ）",
     "urlLabel": "リモート URL",
     "insecureLabel": "TLS 証明書の検証をスキップ（自己署名証明書）",
     "headersLabel": "リクエストヘッダー（1行に KEY=VALUE。例：Authorization=Bearer xxx）",
