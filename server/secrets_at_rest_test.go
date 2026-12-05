@@ -505,6 +505,22 @@ func TestLoadOrCreateJWTKeyStopsWhenTheLegacyKeyCannotBeRead(t *testing.T) {
 			t.Fatalf("the old key was changed or removed (err = %v)", rerr)
 		}
 	})
+	t.Run("a new place that cannot be written", func(t *testing.T) {
+		keyDir := filepath.Join(t.TempDir(), "missing")
+		dataDir := t.TempDir()
+		legacy := filepath.Join(dataDir, jwtKeyFilename)
+		kept := []byte(strings.Repeat("k", secretbox.MinMasterLen))
+		if err := os.WriteFile(legacy, kept, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		got, created, err := loadOrCreateJWTKey(keyDir, dataDir)
+		if err == nil || created || got != nil {
+			t.Fatalf("legacy key with nowhere to go: created = %v, err = %v; want an error and no key", created, err)
+		}
+		if now, rerr := os.ReadFile(legacy); rerr != nil || !bytes.Equal(now, kept) {
+			t.Fatalf("the old key was changed or removed (err = %v)", rerr)
+		}
+	})
 }
 
 // ---- PostgreSQL-backed ----

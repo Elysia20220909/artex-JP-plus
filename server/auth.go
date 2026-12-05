@@ -73,19 +73,27 @@ func loadOrCreateJWTKey(keyDir, dataDir string) (key []byte, created bool, err e
 	return loadOrCreateJWTKeyWith(os.ReadFile, keyDir, dataDir)
 }
 
-// loadOrCreateJWTKeyWith is loadOrCreateJWTKey with the read of the key file passed
-// in, so that a test can make a file that is there and writable fail to read
-// (permissions, an I/O error). Windows and root cannot set that up on disk.
+// loadOrCreateJWTKeyWith is loadOrCreateJWTKey with the read of the key files (the
+// current and the legacy one) passed in, so that a test can make a file that is
+// there and writable fail to read (permissions, an I/O error). Windows and root
+// cannot set that up on disk.
 func loadOrCreateJWTKeyWith(readKey func(string) ([]byte, error), keyDir, dataDir string) (key []byte, created bool, err error) {
 	path := filepath.Join(keyDir, jwtKeyFilename)
 	// one-time migration out of the old in-workspace location.
 	if legacy := filepath.Join(dataDir, jwtKeyFilename); legacy != path {
 		if _, err := os.Stat(path); os.IsNotExist(err) {
-			if data, rerr := os.ReadFile(legacy); rerr == nil {
-				if werr := os.WriteFile(path, data, 0o600); werr == nil {
-					_ = os.Remove(legacy)
-					log.Printf(locale.T("[auth] JWT キーを %s から %s へ移動(参照できるワークスペースの外へ)"), legacy, path)
+			// 旧い鍵があるのに読めない・写せないときは、新しい鍵を作らずに止まる。作ると、保存した秘密が
+			// 開けなくなり、次の起動からは旧いファイルを見なくなる。旧いファイルは、そのまま残す。
+			data, rerr := readKey(legacy)
+			switch {
+			case rerr == nil:
+				if werr := writeMigratedJWTKey(path, data); werr != nil {
+					return nil, false, fmt.Errorf(locale.T("%s を %s へ写せません。新しいキーは作りません。%s の書き込みの権限を確認してください: %w"), legacy, path, keyDir, werr)
 				}
+				_ = os.Remove(legacy)
+				log.Printf(locale.T("[auth] JWT キーを %s から %s へ移動(参照できるワークスペースの外へ)"), legacy, path)
+			case !errors.Is(rerr, fs.ErrNotExist):
+				return nil, false, fmt.Errorf(locale.T("以前の場所の %s を読めません。新しいキーは作りません。ファイルの権限と、マウントの設定を確認してください: %w"), legacy, rerr)
 			}
 		}
 	}
@@ -124,6 +132,24 @@ func loadOrCreateJWTKeyWith(readKey func(string) ([]byte, error), keyDir, dataDi
 	}
 	log.Printf(locale.T("[auth] 新しい JWT キーを %s に記録"), path)
 	return buf, true, nil
+}
+
+// writeMigratedJWTKey writes the key moved from the legacy place to path, which must
+// not exist yet (O_EXCL: a file put there meanwhile is not overwritten). A write that
+// fails midway removes the file it created, so no partial key is read at the next start.
+func writeMigratedJWTKey(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(data)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		_ = os.Remove(path)
+	}
+	return werr
 }
 
 // sessionClaims binds a token to the password it was issued under.
