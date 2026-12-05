@@ -21,6 +21,7 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/ice"
 	"github.com/Autumn-27/artex/intercept"
 	"github.com/Autumn-27/artex/llmpool"
 	"github.com/Autumn-27/artex/llmrec"
@@ -204,6 +205,7 @@ type Server struct {
 	archiveWG   sync.WaitGroup
 	side        *sideQuestionState
 	taskMetrics taskListMetricsCache
+	ice         *ice.Engine
 }
 
 // provEntry is a cached provider + its config for one LLM profile id.
@@ -250,7 +252,11 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		profChatAgents: map[int64]*agent.ChatAgent{},
 		provByProfile:  map[int64]*provEntry{}, llmHealth: newLLMHealthRegistry(m.pg),
 		taskAgents: map[string]*taskAgentBundle{}, archiveWake: make(chan struct{}, 1),
-		pollEpoch: newPollEpoch()}
+		pollEpoch: newPollEpoch(), ice: ice.New(keyDir, nil)}
+	s.ice.SetOnLockdown(s.haltAllTasksForLockdown)
+	if s.ice.IsLockedDown() {
+		log.Print(locale.T("[ice] 起動時に LEVEL 5 ABSOLUTE ICE 緊急封鎖を検出しました。管理者の復旧承認（artex ice recover -confirm または /api/ice/recover）まで全操作を遮断します"))
+	}
 	s.initSideQuestions()
 	if m != nil {
 		m.SetMetricsInvalidator(s.taskMetrics.InvalidateAll)
@@ -400,7 +406,9 @@ func (s *Server) restoreTaskRuntimes() {
 		if n, _ := t.Store.ResetRunningIntents(); n > 0 {
 			log.Printf("[engine] task %s 重置 %d 个残留 running 意图为 open", t.ID, n)
 		}
-		if _, quarantined := t.QuarantineReason(); quarantined {
+		if s.ice != nil && s.ice.IsLockedDown() {
+			s.engine.Pause(t.ID, agent.AbortPausedOnReload)
+		} else if _, quarantined := t.QuarantineReason(); quarantined {
 			s.engine.Pause(t.ID, quarantineAbortCause(t.QuarantineCause()))
 		} else if lifecycle.Paused {
 			s.engine.Pause(t.ID, agent.AbortPausedOnReload)
@@ -1078,6 +1086,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/intercept/judge", s.interceptGetJudgeConfig)
 	mux.HandleFunc("PUT /api/intercept/judge", s.interceptSetJudgeConfig)
 
+	// ARTEX ICE (RFC 0009): active intrusion containment & ejection control plane.
+	mux.HandleFunc("GET /api/ice/status", s.iceStatus)
+	mux.HandleFunc("POST /api/ice/sessions/revoke", s.iceRevokeSession)
+	mux.HandleFunc("POST /api/ice/lockdown", s.iceLockdown)
+	mux.HandleFunc("POST /api/ice/recover", s.iceRecover)
+
 	// /api/* goes through CORS + JWT; everything else is served by the embedded
 	// frontend (public — auth is enforced client-side and on the API). With the
 	// no-embed build the webui handler just 404s (run `next dev` separately).
@@ -1096,7 +1110,7 @@ func (s *Server) Handler() http.Handler {
 			mux.ServeHTTP(w, r)
 		}
 	})
-	api := cors(http.NewCrossOriginProtection().Handler(s.requireAuth(mutatingInvalidator)))
+	api := cors(http.NewCrossOriginProtection().Handler(s.requireAuth(s.iceGate(mutatingInvalidator))))
 	root := http.NewServeMux()
 	root.Handle("/api/", defenseOnlyGate(api))
 	root.Handle("/", s.webuiHandler())
@@ -1106,7 +1120,11 @@ func (s *Server) Handler() http.Handler {
 // --- handlers ---
 
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"ok": true, "service": "artex", "version": BuildVersion})
+	out := map[string]any{"ok": true, "service": "artex", "version": BuildVersion}
+	if s.ice != nil && s.ice.IsLockedDown() {
+		out["ice_lockdown"] = true
+	}
+	writeJSON(w, 200, out)
 }
 
 func (s *Server) stats(w http.ResponseWriter, r *http.Request) {

@@ -1,0 +1,165 @@
+package server
+
+import (
+	"log"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/Autumn-27/artex/agent"
+	"github.com/Autumn-27/artex/locale"
+)
+
+// ARTEX ICE (RFC 0009) HTTP enforcement gate and management endpoints.
+// All endpoints sit behind requireAuth and are unreachable from agent tools or MCP.
+
+var errICELockdownActive = locale.T("ABSOLUTE ICE 発動中：システムは緊急封鎖されています。管理者が復旧を承認するまで操作できません")
+
+func isICELockdownExemptPath(p string) bool {
+	switch p {
+	case "/api/health",
+		"/api/auth/status",
+		"/api/auth/login",
+		"/api/auth/logout",
+		"/api/ice/status",
+		"/api/ice/recover":
+		return true
+	default:
+		return false
+	}
+}
+
+// iceGate enforces LEVEL 5 ABSOLUTE ICE: while emergency lockdown is active,
+// every API request except health, auth sign-in/out, ICE status, and explicit
+// human recovery fails closed with 503 Service Unavailable.
+func (s *Server) iceGate(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.ice != nil && s.ice.IsLockedDown() && !isICELockdownExemptPath(r.URL.Path) {
+			w.Header().Set("X-Artex-ICE-Level", "ABSOLUTE_ICE")
+			writeErr(w, http.StatusServiceUnavailable, errICELockdownActive)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// haltAllTasksForLockdown pauses all active tasks and cancels in-flight chats
+// when LEVEL 5 ABSOLUTE ICE triggers.
+func (s *Server) haltAllTasksForLockdown(reason string) {
+	log.Printf(locale.T("[ice] LEVEL 5 ABSOLUTE ICE 発動: 全タスクを強制停止しシステムを封鎖しました（理由: %s）"), reason)
+	if s.m != nil && s.engine != nil {
+		for _, t := range s.m.List() {
+			s.engine.Pause(t.ID, agent.AbortPausedOnReload)
+		}
+	}
+	s.chatMu.Lock()
+	for id, cancel := range s.chatCancel {
+		if cancel != nil {
+			cancel(agent.AbortPausedOnReload)
+		}
+		delete(s.chatCancel, id)
+	}
+	s.chatMu.Unlock()
+}
+
+// GET /api/ice/status
+func (s *Server) iceStatus(w http.ResponseWriter, r *http.Request) {
+	if s.ice == nil {
+		writeErr(w, 503, locale.T("ICE エンジンが初期化されていません"))
+		return
+	}
+	writeJSON(w, 200, s.ice.Snapshot())
+}
+
+type iceRevokeSessionRequest struct {
+	JTI     string `json:"jti"`
+	Current bool   `json:"current"`
+	Reason  string `json:"reason"`
+}
+
+// POST /api/ice/sessions/revoke — LEVEL 3 RED ICE (Credential Kill + Session Ejection).
+func (s *Server) iceRevokeSession(w http.ResponseWriter, r *http.Request) {
+	if s.ice == nil {
+		writeErr(w, 503, locale.T("ICE エンジンが初期化されていません"))
+		return
+	}
+	var req iceRevokeSessionRequest
+	if err := decode(r, &req); err != nil {
+		writeDecodeErr(w, err)
+		return
+	}
+	jti := strings.TrimSpace(req.JTI)
+	var exp time.Time
+	if jti == "" && req.Current {
+		jti = sessionJTIFromContext(r.Context())
+		exp = sessionExpFromContext(r.Context())
+	}
+	if jti == "" {
+		writeErr(w, 400, locale.T("失効させるセッションの jti を指定してください（または current: true）"))
+		return
+	}
+	ejected, err := s.ice.RevokeSession(jti, req.Reason, "admin", exp)
+	if err != nil {
+		log.Printf("[ice] RED ICE revocation persistence warning for %s: %v", jti, err)
+	}
+	writeJSON(w, 200, map[string]any{
+		"ok":              true,
+		"level":           "RED_ICE",
+		"jti":             jti,
+		"ejected_streams": ejected,
+	})
+}
+
+type iceLockdownRequest struct {
+	Confirm string `json:"confirm"`
+	Reason  string `json:"reason"`
+}
+
+// POST /api/ice/lockdown — LEVEL 5 ABSOLUTE ICE (Persistent System Emergency Lockdown).
+func (s *Server) iceLockdown(w http.ResponseWriter, r *http.Request) {
+	if s.ice == nil {
+		writeErr(w, 503, locale.T("ICE エンジンが初期化されていません"))
+		return
+	}
+	var req iceLockdownRequest
+	if err := decode(r, &req); err != nil {
+		writeDecodeErr(w, err)
+		return
+	}
+	if strings.TrimSpace(req.Confirm) != "LOCKDOWN" {
+		writeErr(w, 400, locale.T("緊急封鎖を発動するには confirm に \"LOCKDOWN\" を指定してください"))
+		return
+	}
+	if err := s.ice.Lockdown(req.Reason, "admin"); err != nil {
+		log.Printf("[ice] ABSOLUTE ICE persistence warning: %v", err)
+	}
+	writeJSON(w, 200, s.ice.Snapshot())
+}
+
+type iceRecoverRequest struct {
+	Confirm string `json:"confirm"`
+	Reason  string `json:"reason"`
+}
+
+// POST /api/ice/recover — Explicit Human Authority recovery from LEVEL 5 ABSOLUTE ICE.
+func (s *Server) iceRecover(w http.ResponseWriter, r *http.Request) {
+	if s.ice == nil {
+		writeErr(w, 503, locale.T("ICE エンジンが初期化されていません"))
+		return
+	}
+	var req iceRecoverRequest
+	if err := decode(r, &req); err != nil {
+		writeDecodeErr(w, err)
+		return
+	}
+	if strings.TrimSpace(req.Confirm) != "RECOVER" {
+		writeErr(w, 400, locale.T("緊急封鎖を解除するには confirm に \"RECOVER\" を指定してください"))
+		return
+	}
+	if err := s.ice.Recover("admin", req.Reason); err != nil {
+		writeErr(w, 500, err.Error())
+		return
+	}
+	log.Print(locale.T("[ice] 管理者の承認により ABSOLUTE ICE 緊急封鎖を解除しました"))
+	writeJSON(w, 200, s.ice.Snapshot())
+}

@@ -1,11 +1,13 @@
 package server
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/base64"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -184,13 +186,43 @@ func passwordFingerprintLegacy(key []byte, passwordHash string) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// signSessionJWT issues a 7-day HS512 token for user ARTEX, valid until the
-// stored password hash changes (RFC 0008).
+type sessionCtxKey int
+
+const (
+	sessionJTICtxKey sessionCtxKey = iota + 1
+	sessionExpCtxKey
+)
+
+func sessionJTIFromContext(ctx context.Context) string {
+	v, _ := ctx.Value(sessionJTICtxKey).(string)
+	return v
+}
+
+func sessionExpFromContext(ctx context.Context) time.Time {
+	v, _ := ctx.Value(sessionExpCtxKey).(time.Time)
+	return v
+}
+
+func newSessionJTI() (string, error) {
+	var b [16]byte
+	if _, err := rand.Read(b[:]); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b[:]), nil
+}
+
+// signSessionJWT issues a 7-day HS512 token for user ARTEX carrying a unique
+// 128-bit jti (for RFC 0009 RED ICE revocation) and password binding (RFC 0008).
 func signSessionJWT(key []byte, passwordHash string) (string, error) {
+	jti, err := newSessionJTI()
+	if err != nil {
+		return "", err
+	}
 	now := time.Now()
 	return jwt.NewWithClaims(jwt.SigningMethodHS512, sessionClaims{
 		PasswordFingerprint: passwordFingerprint(key, passwordHash),
 		RegisteredClaims: jwt.RegisteredClaims{
+			ID:        jti,
 			Subject:   "ARTEX",
 			ExpiresAt: jwt.NewNumericDate(now.Add(jwtTTL)),
 			IssuedAt:  jwt.NewNumericDate(now),
@@ -226,41 +258,51 @@ func parseSessionJWTWithAlg(tokenStr string, key []byte) (*sessionClaims, string
 // this process (reset-password.sh) also ends existing sessions immediately. A
 // server without a database has no password to bind to, so only the signature counts.
 func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) bool {
+	_, ok := s.authenticateSession(w, r)
+	return ok
+}
+
+func (s *Server) authenticateSession(w http.ResponseWriter, r *http.Request) (*sessionClaims, bool) {
 	tok := extractToken(r)
 	if tok == "" {
 		writeErr(w, 401, authErrUnauthorized)
-		return false
+		return nil, false
 	}
 	claims, alg, ok := parseSessionJWTWithAlg(tok, s.jwtKey)
 	if !ok {
 		writeErr(w, 401, authErrTokenInvalid)
-		return false
+		return nil, false
+	}
+	// RFC 0009 RED ICE (Credential Kill / Anti-Reentry): refuse revoked session JTIs immediately.
+	if s.ice != nil && claims.ID != "" && s.ice.IsSessionRevoked(claims.ID) {
+		writeErr(w, 401, authErrTokenInvalid)
+		return nil, false
 	}
 	if s.m == nil || s.m.pg == nil {
-		return true
+		return claims, true
 	}
 	hash, _, err := s.m.pg.GetSetting(authPassKey)
 	if err != nil {
 		writeErr(w, 500, authErrPasswordStore)
-		return false
+		return nil, false
 	}
 	current := passwordFingerprint(s.jwtKey, hash)
 	if alg == jwt.SigningMethodHS256.Alg() {
 		current = passwordFingerprintLegacy(s.jwtKey, hash)
 	}
 	if hmac.Equal([]byte(claims.PasswordFingerprint), []byte(current)) {
-		return true
+		return claims, true
 	}
 	carryover, _, err := s.m.pg.GetSetting(authCarryoverKey)
 	if err != nil {
 		writeErr(w, 500, authErrPasswordStore)
-		return false
+		return nil, false
 	}
 	if !sessionCarriedOver(carryover, claims.PasswordFingerprint, current) {
 		writeErr(w, 401, authErrTokenInvalid)
-		return false
+		return nil, false
 	}
-	return true
+	return claims, true
 }
 
 // passwordPolicyError returns the user-facing reason a new password is rejected,
@@ -327,7 +369,7 @@ func extractToken(r *http.Request) string {
 	return ""
 }
 
-// requireAuth wraps h with JWT validation.
+// requireAuth wraps h with JWT validation and RFC 0009 RED ICE stream tracking.
 // /api/auth/* and /api/health are exempt.
 func (s *Server) requireAuth(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -336,8 +378,29 @@ func (s *Server) requireAuth(h http.Handler) http.Handler {
 			h.ServeHTTP(w, r)
 			return
 		}
-		if !s.authenticate(w, r) {
+		claims, ok := s.authenticateSession(w, r)
+		if !ok {
 			return
+		}
+		if claims != nil && claims.ID != "" {
+			ctx := context.WithValue(r.Context(), sessionJTICtxKey, claims.ID)
+			if claims.ExpiresAt != nil {
+				ctx = context.WithValue(ctx, sessionExpCtxKey, claims.ExpiresAt.Time)
+			}
+			// Attach live request/SSE context to RED ICE unless this is an ICE control call itself.
+			if s.ice != nil && p != "/api/ice/lockdown" && p != "/api/ice/recover" {
+				cctx, cancel := context.WithCancelCause(ctx)
+				detach, allowed := s.ice.AttachSessionStream(claims.ID, cancel)
+				if !allowed {
+					cancel(nil)
+					writeErr(w, 401, authErrTokenInvalid)
+					return
+				}
+				defer detach()
+				defer cancel(nil)
+				ctx = cctx
+			}
+			r = r.WithContext(ctx)
 		}
 		h.ServeHTTP(w, r)
 	})
