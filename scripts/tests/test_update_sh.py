@@ -43,6 +43,7 @@ FAKE_DOCKER = textwrap.dedent(r"""
         ps)
           all=0
           for a in "$@"; do case "$a" in -a|--all|-aq|-qa) all=1 ;; esac; done
+          flag ps_fails && { echo "Cannot connect to the Docker daemon" >&2; exit 1; }
           flag exists || exit 0
           if [ "$all" = 1 ] || flag running; then
             echo fakecid
@@ -82,6 +83,7 @@ FAKE_DOCKER = textwrap.dedent(r"""
     case "${1:-}" in
       inspect)
         flag exists || { echo "No such object" >&2; exit 1; }
+        flag inspect_fails && { echo "Error response from daemon: failed" >&2; exit 1; }
         printf '/app/data\n/app/skills\n'
         flag mounts_keys && printf '/app/keys\n'
         exit 0 ;;
@@ -247,6 +249,30 @@ class CarryJWTKeyTests(unittest.TestCase):
         result = self.carry()
         self.assertNotEqual(result.returncode, 0)
         self.assertNoKeyInVolume(result)
+
+    def test_stops_when_the_containers_cannot_be_listed(self):
+        # docker compose ps の失敗を「コンテナなし」と読み替えると、鍵を引き継がずに作り直してしまう。
+        for running in (False, True):
+            with self.subTest(running=running):
+                self.setUp()
+                self.container_with_key(running=running)
+                self.set_flag("ps_fails")
+                result = self.carry()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNoKeyInVolume(result)
+                self.assertNotIn("compose run", self.calls())
+
+    def test_stops_when_the_container_cannot_be_inspected(self):
+        # コンテナはあるのに、鍵のボリュームを使っているか調べられない。引き継ぎ済みとは見なさない。
+        for running in (False, True):
+            with self.subTest(running=running):
+                self.setUp()
+                self.container_with_key(running=running)
+                self.set_flag("inspect_fails")
+                result = self.carry()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNoKeyInVolume(result)
+                self.assertNotIn("compose run", self.calls())
 
     def test_stops_when_there_are_several_containers(self):
         # どのコンテナの鍵を引き継ぐか決められない。調べる前に止まる。
