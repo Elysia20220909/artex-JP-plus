@@ -130,3 +130,45 @@ test("a stream of live frames with trimming matches the previous implementation"
     }
   }
 });
+
+// countingList builds activities whose seq getter counts reads, so the test can
+// bound how much work a merge does without timing anything.
+function countingList(seqs, counter) {
+  return seqs.map((seq) =>
+    Object.freeze({
+      get seq() {
+        counter.reads++;
+        return seq;
+      },
+      kind: "text",
+    }),
+  );
+}
+
+test("appending frames above the tail reads each seq at most once", () => {
+  const size = 4000;
+  for (const added of [1, 3]) {
+    const counter = { reads: 0 };
+    const current = Object.freeze(
+      countingList(
+        Array.from({ length: size }, (_, i) => i + 1),
+        counter,
+      ),
+    );
+    const incoming = Object.freeze(
+      countingList(
+        Array.from({ length: added }, (_, i) => size + 1 + i),
+        counter,
+      ),
+    );
+    counter.reads = 0;
+    const merged = mergeBySeq(current, incoming);
+    assert.equal(merged.length, size + added);
+    // A linear check of both lists plus the two boundary reads. Rebuilding through a
+    // Map and sorting reads every seq at least three times.
+    assert.ok(
+      counter.reads <= size + added + 2,
+      `added=${added}: ${counter.reads} seq reads, want at most ${size + added + 2}`,
+    );
+  }
+});
