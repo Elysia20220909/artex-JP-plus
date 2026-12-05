@@ -88,13 +88,13 @@ func New(as *db.AssetStore, proxy func() string, workers int) *Engine {
 	return e
 }
 
+// errProxyUnusable fails a probe whose proxy address cannot be used, instead of probing directly.
+var errProxyUnusable = errors.New("enrich: the proxy address cannot be used; the probe is not sent")
+
 // buildClient returns an HTTP client that dials via the recording proxy (resolved
 // per-request via proxy(), so the traffic-capture toggle applies live) and skips
 // TLS verification (the proxy re-signs with its MITM CA; targets are often
 // self-signed — this is a pentest probe).
-// errProxyUnusable fails a probe whose proxy address cannot be used, instead of probing directly.
-var errProxyUnusable = errors.New("enrich: the proxy address cannot be used; the probe is not sent")
-
 func buildClient(proxy func() string) *http.Client {
 	tr := &http.Transport{
 		TLSClientConfig:     &tls.Config{InsecureSkipVerify: true},
