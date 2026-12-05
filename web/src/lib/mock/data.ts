@@ -340,8 +340,6 @@ export const taskTemplates: TaskTemplate[] = [
   },
 ];
 
-export const getTask = (id: string) => tasks.find((t) => t.id === id);
-
 const grandTotal: TokenTotal = tasks.reduce(
   (a, t) => ({
     input_tokens: a.input_tokens + (t.tokens?.input_tokens ?? 0),
@@ -710,11 +708,6 @@ export const assets: Asset[] = [
     last_seen: T("2026-07-25T21:35:00Z"),
   },
 ];
-
-export const assetCounts: Record<string, number> = assets.reduce<Record<string, number>>((m, a) => {
-  m[a.type] = (m[a.type] ?? 0) + 1;
-  return m;
-}, {});
 
 // assetRef 把资产 id 变成 finding 上挂的资产引用(label 与后端 coverageNodeLabel
 // 的取值顺序一致:URL > 域名 > IP > 应用名)。「按资产」视图的树就是靠这些引用
@@ -2943,10 +2936,6 @@ export const activity: Activity[] = [
   },
 ];
 
-export function activityForTask(): Activity[] {
-  return activity;
-}
-
 // ── Token stats ──────────────────────────────────────────────────────────────
 export const tokenWorkers: TokenUsage[] = [
   {
@@ -4475,10 +4464,6 @@ export const llmRecords = [
 ];
 
 // Distinct tasks with counts, derived from llmRecords above (task picker).
-const llmTaskCounts: Record<string, number> = {};
-for (const r of llmRecords) if (r.task_id) llmTaskCounts[r.task_id] = (llmTaskCounts[r.task_id] ?? 0) + 1;
-export const llmTasks: LLMTask[] = Object.entries(llmTaskCounts).map(([task_id, count]) => ({ task_id, count }));
-
 export function llmRecordDetail(id: number, records = llmRecords) {
   const item = records.find((r) => r.id === id) ?? records[0];
   return {
