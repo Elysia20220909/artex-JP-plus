@@ -3760,7 +3760,8 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 // backend/proxy/key to verify the config can actually reach a search backend —
 // mirroring testLLM. Backend/proxy come from the request (so the form's unsaved
 // edits are tested); empty API keys fall back to stored values so the user need
-// not retype them. Always 200 with {ok, error?, count?, backend?}.
+// not retype them. 200 with {ok, error?, count?, backend?}, except 400 for a proxy
+// it refuses to send through (Tor, or one that cannot be used).
 func (s *Server) testWebSearch(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Backend   string `json:"web_search_backend"`
