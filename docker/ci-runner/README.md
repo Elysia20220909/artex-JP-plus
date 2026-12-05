@@ -2,56 +2,70 @@
 
 GitHub Actions の共有ランナー無料枠に縛られず、`artex-JP-plus`（private リポジトリ）の全 4 ワークフロー（`ci` / `runner-isolation` / `detections` / `release`）を自宅 PC（WSL2）または Linux VPS の Docker 上で動かす構成です。
 
-> **注意（セキュリティ）**: この構成はホストの `/var/run/docker.sock` をランナーへ渡します。第三者の PR を受け付ける公開リポジトリには使わず、**プライベートリポジトリ専用**として運用してください。
+## 安全策（プライベートリポジトリ専用）
 
-## 含まれるツール
+- `entrypoint.sh` は起動時に GitHub API で対象リポジトリの公開状態を確認し、**公開リポジトリ（`private: false`）だった場合は起動を自動拒否（fail-closed）** します（意図的に許可する場合のみ `ALLOW_PUBLIC_REPO=true`）。
+- 公開リポジトリで第三者の未信頼 PR を回す場合は、Docker ランナーではなくエフェメラル VM（Firecracker / Kata 等）を使ってください。
 
-`ubuntu-latest` 前提の 4 ワークフローをそのまま通すため、以下をイメージへ組み込んでいます。
+## 2 つの起動モード
 
-- Docker CLI + `docker compose` プラグイン（ホストの Docker デーモンを共有）
-- `postgresql-client`（`ci.yml` の `createdb` / `dropdb`）
-- `proxychains4`（`traffic/proxychains_linux_test.go`）
-- Node.js 22・Python 3・`gh` CLI・`zip`・`rsync`・`git`・`sudo`
-- GitHub 公式 `actions/runner`
+| 構成ファイル | Docker 実行方式 | ホスト `docker.sock` | 特徴 |
+|---|---|---|---|
+| `docker-compose.yml` | ホスト Docker 共有（DooD） | マウントする | 最速・イメージキャッシュ共有・WSL2 で手軽 |
+| `docker-compose.dind.yml` | 専用 `docker:28-dind` サイドカー | **マウントしない** | ホストの他コンテナ・ボリュームと隔離・複数並列も完全分離 |
 
-## 起動手順（WSL2 Ubuntu / Linux VPS 共通）
+## 起動手順（モード A: `docker-compose.yml` / ホスト Docker 共有）
 
-1. **ホスト側の作業ディレクトリを作成**（コンテナ内と**同じ絶対パス**にする必要があります。`detections.yml` と `runner-isolation.yml` が `docker run -v "$PWD:/..."` でバインドマウントするためです）:
+1. **ホスト側の作業ディレクトリを作成**（コンテナ内と**同じ絶対パス**にする必要があります）:
    ```bash
    sudo mkdir -p /var/lib/artex-runner/_work
    sudo chmod 0777 /var/lib/artex-runner/_work
    ```
-
-2. **GitHub で登録トークンを取得**:
-   - リポジトリの **Settings → Actions → Runners → New self-hosted runner** を開く（または `gh api -X POST repos/Elysia20220909/artex-JP-plus/actions/runners/registration-token --jq .token`）。
-
-3. **`.env` を作成して起動**:
+2. **`.env` を作成して起動**:
    ```bash
    cd docker/ci-runner
    cp .env.example .env
-   # .env の RUNNER_TOKEN を取得したトークンに書き換える
+   # .env の RUNNER_TOKEN に GitHub Settings -> Actions -> Runners の登録トークンを設定
    chmod 600 .env
    docker compose up -d --build
    docker compose logs -f ci-runner
    ```
-   `Listening for Jobs` が出れば稼働完了です。登録後は `.env` から `RUNNER_TOKEN` を消しても `runner-config` ボリュームに認証情報が残ります。
+
+## 起動手順（モード B: `docker-compose.dind.yml` / ホスト `docker.sock` 非共有・推奨）
+
+ホスト側に `_work` ディレクトリを作る必要はありません（名前付きボリュームを `dind` と `ci-runner` で共有します）。
+
+```bash
+cd docker/ci-runner
+cp .env.example .env
+# .env の RUNNER_TOKEN を設定
+chmod 600 .env
+docker compose -f docker-compose.dind.yml up -d --build
+docker compose -f docker-compose.dind.yml logs -f ci-runner
+```
+
+## 複数ランナーでの並列消化（35 PR などの一括検証向け）
+
+`ci.yml` の `services.postgres` は **動的ポート（`5432/tcp` + `PGPORT`）** に変更済みのため、1 台のホストに複数ランナーを常駐させても `5432` ポートは競合しません。DinD モードならプロジェクト名とランナー名を分けるだけでそのまま増やせます：
+
+```bash
+RUNNER_NAME=artex-runner-1 docker compose -p artex-ci-1 -f docker-compose.dind.yml up -d --build
+RUNNER_NAME=artex-runner-2 docker compose -p artex-ci-2 -f docker-compose.dind.yml up -d --build
+```
+
+※ 1 ランナーあたり 2 vCPU / 4 GB RAM を目安にしてください（自宅 PC や 4 vCPU / 8 GB VPS なら 2 並列が快適です）。
 
 ## WSL2 での補足
 
-- Docker Desktop を使う場合は **Settings → Resources → WSL Integration** で対象の Ubuntu ディストリビューションを有効にし、上記のコマンドは **WSL2 の Ubuntu シェル内**から実行してください。
-- Windows のスリープ中はジョブがキューに積まれ、復帰後に自動消化されます。24 時間回したい場合は Linux VPS（Ubuntu 24.04・2 vCPU / 4 GB RAM 以上推奨）での常駐が快適です。
+- Docker Desktop を使う場合は **Settings → Resources → WSL Integration** で対象 Ubuntu を有効にし、上記コマンドは **WSL2 の Ubuntu シェル内**から実行してください。
 
-## 並列数と `postgres:18` ポートについての注意
-
-- `ci.yml` の `go` ジョブは `services.postgres` を `5432:5432` で公開します。1 台のホストにランナーを 1 インスタンス置く構成なら衝突しません。複数インスタンスを同居させる場合は `ci.yml` のポート指定を動的割り当てに変更してください。
-
-## ランナーの停止・更新
+## 停止・更新
 
 ```bash
-# 停止
+# 停止（DinD モードなら -f docker-compose.dind.yml を付ける）
 docker compose down
 
-# actions/runner バージョン更新時（ボリュームを作り直して再登録）
+# actions/runner 更新時（ボリュームを作り直して再登録）
 docker compose down -v
 docker compose up -d --build
 ```

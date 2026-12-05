@@ -8,13 +8,39 @@ RUNNER_NAME="${RUNNER_NAME:-artex-$(hostname)}"
 RUNNER_LABELS="${RUNNER_LABELS:-self-hosted,linux,x64}"
 RUNNER_WORKDIR="${RUNNER_WORKDIR:-/var/lib/artex-runner/_work}"
 
-# Align host docker.sock group permissions so the non-root `runner` user can invoke `docker`.
+# Fail-closed guard against accidentally attaching this runner to a public repository.
+# Unauthenticated GitHub API returns 200 with "private": false only for public repos (private repos return 404).
+if [ "${ALLOW_PUBLIC_REPO:-false}" != "true" ]; then
+  repo_slug="${REPO_URL#https://github.com/}"
+  repo_slug="${repo_slug%.git}"
+  repo_slug="${repo_slug%/}"
+  if [[ "${repo_slug}" == */* ]]; then
+    vis="$(curl -fsSL --max-time 5 "https://api.github.com/repos/${repo_slug}" 2>/dev/null | jq -r '.private // empty' 2>/dev/null || true)"
+    if [ "${vis}" = "false" ]; then
+      echo "ERROR: ${repo_slug} is a PUBLIC repository. Refusing to start a persistent Docker self-hosted runner." >&2
+      echo "       Use ephemeral VMs for public repos, or set ALLOW_PUBLIC_REPO=true if you explicitly accept the risk." >&2
+      exit 1
+    fi
+  fi
+fi
+
+# Align host docker.sock group permissions when using host Docker socket mode.
 if [ -S /var/run/docker.sock ]; then
   SOCK_GID="$(stat -c '%g' /var/run/docker.sock)"
   if ! getent group "${SOCK_GID}" >/dev/null 2>&1; then
     groupadd -g "${SOCK_GID}" dockerhost
   fi
   usermod -aG "${SOCK_GID}" runner
+fi
+
+# When using a DinD sidecar (DOCKER_HOST set), wait briefly until its daemon is ready.
+if [ -n "${DOCKER_HOST:-}" ]; then
+  for _ in $(seq 1 30); do
+    if docker info >/dev/null 2>&1; then
+      break
+    fi
+    sleep 1
+  done
 fi
 
 mkdir -p "${RUNNER_WORKDIR}"

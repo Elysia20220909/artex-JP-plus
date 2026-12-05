@@ -30,7 +30,8 @@ jobs:
           # ジョブの間だけ使う DB なので、パスワードの代わりに trust 認証にする。
           POSTGRES_HOST_AUTH_METHOD: trust
         ports:
-          - 5432:5432
+          # ホスト側のポートを動的に割り当て、1 ホストに複数ランナーを並列常駐させても衝突しないようにする。
+          - 5432/tcp
         options: >-
           --health-cmd "pg_isready -U artex"
           --health-interval 5s
@@ -38,6 +39,7 @@ jobs:
           --health-retries 12
     env:
       PGHOST: localhost
+      PGPORT: ${{ job.services.postgres.ports['5432'] }}
       PGUSER: artex
     steps:
       - name: Checkout
@@ -83,7 +85,7 @@ jobs:
           for pkg in $(go list ./...); do
             db="ci_$(printf '%s' "$pkg" | sha256sum | cut -c1-16)"
             createdb "$db"
-            dsn="postgres://artex@localhost:5432/${db}?sslmode=disable"
+            dsn="postgres://artex@localhost:${PGPORT}/${db}?sslmode=disable"
             if ! ARTEX_PG_DSN="$dsn" ARTEX_AUTH_TEST_PG_DSN="$dsn" go test -count=1 -timeout 10m "$pkg"; then
               failed+=("$pkg")
             fi
