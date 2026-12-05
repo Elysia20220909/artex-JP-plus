@@ -15,13 +15,22 @@ var (
 	benchSmallTorSocks   = "curl -s -x socks5h://127.0.0.1:9050 https://acme.example/"
 )
 
+// 前段の確かめを入れる前の写し（commandUsesTorReference）も同じシナリオで測り、
+// 同じ実行の中で前後を比べられるようにする。
 func benchmarkCommandUsesTor(b *testing.B, cmd string, want bool) {
-	b.SetBytes(int64(len(cmd)))
-	b.ReportAllocs()
-	for b.Loop() {
-		if got, _ := CommandUsesTor(cmd); got != want {
-			b.Fatalf("CommandUsesTor = %v, want %v", got, want)
-		}
+	for _, impl := range []struct {
+		name string
+		fn   func(string) (bool, string)
+	}{{"current", CommandUsesTor}, {"reference", commandUsesTorReference}} {
+		b.Run(impl.name, func(b *testing.B) {
+			b.SetBytes(int64(len(cmd)))
+			b.ReportAllocs()
+			for b.Loop() {
+				if got, _ := impl.fn(cmd); got != want {
+					b.Fatalf("got %v, want %v", got, want)
+				}
+			}
+		})
 	}
 }
 
