@@ -15,12 +15,13 @@ import (
 	actool "github.com/Autumn-27/norma/tool"
 )
 
-// ファイルの道具（Read・Write・Edit・MultiEdit・LS）は、範囲の根で開く artex の写し（filetools）を
-// 使う（#201）。norma の道具は名前で開き直すので、判定のあとにリンクへ差し替えられると、範囲の外に
-// 届く。ここでは、norma の版が道具の組み立てに紛れ込まないことを、ソースの構文木から見張る。
+// ファイルの道具（Read・Write・Edit・MultiEdit・LS・Glob・Grep）は、範囲の根で開く artex の写し
+// （filetools）を使う（#201、#230）。norma の道具は名前で開き直すので、判定のあとにリンクへ差し替え
+// られると、範囲の外に届く。norma の Grep は、根の中のリンクもたどる。ここでは、norma の版が道具の
+// 組み立てに紛れ込まないことを、ソースの構文木から見張る。
 //
-//   - norma の tool パッケージの DefaultTools・NewRead・NewWrite・NewEdit・NewMultiEdit・NewLS を
-//     参照しない（呼び出しでも、関数を値として取り出す形でも）
+//   - norma の tool パッケージの DefaultTools・NewRead・NewWrite・NewEdit・NewMultiEdit・NewLS・
+//     NewGlob・NewGrep を参照しない（呼び出しでも、関数を値として取り出す形でも）
 //   - agentcore.Options を書くときは Tools を必ず渡し、nil と書かない。渡さないと（nil でも）、
 //     agentcore が norma の DefaultTools を足す
 //   - norma の tool・agentcore パッケージを . で取り込まない（上の二つを見張れなくなる）
@@ -30,6 +31,7 @@ import (
 // ディレクトリー、テストのファイル、filetools（写しそのもの）。
 var normaFileToolFuncs = map[string]bool{
 	"DefaultTools": true, "NewRead": true, "NewWrite": true, "NewEdit": true, "NewMultiEdit": true, "NewLS": true,
+	"NewGlob": true, "NewGrep": true,
 }
 
 const (

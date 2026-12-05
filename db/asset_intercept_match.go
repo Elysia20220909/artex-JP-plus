@@ -53,19 +53,19 @@ func matchOne(r AssetInterceptRule, domains, ips, urls []string) (string, bool) 
 	switch r.Kind {
 	case "exact_domain":
 		for _, d := range domains {
-			if strings.EqualFold(strings.TrimSpace(d), p) {
+			if strings.EqualFold(strings.TrimSpace(d), p) || sameSpelledHost(d, p) {
 				return d, true
 			}
 		}
 	case "exact_ip":
 		for _, ip := range ips {
-			if strings.TrimSpace(ip) == p {
+			if strings.TrimSpace(ip) == p || sameSpelledHost(ip, p) {
 				return ip, true
 			}
 		}
 	case "exact_url":
 		for _, u := range urls {
-			if strings.TrimSpace(u) == p {
+			if strings.TrimSpace(u) == p || sameSpelledURL(u, p) {
 				return u, true
 			}
 		}
@@ -77,8 +77,9 @@ func matchOne(r AssetInterceptRule, domains, ips, urls []string) (string, bool) 
 			}
 		}
 	case "fuzzy_ip":
+		lp := strings.ToLower(p) // IPv6 hex digits come in either case
 		for _, ip := range ips {
-			if ip != "" && strings.Contains(ip, p) {
+			if ip != "" && strings.Contains(strings.ToLower(ip), lp) {
 				return ip, true
 			}
 		}
@@ -101,6 +102,44 @@ func matchOne(r AssetInterceptRule, domains, ips, urls []string) (string, bool) 
 		}
 	}
 	return "", false
+}
+
+// sameSpelledHost reports whether a and b are two spellings of one host (see canonicalHost).
+func sameSpelledHost(a, b string) bool {
+	c := canonicalHost(a)
+	return c != "" && c == canonicalHost(b)
+}
+
+// sameSpelledURL reports whether a and b are one URL with their hosts spelled differently.
+func sameSpelledURL(a, b string) bool {
+	c := canonicalURL(a)
+	return c != "" && c == canonicalURL(b)
+}
+
+// canonicalURL is raw with its scheme and host in canonical spelling, or "" when raw has no
+// readable host.
+func canonicalURL(raw string) string {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return ""
+	}
+	h := canonicalHost(u.Hostname())
+	if h == "" {
+		return ""
+	}
+	u.Host = hostPort(h, u.Port())
+	return u.String()
+}
+
+// hostPort joins a canonical host and an optional port as a URL's host, bracketing an IPv6 address.
+func hostPort(host, port string) string {
+	if strings.Contains(host, ":") {
+		host = "[" + host + "]"
+	}
+	if port != "" {
+		host += ":" + port
+	}
+	return host
 }
 
 // MatchAssetInterceptRules 返回第一条命中给定 域名/IP/URL 候选串的启用规则，及命中的具体值。
@@ -200,7 +239,7 @@ func EvaluateAssetGate(blockRules, allowRules []AssetInterceptRule, owned OwnedT
 	}
 	if hasEnabledRule(allowRules) {
 		if _, _, ok := MatchAssetInterceptRules(allowRules, domains, ips, urls); !ok {
-			return AssetGateDecision{Allowed: false, Reason: "不在任务允许(白名单)范围内，不允许测试"}
+			return AssetGateDecision{Allowed: false, Reason: notAllowedRefusal}
 		}
 		// Each candidate on its own, so a fuzzy rule cannot open an unowned name by also
 		// matching an owned one on the same asset; and no unowned public target may ride along.
@@ -239,6 +278,9 @@ func allowedOwnedCandidate(allowRules []AssetInterceptRule, owned OwnedTargets, 
 	return false
 }
 
+// notAllowedRefusal goes to the agent as the reason when no allow rule matches.
+const notAllowedRefusal = "不在任务允许(白名单)范围内，不允许测试"
+
 // ownershipRefusal goes to the agent as the reason, like the other gate reasons.
 const ownershipRefusal = "公开的目标须先在平台上确认所有权(DNS TXT 或网站文件)后才允许测试；该目标未确认所有，不允许测试。请停止测试并告知用户"
 
@@ -251,9 +293,18 @@ const onionRefusal = "Tor 隐藏服务(.onion)不允许测试"
 //   - a URL-kind allow rule allows connecting to its own host;
 //   - shortcut: URL-kind block rules with a path are not judged here, only host/IP/CIDR ones —
 //     judge the full URL after interception if path-level blocking of traffic is ever needed.
+//
+// host is judged in its canonical spelling (normalizeHost), so a trailing dot, upper case or a
+// Unicode spelling of a blocked name is blocked too (#232). Callers dial the host as given: for a
+// name that only changes how the same name is written, and a spelling the resolver does not
+// read as that name fails to resolve rather than reaching somewhere else.
 func EvaluateConnectGate(blockRules, allowRules []AssetInterceptRule, owned OwnedTargets, host string) AssetGateDecision {
 	if !hasEnabledRule(allowRules) {
 		return AssetGateDecision{Allowed: false, Reason: ErrNoTaskAllowRules.Error()}
+	}
+	host = normalizeHost(host)
+	if host == "" {
+		return AssetGateDecision{Allowed: false, Reason: notAllowedRefusal}
 	}
 	var domains, ips []string
 	if net.ParseIP(host) != nil {
@@ -261,12 +312,12 @@ func EvaluateConnectGate(blockRules, allowRules []AssetInterceptRule, owned Owne
 	} else {
 		domains = []string{host}
 	}
-	urls := []string{"http://" + host + "/", "https://" + host + "/"}
+	urls := []string{"http://" + hostPort(host, "") + "/", "https://" + hostPort(host, "") + "/"}
 	for _, r := range allowRules {
 		if r.Kind != "exact_url" && r.Kind != "fuzzy_url" {
 			continue
 		}
-		if u, err := url.Parse(strings.TrimSpace(r.Pattern)); err == nil && strings.EqualFold(u.Hostname(), host) {
+		if u, err := url.Parse(strings.TrimSpace(r.Pattern)); err == nil && normalizeHost(u.Hostname()) == host {
 			urls = append(urls, r.Pattern)
 		}
 	}

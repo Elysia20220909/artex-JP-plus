@@ -2,7 +2,7 @@ package filetools
 
 // norma v0.4.4 の tool/multiedit.go から写したもの（Copyright 2026 Autumn-27、Apache License 2.0。
 // 全文は LICENSE-APACHE-2.0）。artex で変えたのは、パッケージの名前と、ファイルを disk（disk.go）で
-// 読み書きするようにした所だけ。
+// 読み書きするようにした所と、大きさの上限（limits.go）を超えるファイルを読まずに断る所だけ。
 
 import (
 	"context"
@@ -61,7 +61,7 @@ func runMultiEdit(d disk, _ context.Context, input json.RawMessage, tc *actool.T
 		return actool.Errorf("Error: no edits provided"), nil
 	}
 	path := resolvePath(tc, in.FilePath)
-	data, err := d.ReadFile(path)
+	data, err := readFile(d, path)
 	if err != nil {
 		return actool.Errorf(fmt.Sprintf("Error reading %s: %v", in.FilePath, err)), nil
 	}

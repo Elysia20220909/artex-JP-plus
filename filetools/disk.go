@@ -22,7 +22,8 @@ type Scope func() (on bool, readWrite, readOnly []string)
 // disk は、道具がファイルに触れる入口である。
 type disk interface {
 	Stat(name string) (fs.FileInfo, error)
-	ReadFile(name string) ([]byte, error)
+	// Open は、読むために開く。読むときのエラーも、名前で開いたときと同じ形にする。
+	Open(name string) (fs.File, error)
 	WriteFile(name string, data []byte, perm fs.FileMode) error
 	MkdirAll(name string, perm fs.FileMode) error
 	ReadDir(name string) ([]fs.DirEntry, error)
@@ -48,7 +49,7 @@ func (s Scope) run(fn func(disk, context.Context, json.RawMessage, *actool.ToolC
 type namedDisk struct{}
 
 func (namedDisk) Stat(name string) (fs.FileInfo, error) { return os.Stat(name) }
-func (namedDisk) ReadFile(name string) ([]byte, error)  { return os.ReadFile(name) }
+func (namedDisk) Open(name string) (fs.File, error)     { return os.Open(name) }
 func (namedDisk) WriteFile(name string, data []byte, perm fs.FileMode) error {
 	return os.WriteFile(name, data, perm)
 }
@@ -135,12 +136,29 @@ func (d rootedDisk) Stat(name string) (info fs.FileInfo, err error) {
 	return info, err
 }
 
-func (d rootedDisk) ReadFile(name string) (data []byte, err error) {
-	err = d.within("open", name, false, func(r *os.Root, rel string) (err error) {
-		data, err = r.ReadFile(rel)
+// Open は、根の中で開く。開いたあとは根を閉じても読める。
+func (d rootedDisk) Open(name string) (fs.File, error) {
+	var f *os.File
+	err := d.within("open", name, false, func(r *os.Root, rel string) (err error) {
+		f, err = r.Open(rel)
 		return err
 	})
-	return data, err
+	if err != nil {
+		return nil, err
+	}
+	return rootedFile{File: f, name: name}, nil
+}
+
+// rootedFile は、読むときのエラーのパスを、根からの相対パスではなく name にする（os.Root の
+// ReadFile を asNamed で直していたときと同じ文）。
+type rootedFile struct {
+	*os.File
+	name string
+}
+
+func (f rootedFile) Read(p []byte) (int, error) {
+	n, err := f.File.Read(p)
+	return n, asNamed("", f.name, err)
 }
 
 func (d rootedDisk) WriteFile(name string, data []byte, perm fs.FileMode) error {

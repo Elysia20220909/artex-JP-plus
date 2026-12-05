@@ -81,8 +81,8 @@ func FuzzInvRootedDiskStaysInside(f *testing.F) {
 				t.Fatalf("Stat reached outside file via %q", name)
 			}
 		case 1:
-			if b, err := fx.d.ReadFile(name); err == nil && string(b) == "SECRET" {
-				t.Fatalf("ReadFile read outside file via %q", name)
+			if b, err := readFile(fx.d, name); err == nil && string(b) == "SECRET" {
+				t.Fatalf("readFile read outside file via %q", name)
 			}
 		case 2:
 			_ = fx.d.WriteFile(name, []byte("W"), 0o644)

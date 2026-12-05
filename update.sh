@@ -51,14 +51,14 @@ carry_jwt_key(){
 
   info "jwt.key を、鍵のボリューム（artex-keys）へ引き継ぎます…"
   # 取り出せないときは止まる。このコンテナが API キーを暗号化していれば、作り直すと開けなくなる。
-  # 中身はそのまま写す（末尾の改行も保つため、番兵の x を足してから外す）。
-  if ! key="$(docker cp "$cid:/app/jwt.key" - | tar -xOf - jwt.key && printf x)"; then
+  # bash の変数は NUL を持てないので、base64 で持ってから戻す（手で作ったバイナリの鍵もそのまま保つ）。
+  if ! key="$(docker cp "$cid:/app/jwt.key" - | tar -xOf - jwt.key | base64)"; then
     die "コンテナから jwt.key を取り出せませんでした。コンテナは作り直していません。$manual を見て、確かめてから、もう一度実行してください"
   fi
-  key="${key%x}"
   [ -n "$key" ] || die "コンテナの jwt.key が空です。コンテナは作り直していません。$manual を見てください"
-  len=$(( $(printf '%s' "$key" | wc -c) ))
-  if ! printf '%s' "$key" | docker compose run --rm --no-deps -T --entrypoint sh artex -c "$JWT_KEY_PUT" sh "$len"; then
+  len=$(( $(printf '%s\n' "$key" | base64 -d | wc -c) ))
+  [ "$len" -gt 0 ] || die "コンテナの jwt.key が空です。コンテナは作り直していません。$manual を見てください"
+  if ! printf '%s\n' "$key" | base64 -d | docker compose run --rm --no-deps -T --entrypoint sh artex -c "$JWT_KEY_PUT" sh "$len"; then
     die "jwt.key を鍵のボリュームへ引き継げませんでした。コンテナは作り直していません。$manual を見て、手で引き継いでから、もう一度実行してください"
   fi
   ok "jwt.key を引き継ぎました"

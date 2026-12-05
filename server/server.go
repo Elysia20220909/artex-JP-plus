@@ -3752,6 +3752,10 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 			backend = *req.WebSearchBackend
 		}
 		if err := s.m.SetWebSearch(on, backend, req.BraveKey, req.TavilyKey, req.WebSearchProxy); err != nil {
+			if errors.Is(err, errWebSearchProxyInvalid) {
+				writeErr(w, 400, err.Error())
+				return
+			}
 			// Tor プロキシの拒否は入力の誤りであり、サーバー障害（500）ではない。
 			if errors.Is(err, ErrTorProxy) || errors.Is(err, db.ErrSettingSecretSealed) || isProxyInputError(err) {
 				writeErr(w, 400, err.Error())
@@ -3781,7 +3785,8 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 // backend/proxy/key to verify the config can actually reach a search backend —
 // mirroring testLLM. Backend/proxy come from the request (so the form's unsaved
 // edits are tested); empty API keys fall back to stored values so the user need
-// not retype them. Always 200 with {ok, error?, count?, backend?}.
+// not retype them. 200 with {ok, error?, count?, backend?}, except 400 for a proxy
+// it refuses to send through (Tor, or one that cannot be used).
 func (s *Server) testWebSearch(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Backend   string `json:"web_search_backend"`
@@ -3816,6 +3821,14 @@ func (s *Server) testWebSearch(w http.ResponseWriter, r *http.Request) {
 	if torpolicy.ProxyIsTor(proxy) {
 		writeErr(w, 400, ErrTorProxy.Error())
 		return
+	}
+	// 使えないプロキシでは、テストの検索も送らない。norma がそれを付けずに直接つなぐので、
+	// テストが成功して、設定が正しいように見えてしまう（#234）。
+	if proxy != "" {
+		if _, err := traffic.ValidateProxyURL(proxy); err != nil {
+			writeErr(w, 400, errWebSearchProxyInvalid.Error())
+			return
+		}
 	}
 	// API keys are secrets the form omits when already saved, so fall back to stored.
 	braveKey := storedBraveKey

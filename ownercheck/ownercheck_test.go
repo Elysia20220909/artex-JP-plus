@@ -196,12 +196,58 @@ func TestPublicAddress(t *testing.T) {
 		ip   string
 		want bool
 	}{
-		{"203.0.113.7", true}, {"2001:4860::8888", true},
+		{"8.8.8.8", true}, {"2001:4860::8888", true},
 		{"10.0.0.1", false}, {"127.0.0.1", false}, {"169.254.169.254", false},
 		{"::1", false}, {"fd00::1", false}, {"0.0.0.0", false}, {"100.64.0.1", false}, {"224.0.0.1", false},
 	} {
 		if got := PublicAddress(net.ParseIP(c.ip)); got != c.want {
 			t.Errorf("PublicAddress(%s) = %v, want %v", c.ip, got, c.want)
 		}
+	}
+}
+
+// IANA の特殊用途のアドレス（Special-Purpose Address Registry）と、IPv4 を埋め込んだ IPv6 は、
+// 公開のアドレスとして扱わない。埋め込まれた IPv4 が内部のアドレスでも、変換の装置を経て届きうるため。
+func TestPublicAddressRefusesSpecialPurposeAndEmbeddedIPv4(t *testing.T) {
+	for _, c := range []struct{ ip, why string }{
+		{"0.1.2.3", "0.0.0.0/8 this network"},
+		{"192.0.0.8", "192.0.0.0/24 IETF protocol assignments"},
+		{"192.0.2.1", "192.0.2.0/24 TEST-NET-1"},
+		{"198.51.100.1", "198.51.100.0/24 TEST-NET-2"},
+		{"203.0.113.7", "203.0.113.0/24 TEST-NET-3"},
+		{"192.88.99.1", "192.88.99.0/24 6to4 relay anycast (deprecated)"},
+		{"198.18.0.1", "198.18.0.0/15 benchmarking"},
+		{"198.19.255.255", "198.18.0.0/15 benchmarking, last address"},
+		{"240.0.0.1", "240.0.0.0/4 reserved"},
+		{"255.255.255.255", "limited broadcast"},
+		{"::a00:1", "::/96 IPv4-compatible (deprecated) of 10.0.0.1"},
+		{"64:ff9b::a00:1", "64:ff9b::/96 NAT64 of 10.0.0.1"},
+		{"64:ff9b::808:808", "64:ff9b::/96 NAT64, even of a public IPv4"},
+		{"64:ff9b:1::a00:1", "64:ff9b:1::/48 local-use NAT64"},
+		{"100::1", "100::/64 discard-only"},
+		{"2001::1", "2001::/32 Teredo"},
+		{"2001:2::1", "2001:2::/48 benchmarking"},
+		{"2001:db8::1", "2001:db8::/32 documentation"},
+		{"2002:a00:1::1", "2002::/16 6to4 of 10.0.0.1"},
+		{"3fff::1", "3fff::/20 documentation"},
+		{"5f00::1", "5f00::/16 SRv6 SIDs"},
+		{"fec0::1", "fec0::/10 site-local (deprecated)"},
+		{"4000::1", "outside 2000::/3, the only global unicast block"},
+	} {
+		if PublicAddress(net.ParseIP(c.ip)) {
+			t.Errorf("PublicAddress(%s) = true, want false (%s)", c.ip, c.why)
+		}
+	}
+	// 範囲のすぐ外の、ふつうの公開のアドレスは通す。
+	for _, ip := range []string{
+		"1.1.1.1", "100.63.255.255", "100.128.0.0", "198.17.255.255", "198.20.0.0", "223.255.255.254",
+		"::ffff:8.8.8.8", "2001:200::1", "2606:4700::1111", "2a00:1450::1",
+	} {
+		if !PublicAddress(net.ParseIP(ip)) {
+			t.Errorf("PublicAddress(%s) = false, want true", ip)
+		}
+	}
+	if PublicAddress(net.IP{1, 2, 3}) {
+		t.Error("PublicAddress accepted a malformed address")
 	}
 }
