@@ -58,6 +58,14 @@ func TestScopeAndDSLHTTPErrorsShowJapaneseWhileAgentTextStays(t *testing.T) {
 		assertHTTPJapaneseError(t, "list_assets_dsl", rec, http.StatusBadRequest)
 	})
 
+	t.Run("GET /api/assets excessive DSL clauses", func(t *testing.T) {
+		many := strings.TrimSuffix(strings.Repeat("a+OR+", 257), "+OR+")
+		req := httptest.NewRequest(http.MethodGet, "/api/assets?dsl="+many, nil)
+		rec := httptest.NewRecorder()
+		s.listAssets(rec, req)
+		assertHTTPJapaneseError(t, "list_assets_dsl_too_many_clauses", rec, http.StatusBadRequest)
+	})
+
 	t.Run("POST /api/companies oversized scope", func(t *testing.T) {
 		raw, err := json.Marshal(map[string]any{
 			"name": "Bounds Check Corp",
