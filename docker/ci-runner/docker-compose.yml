@@ -1,0 +1,29 @@
+# 自宅 WSL2 / Linux VPS で動かす GitHub Actions セルフホストランナー構成。
+#
+# 重要:
+#   1. `_work` をホストとコンテナで「完全に同じ絶対パス」でマウントします。
+#      detections.yml / runner-isolation.yml が `docker run -v "$PWD:/..."` を実行したとき、
+#      ホスト側 Docker デーモンが同じパスを解決できるようにするためです。
+#   2. `network_mode: host` により、ci.yml の `services: postgres`（localhost:5432）へ
+#      ランナー内の `createdb` / `go test` がそのまま到達します。
+#   3. プライベートリポジトリ専用です（第三者からの未信頼 PR を受け付ける公開リポジトリでは
+#      Docker ソケット付き永続ランナーを使わないでください）。
+
+services:
+  ci-runner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    network_mode: host
+    env_file:
+      - .env
+    environment:
+      RUNNER_WORKDIR: /var/lib/artex-runner/_work
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /var/lib/artex-runner/_work:/var/lib/artex-runner/_work
+      - runner-config:/home/runner/actions-runner
+
+volumes:
+  runner-config:

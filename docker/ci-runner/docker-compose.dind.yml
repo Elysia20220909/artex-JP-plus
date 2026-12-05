@@ -1,0 +1,45 @@
+# ホストの /var/run/docker.sock をマウントせず、専用の Docker-in-Docker (dind) サイドカーで
+# 隔離して動かす構成。ホスト上の別コンテナ・ボリュームへ CI ジョブから触れないようにしたい場合に使います。
+#
+# 使い方:
+#   docker compose -f docker-compose.dind.yml up -d --build
+#
+# 複数ランナーを 1 台のホストに並列配置したい場合は、プロジェクト名（-p）と RUNNER_NAME を分けて起動できます:
+#   RUNNER_NAME=artex-runner-1 docker compose -p artex-ci-1 -f docker-compose.dind.yml up -d --build
+#   RUNNER_NAME=artex-runner-2 docker compose -p artex-ci-2 -f docker-compose.dind.yml up -d --build
+#
+# 注意: 公開リポジトリで未信頼 PR を実行する場合は、privileged な DinD ではなく
+# エフェメラル VM（Firecracker / Kata 等）が必要です。
+
+services:
+  dind:
+    image: docker:28-dind
+    privileged: true
+    restart: unless-stopped
+    environment:
+      DOCKER_TLS_CERTDIR: ""
+    volumes:
+      - dind-work:/var/lib/artex-runner/_work
+      - dind-storage:/var/lib/docker
+
+  ci-runner:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - dind
+    network_mode: service:dind
+    env_file:
+      - .env
+    environment:
+      DOCKER_HOST: tcp://127.0.0.1:2375
+      RUNNER_WORKDIR: /var/lib/artex-runner/_work
+    volumes:
+      - dind-work:/var/lib/artex-runner/_work
+      - runner-config:/home/runner/actions-runner
+
+volumes:
+  dind-work:
+  dind-storage:
+  runner-config:
