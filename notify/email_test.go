@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
 
 // 本文件补齐邮件渠道的协议级测试。在此之前 email.Send 的覆盖率是 0——
@@ -333,4 +334,108 @@ func TestFilterValidateIsWriteTimeOnly(t *testing.T) {
 	}
 	// 且该渠道仍能对事件做出判定（不 panic、不阻塞）。
 	_ = Match(f, Snapshot{Kind: EventFindingCreated, Severity: "critical"})
+}
+
+// Regression (#254): emailChannel.Send must honor caller ctx deadline and cancellation
+// instead of blocking for the full 45s emailSessionTimeout.
+func TestEmailSendRespectsContextDeadlineAndCancel(t *testing.T) {
+	listenStall := func(t *testing.T, onConn func(net.Conn, <-chan struct{})) (string, int) {
+		t.Helper()
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		t.Cleanup(func() {
+			close(done)
+			_ = ln.Close()
+		})
+		go func() {
+			for {
+				conn, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				go func(c net.Conn) {
+					defer c.Close()
+					onConn(c, done)
+				}(conn)
+			}
+		}()
+		addr := ln.Addr().(*net.TCPAddr)
+		return "127.0.0.1", addr.Port
+	}
+
+	t.Run("plain greeting stall respects ctx deadline", func(t *testing.T) {
+		host, port := listenStall(t, func(_ net.Conn, done <-chan struct{}) { <-done })
+		cfg := map[string]any{
+			"host": host, "port": float64(port),
+			"from": "artex@example.com", "to": []any{"a@example.com"},
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		defer cancel()
+		start := time.Now()
+		_, err := (emailChannel{}).Send(ctx, cfg, singleMsg())
+		elapsed := time.Since(start)
+		if err == nil {
+			t.Fatal("expected error when SMTP server stalls")
+		}
+		if elapsed > 2*time.Second {
+			t.Fatalf("Send blocked for %v despite 200ms ctx deadline (err=%v)", elapsed, err)
+		}
+		if IsPermanent(err) {
+			t.Errorf("ctx deadline failure should be retryable, not permanent: %v", err)
+		}
+	})
+
+	t.Run("mid-session stall respects ctx cancel", func(t *testing.T) {
+		host, port := listenStall(t, func(c net.Conn, done <-chan struct{}) {
+			br := bufio.NewReader(c)
+			_, _ = c.Write([]byte("220 stall.local ESMTP ready\r\n"))
+			if _, err := br.ReadString('\n'); err != nil {
+				return
+			}
+			_, _ = c.Write([]byte("250 stall.local\r\n"))
+			// Read MAIL FROM and then stall without replying.
+			_, _ = br.ReadString('\n')
+			<-done
+		})
+		cfg := map[string]any{
+			"host": host, "port": float64(port),
+			"from": "artex@example.com", "to": []any{"a@example.com"},
+		}
+		ctx, cancel := context.WithCancel(context.Background())
+		time.AfterFunc(150*time.Millisecond, cancel)
+		start := time.Now()
+		_, err := (emailChannel{}).Send(ctx, cfg, singleMsg())
+		elapsed := time.Since(start)
+		if err == nil {
+			t.Fatal("expected error when ctx is canceled mid-session")
+		}
+		if elapsed > 2*time.Second {
+			t.Fatalf("Send blocked for %v despite ctx cancel (err=%v)", elapsed, err)
+		}
+		if IsPermanent(err) {
+			t.Errorf("ctx cancel failure should be retryable, not permanent: %v", err)
+		}
+	})
+
+	t.Run("implicit TLS handshake stall respects ctx deadline", func(t *testing.T) {
+		host, port := listenStall(t, func(_ net.Conn, done <-chan struct{}) { <-done })
+		cfg := map[string]any{
+			"host": host, "port": float64(port), "tls": true,
+			"from": "artex@example.com", "to": []any{"a@example.com"},
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+		defer cancel()
+		start := time.Now()
+		_, err := (emailChannel{}).Send(ctx, cfg, singleMsg())
+		elapsed := time.Since(start)
+		if err == nil {
+			t.Fatal("expected error when implicit TLS server stalls")
+		}
+		if elapsed > 2*time.Second {
+			t.Fatalf("implicit TLS Send blocked for %v despite 200ms ctx deadline (err=%v)", elapsed, err)
+		}
+	})
 }

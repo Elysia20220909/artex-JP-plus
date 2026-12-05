@@ -3,6 +3,7 @@ package db
 import (
 	"database/sql"
 	"net"
+	"net/netip"
 	"strconv"
 	"strings"
 
@@ -45,16 +46,18 @@ func stripHostPort(v string) string {
 }
 
 // ipToHostCIDR turns a bare IP into its single-host CIDR (/32 or /128). "" if invalid.
+// IPv4-mapped IPv6 addresses (e.g. ::ffff:10.0.0.1) are unmapped to canonical IPv4 /32.
 func ipToHostCIDR(ip string) string {
 	ip = strings.TrimSpace(ip)
-	p := net.ParseIP(ip)
-	if p == nil {
+	addr, err := netip.ParseAddr(ip)
+	if err != nil || addr.Zone() != "" {
 		return ""
 	}
-	if p.To4() != nil {
-		return ip + "/32"
+	addr = addr.Unmap()
+	if addr.Is4() {
+		return addr.String() + "/32"
 	}
-	return ip + "/128"
+	return addr.String() + "/128"
 }
 
 // upsertTaskScope inserts one scope row idempotently (uq_task_scope). A duplicate is

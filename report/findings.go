@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/locale"
@@ -128,18 +129,44 @@ var unsafeFilenameChars = regexp.MustCompile(`[^\p{Han}\p{L}\p{N}._-]+`)
 func FindingFilename(f *db.DBFinding) string {
 	sev := nz(f.Severity, "info")
 	title := findingTitle(f)
-	name := fmt.Sprintf("%s_%s_#%d", sev, title, f.ID)
-	name = unsafeFilenameChars.ReplaceAllString(name, "_")
-	name = strings.Trim(name, "._")
-	if name == "" {
-		name = fmt.Sprintf("finding_%d", f.ID)
+	suffix := fmt.Sprintf("_#%d", f.ID)
+	prefix := fmt.Sprintf("%s_%s", sev, title)
+	prefix = unsafeFilenameChars.ReplaceAllString(prefix, "_")
+	prefix = strings.Trim(prefix, "._")
+	if prefix == "" {
+		prefix = "finding"
 	}
 	// 防御的な処理: パスをもう一度剥がして zip slip を遮断する。
-	name = path.Base(name)
-	if len(name) > 120 {
-		name = name[:120]
+	prefix = path.Base(prefix)
+	if prefix == "" || prefix == "." || prefix == "/" {
+		prefix = "finding"
 	}
-	return name + ".md"
+	maxPrefixBytes := 120 - len(suffix)
+	if maxPrefixBytes < 1 {
+		return fmt.Sprintf("finding%s.md", suffix)
+	}
+	prefix = truncateUTF8Bytes(prefix, maxPrefixBytes)
+	prefix = strings.TrimRight(prefix, "._")
+	if prefix == "" {
+		prefix = "finding"
+	}
+	return prefix + suffix + ".md"
+}
+
+// truncateUTF8Bytes は s を maxBytes バイト以下に UTF-8 ルーン境界で切り詰める。
+func truncateUTF8Bytes(s string, maxBytes int) string {
+	if maxBytes <= 0 {
+		return ""
+	}
+	s = strings.ToValidUTF8(s, "")
+	if len(s) <= maxBytes {
+		return s
+	}
+	cut := maxBytes
+	for cut > 0 && !utf8.RuneStart(s[cut]) {
+		cut--
+	}
+	return s[:cut]
 }
 
 // FindingsCSV は複数件の findings を CSV にレンダリングする（UTF-8 BOM 付き。Excel が日本語を

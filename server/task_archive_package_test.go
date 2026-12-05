@@ -4,6 +4,7 @@ import (
 	"archive/tar"
 	"bytes"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -373,5 +374,262 @@ func TestTaskArchiveRestoreRefusesExistingTranscript(t *testing.T) {
 	}
 	if _, err := os.Stat(source); err != nil {
 		t.Fatalf("package file moved after the refusal: %v", err)
+	}
+}
+
+// Regression (#254): if the runner recreates tasks/<id> while archiving is staged,
+// rollback must displace the recreated directory and restore the real staged workspace
+// instead of failing and halting archive startup recovery.
+func TestTaskArchiveStagingRollbackWithRecreatedWorkspace(t *testing.T) {
+	dataDir := t.TempDir()
+	origFile := filepath.Join(dataDir, "tasks", "42", "evidence.txt")
+	writeRestoreFile(t, origFile, "real-task-evidence")
+	transcriptFile := filepath.Join(dataDir, "transcripts", "exp73-worker.jsonl")
+	writeRestoreFile(t, transcriptFile, "transcript-data")
+
+	stage, err := stageTaskArchiveFiles(dataDir, 15, "42", 73)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Simulate runner recreating tasks/42 with new content after staging moved the real workspace out.
+	writeRestoreFile(t, filepath.Join(dataDir, "tasks", "42", "recreated.txt"), "runner-artifact")
+
+	if err := stage.rollback(); err != nil {
+		t.Fatalf("staging rollback blocked by recreated workspace: %v", err)
+	}
+	if got, err := os.ReadFile(origFile); err != nil || string(got) != "real-task-evidence" {
+		t.Fatalf("real workspace file not restored: got=%q err=%v", got, err)
+	}
+	if _, err := os.Lstat(filepath.Join(dataDir, "tasks", "42", "recreated.txt")); !os.IsNotExist(err) {
+		t.Fatalf("recreated runner file remained in restored workspace: %v", err)
+	}
+	if got, err := os.ReadFile(transcriptFile); err != nil || string(got) != "transcript-data" {
+		t.Fatalf("transcript not restored: got=%q err=%v", got, err)
+	}
+	// Displaced runner content must be preserved under .displaced.
+	displacedEntries, err := os.ReadDir(taskArchiveDisplacedRoot(dataDir))
+	if err != nil || len(displacedEntries) != 1 {
+		t.Fatalf("expected 1 displaced entry, got entries=%v err=%v", displacedEntries, err)
+	}
+	displacedFile := filepath.Join(taskArchiveDisplacedRoot(dataDir), displacedEntries[0].Name(), "tasks", "42", "recreated.txt")
+	if got, err := os.ReadFile(displacedFile); err != nil || string(got) != "runner-artifact" {
+		t.Fatalf("displaced runner file missing: got=%q err=%v", got, err)
+	}
+
+	// Non-workspace collisions (transcripts) must still fail conservatively.
+	stage2, err := stageTaskArchiveFiles(dataDir, 16, "42", 73)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeRestoreFile(t, transcriptFile, "conflicting-transcript")
+	if err := stage2.rollback(); err == nil || !strings.Contains(err.Error(), "archive rollback destination exists") {
+		t.Fatalf("expected refusal for existing transcript during rollback, got %v", err)
+	}
+}
+
+// Regression (#254): if restore crashed after writing restore-journal.json and before moving
+// the workspace, and the runner recreated tasks/<id>, restore rollback must displace the
+// recreated workspace instead of failing startup recovery.
+func TestTaskArchiveRestoreRollbackWithRecreatedWorkspace(t *testing.T) {
+	dataDir := t.TempDir()
+	extracted := filepath.Join(taskArchiveRoot(dataDir), ".restore", "17-test")
+	srcWorkspace := filepath.Join(extracted, "files", "tasks", "42")
+	srcFile := filepath.Join(srcWorkspace, "evidence.txt")
+	writeRestoreFile(t, srcFile, "archived-evidence")
+	dstWorkspace := filepath.Join(dataDir, "tasks", "42")
+	writeRestoreFile(t, filepath.Join(dstWorkspace, "recreated.txt"), "runner-artifact")
+
+	stage := &taskArchiveRestoreFiles{
+		dataDir:   dataDir,
+		archiveID: 17,
+		taskID:    "42",
+		extracted: extracted,
+		moves: []restoredArchivePath{
+			{Source: srcWorkspace, Destination: dstWorkspace},
+		},
+	}
+	if err := stage.rollback(); err != nil {
+		t.Fatalf("restore rollback blocked by recreated workspace: %v", err)
+	}
+	if _, err := os.Lstat(dstWorkspace); !os.IsNotExist(err) {
+		t.Fatalf("recreated workspace was not cleared: %v", err)
+	}
+	if got, err := os.ReadFile(srcFile); err != nil || string(got) != "archived-evidence" {
+		t.Fatalf("extracted source lost: got=%q err=%v", got, err)
+	}
+	displacedEntries, err := os.ReadDir(taskArchiveDisplacedRoot(dataDir))
+	if err != nil || len(displacedEntries) != 1 {
+		t.Fatalf("expected 1 displaced entry, got entries=%v err=%v", displacedEntries, err)
+	}
+
+	// Non-workspace collisions (transcript existing at both source and destination) must still fail.
+	srcTranscript := filepath.Join(extracted, "files", "transcripts", "exp73.jsonl")
+	dstTranscript := filepath.Join(dataDir, "transcripts", "exp73.jsonl")
+	writeRestoreFile(t, srcTranscript, "archived")
+	writeRestoreFile(t, dstTranscript, "hot")
+	stage2 := &taskArchiveRestoreFiles{
+		dataDir:   dataDir,
+		archiveID: 18,
+		taskID:    "42",
+		extracted: extracted,
+		moves:     []restoredArchivePath{{Source: srcTranscript, Destination: dstTranscript}},
+	}
+	if err := stage2.rollback(); err == nil || !strings.Contains(err.Error(), "restore rollback source exists") {
+		t.Fatalf("expected refusal for non-workspace restore collision, got %v", err)
+	}
+}
+
+// Regression (#254): writeArchiveJournal must atomically replace via temp+rename, and a 0-byte
+// journal left before any rename must not block startup recovery.
+func TestWriteArchiveJournalAtomicAndEmptyRecovery(t *testing.T) {
+	dataDir := t.TempDir()
+	journalPath := filepath.Join(dataDir, "journal.json")
+	if err := writeArchiveJournal(journalPath, archiveStageJournal{ArchiveID: 1, TaskID: "42"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeArchiveJournal(journalPath, archiveStageJournal{ArchiveID: 2, TaskID: "43"}); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "journal.json" {
+		t.Fatalf("unexpected leftover temp files after writeArchiveJournal: %v", entries)
+	}
+	raw, err := os.ReadFile(journalPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got archiveStageJournal
+	if err := json.Unmarshal(raw, &got); err != nil || got.ArchiveID != 2 || got.TaskID != "43" {
+		t.Fatalf("unexpected journal content: %+v err=%v", got, err)
+	}
+
+	// Empty staging journal with empty payload/files must be discarded cleanly by recovery.
+	stagingRoot := filepath.Join(taskArchiveRoot(dataDir), ".staging", "99")
+	if err := os.MkdirAll(filepath.Join(stagingRoot, "payload", "files"), archiveDirMode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stagingRoot, "journal.json"), nil, archiveFileMode); err != nil {
+		t.Fatal(err)
+	}
+	if err := recoverTaskArchiveStages(dataDir, nil); err != nil {
+		t.Fatalf("empty staging journal blocked recovery: %v", err)
+	}
+	if _, err := os.Stat(stagingRoot); !os.IsNotExist(err) {
+		t.Fatalf("empty staging directory was not cleaned up: %v", err)
+	}
+
+	// Empty staging journal WITH real staged files must NOT be silently discarded.
+	if err := os.MkdirAll(filepath.Join(stagingRoot, "payload", "files", "tasks", "42"), archiveDirMode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stagingRoot, "payload", "files", "tasks", "42", "keep.txt"), []byte("keep"), archiveFileMode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stagingRoot, "journal.json"), nil, archiveFileMode); err != nil {
+		t.Fatal(err)
+	}
+	if err := recoverTaskArchiveStages(dataDir, nil); err == nil {
+		t.Fatal("empty staging journal with real staged files should fail recovery instead of deleting files")
+	}
+	_ = os.RemoveAll(stagingRoot)
+
+	// Empty restore journal must be discarded cleanly by recovery.
+	restoreRoot := filepath.Join(taskArchiveRoot(dataDir), ".restore", "99-empty")
+	if err := os.MkdirAll(restoreRoot, archiveDirMode); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(restoreRoot, "restore-journal.json"), nil, archiveFileMode); err != nil {
+		t.Fatal(err)
+	}
+	if err := recoverTaskArchiveRestoreStages(dataDir, nil); err != nil {
+		t.Fatalf("empty restore journal blocked recovery: %v", err)
+	}
+	if _, err := os.Stat(restoreRoot); !os.IsNotExist(err) {
+		t.Fatalf("empty restore directory was not cleaned up: %v", err)
+	}
+}
+
+// Regression (#254): header.Size == math.MaxInt64 after a prior entry (total > 0) must not
+// wrap int64 addition past the extraction ceiling.
+func TestTaskArchiveExtractRejectsSizeOverflow(t *testing.T) {
+	var compressed bytes.Buffer
+	encoder, err := zstd.NewWriter(&compressed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tw := tar.NewWriter(encoder)
+	first := []byte("hello")
+	if err := tw.WriteHeader(&tar.Header{Name: "a.txt", Mode: 0o600, Size: int64(len(first)), Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(first); err != nil {
+		t.Fatal(err)
+	}
+	// Write only the PAX/tar header for a huge entry claiming math.MaxInt64 bytes, then close zstd.
+	if err := tw.WriteHeader(&tar.Header{Name: "huge.bin", Mode: 0o600, Size: math.MaxInt64, Typeflag: tar.TypeReg}); err != nil {
+		t.Fatal(err)
+	}
+	if err := encoder.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archivePath := filepath.Join(t.TempDir(), "overflow.tar.zst")
+	if err := os.WriteFile(archivePath, compressed.Bytes(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err = extractTaskArchivePackage(archivePath, "", filepath.Join(t.TempDir(), "out"))
+	if err == nil || !strings.Contains(err.Error(), "exceeds extraction safety limits") {
+		t.Fatalf("expected size safety limit error, got %v", err)
+	}
+}
+
+// Regression (#254): archive extraction must reject Windows reserved device names and
+// non-local/backslash paths on every OS.
+func TestTaskArchiveExtractRejectsWindowsReservedNames(t *testing.T) {
+	hostile := []string{
+		"NUL",
+		"nul.txt",
+		"sub/CON",
+		"sub/PRN.log",
+		"AUX",
+		"COM1",
+		"sub/com9.txt",
+		"LPT1",
+		"lpt9.dat",
+		`a\b.txt`,
+		"C:evil.txt",
+	}
+	for _, name := range hostile {
+		t.Run(name, func(t *testing.T) {
+			var compressed bytes.Buffer
+			encoder, err := zstd.NewWriter(&compressed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			tw := tar.NewWriter(encoder)
+			body := []byte("payload")
+			if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: int64(len(body)), Typeflag: tar.TypeReg}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := tw.Write(body); err != nil {
+				t.Fatal(err)
+			}
+			if err := tw.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if err := encoder.Close(); err != nil {
+				t.Fatal(err)
+			}
+			archivePath := filepath.Join(t.TempDir(), "hostile.tar.zst")
+			if err := os.WriteFile(archivePath, compressed.Bytes(), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			err = extractTaskArchivePackage(archivePath, "", filepath.Join(t.TempDir(), "out"))
+			if err == nil || !strings.Contains(err.Error(), "unsafe task archive path") {
+				t.Fatalf("hostile entry %q was not rejected: err=%v", name, err)
+			}
+		})
 	}
 }
