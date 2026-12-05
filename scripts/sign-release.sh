@@ -4,20 +4,21 @@
 #
 # 使い方: scripts/sign-release.sh v1.2.3
 #   ARTEX_RELEASE_KEY     Ed25519 秘密鍵（既定: ~/.config/artex-release/release.pem）
-#   ARTEX_RELEASE_PQ_KEY  ML-DSA-87 秘密鍵（既定: ~/.config/artex-release/release-mldsa87.pem、任意／RFC 0008）
-#   ARTEX_RELEASE_PQ_PUB  ML-DSA-87 公開鍵（任意。指定時は署名直後に自己検証する）
+#   ARTEX_RELEASE_PQ_KEY  ML-DSA-87 秘密鍵（既定: ~/.config/artex-release/release-mldsa87.key.pem、RFC 0008）
+#   ARTEX_RELEASE_PQ_PUB  ML-DSA-87 公開鍵（既定: ~/.config/artex-release/release-mldsa87.pub.pem）
 #   ARTEX_BIN             ML-DSA-87 署名に使う artex バイナリ（既定: ./artex）
-#   ARTEX_REQUIRE_PQ_SIGN 1 を指定すると、ML-DSA-87 鍵が無い場合に失敗させる
+#   ARTEX_REQUIRE_PQ_SIGN 既定 1（ML-DSA-87 鍵が無い場合に失敗させる。0 で明示的に省略可）
 #
-# 必要なもの: gh（ログイン済み）、openssl 3 以降（ML-DSA-87 併用時は artex バイナリも必要）。
+# 必要なもの: gh（ログイン済み）、openssl 3 以降、artex バイナリ（ML-DSA-87 署名用）。
 set -eu
 
 tag=${1:?使い方: scripts/sign-release.sh vMAJOR.MINOR.PATCH}
 repo=Elysia20220909/artex-JP-plus
 key=${ARTEX_RELEASE_KEY:-$HOME/.config/artex-release/release.pem}
-pq_key=${ARTEX_RELEASE_PQ_KEY:-$HOME/.config/artex-release/release-mldsa87.pem}
-pq_pub=${ARTEX_RELEASE_PQ_PUB:-}
+pq_key=${ARTEX_RELEASE_PQ_KEY:-$HOME/.config/artex-release/release-mldsa87.key.pem}
+pq_pub=${ARTEX_RELEASE_PQ_PUB:-$HOME/.config/artex-release/release-mldsa87.pub.pem}
 artex_bin=${ARTEX_BIN:-./artex}
+require_pq=${ARTEX_REQUIRE_PQ_SIGN:-1}
 [ -r "$key" ] || { echo "秘密鍵を読めません: $key" >&2; exit 1; }
 
 tmp=$(mktemp -d)
@@ -43,7 +44,7 @@ if [ -r "$pq_key" ]; then
   fi
   gh release upload "$tag" "$tmp/SHA256SUMS.mldsa87.sig" --repo "$repo"
   echo "ハイブリッド署名（Ed25519 + ML-DSA-87）をアップロードしました"
-elif [ "${ARTEX_REQUIRE_PQ_SIGN:-0}" = "1" ]; then
+elif [ "$require_pq" = "1" ]; then
   echo "ARTEX_REQUIRE_PQ_SIGN=1 ですが ML-DSA-87 秘密鍵を読めません: $pq_key" >&2
   exit 1
 fi

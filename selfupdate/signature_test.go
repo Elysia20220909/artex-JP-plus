@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cloudflare/circl/sign/mldsa/mldsa87"
 )
 
 const testSums = "0000000000000000000000000000000000000000000000000000000000000001  artex-1.2.3-linux-amd64.zip\n"
@@ -44,8 +46,13 @@ func trustTestKey(t *testing.T) ed25519.PrivateKey {
 		t.Fatal(err)
 	}
 	prev := releaseKeys
+	prevPQ := releasePQKeys
 	releaseKeys = []string{base64.StdEncoding.EncodeToString(pub)}
-	t.Cleanup(func() { releaseKeys = prev })
+	releasePQKeys = nil
+	t.Cleanup(func() {
+		releaseKeys = prev
+		releasePQKeys = prevPQ
+	})
 	return priv
 }
 
@@ -108,6 +115,23 @@ func TestEmbeddedReleaseKeysAreValid(t *testing.T) {
 	}
 }
 
+// 埋め込んだ ML-DSA-87 公開鍵は、どれも FIPS 204 の公開鍵として読める（RFC 0008）。
+func TestEmbeddedReleasePQKeysAreValid(t *testing.T) {
+	if len(releasePQKeys) < 2 {
+		t.Fatalf("releasePQKeys has %d entries, want at least 2 (primary + backup)", len(releasePQKeys))
+	}
+	for i, k := range releasePQKeys {
+		raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(k))
+		if err != nil || len(raw) != mldsa87.PublicKeySize {
+			t.Fatalf("releasePQKeys[%d] is not a base64 ML-DSA-87 public key (len=%d, err=%v)", i, len(raw), err)
+		}
+		var pub mldsa87.PublicKey
+		if err := pub.UnmarshalBinary(raw); err != nil {
+			t.Fatalf("releasePQKeys[%d] UnmarshalBinary failed: %v", i, err)
+		}
+	}
+}
+
 // scripts/sign-release.sh は openssl で署名する。その署名を、この検証が受け入れること。
 func TestOpenSSLSignatureVerifies(t *testing.T) {
 	if _, err := exec.LookPath("openssl"); err != nil {
@@ -131,9 +155,14 @@ func TestOpenSSLSignatureVerifies(t *testing.T) {
 	sig := run("pkeyutl", "-sign", "-rawin", "-inkey", key, "-in", sums)
 
 	prev := releaseKeys
+	prevPQ := releasePQKeys
 	// Ed25519 の公開鍵の DER は、末尾の 32 バイトが鍵そのものである。
 	releaseKeys = []string{base64.StdEncoding.EncodeToString(der[len(der)-ed25519.PublicKeySize:])}
-	t.Cleanup(func() { releaseKeys = prev })
+	releasePQKeys = nil
+	t.Cleanup(func() {
+		releaseKeys = prev
+		releasePQKeys = prevPQ
+	})
 
 	rel, client := signedRelease(testSums, base64.StdEncoding.EncodeToString(sig))
 	if _, err := fetchSums(context.Background(), client, rel); err != nil {
@@ -156,7 +185,7 @@ func TestReleaseWorkflowDraftsAndRequiresMain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(script), sigAsset) || !strings.Contains(string(script), "--draft=false") {
-		t.Error("scripts/sign-release.sh が署名を付けて公開する手順になっていません")
+	if !strings.Contains(string(script), sigAsset) || !strings.Contains(string(script), pqSigAsset) || !strings.Contains(string(script), "--draft=false") {
+		t.Error("scripts/sign-release.sh がハイブリッド署名（Ed25519 + ML-DSA-87）を付けて公開する手順になっていません")
 	}
 }
