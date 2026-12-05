@@ -71,7 +71,7 @@ func (d *DB) markUnreadableProfileKeys(ps []*LLMProfile) error {
 	if len(ps) == 0 {
 		return nil
 	}
-	rows, err := d.Query(`SELECT id, api_key FROM llm_profiles WHERE api_key LIKE $1`, secretbox.Prefix+"%")
+	rows, err := d.Query(`SELECT id, api_key FROM llm_profiles WHERE api_key LIKE $1 OR api_key LIKE $2`, secretbox.PrefixV2+"%", secretbox.Prefix+"%")
 	if err != nil {
 		return err
 	}

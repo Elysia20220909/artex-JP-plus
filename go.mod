@@ -6,6 +6,7 @@ toolchain go1.26.11
 
 require (
 	github.com/Autumn-27/norma v0.4.4
+	github.com/cloudflare/circl v1.6.5
 	github.com/creack/pty v1.1.24
 	github.com/golang-jwt/jwt/v5 v5.3.1
 	github.com/google/uuid v1.6.0

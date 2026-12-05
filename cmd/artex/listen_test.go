@@ -203,3 +203,39 @@ func TestHTTPSListenUsesTLS13WithHybridPostQuantumKeyExchange(t *testing.T) {
 		t.Error("a TLS 1.2 client was accepted")
 	}
 }
+
+func TestHTTPSListenPQOnlyRejectsClassicalClients(t *testing.T) {
+	cert, key := selfSigned(t)
+	cfg, err := listenTLSWithOptions(cert, key, true)
+	if err != nil || cfg == nil {
+		t.Fatalf("listenTLSWithOptions: cfg=%v err=%v", cfg, err)
+	}
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusOK)
+	}))
+	srv.TLS = cfg
+	srv.StartTLS()
+	defer srv.Close()
+	addr := srv.Listener.Addr().String()
+
+	for _, pq := range []tls.CurveID{tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024} {
+		conn, err := tls.Dial("tcp", addr, &tls.Config{InsecureSkipVerify: true, CurvePreferences: []tls.CurveID{pq}})
+		if err != nil {
+			t.Fatalf("PQ client %v failed: %v", pq, err)
+		}
+		if got := conn.ConnectionState().CurveID; got != pq {
+			t.Errorf("negotiated %v, want %v", got, pq)
+		}
+		conn.Close()
+	}
+
+	conn, err := tls.Dial("tcp", addr, &tls.Config{InsecureSkipVerify: true, CurvePreferences: []tls.CurveID{tls.X25519}})
+	if err == nil {
+		buf := make([]byte, 1)
+		_, rerr := conn.Read(buf)
+		conn.Close()
+		if rerr == nil {
+			t.Fatal("classical X25519 client was accepted under -tls-pq-only")
+		}
+	}
+}

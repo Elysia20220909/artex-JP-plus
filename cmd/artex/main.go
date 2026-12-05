@@ -59,18 +59,21 @@ func main() {
 		os.Exit(runner.Relay(append([]string{"bash"}, os.Args[1:]...)))
 	case len(os.Args) > 1 && os.Args[1] == "runner":
 		os.Exit(runRunner(os.Args[2:]))
+	case len(os.Args) > 1 && os.Args[1] == "pq":
+		os.Exit(runPQ(os.Args[2:]))
 	}
 	os.Exit(run())
 }
 
 func run() int {
 	var (
-		addr    = flag.String("addr", defaultAddr, "HTTP listen address (use :8787 to serve other hosts)")
-		dataDir = flag.String("data", filepath.Join(config.BaseDir(), "data"), "data directory for SQLite stores (default: data/ next to the executable)")
-		proxy   = flag.String("proxy", "127.0.0.1:8788", "traffic recording proxy address (empty to disable)")
-		tlsCert = flag.String("tls-cert", "", "certificate file (PEM) to serve HTTPS; needs -tls-key (env: ARTEX_TLS_CERT)")
-		tlsKey  = flag.String("tls-key", "", "private key file (PEM) to serve HTTPS; needs -tls-cert (env: ARTEX_TLS_KEY)")
-		tlsAuto = flag.Bool("tls-auto", false, "serve HTTPS with a self-signed certificate made on first start (env: ARTEX_TLS_AUTO=1)")
+		addr      = flag.String("addr", defaultAddr, "HTTP listen address (use :8787 to serve other hosts)")
+		dataDir   = flag.String("data", filepath.Join(config.BaseDir(), "data"), "data directory for SQLite stores (default: data/ next to the executable)")
+		proxy     = flag.String("proxy", "127.0.0.1:8788", "traffic recording proxy address (empty to disable)")
+		tlsCert   = flag.String("tls-cert", "", "certificate file (PEM) to serve HTTPS; needs -tls-key (env: ARTEX_TLS_CERT)")
+		tlsKey    = flag.String("tls-key", "", "private key file (PEM) to serve HTTPS; needs -tls-cert (env: ARTEX_TLS_KEY)")
+		tlsAuto   = flag.Bool("tls-auto", false, "serve HTTPS with a self-signed certificate made on first start (env: ARTEX_TLS_AUTO=1)")
+		tlsPQOnly = flag.Bool("tls-pq-only", false, "require hybrid post-quantum TLS 1.3 key exchange (ML-KEM) for HTTPS clients (env: ARTEX_TLS_PQ_ONLY=1)")
 	)
 	flag.Parse()
 
@@ -86,9 +89,10 @@ func run() int {
 		}
 	}
 
+	pqOnly := *tlsPQOnly || os.Getenv("ARTEX_TLS_PQ_ONLY") == "1"
 	// Refuse to start on a broken HTTPS setup before anything else runs: serving plain HTTP
 	// instead would expose the login token and the LLM API keys on the wire.
-	tlsConfig, err := listenTLS(*tlsCert, *tlsKey)
+	tlsConfig, err := listenTLSWithOptions(*tlsCert, *tlsKey, pqOnly)
 	if err != nil {
 		log.Printf("[config] %v", err)
 		return 1
@@ -222,7 +226,11 @@ func run() int {
 	}
 	scheme := "https"
 	if tlsConfig != nil {
-		log.Printf(locale.T("[config] HTTPS で待ち受けます。証明書の SHA-256 フィンガープリント: %s"), certFingerprint(tlsConfig))
+		if pqOnly {
+			log.Printf(locale.T("[config] HTTPS（TLS 1.3 · 耐量子ハイブリッド鍵交換必須: %v）で待ち受けます。証明書の SHA-256 フィンガープリント: %s"), server.PostQuantumCurveNames(), certFingerprint(tlsConfig))
+		} else {
+			log.Printf(locale.T("[config] HTTPS（TLS 1.3 · 耐量子ハイブリッド鍵交換対応: %v）で待ち受けます。証明書の SHA-256 フィンガープリント: %s"), server.PostQuantumCurveNames(), certFingerprint(tlsConfig))
+		}
 	} else {
 		scheme = "http"
 		if warning := server.PlainHTTPWarning(*addr); warning != "" {

@@ -4,9 +4,11 @@ import (
 	"bufio"
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"hash"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
@@ -270,7 +272,7 @@ func FuzzInvParseSessionJWT(f *testing.F) {
 	key := []byte(strings.Repeat("A", 32))
 	valid, _ := signSessionJWT(key, "$argon2id$x")
 	f.Add(valid)
-	f.Add(invToken(f, key, jwt.SigningMethodHS512, jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))}))
+	f.Add(invToken(f, key, jwt.SigningMethodHS384, jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))}))
 	f.Add(invToken(f, key, jwt.SigningMethodHS256, jwt.RegisteredClaims{Subject: "ARTEX"}))
 	f.Add(invToken(f, key, jwt.SigningMethodHS256, jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Now().Add(-time.Hour))}))
 	none, _ := jwt.NewWithClaims(jwt.SigningMethodNone, jwt.RegisteredClaims{ExpiresAt: jwt.NewNumericDate(time.Now().Add(time.Hour))}).SignedString(jwt.UnsafeAllowNoneSignatureType)
@@ -290,14 +292,18 @@ func FuzzInvParseSessionJWT(f *testing.F) {
 			t.Fatalf("J1: header: %v", err)
 		}
 		var h map[string]any
-		if json.Unmarshal(hdr, &h) != nil || h["alg"] != "HS256" {
+		if json.Unmarshal(hdr, &h) != nil || (h["alg"] != "HS512" && h["alg"] != "HS256") {
 			t.Fatalf("J1: header %s", hdr)
 		}
 		sig, err := base64.RawURLEncoding.DecodeString(parts[2])
 		if err != nil {
 			t.Fatalf("J2: sig: %v", err)
 		}
-		mac := hmac.New(sha256.New, key)
+		var newHash func() hash.Hash = sha512.New
+		if h["alg"] == "HS256" {
+			newHash = sha256.New
+		}
+		mac := hmac.New(newHash, key)
 		mac.Write([]byte(parts[0] + "." + parts[1]))
 		if !hmac.Equal(mac.Sum(nil), sig) {
 			t.Fatal("J2: signature does not verify independently")
@@ -375,7 +381,7 @@ func TestInvJWTKeyNeverShortOrReplaced(t *testing.T) {
 	}
 	dir := t.TempDir()
 	key, created, err := loadOrCreateJWTKey(dir, dir)
-	if err != nil || !created || len(key) != 32 || strings.Trim(string(key), keyChars) != "" {
+	if err != nil || !created || len(key) != 64 || strings.Trim(string(key), keyChars) != "" {
 		t.Fatalf("fresh key %q created=%v err=%v", key, created, err)
 	}
 }

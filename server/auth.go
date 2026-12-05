@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -110,7 +111,9 @@ func loadOrCreateJWTKeyWith(readKey func(string) ([]byte, error), keyDir, dataDi
 	case !errors.Is(err, fs.ErrNotExist):
 		return nil, false, fmt.Errorf(locale.T("%s を読めません。上書きはしません。ファイルの権限と、マウントの設定を確認してください: %w"), path, err)
 	}
-	buf := make([]byte, 32)
+	// Generate 64 alphanumeric chars (~381 bits of entropy, >190 bits even after
+	// Grover's algorithm; RFC 0008). Existing 32+ char keys remain accepted above.
+	buf := make([]byte, 64)
 	for i := range buf {
 		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(keyChars))))
 		if err != nil {
@@ -158,9 +161,21 @@ type sessionClaims struct {
 	jwt.RegisteredClaims
 }
 
-// passwordFingerprint derives the token's password binding. It is keyed because
-// JWT payloads are readable by the browser and must not expose the stored hash.
+// passwordFingerprint derives the token's password binding using HMAC-SHA512
+// (RFC 0008, NIST Category 5 margin). It is keyed because JWT payloads are
+// readable by the browser and must not expose the stored hash.
 func passwordFingerprint(key []byte, passwordHash string) string {
+	if passwordHash == "" {
+		return ""
+	}
+	mac := hmac.New(sha512.New, key)
+	mac.Write([]byte("artex-session-v2\x00" + passwordHash))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// passwordFingerprintLegacy computes the pre-RFC 0008 HMAC-SHA256 fingerprint
+// used only when verifying still-unexpired legacy HS256 session tokens.
+func passwordFingerprintLegacy(key []byte, passwordHash string) string {
 	if passwordHash == "" {
 		return ""
 	}
@@ -169,11 +184,11 @@ func passwordFingerprint(key []byte, passwordHash string) string {
 	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
 }
 
-// signSessionJWT issues a 7-day HS256 token for user ARTEX, valid until the
-// stored password hash changes.
+// signSessionJWT issues a 7-day HS512 token for user ARTEX, valid until the
+// stored password hash changes (RFC 0008).
 func signSessionJWT(key []byte, passwordHash string) (string, error) {
 	now := time.Now()
-	return jwt.NewWithClaims(jwt.SigningMethodHS256, sessionClaims{
+	return jwt.NewWithClaims(jwt.SigningMethodHS512, sessionClaims{
 		PasswordFingerprint: passwordFingerprint(key, passwordHash),
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   "ARTEX",
@@ -183,16 +198,27 @@ func signSessionJWT(key []byte, passwordHash string) (string, error) {
 	}).SignedString(key)
 }
 
-// parseSessionJWT returns the claims of a validly signed, non-expired HS256 token.
+// parseSessionJWT returns the claims of a validly signed, non-expired HS512 or
+// legacy HS256 token.
 func parseSessionJWT(tokenStr string, key []byte) (*sessionClaims, bool) {
+	claims, _, ok := parseSessionJWTWithAlg(tokenStr, key)
+	return claims, ok
+}
+
+// parseSessionJWTWithAlg returns the validated claims and JWT signing algorithm
+// ("HS512" for current tokens or "HS256" for legacy pre-RFC 0008 tokens).
+func parseSessionJWTWithAlg(tokenStr string, key []byte) (*sessionClaims, string, bool) {
 	claims := &sessionClaims{}
 	t, err := jwt.ParseWithClaims(tokenStr, claims, func(*jwt.Token) (any, error) {
 		return key, nil
-	}, jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}), jwt.WithExpirationRequired())
+	}, jwt.WithValidMethods([]string{
+		jwt.SigningMethodHS512.Alg(),
+		jwt.SigningMethodHS256.Alg(),
+	}), jwt.WithExpirationRequired())
 	if err != nil || !t.Valid {
-		return nil, false
+		return nil, "", false
 	}
-	return claims, true
+	return claims, t.Method.Alg(), true
 }
 
 // authenticate validates the request's token and writes the error response when
@@ -205,7 +231,7 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) bool {
 		writeErr(w, 401, authErrUnauthorized)
 		return false
 	}
-	claims, ok := parseSessionJWT(tok, s.jwtKey)
+	claims, alg, ok := parseSessionJWTWithAlg(tok, s.jwtKey)
 	if !ok {
 		writeErr(w, 401, authErrTokenInvalid)
 		return false
@@ -219,6 +245,9 @@ func (s *Server) authenticate(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	current := passwordFingerprint(s.jwtKey, hash)
+	if alg == jwt.SigningMethodHS256.Alg() {
+		current = passwordFingerprintLegacy(s.jwtKey, hash)
+	}
 	if hmac.Equal([]byte(claims.PasswordFingerprint), []byte(current)) {
 		return true
 	}

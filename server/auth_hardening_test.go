@@ -181,7 +181,7 @@ func TestParseSessionJWTRejectsUnsafeTokens(t *testing.T) {
 	past := jwt.NewNumericDate(time.Now().Add(-time.Hour))
 	for name, tok := range map[string]string{
 		"none algorithm": sign(jwt.SigningMethodNone, jwt.RegisteredClaims{ExpiresAt: future}, jwt.UnsafeAllowNoneSignatureType),
-		"other HMAC":     sign(jwt.SigningMethodHS512, jwt.RegisteredClaims{ExpiresAt: future}, key),
+		"other HMAC":     sign(jwt.SigningMethodHS384, jwt.RegisteredClaims{ExpiresAt: future}, key),
 		"no expiry":      sign(jwt.SigningMethodHS256, jwt.RegisteredClaims{}, key),
 		"expired":        sign(jwt.SigningMethodHS256, jwt.RegisteredClaims{ExpiresAt: past}, key),
 		"wrong key":      sign(jwt.SigningMethodHS256, jwt.RegisteredClaims{ExpiresAt: future}, []byte("other")),

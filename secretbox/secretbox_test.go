@@ -58,7 +58,7 @@ func TestSealedValueDoesNotContainPlaintext(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Seal: %v", err)
 	}
-	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(sealed, Prefix))
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(sealed, PrefixV2))
 	if err != nil {
 		t.Fatalf("sealed value is not base64url after the prefix: %v", err)
 	}
@@ -90,20 +90,20 @@ func TestOpenRejectsTamperedValue(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Seal: %v", err)
 	}
-	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(sealed, Prefix))
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(sealed, PrefixV2))
 	if err != nil {
 		t.Fatalf("decode: %v", err)
 	}
 	for i := range raw {
 		bad := append([]byte(nil), raw...)
 		bad[i] ^= 0x01
-		_, err := b.Open(Prefix+base64.RawURLEncoding.EncodeToString(bad), ctx)
+		_, err := b.Open(PrefixV2+base64.RawURLEncoding.EncodeToString(bad), ctx)
 		if !errors.Is(err, ErrOpen) {
 			t.Fatalf("byte %d of %d flipped: err = %v, want ErrOpen", i, len(raw), err)
 		}
 	}
 	for _, cut := range []int{0, 1, 11, 12, 27, len(raw) - 1} {
-		_, err := b.Open(Prefix+base64.RawURLEncoding.EncodeToString(raw[:cut]), ctx)
+		_, err := b.Open(PrefixV2+base64.RawURLEncoding.EncodeToString(raw[:cut]), ctx)
 		if !errors.Is(err, ErrOpen) {
 			t.Fatalf("truncated to %d bytes: err = %v, want ErrOpen", cut, err)
 		}
@@ -120,7 +120,7 @@ func TestOpenRejectsEveryChangedCharacter(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Seal: %v", err)
 		}
-		for i := len(Prefix); i < len(sealed); i++ {
+		for i := len(PrefixV2); i < len(sealed); i++ {
 			bad := []byte(sealed)
 			bad[i] ^= 0x01
 			if _, err := b.Open(string(bad), nil); !errors.Is(err, ErrOpen) {
@@ -152,8 +152,8 @@ func TestOpenRejectsSpareBitChange(t *testing.T) {
 			t.Fatalf("the canonical text ends in %q, whose spare bits are not zero", sealed[len(sealed)-1])
 		}
 		changed := sealed[:len(sealed)-1] + string(alphabet[last+1])
-		want, err1 := base64.RawURLEncoding.DecodeString(sealed[len(Prefix):])
-		got, err2 := base64.RawURLEncoding.DecodeString(changed[len(Prefix):])
+		want, err1 := base64.RawURLEncoding.DecodeString(sealed[len(PrefixV2):])
+		got, err2 := base64.RawURLEncoding.DecodeString(changed[len(PrefixV2):])
 		if err1 != nil || err2 != nil || !bytes.Equal(want, got) {
 			t.Fatalf("the changed text is not a second spelling of the same bytes (%v, %v)", err1, err2)
 		}
@@ -174,13 +174,13 @@ func TestOpenRejectsLineBreaks(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Seal: %v", err)
 	}
-	mid := len(Prefix) + 8
+	mid := len(PrefixV2) + 8
 	for name, changed := range map[string]string{
 		"LF at the end":     sealed + "\n",
 		"CRLF at the end":   sealed + "\r\n",
 		"LF in the middle":  sealed[:mid] + "\n" + sealed[mid:],
 		"CR in the middle":  sealed[:mid] + "\r" + sealed[mid:],
-		"LF after the mark": Prefix + "\n" + sealed[len(Prefix):],
+		"LF after the mark": PrefixV2 + "\n" + sealed[len(PrefixV2):],
 	} {
 		if _, err := b.Open(changed, nil); !errors.Is(err, ErrOpen) {
 			t.Fatalf("%s: err = %v, want ErrOpen", name, err)
@@ -254,7 +254,10 @@ func TestOpenRejectsUnsealedAndMalformed(t *testing.T) {
 	}
 	for _, body := range []string{"", "!!!not-base64!!!", "AAAA", strings.Repeat("A", 200)} {
 		if _, err := b.Open(Prefix+body, nil); !errors.Is(err, ErrOpen) {
-			t.Fatalf("body %q: err = %v, want ErrOpen", body, err)
+			t.Fatalf("v1 body %q: err = %v, want ErrOpen", body, err)
+		}
+		if _, err := b.Open(PrefixV2+body, nil); !errors.Is(err, ErrOpen) {
+			t.Fatalf("v2 body %q: err = %v, want ErrOpen", body, err)
 		}
 	}
 }
@@ -272,33 +275,66 @@ func TestErrorsDoNotCarryTheValue(t *testing.T) {
 		if e == nil {
 			t.Fatal("expected an error")
 		}
-		if strings.Contains(e.Error(), string(plain)) || strings.Contains(e.Error(), strings.TrimPrefix(sealed, Prefix)) {
+		if strings.Contains(e.Error(), string(plain)) || strings.Contains(e.Error(), strings.TrimPrefix(sealed, PrefixV2)) {
 			t.Fatalf("the error text carries the value: %q", e.Error())
 		}
 	}
 }
 
-// The stored format must not drift: the same master key, purpose, nonce, value and
-// context always give the same bytes (HKDF-SHA256 subkey, AES-256-GCM, prefix,
-// base64url). The expectation is a SHA-256 of the sealed text, written in pieces,
+// The legacy enc:v1: stored format must not drift: values written before RFC 0008
+// (HKDF-SHA256 subkey, AES-256-GCM, enc:v1: prefix, base64url) must keep opening
+// identically. The expectation is a SHA-256 of the sealed text, written in pieces,
 // so the file carries no long opaque literal.
 func TestSealedFormatKnownAnswer(t *testing.T) {
 	b := mustBox(t, fixtureMaster(0), "known-answer")
 	nonce := bytes.Repeat([]byte{0xA5}, 12)
 	ctx := []byte("table.column/7")
-	sealed := b.sealWithNonce(nonce, fixturePlain(), ctx)
+	sealed := b.sealV1WithNonce(nonce, fixturePlain(), ctx)
 
+	if !IsSealed(sealed) || !NeedsReencrypt(sealed) {
+		t.Fatalf("v1 value must report IsSealed=true and NeedsReencrypt=true")
+	}
 	if want := len(Prefix) + base64.RawURLEncoding.EncodedLen(12+len(fixturePlain())+16); len(sealed) != want {
 		t.Fatalf("sealed length = %d, want %d", len(sealed), want)
 	}
 	sum := sha256.Sum256([]byte(sealed))
 	want := strings.Join(knownAnswerDigest, "")
 	if got := hex.EncodeToString(sum[:]); got != want {
-		t.Fatalf("the stored format changed: digest %s, want %s", got, want)
+		t.Fatalf("the v1 stored format changed: digest %s, want %s", got, want)
 	}
 	got, err := b.Open(sealed, ctx)
 	if err != nil || !bytes.Equal(got, fixturePlain()) {
-		t.Fatalf("the known-answer value does not open: %v", err)
+		t.Fatalf("the legacy v1 known-answer value does not open: %v", err)
+	}
+
+	// Prefix swapping between enc:v1: and enc:v2: must fail closed (domain-separated HKDF subkeys).
+	swappedToV2 := PrefixV2 + strings.TrimPrefix(sealed, Prefix)
+	if _, err := b.Open(swappedToV2, ctx); !errors.Is(err, ErrOpen) {
+		t.Fatalf("v1 ciphertext with v2 prefix opened: err = %v, want ErrOpen", err)
+	}
+}
+
+// TestSealedFormatV2DomainSeparationAndDeterminism verifies enc:v2: (HKDF-SHA3-512 +
+// AES-256-GCM, RFC 0008): Seal emits enc:v2:, NeedsReencrypt is false, output is
+// deterministic for a fixed nonce, and swapping to enc:v1: fails closed.
+func TestSealedFormatV2DomainSeparationAndDeterminism(t *testing.T) {
+	b := mustBox(t, fixtureMaster(0), "known-answer")
+	nonce := bytes.Repeat([]byte{0xA5}, 12)
+	ctx := []byte("table.column/7")
+	v2 := b.sealWithNonce(nonce, fixturePlain(), ctx)
+	v1 := b.sealV1WithNonce(nonce, fixturePlain(), ctx)
+
+	if !strings.HasPrefix(v2, PrefixV2) || !IsSealed(v2) || NeedsReencrypt(v2) {
+		t.Fatalf("unexpected v2 flags for %q", v2)
+	}
+	if strings.TrimPrefix(v2, PrefixV2) == strings.TrimPrefix(v1, Prefix) {
+		t.Fatal("v2 and v1 produced identical ciphertexts (KDF domain separation broken)")
+	}
+	if got, err := b.Open(v2, ctx); err != nil || !bytes.Equal(got, fixturePlain()) {
+		t.Fatalf("v2 Open failed: %v", err)
+	}
+	if _, err := b.Open(Prefix+strings.TrimPrefix(v2, PrefixV2), ctx); !errors.Is(err, ErrOpen) {
+		t.Fatalf("v2 ciphertext with v1 prefix opened: err = %v, want ErrOpen", err)
 	}
 }
 

@@ -3,14 +3,21 @@
 # 管理者の手元で実行する（秘密鍵は GitHub に置かない）。
 #
 # 使い方: scripts/sign-release.sh v1.2.3
-#   ARTEX_RELEASE_KEY  秘密鍵（既定: ~/.config/artex-release/release.pem）
+#   ARTEX_RELEASE_KEY     Ed25519 秘密鍵（既定: ~/.config/artex-release/release.pem）
+#   ARTEX_RELEASE_PQ_KEY  ML-DSA-87 秘密鍵（既定: ~/.config/artex-release/release-mldsa87.pem、任意／RFC 0008）
+#   ARTEX_RELEASE_PQ_PUB  ML-DSA-87 公開鍵（任意。指定時は署名直後に自己検証する）
+#   ARTEX_BIN             ML-DSA-87 署名に使う artex バイナリ（既定: ./artex）
+#   ARTEX_REQUIRE_PQ_SIGN 1 を指定すると、ML-DSA-87 鍵が無い場合に失敗させる
 #
-# 必要なもの: gh（ログイン済み）、openssl 3 以降。
+# 必要なもの: gh（ログイン済み）、openssl 3 以降（ML-DSA-87 併用時は artex バイナリも必要）。
 set -eu
 
 tag=${1:?使い方: scripts/sign-release.sh vMAJOR.MINOR.PATCH}
 repo=Elysia20220909/artex-JP-plus
 key=${ARTEX_RELEASE_KEY:-$HOME/.config/artex-release/release.pem}
+pq_key=${ARTEX_RELEASE_PQ_KEY:-$HOME/.config/artex-release/release-mldsa87.pem}
+pq_pub=${ARTEX_RELEASE_PQ_PUB:-}
+artex_bin=${ARTEX_BIN:-./artex}
 [ -r "$key" ] || { echo "秘密鍵を読めません: $key" >&2; exit 1; }
 
 tmp=$(mktemp -d)
@@ -27,6 +34,20 @@ openssl pkeyutl -verify -rawin -pubin -inkey "$tmp/pub.pem" -in "$tmp/SHA256SUMS
 openssl base64 -A -in "$tmp/sig.bin" > "$tmp/SHA256SUMS.sig"
 
 gh release upload "$tag" "$tmp/SHA256SUMS.sig" --repo "$repo"
+
+if [ -r "$pq_key" ]; then
+  [ -x "$artex_bin" ] || { echo "ML-DSA-87 署名用の artex バイナリを実行できません: $artex_bin" >&2; exit 1; }
+  "$artex_bin" pq sign -key "$pq_key" -in "$tmp/SHA256SUMS" -out "$tmp/SHA256SUMS.mldsa87.sig"
+  if [ -n "$pq_pub" ] && [ -r "$pq_pub" ]; then
+    "$artex_bin" pq verify -pub "$pq_pub" -in "$tmp/SHA256SUMS" -sig "$tmp/SHA256SUMS.mldsa87.sig"
+  fi
+  gh release upload "$tag" "$tmp/SHA256SUMS.mldsa87.sig" --repo "$repo"
+  echo "ハイブリッド署名（Ed25519 + ML-DSA-87）をアップロードしました"
+elif [ "${ARTEX_REQUIRE_PQ_SIGN:-0}" = "1" ]; then
+  echo "ARTEX_REQUIRE_PQ_SIGN=1 ですが ML-DSA-87 秘密鍵を読めません: $pq_key" >&2
+  exit 1
+fi
+
 # ここで初めて /releases/latest に出て、利用者の更新確認に届く。
 gh release edit "$tag" --repo "$repo" --draft=false
 echo "公開しました: $tag"
