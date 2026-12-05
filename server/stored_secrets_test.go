@@ -413,7 +413,19 @@ func TestNotifyChannelHandlersRejectEnvelopeKey(t *testing.T) {
 		}
 		return config
 	}
+	storedEnabled := func() bool {
+		var enabled bool
+		if err := m.pg.QueryRow(`SELECT enabled FROM notification_channels WHERE id=$1`, id).Scan(&enabled); err != nil {
+			t.Fatal(err)
+		}
+		return enabled
+	}
 	before := storedConfig()
+	// The channel starts switched on, so a refused "switch off" that still turned
+	// it off shows up below.
+	if !storedEnabled() {
+		t.Fatal("the channel under test starts switched off")
+	}
 	envelopeKey := `"_sealed":"` + secretbox.Prefix + `AAAA"`
 
 	for name, body := range map[string]string{
@@ -429,6 +441,9 @@ func TestNotifyChannelHandlersRejectEnvelopeKey(t *testing.T) {
 		}
 		if after := storedConfig(); after != before {
 			t.Fatalf("%s: a refused update changed the stored config", name)
+		}
+		if !storedEnabled() {
+			t.Fatalf("%s: a refused update switched the channel off", name)
 		}
 	}
 

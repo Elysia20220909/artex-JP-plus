@@ -50,6 +50,11 @@ test("switching the kind of an unreadable channel sends the new kind's config", 
   const editing = channel({ config: {}, config_unreadable: true });
   const form = { ...formFromChannel(editing), kind: "wecom" };
   assert.deepEqual(channelConfigForUpdate(form, editing), { webhook: "" });
+
+  // feishu has the same fields as dingtalk, so the empty config built for it equals
+  // the one the drawer opened with. Only the change of kind tells them apart.
+  const sameShape = { ...formFromChannel(editing), kind: "feishu" };
+  assert.deepEqual(channelConfigForUpdate(sameShape, editing), { webhook: "", secret: "" });
 });
 
 // A channel the server can read keeps the existing rule: every field is sent, and a
