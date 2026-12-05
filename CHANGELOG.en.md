@@ -12,6 +12,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 - **The file tools (`Read`, `Edit`, `MultiEdit`) now refuse, without reading it, a file larger than 128 MiB.** Before, they allocated the file's apparent size in one go. A runner could put a sparse file (a large file that uses no disk, such as one made by `truncate -s 16T`) in the working folder, and just reading it could fail the allocation and take the whole server process down (a failed Go allocation cannot be recovered). The 128 MiB limit is the same as the chat attachment limit, so attached files stay readable. When refusing, the agent gets `Error reading <path>: ...` with the limit and a hint to read the file in parts with a shell command (`head`, `tail`, `sed -n`). A file that grows after it is opened is still not read past the limit.
 - **`Read` now reads only up to the lines in its `offset`/`limit` range.** Before, it read the whole file even when asked for one line. The output is unchanged (a property test checks that it is byte for byte the same as norma's `Read`). `Grep` is outside this change.
+||||||| b9d6105
+
+### Start the browser MCP with the default registered arguments (#211)
+
+- **The image now pins `playwright` to the version that `@playwright/mcp@0.0.83` and `@playwright/cli@0.1.22` depend on (`1.64.0-alpha-1790635538000`) and sets the environment variable `PLAYWRIGHT_MCP_BROWSER=chromium` (`Dockerfile.local` and `Dockerfile`).** Before, the default registered arguments (`@playwright/mcp --headless`) looked for Chrome, and `--browser chromium` looked for a Chromium of another version, so neither started. The registered row is not rewritten, so existing users' registrations (with unchanged arguments) are fixed once the image is rebuilt. A `--browser` in the registered arguments still takes precedence. If the versions drift apart, the image build stops.
+- The attack-simulation build check (`scripts/test-runner-isolation.sh`) now tests that the browser MCP opens a page inside the runner with the default registered arguments. The test that passes `--executable-path` is kept separately. The distribution `Dockerfile` is not built in CI, so it is not verified.
 
 ### update.sh: carry `jwt.key` over from a stopped container too (#196)
 
