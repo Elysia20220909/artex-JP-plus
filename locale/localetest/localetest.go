@@ -85,4 +85,3 @@ func Fatal(t testing.TB, label, s string) {
 		t.Fatalf("%s: %s: %q", label, why, s)
 	}
 }
-
