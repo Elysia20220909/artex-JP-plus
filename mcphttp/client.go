@@ -179,7 +179,51 @@ func NewSSE(ctx context.Context, server, sseURL string, headers map[string]strin
 	return c, nil
 }
 
+type urlOrigin struct {
+	scheme string
+	host   string
+	port   string
+}
+
+func effectiveOrigin(u *url.URL) (urlOrigin, bool) {
+	if u == nil || u.Opaque != "" {
+		return urlOrigin{}, false
+	}
+	scheme := strings.ToLower(u.Scheme)
+	var defaultPort string
+	switch scheme {
+	case "http":
+		defaultPort = "80"
+	case "https":
+		defaultPort = "443"
+	default:
+		return urlOrigin{}, false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "" {
+		return urlOrigin{}, false
+	}
+	port := u.Port()
+	if port == "" {
+		port = defaultPort
+	}
+	return urlOrigin{scheme: scheme, host: host, port: port}, true
+}
+
+func sameOrigin(a, b *url.URL) bool {
+	oa, okA := effectiveOrigin(a)
+	ob, okB := effectiveOrigin(b)
+	return okA && okB && oa == ob
+}
+
 func readSSEEndpoint(r *bufio.Reader, base string) (string, error) {
+	baseURL, err := url.Parse(base)
+	if err != nil {
+		return "", fmt.Errorf("mcp sse base URL: %w", err)
+	}
+	if _, ok := effectiveOrigin(baseURL); !ok {
+		return "", fmt.Errorf("mcp sse base URL has unsupported origin: %q", base)
+	}
 	for {
 		line, err := r.ReadString('\n')
 		if err != nil {
@@ -197,14 +241,17 @@ func readSSEEndpoint(r *bufio.Reader, base string) (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("mcp sse endpoint URL: %w", err)
 		}
-		if !u.IsAbs() {
-			b, err := url.Parse(base)
-			if err != nil {
-				return "", err
-			}
-			candidate = b.ResolveReference(u).String()
+		if u.User != nil {
+			return "", fmt.Errorf("mcp sse endpoint URL must not contain userinfo")
 		}
-		return candidate, nil
+		resolved := baseURL.ResolveReference(u)
+		if resolved.User != nil {
+			return "", fmt.Errorf("mcp sse endpoint URL must not contain userinfo")
+		}
+		if !sameOrigin(baseURL, resolved) {
+			return "", fmt.Errorf("mcp sse endpoint URL %q does not match base origin %s://%s", resolved.String(), strings.ToLower(baseURL.Scheme), baseURL.Host)
+		}
+		return resolved.String(), nil
 	}
 }
 
