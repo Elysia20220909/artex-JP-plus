@@ -299,7 +299,7 @@ func (g *Guard) postToolUse(_ context.Context, ev hook.Event) hook.Result {
 	}
 	class := "ok"
 	switch {
-	case reBlocked.Match(ev.Result):
+	case isBlockedResult(ev.Result):
 		class = "blocked"
 	case ev.IsError:
 		class = "error"
