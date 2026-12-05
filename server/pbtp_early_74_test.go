@@ -387,10 +387,13 @@ func TestPBTP74AgentToolsAndMCPAlwaysDisabled(t *testing.T) {
 			t.Fatalf("trial %d: agent-created MCP stored enabled=%+v", trial, m)
 		}
 
-		// Operator toggles enabled via pgSaveMCP (empty command when enabled=true so sync discovery exits immediately without spawning).
+		// Operator toggles enabled via pgSaveMCP without changing command/args (so RFC 0006
+		// Stage 3 preserves the stored env, and plain updates do not trigger sync discovery).
 		opEnabled := rng.IntN(2) == 0
 		opBody := string(pbtp74JSON(t, map[string]any{
-			"id": id, "name": name, "transport": "stdio", "command": "", "enabled": opEnabled,
+			"id": id, "name": name, "transport": "stdio", "command": exe,
+			"args":    []string{"-test.run=^TestPBTP74HelperDumpEnv$"},
+			"enabled": opEnabled,
 		}))
 		rec := httptest.NewRecorder()
 		s.pgSaveMCP(rec, httptest.NewRequest(http.MethodPost, "/api/mcp", strings.NewReader(opBody)))
