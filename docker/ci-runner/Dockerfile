@@ -43,11 +43,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
   && echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
      > /etc/apt/sources.list.d/github-cli.list \
   && apt-get update && apt-get install -y --no-install-recommends \
+    docker-buildx-plugin \
     docker-ce-cli \
     docker-compose-plugin \
     gh \
     nodejs \
   && rm -rf /var/lib/apt/lists/*
+
+ENV DOCKER_BUILDKIT=1
 
 # Create non-root runner user with passwordless sudo (workflows run `sudo apt-get ...`).
 RUN useradd -m -s /bin/bash runner \

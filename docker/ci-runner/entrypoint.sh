@@ -65,11 +65,18 @@ if [ ! -f .runner ]; then
   runuser -u runner -- ./config.sh "${args[@]}"
 fi
 
+child=""
 cleanup() {
+  if [ -n "${child}" ] && kill -0 "${child}" 2>/dev/null; then
+    kill -TERM "${child}" 2>/dev/null || true
+    wait "${child}" 2>/dev/null || true
+  fi
   if [ "${RUNNER_DEREGISTER_ON_EXIT:-false}" = "true" ] && [ -f .runner ]; then
     runuser -u runner -- ./config.sh remove --token "${RUNNER_TOKEN}" || true
   fi
 }
 trap cleanup TERM INT
 
-exec runuser -u runner -- ./run.sh
+runuser -u runner -- ./run.sh &
+child=$!
+wait "${child}"
