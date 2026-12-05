@@ -4,21 +4,13 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { DATE_LOCALE } from "@/i18n/config";
 import { api } from "@/lib/api";
-import { candidateOutcome, canProposeAllowRule } from "@/lib/containment";
+import { candidateOutcome, canProposeAllowRule, containmentKindLabel } from "@/lib/containment";
 
 type Report = Awaited<ReturnType<typeof api.taskContainment>>;
 type Candidate = Awaited<ReturnType<typeof api.taskAllowCandidate>>;
 
 // The task's rule card listens for this, so a new candidate shows up without reloading the page.
 export const TASK_INTERCEPT_RULES_CHANGED = "task-intercept-rules-changed";
-
-// サーバーが記録する種類（server/containment.go、server/manager.go、server/quarantine.go）。知らない種類はそのまま出す。
-const kindLabels: Record<string, string> = {
-  http: "HTTP",
-  socks5: "SOCKS5",
-  guard: "ツールの呼び出し",
-  quarantine: "隔離",
-};
 
 // 履歴は最大 50 件で、日をまたぐことがある。ブラウザーの言語ではなく画面の言語で、日付も付けて出す。
 function eventTime(iso: string) {
@@ -116,7 +108,7 @@ export function TaskContainment({ id }: { id: string }) {
             {report.events.map((item) => (
               <li key={item.id} className="border-b py-1">
                 <time dateTime={item.time}>{eventTime(item.time)}</time>{" "}
-                {kindLabels[item.kind] ?? item.kind} {item.target} · {item.reason}
+                {containmentKindLabel(item.kind)} {item.target} · {item.reason}
                 {item.stage === "cooling" && "（冷却開始）"}
                 {item.stage === "quarantined" && "（隔離）"}
                 {canProposeAllowRule(item) && (

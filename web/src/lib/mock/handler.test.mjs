@@ -101,6 +101,8 @@ test("empty AegisLoop lists keep the wrapper object the pages read", async () =>
   assert.deepEqual(await get("/closed-loop/iterations?limit=20"), { iterations: [] });
   assert.deepEqual(await get("/closed-loop/live-cycles"), { cycles: [] });
   assert.deepEqual(await get("/defensive/cases"), { cases: [], total: 0 });
+  assert.deepEqual(await get("/exploration/findings/f-1/defense/replays"), { runs: [] });
+  assert.deepEqual(await get("/defensive/cases/case-1/runs"), { runs: [] });
 });
 
 test("AegisLoop evaluations and saves report that the demo cannot run them", async () => {
@@ -110,8 +112,12 @@ test("AegisLoop evaluations and saves report that the demo cannot run them", asy
     "/closed-loop/suggest",
     "/closed-loop/evaluate",
     "/closed-loop/iterations",
+    "/closed-loop/live-cycles",
     "/defensive/cases",
     "/defensive/cases/preview",
+    "/defensive/cases/case-1/runs",
+    "/exploration/findings/f-1/defense/validations",
+    "/exploration/findings/f-1/defense/replays",
   ])
     await assert.rejects(mockHandle("POST", apiPath, "{}"), /デモモード/, apiPath);
 });

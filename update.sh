@@ -64,6 +64,45 @@ carry_jwt_key(){
   ok "jwt.key を引き継ぎました"
 }
 
+# 環境変数 ARTEX_IMAGE または .env の ARTEX_IMAGE=... から使用するイメージ名を取り出す。
+resolve_artex_image(){
+  local val=""
+  if [ -n "${ARTEX_IMAGE:-}" ]; then
+    val="$ARTEX_IMAGE"
+  elif [ -f .env ]; then
+    local line
+    while IFS= read -r line || [ -n "$line" ]; do
+      line="${line%$'\r'}"
+      line="${line#"${line%%[![:space:]]*}"}"
+      case "$line" in
+        ARTEX_IMAGE=*)
+          val="${line#ARTEX_IMAGE=}"
+          ;;
+      esac
+    done < .env
+    val="${val#"${val%%[![:space:]]*}"}"
+    val="${val%"${val##*[![:space:]]}"}"
+    if [ "${#val}" -ge 2 ]; then
+      case "$val" in
+        \"*\") val="${val#\"}"; val="${val%\"}" ;;
+        \'*\') val="${val#\'}"; val="${val%\'}" ;;
+      esac
+    fi
+  fi
+  printf '%s' "$val"
+}
+
+require_pinned_artex_image(){
+  local image
+  image="$(resolve_artex_image)"
+  if [ -z "$image" ]; then
+    die "上流の Docker イメージは既定では取得しません。日本語版は ./scripts/local-start.sh で起動してください。上流のイメージを使う場合は、ARTEX_IMAGE に名前とダイジェスト（name@sha256:…）を指定してください"
+  fi
+  if [[ ! "$image" =~ ^[^[:space:]@]+@sha256:[0123456789abcdef]{64}$ ]]; then
+    die "ARTEX_IMAGE はダイジェスト付き（name@sha256:<64桁の16進数>）で指定してください（現在: ${image}）"
+  fi
+}
+
 # ── ① Docker 更新 ───────────────────────────────
 update_docker(){
   command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1 \
@@ -71,9 +110,7 @@ update_docker(){
   [ -f .env ] || die ".env が見つかりません。先に ./install.sh で初回デプロイを完了してください"
   # 上流のイメージは第三者が配るもので、DB の接続情報と LLM の API キーを受け取る。
   # 既定では取得しない。運用者が名前をダイジェスト付きで指定したときだけ使う（.env でもよい）。
-  if [ -z "${ARTEX_IMAGE:-}" ] && ! grep -qs '^ARTEX_IMAGE=.' .env; then
-    die "上流の Docker イメージは既定では取得しません。日本語版は ./scripts/local-start.sh で起動してください。上流のイメージを使う場合は、ARTEX_IMAGE に名前とダイジェスト（name@sha256:…）を指定してください"
-  fi
+  require_pinned_artex_image
 
   # artex だけを更新する。postgres は 16-alpine 固定なので追従しない（取得しても帯域の無駄で、
   # メジャー版が変わると互換性のリスクもある）。artex は depends_on postgres を宣言しているので、

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { canProposeAllowRule, candidateOutcome, COOLING_DENIAL_REASON } from "./containment.ts";
+import { canProposeAllowRule, candidateOutcome, COOLING_DENIAL_REASON, containmentKindLabel } from "./containment.ts";
 
 const denial = (target, reason = "許可ルールによる拒否", kind = "http") => ({ kind, target, reason });
 
@@ -26,4 +26,17 @@ test("an existing enabled rule is reported as enabled, not as something to enabl
   assert.equal(candidateOutcome({ created: true, rule: { enabled: false } }), "created");
   assert.equal(candidateOutcome({ created: false, rule: { enabled: false } }), "exists");
   assert.equal(candidateOutcome({ created: false, rule: { enabled: true } }), "enabled");
+});
+
+test("containmentKindLabel formats known kinds and never returns Object.prototype properties", () => {
+  assert.equal(containmentKindLabel("http"), "HTTP");
+  assert.equal(containmentKindLabel("socks5"), "SOCKS5");
+  assert.equal(containmentKindLabel("guard"), "ツールの呼び出し");
+  assert.equal(containmentKindLabel("quarantine"), "隔離");
+  assert.equal(containmentKindLabel("custom_kind"), "custom_kind");
+  for (const protoKey of ["constructor", "toString", "__proto__", "valueOf", "hasOwnProperty"]) {
+    const label = containmentKindLabel(protoKey);
+    assert.equal(typeof label, "string", protoKey);
+    assert.equal(label, protoKey, protoKey);
+  }
 });
