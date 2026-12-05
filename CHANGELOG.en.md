@@ -8,6 +8,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Task session transcript: lighter updates for new events in long conversations
+
+- **In a task's session view, an event that arrives after the newest loaded record is now appended without re-sorting the loaded records (up to 4,000).** Previously every arriving event re-sorted all records by seq. Measured with node on a local machine, holding 4,000 records and appending one at a time went from a median of 502–543µs to 25–27µs per event (about 20×). Overlapping or out-of-order records still go through the seq dedup and sort as before, so what is shown does not change. The rendering time of the page itself was not measured.
+
 ### update.sh: carry `jwt.key` over from a stopped container too (#196)
 
 - **The Docker update in `./update.sh` now takes `jwt.key` out of the container with `docker cp` even when the container is stopped (including a crash loop), and carries it into the key volume `artex-keys`.** Before, it skipped the carry when the container was not running and then recreated the container, losing the key. When a container exists but the key cannot be taken out of it, it now stops before recreating. The receiving side puts the key in place only when its length matches what was sent, so a key cut short on the way or an empty key is never used (the same goes for the manual command under "コンテナで動かすとき"). README and RFC 0006 now say that with the upstream image the key does not stay in the volume. Added tests for `carry_jwt_key` (with a fake `docker`) and a test that a `jwt.key` that is writable but cannot be read is not overwritten.
