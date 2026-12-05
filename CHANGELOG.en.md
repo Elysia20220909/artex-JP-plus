@@ -8,6 +8,14 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Fix 5 low-severity counterexamples found by invariant checks (#235)
+
+- **Aligned the initial setup UI password minimum-length check with the server's rune count (`server/auth.go`).** Previously the UI counted UTF-16 code units (`string.length`), letting passwords shorter than 8 code points (e.g. 4 emoji) pass the form only to fail with 400 on the server.
+- **Startup now stops instead of creating a fresh key when a legacy `dataDir/jwt.key` exists but cannot be read or migrated.** Previously the read error was discarded, which could leave existing encrypted secrets unreadable.
+- **`ownercheck.PublicAddress` now rejects IANA special-purpose ranges (NAT64, 6to4, Teredo, TEST-NET, 240/4, etc.) and IPv4-embedded IPv6 addresses.**
+- **One-time built-in rule seeding (`db/db.go`) now runs in the same transaction as its completion flag**, preventing duplicate rules if interrupted mid-seed and restarted.
+- **`./update.sh`'s `carry_jwt_key` now transfers `jwt.key` via in-memory base64 over pipes so binary keys containing NUL bytes are preserved verbatim without touching host disk.**
+
 ### Start the browser MCP with the default registered arguments (#211)
 
 - **The image now pins `playwright` to the version that `@playwright/mcp@0.0.83` and `@playwright/cli@0.1.22` depend on (`1.64.0-alpha-1790635538000`) and sets the environment variable `PLAYWRIGHT_MCP_BROWSER=chromium` (`Dockerfile.local` and `Dockerfile`).** Before, the default registered arguments (`@playwright/mcp --headless`) looked for Chrome, and `--browser chromium` looked for a Chromium of another version, so neither started. The registered row is not rewritten, so existing users' registrations (with unchanged arguments) are fixed once the image is rebuilt. A `--browser` in the registered arguments still takes precedence. If the versions drift apart, the image build stops.
