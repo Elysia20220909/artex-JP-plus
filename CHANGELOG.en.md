@@ -35,7 +35,7 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 - **The 24 authenticated routes that read the JSON body directly, without the shared reader (`decode`), now get the same default limit of 8 MiB and refuse a larger body with 413.** They include creating and controlling tasks, chat, saving and testing the LLM and the settings, goals and constraints, notification channels, deleting assets and companies, adding assets, testing a custom tool, and saving an agent's configuration. Answers to bodies of 8 MiB or less, including the 400 messages, are unchanged.
 - The two routes that ignored a failure to read the body (the prompt preview and the ScopeSentry data source sync) now also refuse an oversized body with 413. An empty or malformed body is still treated as empty.
-- A test now fails when a new route reads a request body as JSON with no limit.
+- A test now fails when a new route passes the request body (`r.Body`) to `json.NewDecoder` with no limit, or discards the error from `decode` (`_ = decode(...)` or a `decode(...)` call whose result is not used). The test does not catch a body that is first assigned to another variable, or a body read with `io.ReadAll` and then passed to `json.Unmarshal` (#213). Tests now also cover a company delete whose body goes over the limit after its first value, and a web search test that uses the saved settings when the body is empty.
 
 ### A trusted proxy range that covers every address now stops the start (#197)
 

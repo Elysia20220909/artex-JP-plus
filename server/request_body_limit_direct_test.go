@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
@@ -134,6 +135,56 @@ func TestSyncScopeSentryDatasourceKeepsIgnoringOtherBodies(t *testing.T) {
 	}
 }
 
+// 規則: 会社の削除は、正しい値のあとに続く部分で上限を超えた本文も 413 で断る（Issue #213）。
+// 最初の値 `{}` は上限の内で読み終わり、後ろの余分な値を確かめる 2 回目の読み取りで上限に
+// 当たる。TestDirectJSONEntrypointsRejectOversizedBody の本文は 1 回目の読み取りで上限に
+// 当たるので、こちらの分岐には届かない。
+func TestDeleteCompanyRejectsOversizedTrailingBody(t *testing.T) {
+	s := newServerWithoutDatabase(t)
+	body := `{}` + strings.Repeat(" ", wantJSONBodyLimit)
+	r := httptest.NewRequest(http.MethodDelete, "/api/companies/1", strings.NewReader(body))
+	r.SetPathValue("id", "1")
+	w := serveOnce(t, "deleteCompany", s.deleteCompany, r)
+	if t.Failed() {
+		return
+	}
+	assertTooLarge(t, "deleteCompany", w)
+}
+
+// 規則: 検索の接続テストは、空の本文を受け付け、保存済みの設定で試す（Issue #213）。
+// 形式の正しくない本文は、これまでどおり 400 で断る。保存済みの検索先は、キーがないと
+// 通信の前に失敗する tavily にしておくので、外へはつながない。
+func TestTestWebSearchFallsBackToSavedConfigOnEmptyBody(t *testing.T) {
+	send := func(body string) *httptest.ResponseRecorder {
+		t.Helper()
+		s := &Server{m: &Manager{webSearchBackend: "tavily"}}
+		r := httptest.NewRequest(http.MethodPost, "/api/settings/web-search/test", strings.NewReader(body))
+		return serveOnce(t, "testWebSearch", s.testWebSearch, r)
+	}
+
+	w := send("")
+	if t.Failed() {
+		return
+	}
+	var got struct {
+		OK      bool   `json:"ok"`
+		Backend string `json:"backend"`
+	}
+	if w.Code != http.StatusOK {
+		t.Fatalf("empty body: status = %d (%s), want 200", w.Code, w.Body.String())
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatalf("empty body: response is not JSON: %v", err)
+	}
+	if got.OK || got.Backend != "tavily" {
+		t.Errorf("empty body: ok = %v, backend = %q, want the saved backend tavily failing without a key", got.OK, got.Backend)
+	}
+
+	if w := send("{"); w.Code != http.StatusBadRequest {
+		t.Errorf("malformed body: status = %d, want 400", w.Code)
+	}
+}
+
 // 規則: 本文より前にデータベースを読む入口も、既定の上限を超える本文を 413 で断る。
 // 試し描画は、これまでどおり空の本文を受け付ける。本物のデータベースが要る（ARTEX_PG_DSN）。
 func TestDatabaseFirstJSONEntrypointsRejectOversizedBody(t *testing.T) {
@@ -178,9 +229,11 @@ VALUES('t-body-limit','dingtalk',false,'{}','realtime','{}',0) RETURNING id`).Sc
 }
 
 // 規則: server の入口は、*http.Request の本文を、上限を付けずに json.NewDecoder へ渡さない。
-// また、decode の失敗を `_ =` で捨てない（上限を超えた本文が、空の本文として通ってしまう）。
+// また、decode の失敗を `_ =` や、戻り値を受けない呼び出しで捨てない（上限を超えた本文が、
+// 空の本文として通ってしまう）。
 // 上限は decode を使うか、同じ関数の先に `r.Body = http.MaxBytesReader(...)` を置いて付ける。
-// 入口を新しく足したときの抜けも、ここで落ちる。
+// 入口を新しく足したときの抜けも、ここで落ちる（見つけられない書き方は
+// TestUncappedBodyReadsFindsEachForm の注記にある）。
 func TestRequestBodiesAreNotDecodedWithoutLimit(t *testing.T) {
 	names, err := filepath.Glob("*.go")
 	if err != nil {
@@ -207,8 +260,55 @@ func TestRequestBodiesAreNotDecodedWithoutLimit(t *testing.T) {
 	}
 }
 
-// uncappedBodyReads は、fn の中で、上限なしに本文を JSON として読む箇所と、decode の失敗を
-// 捨てる箇所を返す。上限の付け替え（r.Body = http.MaxBytesReader(...)）より後の読み取りは数えない。
+// 規則: uncappedBodyReads は、上限なしに本文を JSON として読む書き方と、decode の失敗を捨てる
+// 書き方を見つけ、上限を付けた読み方は見つけない（Issue #213）。検査のどれか 1 つを外せば、
+// その件が落ちる。
+//
+// 次の書き方は、この検査では見つけられない（変更履歴にもそう書く）。本文を別の変数に移して
+// から json.NewDecoder へ渡す読み方（b := r.Body）と、io.ReadAll(r.Body) で読んでから
+// json.Unmarshal する読み方である。
+func TestUncappedBodyReadsFindsEachForm(t *testing.T) {
+	cases := []struct {
+		name  string
+		body  string
+		found int
+	}{
+		{"decoder on the body", `json.NewDecoder(r.Body).Decode(&v)`, 1},
+		{"decoder discarded", `_ = json.NewDecoder(r.Body)`, 1},
+		{"decode error discarded", `_ = decode(r, &v)`, 1},
+		{"decode result ignored", `decode(r, &v)`, 1},
+		{"decoder made before the cap", "d := json.NewDecoder(r.Body)\nr.Body = http.MaxBytesReader(w, r.Body, 1)\n_ = d", 1},
+		{"decoder in a closure", `func() { _ = json.NewDecoder(r.Body).Decode(&v) }()`, 1},
+		{"decoder after the cap", "r.Body = http.MaxBytesReader(w, r.Body, 1)\n_ = json.NewDecoder(r.Body).Decode(&v)", 0},
+		{"decode error checked", `if err := decode(r, &v); err != nil { return }`, 0},
+		{"decode error kept", "err := decode(r, &v)\n_ = err", 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "package p\nfunc handler(w http.ResponseWriter, r *http.Request) {\nvar v any\n" + tc.body + "\n}\n"
+			file, err := parser.ParseFile(token.NewFileSet(), "handler.go", src, 0)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fn := file.Decls[0].(*ast.FuncDecl)
+			if got := len(uncappedBodyReads(fn)); got != tc.found {
+				t.Errorf("found %d reads without a limit, want %d", got, tc.found)
+			}
+		})
+	}
+	// 本文を読む引数の名前は r に限らない。
+	src := "package p\nfunc handler(w http.ResponseWriter, req *http.Request) {\nvar v any\n_ = json.NewDecoder(req.Body).Decode(&v)\n}\n"
+	file, err := parser.ParseFile(token.NewFileSet(), "handler.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(uncappedBodyReads(file.Decls[0].(*ast.FuncDecl))); got != 1 {
+		t.Errorf("request named req: found %d reads without a limit, want 1", got)
+	}
+}
+
+// uncappedBodyReads は、fn の中で、上限なしに本文を json.NewDecoder へ渡す箇所と、decode の
+// 失敗を捨てる箇所（`_ = decode(...)` と、戻り値を受けない `decode(...)`）を返す。上限の付け替え（r.Body = http.MaxBytesReader(...)）より後の読み取りは数えない。
 func uncappedBodyReads(fn *ast.FuncDecl) []token.Pos {
 	requests := map[string]bool{}
 	for _, field := range fn.Type.Params.List {
@@ -245,6 +345,11 @@ func uncappedBodyReads(fn *ast.FuncDecl) []token.Pos {
 				if ident, ok := lhs.(*ast.Ident); ok && ident.Name == "_" && isCallTo(n.Rhs[i], "", "decode") {
 					found = append(found, n.Pos())
 				}
+			}
+		case *ast.ExprStmt:
+			// 戻り値を受けない decode(r, &v) も、失敗を捨てている。
+			if isCallTo(n.X, "", "decode") {
+				found = append(found, n.Pos())
 			}
 		case *ast.CallExpr:
 			if isCallTo(n, "json", "NewDecoder") && len(n.Args) == 1 {
