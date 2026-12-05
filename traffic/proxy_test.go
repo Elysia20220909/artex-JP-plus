@@ -58,6 +58,38 @@ func TestSetUpstreamProxyStoreClear(t *testing.T) {
 	}
 }
 
+// Moving between a blocked upstream (startup / unreadable proxy) and a configured
+// upstream proxy must never leave a window where SOCKS5 allows a direct dial.
+func TestBlockedToProxyTransitionNeverAllowsDirectSOCKS(t *testing.T) {
+	tr := &Traffic{connectGate: func(int64, string) error { return nil }}
+	tr.BlockUpstreamProxy()
+	stop := make(chan struct{})
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+				if err := tr.SetUpstreamProxy("http://127.0.0.1:9"); err != nil {
+					return
+				}
+				tr.BlockUpstreamProxy()
+			}
+		}
+	}()
+	defer func() {
+		close(stop)
+		<-done
+	}()
+	for i := 0; i < 200000; i++ {
+		if ip, err := tr.socksTarget(1, "198.51.100.1"); err == nil {
+			t.Fatalf("iteration %d: socksTarget allowed direct dial to %v during blocked<->proxy transition", i, ip)
+		}
+	}
+}
+
 func TestProxyAddr(t *testing.T) {
 	cases := []struct {
 		addr string
