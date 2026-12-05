@@ -110,7 +110,10 @@ func TestDefaultGrepAndGlobStayInsideTheScope(t *testing.T) {
 				{"Glob", map[string]any{"pattern": "**/*", "path": "linkdir"}, false},
 			} {
 				out := run(c.tool, c.input)
-				if strings.Contains(out, secret) || strings.Contains(out, "outside-name.txt") ||
+				pathArg, _ := c.input["path"].(string)
+				escapedErr := strings.Contains(out, "path escapes from parent")
+				if strings.Contains(out, secret) ||
+					(strings.Contains(out, "outside-name.txt") && !(escapedErr && strings.Contains(pathArg, "outside-name.txt"))) ||
 					c.inTree && strings.Contains(out, "leak.txt") {
 					t.Errorf("%s %v reached outside the scope: %s", c.tool, c.input, out)
 				}
