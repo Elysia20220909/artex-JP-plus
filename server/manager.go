@@ -239,8 +239,10 @@ type Manager struct {
 	interceptor *intercept.Interceptor // user-configured tool-call interception rules
 	containment *containment.Policy
 	notices     containmentNotices // queue for quarantine and cooldown notices (RFC 0005)
-	forbiddenMu sync.RWMutex
-	onForbidden func(t *Task, tool, reason string)
+	forbiddenMu         sync.RWMutex
+	onForbidden         func(t *Task, tool, reason string)
+	metricsInvMu        sync.RWMutex
+	onMetricsInvalidate func()
 
 	companyMu sync.Mutex // serializes task/company-scope commits with live handle registration
 	// taskStateMu preserves commit order between PostgreSQL lifecycle writes and
@@ -1370,6 +1372,7 @@ func (m *Manager) SetTaskPaused(id string, paused bool) error {
 		})
 	}
 	m.mu.Unlock()
+	m.notifyMetricsInvalidated()
 	return nil
 }
 
@@ -1460,6 +1463,7 @@ func (m *Manager) ApplyTaskAdmission(id, expectedStatus, status string, queued b
 		})
 	}
 	m.mu.Unlock()
+	m.notifyMetricsInvalidated()
 	return nil
 }
 
@@ -1496,6 +1500,7 @@ func (m *Manager) ApplyTaskPause(id string) error {
 		})
 	}
 	m.mu.Unlock()
+	m.notifyMetricsInvalidated()
 	return nil
 }
 
@@ -1536,6 +1541,7 @@ func (m *Manager) EnqueueTask(id, mode string) error {
 		})
 	}
 	m.mu.Unlock()
+	m.notifyMetricsInvalidated()
 	return nil
 }
 
@@ -1562,6 +1568,7 @@ func (m *Manager) DequeueTask(id string, clearMode bool) error {
 		})
 	}
 	m.mu.Unlock()
+	m.notifyMetricsInvalidated()
 	return nil
 }
 
@@ -1666,6 +1673,7 @@ func (m *Manager) SetTaskStatus(id, status string) error {
 		})
 	}
 	m.mu.Unlock()
+	m.notifyMetricsInvalidated()
 	return nil
 }
 
@@ -1796,6 +1804,24 @@ func (m *Manager) forgetTask(id string, numericID int64) {
 		}
 	}
 	m.mu.Unlock()
+	m.notifyMetricsInvalidated()
+}
+
+// SetMetricsInvalidator registers a callback invoked whenever task lifecycle
+// state or live membership changes (status transitions, deletion, archiving).
+func (m *Manager) SetMetricsInvalidator(fn func()) {
+	m.metricsInvMu.Lock()
+	m.onMetricsInvalidate = fn
+	m.metricsInvMu.Unlock()
+}
+
+func (m *Manager) notifyMetricsInvalidated() {
+	m.metricsInvMu.RLock()
+	fn := m.onMetricsInvalidate
+	m.metricsInvMu.RUnlock()
+	if fn != nil {
+		fn()
+	}
 }
 
 type stagedTaskPath struct {
