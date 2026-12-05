@@ -13,6 +13,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 - **An egress proxy (global, search, or HTTP tool) can no longer be set to the default Tor port written with leading zeros, such as `socks5://127.0.0.1:09050`.** The port is now compared as a number. Before, it was compared as a string, so the value was not refused as Tor although the connection reached port 9050. A global or search proxy saved earlier in this form is, like other Tor values, ignored at startup with a log line, and connections go direct (the stored value is not deleted).
 - **WebFetch, the `url` of browser and other MCP tools, the HTTP tool's destination, scope entries, and the recording proxy's destination now also refuse a `.onion` written with a full-width full stop (`．`), an ideographic full stop (`。`), a full-width `ｏｎｉｏｎ`, or `%EF%BC%8E`.** The name is mapped with the same IDNA (UTS #46) as Go's HTTP client, and `%` escapes are decoded, before the check. Before, such a request from WebFetch or the HTTP tool was not refused and was sent on to the `.onion` name.
 - The shell command check is unchanged, so the same spellings inside a command are still missed.
+||||||| b9d6105
+
+### Start the browser MCP with the default registered arguments (#211)
+
+- **The image now pins `playwright` to the version that `@playwright/mcp@0.0.83` and `@playwright/cli@0.1.22` depend on (`1.64.0-alpha-1790635538000`) and sets the environment variable `PLAYWRIGHT_MCP_BROWSER=chromium` (`Dockerfile.local` and `Dockerfile`).** Before, the default registered arguments (`@playwright/mcp --headless`) looked for Chrome, and `--browser chromium` looked for a Chromium of another version, so neither started. The registered row is not rewritten, so existing users' registrations (with unchanged arguments) are fixed once the image is rebuilt. A `--browser` in the registered arguments still takes precedence. If the versions drift apart, the image build stops.
+- The attack-simulation build check (`scripts/test-runner-isolation.sh`) now tests that the browser MCP opens a page inside the runner with the default registered arguments. The test that passes `--executable-path` is kept separately. The distribution `Dockerfile` is not built in CI, so it is not verified.
 
 ### update.sh: carry `jwt.key` over from a stopped container too (#196)
 
