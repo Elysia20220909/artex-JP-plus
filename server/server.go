@@ -3727,6 +3727,10 @@ func (s *Server) putSettings(w http.ResponseWriter, r *http.Request) {
 			backend = *req.WebSearchBackend
 		}
 		if err := s.m.SetWebSearch(on, backend, req.BraveKey, req.TavilyKey, req.WebSearchProxy); err != nil {
+			if errors.Is(err, errWebSearchProxyInvalid) {
+				writeErr(w, 400, err.Error())
+				return
+			}
 			// Tor プロキシの拒否は入力の誤りであり、サーバー障害（500）ではない。
 			if errors.Is(err, ErrTorProxy) || errors.Is(err, db.ErrSettingSecretSealed) {
 				writeErr(w, 400, err.Error())
@@ -3781,6 +3785,14 @@ func (s *Server) testWebSearch(w http.ResponseWriter, r *http.Request) {
 	if torpolicy.ProxyIsTor(proxy) {
 		writeErr(w, 400, ErrTorProxy.Error())
 		return
+	}
+	// 使えないプロキシでは、テストの検索も送らない。norma がそれを付けずに直接つなぐので、
+	// テストが成功して、設定が正しいように見えてしまう（#234）。
+	if proxy != "" {
+		if _, err := traffic.ValidateProxyURL(proxy); err != nil {
+			writeErr(w, 400, errWebSearchProxyInvalid.Error())
+			return
+		}
 	}
 	// API keys are secrets the form omits when already saved, so fall back to stored.
 	braveKey := storedBraveKey
