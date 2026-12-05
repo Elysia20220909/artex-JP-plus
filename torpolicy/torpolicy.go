@@ -98,18 +98,108 @@ var (
 
 // CommandUsesTor は、シェルコマンドが Tor を経由する・Tor を起動する・.onion へ
 // 接続する形かを返す。該当したときは監査ログ向けの短い種別も返す。
+//
+// 正規表現は、一致に必ず要る部分文字列が無いときは走らせない（mayRunTorBinary など）。
+// 正規表現だけで判定したときと結果は変わらない。上の正規表現を変えるときは、
+// 前段の確かめが一致の必要条件のままかを見直す（command_reference_test.go が比べる）。
 func CommandUsesTor(cmd string) (bool, string) {
 	switch {
 	case strings.TrimSpace(cmd) == "":
 		return false, ""
-	case reTorBinary.MatchString(cmd):
+	case mayRunTorBinary(cmd) && reTorBinary.MatchString(cmd):
 		return true, "tor-binary"
-	case reTorSocksURL.MatchString(cmd), reTorSocksFlag.MatchString(cmd):
+	case mayUseTorSocksPort(cmd) && (reTorSocksURL.MatchString(cmd) || reTorSocksFlag.MatchString(cmd)):
 		return true, "tor-socks-proxy"
-	case commandConnectsToOnion(cmd):
+	case mayContainOnionURL(cmd) && commandConnectsToOnion(cmd):
 		return true, "onion-url"
 	}
 	return false, ""
+}
+
+// mayRunTorBinary は、reTorBinary が一致するための必要条件を返す。一致するなら、
+// 実行ファイル名は大文字小文字を問わない "tor" で始まり、その直前は文字列の先頭か
+// torNameBefore のバイト、直後は文字列の終わりか torNameAfter のバイトである。
+// (?i) の t・o・r と同じに扱われる文字は ASCII の大文字小文字だけなので、
+// バイトの比較で足りる（TestPrefilterLettersFoldOnlyToASCII が確かめる）。
+//
+// 探し方は Horspool 法である。3 バイトの窓の末尾のバイトを見て、t なら 2、o なら 1、
+// それ以外（r を含む）なら 3 バイト進める。b|0x20 が 't' になるのは T と t だけ
+// （o・r も同じ）なので、この比較は大文字小文字を問わない一致と等しい。
+func mayRunTorBinary(cmd string) bool {
+	for end := 2; end < len(cmd); {
+		switch cmd[end] | 0x20 {
+		case 't':
+			end += 2
+			continue
+		case 'o':
+			end++
+			continue
+		case 'r':
+			start := end - 2
+			if cmd[start]|0x20 == 't' && cmd[end-1]|0x20 == 'o' &&
+				(start == 0 || torNameBefore(cmd[start-1])) && (end+1 == len(cmd) || torNameAfter(cmd[end+1])) {
+				return true
+			}
+		}
+		end += 3
+	}
+	return false
+}
+
+// torNameBefore は、reTorBinary で実行ファイル名の直前に来うるバイトかを返す。
+// パスの / と、\s（\t \n \f \r と空白）と、コマンドの区切り ; & | ( ` である。
+func torNameBefore(b byte) bool {
+	switch b {
+	case '/', '\t', '\n', '\f', '\r', ' ', ';', '&', '|', '(', '`':
+		return true
+	}
+	return false
+}
+
+// torNameAfter は、reTorBinary で "tor" の直後に来うるバイトかを返す。名前の終わり
+// （\s と ; & | )）と、torsocks・torify・tor-resolve の 4 文字目である。(?i) の s は
+// ſ（U+017F、UTF-8 で C5 BF）とも一致するので、その先頭のバイトも含める。
+func torNameAfter(b byte) bool {
+	switch b {
+	case '\t', '\n', '\f', '\r', ' ', ';', '&', '|', ')', 's', 'S', 0xC5, 'i', 'I', '-':
+		return true
+	}
+	return false
+}
+
+// mayUseTorSocksPort は、reTorSocksURL と reTorSocksFlag が一致するための必要条件を返す。
+// どちらも ":9050" か ":9150" を含む。スキームやオプションの "socks" は、(?i) で
+// ſ・K（U+212A）とも一致するため、前段の確かめには使わない。
+// 2 つのポートを一度の走査で探す（: ごとに後ろの 4 バイトを見る）。
+func mayUseTorSocksPort(cmd string) bool {
+	for s := cmd; ; {
+		i := strings.IndexByte(s, ':')
+		if i < 0 {
+			return false
+		}
+		s = s[i+1:]
+		if len(s) >= 4 && s[0] == '9' && (s[1] == '0' || s[1] == '1') && s[2] == '5' && s[3] == '0' {
+			return true
+		}
+	}
+}
+
+// mayContainOnionURL は、reOnionURL が一致するための必要条件を返す。一致するなら
+// "://" と、大文字小文字を問わない ".onion" を含む（o・n・i も ASCII の大文字小文字だけと同じに扱われる）。
+func mayContainOnionURL(cmd string) bool {
+	if !strings.Contains(cmd, "://") {
+		return false
+	}
+	for s := cmd; ; {
+		i := strings.IndexByte(s, '.')
+		if i < 0 {
+			return false
+		}
+		s = s[i+1:]
+		if len(s) >= 5 && s[0]|0x20 == 'o' && s[1]|0x20 == 'n' && s[2]|0x20 == 'i' && s[3]|0x20 == 'o' && s[4]|0x20 == 'n' {
+			return true
+		}
+	}
 }
 
 // passivePrograms は、引数に URL があってもそこへ接続しないコマンドである。
