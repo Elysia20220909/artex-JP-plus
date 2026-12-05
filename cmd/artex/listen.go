@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/server"
 )
 
 // listenTLS returns the TLS settings for the API listener, or nil to serve plain HTTP.
@@ -28,6 +29,14 @@ import (
 // operator asked for HTTPS, so falling back to HTTP would send the login token and the
 // LLM API keys in the clear without anyone noticing.
 func listenTLS(certFlag, keyFlag string) (*tls.Config, error) {
+	return listenTLSWithOptions(certFlag, keyFlag, false)
+}
+
+// listenTLSWithOptions configures TLS 1.3 with Go's default hybrid post-quantum
+// key exchange (X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024). When
+// pqOnly is true (ARTEX_TLS_PQ_ONLY=1 / -tls-pq-only), connections that fail to
+// negotiate a hybrid post-quantum group are rejected fail-closed (RFC 0008).
+func listenTLSWithOptions(certFlag, keyFlag string, pqOnly bool) (*tls.Config, error) {
 	cert, key := certFlag, keyFlag
 	if cert == "" {
 		cert = os.Getenv("ARTEX_TLS_CERT")
@@ -47,8 +56,13 @@ func listenTLS(certFlag, keyFlag string) (*tls.Config, error) {
 	}
 	// TLS 1.3 only: every current browser speaks it, and only 1.3 carries the hybrid
 	// post-quantum key exchange. The list of key-exchange groups is deliberately left at
-	// Go's default, which includes X25519MLKEM768; naming groups here would freeze it.
-	return &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13}, nil
+	// Go's default (X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024); naming groups
+	// here would freeze it.
+	cfg := &tls.Config{Certificates: []tls.Certificate{pair}, MinVersion: tls.VersionTLS13}
+	if pqOnly {
+		server.EnforcePostQuantumKeyExchange(cfg)
+	}
+	return cfg, nil
 }
 
 const (

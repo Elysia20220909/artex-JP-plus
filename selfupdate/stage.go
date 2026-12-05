@@ -162,6 +162,24 @@ func fetchSums(ctx context.Context, c *http.Client, rel *Release) (map[string]st
 	if err := verifySums(raw, string(sig)); err != nil {
 		return nil, fmt.Errorf(locale.T("%s の署名を検証できないため、アップデートを拒否します: %w"), sumsAsset, err)
 	}
+	if len(releasePQKeys) > 0 {
+		pqSigFile, ok := rel.FindAsset(pqSigAsset)
+		if !ok {
+			return nil, fmt.Errorf(locale.T("このリリースに %s がなく、耐量子署名を検証できないため、アップデートを拒否します"), pqSigAsset)
+		}
+		pqSigBody, err := get(ctx, c, pqSigFile.URL)
+		if err != nil {
+			return nil, fmt.Errorf(locale.T("%s のダウンロードに失敗しました: %w"), pqSigAsset, err)
+		}
+		defer pqSigBody.Close()
+		pqSig, err := io.ReadAll(io.LimitReader(pqSigBody, 16<<10))
+		if err != nil {
+			return nil, fmt.Errorf(locale.T("%s の読み取りに失敗しました: %w"), pqSigAsset, err)
+		}
+		if err := verifySumsPQ(raw, string(pqSig)); err != nil {
+			return nil, fmt.Errorf(locale.T("%s の耐量子署名を検証できないため、アップデートを拒否します: %w"), sumsAsset, err)
+		}
+	}
 	out := parseSums(string(raw))
 	if len(out) == 0 {
 		return nil, fmt.Errorf(locale.T("%s の内容が空か、形式を認識できません"), sumsAsset)

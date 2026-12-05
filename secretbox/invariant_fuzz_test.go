@@ -38,8 +38,8 @@ func FuzzInvRoundTripAndBinding(f *testing.F) {
 		if err != nil || !bytes.Equal(got, plain) {
 			t.Fatalf("round trip: %v %q != %q", err, got, plain)
 		}
-		raw, err := base64.RawURLEncoding.Strict().DecodeString(s[len(Prefix):])
-		if err != nil || Prefix+base64.RawURLEncoding.EncodeToString(raw) != s {
+		raw, err := base64.RawURLEncoding.Strict().DecodeString(s[len(PrefixV2):])
+		if err != nil || PrefixV2+base64.RawURLEncoding.EncodeToString(raw) != s {
 			t.Fatalf("not canonical")
 		}
 		if !bytes.Equal(ctx, ctx2) {
