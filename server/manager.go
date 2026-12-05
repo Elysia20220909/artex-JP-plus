@@ -463,6 +463,9 @@ func NewManager(dir, proxyAddr string) (*Manager, error) {
 				log.Printf("[traffic] SOCKS5 gate on %s (task credential required)", SocksAddr)
 				go func() { log.Printf("[traffic] SOCKS5 gate stopped: %v", tr.ServeSOCKS(ln)) }()
 			}
+			// Nothing is dialed until loadProxies below has decided whether the stored global
+			// proxy opens: a request in between would otherwise go direct (RFC 0006).
+			tr.BlockUpstreamProxy()
 			go func() {
 				log.Printf("[traffic] recording proxy on %s (set HTTP_PROXY=%s + trust _ca CA)", proxyAddr, tr.ProxyAddr())
 				if err := tr.Start(); err != nil {
@@ -703,10 +706,15 @@ func (m *Manager) loadProxies() {
 	m.applyUpstreamProxy()
 }
 
-// readProxySetting returns one stored proxy. A read error counts as unreadable: the
-// proxy may well be set, so going direct is not safe either.
+// readProxySetting returns one stored proxy (see proxySettingFrom).
 func (m *Manager) readProxySetting(key string) (value string, unreadable bool) {
-	v, unreadable, err := m.pg.GetSecretSetting(key)
+	return proxySettingFrom(m.pg.GetSecretSetting, key)
+}
+
+// proxySettingFrom reads one stored proxy through get. A read error counts as unreadable:
+// the proxy may well be set, so going direct is not safe either.
+func proxySettingFrom(get func(string) (string, bool, error), key string) (value string, unreadable bool) {
+	v, unreadable, err := get(key)
 	if err != nil {
 		log.Printf(locale.T("[secrets] 出口プロキシの設定（%s）を読めませんでした。そのプロキシは使わず、直接接続もしません: %v"), key, err)
 		return "", true
@@ -736,6 +744,9 @@ func (m *Manager) applyUpstreamProxy() {
 	if err := m.traffic.SetUpstreamProxy(raw); err != nil {
 		// The error quotes the URL, password included: log only where it points.
 		log.Printf("[proxy] 全局代理 %s 无效，已忽略", torpolicy.RedactProxy(raw))
+		// Ignored as before RFC 0006: a stored value that does not parse means no proxy.
+		// This also lifts the block NewManager starts the recording proxy with.
+		_ = m.traffic.SetUpstreamProxy("")
 	}
 }
 

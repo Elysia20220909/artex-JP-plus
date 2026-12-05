@@ -247,10 +247,13 @@ func Open(dir, addr string) (*Traffic, error) {
 			log.Printf("[traffic] 记录代理：不予连接 %s：%v", req.Host, err)
 			return nil, err
 		}
+		// Read the proxy before the block, the reverse of BlockUpstreamProxy's order: a nil
+		// proxy read here is never paired with a block that is being set (no direct dial).
+		upstream := t.upstream.Load()
 		if t.upstreamBlocked.Load() {
 			return nil, errUpstreamBlocked
 		}
-		return t.upstream.Load(), nil
+		return upstream, nil
 	})
 	// Fail-open: MITM every host by default, EXCEPT ones a prior request proved we
 	// can't intercept without breaking (see maybePassthrough). Those are tunneled
@@ -369,8 +372,9 @@ var errUpstreamBlocked = errors.New("全体の出口プロキシを復号でき�
 // BlockUpstreamProxy stops every dial until SetUpstreamProxy is called again. The server
 // calls it when a global egress proxy is stored but cannot be used, instead of going direct.
 func (t *Traffic) BlockUpstreamProxy() {
-	t.upstream.Store(nil)
+	// Block first: a request between the two stores must not find neither set and go direct.
 	t.upstreamBlocked.Store(true)
+	t.upstream.Store(nil)
 }
 
 // ValidateProxyURL parses and checks a proxy URL (http/https/socks5, optional
