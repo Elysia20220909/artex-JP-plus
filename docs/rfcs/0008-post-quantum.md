@@ -1,6 +1,6 @@
 # RFC 0008：耐量子計算機暗号（Post-Quantum Cryptography）アップグレード
 
-- 状態：実装中（段階 1〜4 を一括導入）
+- 状態：実装済み（#299・ML-DSA-87 公開鍵ピン留め有効化済み）
 - 作成：2026-12-06
 - 対象：TLS 鍵交換（`cmd/artex/listen.go`、`server/tls_pq.go`）、保存時暗号化（`secretbox`）、セッション JWT（`server/auth.go`）、リリース署名検証（`selfupdate/signature.go`、`scripts/sign-release.sh`）、アーカイブ／証跡のオフライン公開鍵暗号化（`pqarchive`、`cmd/artex/pq.go`、`server/pq_archive.go`）
 - 関連：[RFC 0006（保存時の秘密の暗号化）](0006-secrets-at-rest.md)、[RFC 0007（管理者パスワードのハッシュ）](0007-password-hashing.md)、[通信の暗号](../transport-encryption.md)
