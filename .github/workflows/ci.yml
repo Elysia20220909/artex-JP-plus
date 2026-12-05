@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   go:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 30
     services:
       postgres:
@@ -95,7 +95,7 @@ jobs:
           fi
 
   web:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 20
     defaults:
       run:
@@ -135,7 +135,7 @@ jobs:
   # 追跡している Markdown の、リポジトリ内のリンク・画像・アンカーが実在する対象を指しているかを確かめる。
   # Python の標準ライブラリだけを使い、ネットワークには接続しない。pre-commit の docs フックと同じ検査。
   docs:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 5
     steps:
       - name: Checkout
@@ -150,7 +150,7 @@ jobs:
   # ネットワークにも Docker にも接続しない（待ち受けるのは 127.0.0.1 だけ）。
   # 文書のリンクの検査のテスト（test_check_doc_links.py）も、ここで動く。
   scripts:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 5
     steps:
       - name: Checkout

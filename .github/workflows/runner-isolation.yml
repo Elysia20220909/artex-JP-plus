@@ -27,7 +27,7 @@ concurrency:
 
 jobs:
   isolation:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, x64]
     timeout-minutes: 45
     steps:
       - name: Checkout
