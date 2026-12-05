@@ -19,7 +19,7 @@ import (
 //	go test -run '^$' -bench PollETag -benchtime 200x ./server/
 func seedPollScenario(tb testing.TB, f *pollFixture) {
 	tb.Helper()
-	evidence := strings.Repeat("GET /search?q=<script>alert(1)</script> HTTP/1.1\r\nHost: target.example\r\n", 48)[:3500]
+	evidence := strings.Repeat("GET /search?q=<script>alert(1)</script> HTTP/1.1\r\nHost: target.example\r\n", 50)[:3500]
 	addFindings := func(task *Task, n int) {
 		for i := 0; i < n; i++ {
 			nodeID, err := task.Store.AddNode(db.KindFinding, map[string]any{
