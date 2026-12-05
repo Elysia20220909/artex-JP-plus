@@ -8,6 +8,11 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### File tools: a large or sparse file no longer brings the server down (#231)
+
+- **The file tools (`Read`, `Edit`, `MultiEdit`) now refuse, without reading it, a file larger than 128 MiB.** Before, they allocated the file's apparent size in one go. A runner could put a sparse file (a large file that uses no disk, such as one made by `truncate -s 16T`) in the working folder, and just reading it could fail the allocation and take the whole server process down (a failed Go allocation cannot be recovered). The 128 MiB limit is the same as the chat attachment limit, so attached files stay readable. When refusing, the agent gets `Error reading <path>: ...` with the limit and a hint to read the file in parts with a shell command (`head`, `tail`, `sed -n`). A file that grows after it is opened is still not read past the limit.
+- **`Read` now reads only up to the lines in its `offset`/`limit` range.** Before, it read the whole file even when asked for one line. The output is unchanged (a property test checks that it is byte for byte the same as norma's `Read`). `Grep` is outside this change.
+
 ### update.sh: carry `jwt.key` over from a stopped container too (#196)
 
 - **The Docker update in `./update.sh` now takes `jwt.key` out of the container with `docker cp` even when the container is stopped (including a crash loop), and carries it into the key volume `artex-keys`.** Before, it skipped the carry when the container was not running and then recreated the container, losing the key. When a container exists but the key cannot be taken out of it, it now stops before recreating. The receiving side puts the key in place only when its length matches what was sent, so a key cut short on the way or an empty key is never used (the same goes for the manual command under "コンテナで動かすとき"). README and RFC 0006 now say that with the upstream image the key does not stay in the volume. Added tests for `carry_jwt_key` (with a fake `docker`) and a test that a `jwt.key` that is writable but cannot be read is not overwritten.
