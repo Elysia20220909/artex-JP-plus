@@ -26,11 +26,26 @@ type callKey struct{}
 type completion func(status, output string, truncated bool)
 
 type tracedCall struct {
-	key       string
+	tool      string
+	rawInput  []byte
+	digest    string // lazily computed via inputDigest() while holding Trace.mu
 	audit     db.InterceptAudit
 	claimed   bool
 	ambiguous bool
 	complete  completion
+}
+
+func (c *tracedCall) inputDigest() string {
+	if c.digest == "" {
+		c.digest = digestInput(c.rawInput)
+		c.audit.InputDigest = c.digest
+	}
+	return c.digest
+}
+
+type callSlot struct {
+	audit    db.InterceptAudit
+	rawInput []byte
 }
 
 // Trace belongs to ONE Prompt invocation. SDK v0.3.6 hooks omit the tool ID;
@@ -47,7 +62,11 @@ type Trace struct {
 }
 
 func WithTrace(ctx context.Context, user string, prior []db.InterceptContextEntry) (context.Context, *Trace) {
-	t := &Trace{runID: rand.Text(), calls: make(map[string]*tracedCall)}
+	t := &Trace{
+		runID:   rand.Text(),
+		entries: make([]db.InterceptContextEntry, 0, min(len(prior)+1, contextLimit)),
+		calls:   make(map[string]*tracedCall),
+	}
 	t.user, t.userCut = bounded(user, promptLimit)
 	for _, e := range prior {
 		t.append(e)
@@ -74,44 +93,86 @@ func (t *Trace) Append(e db.InterceptContextEntry) {
 }
 
 func (t *Trace) Start(id, tool string, input []byte) {
+	raw := append([]byte(nil), input...)
+	text, textCut := boundedBytes(raw, entryLimit)
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.calls[id] = &tracedCall{key: tool + ":" + digestInput(input), audit: db.InterceptAudit{
-		RunID: t.runID, ToolUseID: id, Correlation: "exact", InputDigest: digestInput(input),
-		UserMessage: t.user, UserTruncated: t.userCut, CapturedAt: time.Now().UTC(),
-		Context: append([]db.InterceptContextEntry{}, t.entries...), ContextTruncated: t.cut,
-	}}
-	t.append(db.InterceptContextEntry{Kind: "tool_use", Tool: tool, ToolUseID: id, Text: string(input)})
+	var ctxSnap []db.InterceptContextEntry
+	if len(t.entries) > 0 {
+		ctxSnap = make([]db.InterceptContextEntry, len(t.entries))
+		copy(ctxSnap, t.entries)
+	}
+	t.calls[id] = &tracedCall{
+		tool:     tool,
+		rawInput: raw,
+		audit: db.InterceptAudit{
+			RunID: t.runID, ToolUseID: id, Correlation: "exact",
+			UserMessage: t.user, UserTruncated: t.userCut, CapturedAt: time.Now().UTC(),
+			Context: ctxSnap, ContextTruncated: t.cut,
+		},
+	}
+	t.append(db.InterceptContextEntry{Kind: "tool_use", Tool: tool, ToolUseID: id, Text: text, Truncated: textCut})
 }
 
 // WithCall claims the event before model review starts, so subsequent tools
 // cannot change this approval's context while the judge is running.
 func WithCall(ctx context.Context, tool string, input []byte) context.Context {
 	t, _ := ctx.Value(traceKey{}).(*Trace)
-	a := db.InterceptAudit{Correlation: "unavailable", InputDigest: digestInput(input), CapturedAt: time.Now().UTC()}
-	if t != nil {
-		t.mu.Lock()
+	slot := callSlot{
+		audit: db.InterceptAudit{Correlation: "unavailable", CapturedAt: time.Now().UTC()},
+	}
+	if t == nil {
+		slot.rawInput = append([]byte(nil), input...)
+		return context.WithValue(ctx, callKey{}, slot)
+	}
+	t.mu.Lock()
+	var sameTool []*tracedCall
+	for _, c := range t.calls {
+		if !c.claimed && c.tool == tool {
+			sameTool = append(sameTool, c)
+		}
+	}
+	switch {
+	case len(sameTool) == 1 && bytes.Equal(sameTool[0].rawInput, input):
+		// Only one unclaimed call for this tool and identical raw bytes:
+		// exact correlation is guaranteed without canonical JSON re-encoding or hashing.
+		c := sameTool[0]
+		if !c.ambiguous {
+			c.claimed = true
+			slot.audit = c.audit
+			slot.rawInput = c.rawInput
+		} else {
+			slot.audit.RunID, slot.audit.UserMessage, slot.audit.UserTruncated = t.runID, t.user, t.userCut
+			slot.audit.Correlation = "ambiguous"
+			slot.rawInput = c.rawInput
+		}
+	case len(sameTool) > 0:
+		want := digestInput(input)
+		slot.audit.InputDigest = want
 		var candidates []*tracedCall
-		for _, c := range t.calls {
-			if !c.claimed && c.key == tool+":"+a.InputDigest {
+		for _, c := range sameTool {
+			if c.inputDigest() == want {
 				candidates = append(candidates, c)
 			}
 		}
 		if len(candidates) == 1 && !candidates[0].ambiguous {
 			candidates[0].claimed = true
-			a = candidates[0].audit
+			slot.audit = candidates[0].audit
 		} else {
-			a.RunID, a.UserMessage, a.UserTruncated = t.runID, t.user, t.userCut
+			slot.audit.RunID, slot.audit.UserMessage, slot.audit.UserTruncated = t.runID, t.user, t.userCut
 			if len(candidates) > 0 {
-				a.Correlation = "ambiguous"
+				slot.audit.Correlation = "ambiguous"
 				for _, c := range candidates {
 					c.ambiguous = true
 				}
 			}
 		}
-		t.mu.Unlock()
+	default:
+		slot.audit.RunID, slot.audit.UserMessage, slot.audit.UserTruncated = t.runID, t.user, t.userCut
+		slot.rawInput = append([]byte(nil), input...)
 	}
-	return context.WithValue(ctx, callKey{}, a)
+	t.mu.Unlock()
+	return context.WithValue(ctx, callKey{}, slot)
 }
 
 func (t *Trace) bind(id string, f completion) {
@@ -153,8 +214,13 @@ func (t *Trace) Finish() {
 }
 
 func auditFor(ctx context.Context, dec Decision, input []byte, status string) *db.InterceptAudit {
-	a, ok := ctx.Value(callKey{}).(db.InterceptAudit)
-	if !ok {
+	var a db.InterceptAudit
+	if slot, ok := ctx.Value(callKey{}).(callSlot); ok {
+		a = slot.audit
+		if a.InputDigest == "" {
+			a.InputDigest = digestInput(slot.rawInput)
+		}
+	} else {
 		a = db.InterceptAudit{Correlation: "unavailable", InputDigest: digestInput(input), CapturedAt: time.Now().UTC()}
 	}
 	a.InitialAction, a.InitialReason = dec.Action, dec.Message
@@ -211,4 +277,15 @@ func bounded(s string, limit int) (string, bool) {
 		end--
 	}
 	return s[:end], true
+}
+
+func boundedBytes(b []byte, limit int) (string, bool) {
+	if len(b) <= limit {
+		return string(b), false
+	}
+	end := limit
+	for end > 0 && !utf8.RuneStart(b[end]) {
+		end--
+	}
+	return string(b[:end]), true
 }

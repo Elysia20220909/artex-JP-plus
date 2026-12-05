@@ -15,7 +15,7 @@
 
 <!-- 実際に実行したものに印を付け、実行しなかったものは理由を書いてください。 -->
 
-- [ ] Go：`go build ./...`、`go vet ./...`、`go test ./...`
+- [ ] Go：`go build`、`go vet`、`go test`（パッケージは `$(./scripts/go-packages.sh)` で指定）
 - [ ] Go の DB 統合テスト：変更したパッケージを、`ARTEX_PG_DSN` を渡して、パッケージごとに新しい DB で実行した
 - [ ] web：`cd web && npm run build:static`（TypeScript の型検査を含む）
 - [ ] 文書：`python3 -I scripts/check-doc-links.py`

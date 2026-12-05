@@ -570,14 +570,14 @@ flowchart TB
 
 - バックエンド：`go run ./cmd/artex`（`-tags embedui` がなければ、フロントエンドを内蔵しません）
 - フロントエンド：`cd web && npm run dev`（`/api` をバックエンドへプロキシ、ホットリロード）
-- テスト：`go test ./...`
+- テスト：`go test $(./scripts/go-packages.sh)`（`./...` と同じパッケージを、`web/node_modules` を歩かずに並べます）
 - Mock のプレビュー（バックエンドなし）：`cd web && NEXT_PUBLIC_MOCK=1 npm run dev`（Mock のデモデータは日本語で、攻撃シミュレーション側だけです。調査・ログ接続・改善サイクルは空で表示します）
 
 そのほかの開発項目（手動の脆弱性再検証など）は、[`README.zh.md`](README.zh.md#开发) の「开发」（開発）の節を参照してください。
 
 土台の韓国語版と、この日本語版が、上流の ARTEX に加えた変更は、[変更履歴（CHANGELOG.md）](CHANGELOG.md)にまとめられています。
 
-> **日本語版の補足：**テストは `go test ./...` で通ります。詳しくは、[ローカル実行の案内](docs/local-development.md)を参照してください。
+> **日本語版の補足：**テストは `go test $(./scripts/go-packages.sh)` で通ります。詳しくは、[ローカル実行の案内](docs/local-development.md)を参照してください。
 
 ---
 
