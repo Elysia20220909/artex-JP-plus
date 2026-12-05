@@ -8,9 +8,6 @@ import (
 	"testing"
 )
 
-// hasHan reports whether s contains any CJK Han ideograph.
-func hasHan(s string) bool { return localetest.ChineseLeak(s) }
-
 // assertJapanese fails unless s is Japanese by the shared localetest rule: Japanese
 // script present, no Hangul, no simplified-Chinese-only character. Reverting any
 // localized message back to Chinese trips the rule, so the test is not vacuous.

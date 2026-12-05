@@ -16,8 +16,6 @@ import (
 	"testing"
 )
 
-func hasHanzi(s string) bool { return localetest.ChineseLeak(s) }
-
 // assertJapaneseError はエラーが存在し、日本語の文字を含み、ハングルと簡体字だけの字がないことを断定する。
 // %w で包んだ下位 stdlib エラーの英語は許す（漢字だけを禁じる）。
 func assertJapaneseError(t *testing.T, label string, err error) {

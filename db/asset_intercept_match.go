@@ -348,12 +348,6 @@ func (h AssetInterceptHit) Describe() string {
 	return fmt.Sprintf("%s → %s", h.Asset.InterceptLabel(), h.Reason)
 }
 
-// ListAssetInterceptRules 是 *DB 同名方法的透传，让只持有 AssetStore 的调用方
-// （如 agent 工具）也能读取规则。
-func (s *AssetStore) ListAssetInterceptRules() ([]AssetInterceptRule, error) {
-	return s.db.ListAssetInterceptRules()
-}
-
 // ErrNoTaskAllowRules is what the gate answers for a task nobody gave an enabled allow rule.
 // The text goes to the agent as a tool result, so it says what to do next.
 var ErrNoTaskAllowRules = errors.New("本任务没有启用的允许(白名单)规则，平台不允许测试任何资产。请停止测试并告知用户：需要先在任务的资产允许规则中添加已授权的目标")

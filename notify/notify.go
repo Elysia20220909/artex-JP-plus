@@ -47,9 +47,6 @@ func ContainmentLabel(kind string) string {
 	return locale.T("⛔ タスクの隔離")
 }
 
-// InitKind 是 config 里为空的 kind 的兜底值。
-const InitKind = KindDingTalk
-
 // severityRank 把漏洞级别映射成可比较的序数。未知级别返回 0，因此任何
 // min_severity 设置都会把未知级别挡在外面——存疑时不推，避免误报刷屏。
 var severityRank = map[string]int{

@@ -60,23 +60,6 @@ type Asset struct {
 	TaskSourceNodeID  *int64         `json:"task_source_node_id,omitempty"`
 }
 
-// AuthItem is one entry in the auth array.
-type AuthItem struct {
-	Type        string `json:"type,omitempty"`
-	Username    string `json:"username,omitempty"`
-	Password    string `json:"password,omitempty"`
-	Token       string `json:"token,omitempty"`
-	Description string `json:"description,omitempty"`
-}
-
-// ParamItem is one entry in the params array.
-type ParamItem struct {
-	Location string `json:"location"`
-	Name     string `json:"name"`
-	Value    string `json:"value,omitempty"`
-	Type     string `json:"type,omitempty"`
-}
-
 // PortService is one entry in open_ports: {"port":22,"service":"ssh"}.
 type PortService struct {
 	Port    int    `json:"port"`
@@ -399,40 +382,6 @@ ON CONFLICT (ip) WHERE type = 'ip' DO UPDATE SET
     last_seen  = now()
 RETURNING id`, req.IP, csegVal, boundDomains, openPortsJSON, companyID, taskIDs).Scan(&id)
 	return id, err
-}
-
-// AppendIPPort appends a {port, service} entry to an existing IP asset's open_ports.
-func (s *AssetStore) AppendIPPort(ipStr string, port int, serviceName string) error {
-	if ipStr == "" || port == 0 {
-		return nil
-	}
-	entry, _ := json.Marshal(map[string]any{"port": port, "service": serviceName})
-	_, err := s.db.Exec(`
-UPDATE assets SET
-    open_ports = (
-        SELECT ARRAY(
-            SELECT DISTINCT ON ((elem->>'port')::int) elem
-            FROM unnest(open_ports || ARRAY[$1::jsonb]) AS elem
-            ORDER BY (elem->>'port')::int,
-                     CASE WHEN elem->>'service' IS NOT NULL AND elem->>'service' <> '' THEN 0 ELSE 1 END
-        )
-    ),
-    last_seen = now()
-WHERE type = 'ip' AND ip = $2`, string(entry), ipStr)
-	return err
-}
-
-// AppendIPBoundDomain appends a domain to an existing IP asset's bound_domains.
-func (s *AssetStore) AppendIPBoundDomain(ipStr, domain string) error {
-	if ipStr == "" || domain == "" {
-		return nil
-	}
-	_, err := s.db.Exec(`
-UPDATE assets SET
-    bound_domains = (SELECT ARRAY(SELECT DISTINCT unnest(bound_domains || ARRAY[$1::text]))),
-    last_seen = now()
-WHERE type = 'ip' AND ip = $2`, domain, ipStr)
-	return err
 }
 
 // =====================================================================
@@ -1208,22 +1157,6 @@ func (s *AssetStore) CountsByTypeForTask(taskID int64) (map[string]int, error) {
 	return scanTypeCounts(rows)
 }
 
-// DeleteByTaskID removes assets owned only by taskID and detaches taskID from
-// assets shared with other tasks. Full task deletion uses the coordinated
-// transaction in DeleteTaskCascadePrepared; this method remains for callers
-// that explicitly manage only asset associations.
-func (s *AssetStore) DeleteByTaskID(taskID int64) (int64, error) {
-	res, err := s.db.Exec(`DELETE FROM assets WHERE task_ids = ARRAY[$1]::bigint[]`, taskID)
-	if err != nil {
-		return 0, err
-	}
-	deleted, _ := res.RowsAffected()
-	if _, err := s.db.Exec(`UPDATE assets SET task_ids = array_remove(task_ids, $1) WHERE $1 = ANY(task_ids)`, taskID); err != nil {
-		return deleted, err
-	}
-	return deleted, nil
-}
-
 // HostsByTask returns the exact HTTP host candidates attached to a task's
 // assets. Domain/IP columns cover root domains, subdomains and non-HTTP
 // services; URL covers HTTP services and endpoints.
@@ -1383,15 +1316,6 @@ func (s *AssetStore) GetByIDs(ids []int64) ([]*Asset, error) {
 	}
 	defer rows.Close()
 	return scanAssets(rows)
-}
-
-// DeleteByCompanyID hard-deletes all assets belonging to a company. Returns rows deleted.
-func (s *AssetStore) DeleteByCompanyID(companyID int64) (int64, error) {
-	res, err := s.db.Exec(`DELETE FROM assets WHERE company_id = $1`, companyID)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
 }
 
 // DeleteByHost hard-deletes every asset whose host exactly matches the given value:
