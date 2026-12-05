@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### File tools: fix Grep following links in the scope to read outside it (#230)
+
+- **In the runner configuration (where the file tools' scope is set), `Grep` and `Glob` are replaced with copies that walk and open only inside the scope's roots.** Before, `Grep` followed a link placed inside the work folder that pointed outside the scope (to `jwt.key` and the like) and could put its contents in the result. Even with `rg` in the image, a pattern that `rg` rejects (such as `KEY{}`) made it fall back to the Go implementation, with the same result. Now links pointing outside the root are not followed, and swapping a folder on the path for a link after the check no longer reaches outside the root. The tools' names, descriptions and arguments are unchanged.
+- **In this configuration `Grep` no longer uses `rg`.** As a result it also searches files listed in `.gitignore` and hidden files, reads the pattern as a Go regular expression (RE2), and orders results by path (without a scope, it still uses `rg` as before). `Grep` skips files larger than 128 MiB and anything that is not a regular file, such as a named pipe, without reading them.
+- The file tools' check now refuses a path whose real name, after following links, is not valid UTF-8. Before, the name was replaced (with U+FFFD) when handed to the tool, which could then open a file that had not been checked. The descriptions in RFC 0004 (such as "a link placed before the check has no effect") now match what the code does.
+
 ### update.sh: carry `jwt.key` over from a stopped container too (#196)
 
 - **The Docker update in `./update.sh` now takes `jwt.key` out of the container with `docker cp` even when the container is stopped (including a crash loop), and carries it into the key volume `artex-keys`.** Before, it skipped the carry when the container was not running and then recreated the container, losing the key. When a container exists but the key cannot be taken out of it, it now stops before recreating. The receiving side puts the key in place only when its length matches what was sent, so a key cut short on the way or an empty key is never used (the same goes for the manual command under "コンテナで動かすとき"). README and RFC 0006 now say that with the upstream image the key does not stay in the volume. Added tests for `carry_jwt_key` (with a fake `docker`) and a test that a `jwt.key` that is writable but cannot be read is not overwritten.
