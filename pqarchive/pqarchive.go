@@ -251,10 +251,10 @@ func EncryptStream(dst io.Writer, src io.Reader, pub *PublicKey, chunkSize int) 
 	// before sealing the current chunk (avoids a spurious trailing empty chunk).
 	buf := make([]byte, chunkSize+1)
 	var (
-		pending     int
-		chunkIndex  uint64
-		chunkHdr    [chunkHeaderLen]byte
-		reachedEOF  bool
+		pending    int
+		chunkIndex uint64
+		chunkHdr   [chunkHeaderLen]byte
+		reachedEOF bool
 	)
 	for {
 		for pending < len(buf) && !reachedEOF {
