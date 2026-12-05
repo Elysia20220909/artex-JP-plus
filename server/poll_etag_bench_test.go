@@ -56,7 +56,7 @@ func seedPollScenario(tb testing.TB, f *pollFixture) {
 	own := addIntents(f.owner, 100, "")
 	addIntents(f.source, 30, "done")
 	for i := 1; i < len(own); i++ {
-		if err := f.owner.Store.Link(own[i-1], "leads_to", own[i]); err != nil {
+		if err := f.owner.Store.Link(own[i-1], "spawns", own[i]); err != nil {
 			tb.Fatal(err)
 		}
 	}
