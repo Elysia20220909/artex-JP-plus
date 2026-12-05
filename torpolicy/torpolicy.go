@@ -78,8 +78,8 @@ func hostPart(raw string) string {
 }
 
 // nameIsOnion は、名前（ポートやパスを含まない）が .onion かを返す。ASCII 以外を
-// 含む名前は、net/http と同じ IDNA の写しのあとでも確かめる。写しで現れた区切り
-// （全角の ： ／ ＠ など）があり得るので、写したあとの名前も hostPart に通す。
+// 含む名前は、net/http と同じ IDNA の写しのあとでも確かめる（net/http も、ASCII
+// だけの名前は写さない）。
 func nameIsOnion(h string) bool {
 	if isOnion(h) {
 		return true
@@ -88,7 +88,7 @@ func nameIsOnion(h string) bool {
 		return false
 	}
 	mapped, _ := idna.Lookup.ToASCII(h)
-	return isOnion(hostPart(mapped))
+	return isOnion(mapped)
 }
 
 func isOnion(h string) bool {
