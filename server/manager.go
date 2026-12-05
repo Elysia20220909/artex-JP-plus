@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"maps"
 	"net"
 	"net/url"
 	"os"
@@ -857,6 +858,14 @@ func (m *Manager) syncBrowserMCPProxy() {
 	if srv == nil {
 		return // user removed/renamed it — leave it alone
 	}
+	if srv.EnvUnreadable {
+		// Rewriting the env would replace the sealed one (RFC 0006). Before the server sets
+		// the key every sealed env reads as unreadable; it syncs again once the key is set.
+		if m.pg.HasMCPEnvBox() {
+			log.Print(locale.T("[mcp] browser MCP の環境変数を復号できないため、キャプチャープロキシの設定を更新しませんでした"))
+		}
+		return
+	}
 
 	proxy := m.ProxyAddr()  // "" when capture off
 	cert := m.ProxyCACert() // "" when capture off
@@ -872,6 +881,11 @@ func (m *Manager) syncBrowserMCPProxy() {
 		if cert != "" {
 			env["NODE_EXTRA_CA_CERTS"] = cert
 		}
+	}
+	if sameStrSlice(args, decodeStrSlice(srv.Args)) && maps.Equal(env, decodeStrMap(srv.Env)) {
+		// Nothing to change. Saving anyway would seal the env anew under this process's
+		// key (RFC 0006), also in a server started with a throwaway key for a test.
+		return
 	}
 	srv.Args = encodeJSON(args)
 	srv.Env = encodeJSON(env)

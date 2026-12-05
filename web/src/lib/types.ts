@@ -1192,7 +1192,8 @@ export interface MCPServer {
   transport: "stdio" | "http" | "sse";
   command?: string;
   args: string[];
-  env: Record<string, string>;
+  env: Record<string, string>; // 値は伏せ字（RFC 0006）。伏せ字のまま保存すると保存値を使う
+  env_unreadable?: boolean; // 保存値を復号できない（jwt.key が変わった）。env は空
   url?: string;
   enabled: boolean;
   insecure?: boolean; // http: skip TLS cert verification (self-signed servers)

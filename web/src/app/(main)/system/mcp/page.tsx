@@ -19,16 +19,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 import type { Agent, MCPServer, MCPTool } from "@/lib/types";
 
-type Transport = "stdio" | "http" | "sse";
-type FormState = {
-  name: string;
-  transport: Transport;
-  command: string;
-  args: string;
-  url: string;
-  env: string;
-  insecure: boolean;
-};
+import { type FormState, formFromServer, serverPayload, togglePayload } from "./mcp-form";
+
 const emptyForm: FormState = {
   name: "",
   transport: "stdio",
@@ -86,25 +78,6 @@ export default function MCPPage() {
     setForm((f) => ({ ...f, ...patch }));
   }
 
-  function parseEnv(text: string): Record<string, string> {
-    const out: Record<string, string> = {};
-    for (const line of text.split("\n")) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      const idx = trimmed.indexOf("=");
-      if (idx > 0) {
-        const key = trimmed.slice(0, idx).trim();
-        if (key) out[key] = trimmed.slice(idx + 1).trim();
-      }
-    }
-    return out;
-  }
-  function envToText(env: Record<string, string> | undefined): string {
-    return Object.entries(env ?? {})
-      .map(([k, v]) => `${k}=${v}`)
-      .join("\n");
-  }
-
   function openAdd() {
     setEditing(null);
     setForm(emptyForm);
@@ -115,15 +88,7 @@ export default function MCPPage() {
 
   function openEdit(s: MCPServer) {
     setEditing(s);
-    setForm({
-      name: s.name,
-      transport: s.transport,
-      command: s.command ?? "",
-      args: (s.args ?? []).join(" "),
-      url: s.url ?? "",
-      env: envToText(s.env),
-      insecure: s.insecure ?? false,
-    });
+    setForm(formFromServer(s));
     setTab("config");
     setOpen(true);
     void loadTools(s.id);
@@ -155,29 +120,7 @@ export default function MCPPage() {
     }
     setSaving(true);
     try {
-      const base =
-        form.transport !== "stdio"
-          ? {
-              transport: form.transport,
-              url: form.url.trim(),
-              command: "",
-              args: [] as string[],
-              env: parseEnv(form.env), // 远程模式下 env 即请求头
-              insecure: form.insecure,
-            }
-          : {
-              transport: "stdio" as const,
-              command: form.command.trim(),
-              args: form.args.trim() ? form.args.trim().split(/\s+/) : [],
-              env: parseEnv(form.env),
-              insecure: false,
-            };
-      await api.saveMcpServer({
-        ...(editing ? { id: editing.id } : {}),
-        name: form.name.trim(),
-        enabled: editing ? editing.enabled : true,
-        ...base,
-      });
+      await api.saveMcpServer(serverPayload(form, editing));
       toast.success(editing ? t("saved") : t("added"));
       if (!editing) setOpen(false);
       load();
@@ -216,7 +159,7 @@ export default function MCPPage() {
 
   async function toggleEnabled(s: MCPServer) {
     try {
-      await api.saveMcpServer({ ...s, enabled: !s.enabled });
+      await api.saveMcpServer(togglePayload(s));
       load();
     } catch (e) {
       toast.error(t("actionFailed", { msg: (e as Error).message }));
@@ -286,10 +229,11 @@ export default function MCPPage() {
             </div>
             <div className="grid gap-2">
               <Label htmlFor="m-args">{t("argsLabel")}</Label>
-              <Input
+              <Textarea
                 id="m-args"
                 className="font-mono"
-                placeholder="-y @modelcontextprotocol/server-filesystem /data"
+                rows={3}
+                placeholder={"-y\n@modelcontextprotocol/server-filesystem\n/data"}
                 value={form.args}
                 onChange={(e) => setF({ args: e.target.value })}
               />
@@ -320,6 +264,11 @@ export default function MCPPage() {
             value={form.env}
             onChange={(e) => setF({ env: e.target.value })}
           />
+          {editing?.env_unreadable ? (
+            <p className="text-destructive text-xs">{t("envUnreadable")}</p>
+          ) : (
+            <p className="text-muted-foreground text-xs">{t("envMaskedHint")}</p>
+          )}
         </div>
       </div>
     );
@@ -384,6 +333,7 @@ export default function MCPPage() {
                 <Badge variant="outline" className="uppercase">
                   {s.transport}
                 </Badge>
+                {s.env_unreadable && <Badge variant="destructive">{t("envUnreadableBadge")}</Badge>}
                 {/* biome-ignore lint/a11y/noStaticElementInteractions: 親カードへのクリック伝播だけを止めるコンテナ。この div 自体はインタラクション要素ではなく、内側の Switch と削除ボタンはそれぞれキーボードから操作できる */}
                 {/* biome-ignore lint/a11y/useKeyWithClickEvents: 上と同様、クリック伝播の遮断専用なので別のキーボードハンドラは要らない */}
                 <div className="ml-auto flex items-center gap-2" onClick={(e) => e.stopPropagation()}>

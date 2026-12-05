@@ -28,7 +28,7 @@ func FuzzInvChannelConfigSealRoundTrip(f *testing.F) {
 		if !json.Valid(raw) {
 			return
 		}
-		if _, isEnvelope := sealedChannelConfig(raw); isEnvelope {
+		if _, isEnvelope := sealedJSONEnvelope(raw); isEnvelope {
 			return
 		}
 		var obj map[string]json.RawMessage
