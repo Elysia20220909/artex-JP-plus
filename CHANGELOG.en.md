@@ -8,6 +8,11 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Connect gate: a different spelling of a name no longer gets past a block rule, and IPv6 addresses connect (#232)
+
+- **The connect gate for task traffic (the recording proxy and SOCKS5) now judges the destination name in one spelling: without a trailing dot, in lower case, and mapped with IDNA (so full-width letters and the like spell the same name).** Before, a rule blocking `admin.target.com` let `admin.target.com.` through, with the trailing dot. A name IDNA cannot read is refused. The exact asset block and allow rules (domain, IP and URL) also match other spellings of the same name or address, and the partial IP rule ignores case.
+- **Connections to IPv6 addresses (such as `fd00::5` or `::ffff:10.0.0.5`) now pass as the allow rules and verified ownerships say.** Before, every allow rule refused them. An IP registered for ownership verification is stored in its standard spelling, and an IP already registered in another spelling counts as the same address. Ownership verification still accepts ASCII domain names only.
+
 ### Start the browser MCP with the default registered arguments (#211)
 
 - **The image now pins `playwright` to the version that `@playwright/mcp@0.0.83` and `@playwright/cli@0.1.22` depend on (`1.64.0-alpha-1790635538000`) and sets the environment variable `PLAYWRIGHT_MCP_BROWSER=chromium` (`Dockerfile.local` and `Dockerfile`).** Before, the default registered arguments (`@playwright/mcp --headless`) looked for Chrome, and `--browser chromium` looked for a Chromium of another version, so neither started. The registered row is not rewritten, so existing users' registrations (with unchanged arguments) are fixed once the image is rebuilt. A `--browser` in the registered arguments still takes precedence. If the versions drift apart, the image build stops.
