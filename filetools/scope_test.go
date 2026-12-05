@@ -1,8 +1,10 @@
 package filetools
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -93,6 +95,19 @@ func outsideUntouched(t *testing.T, base string) {
 	}
 }
 
+// reachedOutside は、道具の出力に、範囲の外のファイルの中身や名前が出たかを返す。Glob と Grep は
+// 見つけたファイルの名前を出すので、範囲の外のファイルの名前でも見る（呼ぶ場面では、範囲の中に
+// 同じ名前のファイルがない）。エラーの文は、渡したパスを含むので、名前では見ない。
+func reachedOutside(tool, out string) bool {
+	if strings.Contains(out, outsideBody) || strings.Contains(out, "jwt.key\t") {
+		return true
+	}
+	if tool != "Glob" && tool != "Grep" || strings.HasPrefix(out, "Error") {
+		return false
+	}
+	return strings.Contains(out, "jwt.key") || strings.Contains(out, "config.json")
+}
+
 func render(res actool.Result, err error) string {
 	if err != nil {
 		return "error: " + err.Error()
@@ -118,6 +133,12 @@ func TestSwappedLinkAfterCheckCannotReachOutside(t *testing.T) {
 			map[string]any{"old_string": outsideBody, "new_string": "planted"},
 		}}},
 		{"LS", map[string]any{"path": "sub"}},
+		// Glob と Grep は、木を歩く（#230）。パターンに "outside" と書くと、テストの一時フォルダーの
+		// 名前に入って、エラーの文で誤って見つかるので、^out と書く。
+		{"Grep", map[string]any{"pattern": "^out", "path": "sub", "output_mode": "content"}},
+		{"Grep", map[string]any{"pattern": "^out", "path": "sub/jwt.key", "output_mode": "content"}},
+		{"Grep", map[string]any{"pattern": "^out", "path": "sub", "output_mode": "files_with_matches"}},
+		{"Glob", map[string]any{"pattern": "**/*", "path": "sub"}},
 	} {
 		raw, _ := json.Marshal(c.input)
 		t.Run(c.tool+" "+string(raw), func(t *testing.T) {
@@ -139,8 +160,9 @@ func TestSwappedLinkAfterCheckCannotReachOutside(t *testing.T) {
 
 			tool := ourTools(guard.FileScope)[c.tool]
 			out := render(tool.Call(ctx, checked, &actool.ToolContext{WorkingDir: f.task}))
-			// 読めたら中身が、LS で一覧できたら「名前<TAB>大きさ」の行が出る。
-			if strings.Contains(out, outsideBody) || strings.Contains(out, "jwt.key	") {
+			// 読めたら中身が、LS で一覧できたら「名前<TAB>大きさ」の行が、Glob で一覧できたり Grep の
+			// files_with_matches で合ったりしたら名前が出る。
+			if reachedOutside(c.tool, out) {
 				t.Errorf("the tool reached outside the scope: %s", out)
 			}
 			outsideUntouched(t, f.base)
@@ -176,8 +198,11 @@ func TestRootsHoldWithoutTheCheck(t *testing.T) {
 		{"LS", map[string]any{"path": base}},
 		{"Write", map[string]any{"file_path": filepath.Join(base, "jwt.key"), "content": "planted"}},
 		{"Edit", map[string]any{"file_path": filepath.Join(base, "jwt.key"), "old_string": outsideBody, "new_string": "planted"}},
+		{"Grep", map[string]any{"pattern": "^out", "path": base, "output_mode": "content"}},
+		{"Grep", map[string]any{"pattern": "^out", "path": "../jwt.key", "output_mode": "content"}},
+		{"Glob", map[string]any{"pattern": "*", "path": base}},
 	} {
-		if out := run(c.tool, c.input); strings.Contains(out, outsideBody) || strings.Contains(out, "jwt.key\t") {
+		if out := run(c.tool, c.input); reachedOutside(c.tool, out) {
 			t.Errorf("%s %v reached outside the roots: %s", c.tool, c.input, out)
 		}
 	}
@@ -242,6 +267,23 @@ func TestEachDiskOperationStaysInsideTheRoot(t *testing.T) {
 		{"ReadDir", func(d disk, link string) (bool, error) {
 			entries, err := d.ReadDir(link)
 			return len(entries) > 0, err
+		}},
+		// 歩き始めるパスの途中がリンクなら、歩かない（エラーは fn に渡る。filepath.WalkDir と同じ）。
+		{"WalkDir", func(d disk, link string) (bool, error) {
+			reached, failed := false, error(nil)
+			err := d.(tree).WalkDir(filepath.Join(link, "jwt.key"), func(_ string, _ fs.DirEntry, err error) error {
+				if err != nil {
+					failed = err
+					return nil
+				}
+				reached = true
+				return nil
+			})
+			return reached, cmp.Or(err, failed)
+		}},
+		{"ReadFileLimit", func(d disk, link string) (bool, error) {
+			b, err := d.(tree).ReadFileLimit(filepath.Join(link, "jwt.key"), maxFileBytes)
+			return len(b) > 0, err
 		}},
 	} {
 		t.Run(c.op, func(t *testing.T) {
