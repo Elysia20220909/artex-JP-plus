@@ -197,27 +197,36 @@ func TestBuildCoverageGraphBatchedMatchesReferencePG(t *testing.T) {
 	}
 	t.Cleanup(func() { cleanupCompany(d, cid) })
 
-	const taskID int64 = 999901
+	task, err := d.CreateTask("covbatch", "covbatch goal", nil, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	taskID := task.ID
+	root1 := fmt.Sprintf("covbatch1-%d.invalid", taskID)
+	root2 := fmt.Sprintf("covbatch2-%d.invalid", taskID)
+	sub1 := "a." + root1
+	sub2 := "b." + root2
 	t.Cleanup(func() {
-		_, _ = d.Exec(`DELETE FROM task_scopes WHERE task_id=$1`, taskID)
-		_, _ = d.Exec(`DELETE FROM assets WHERE domain LIKE '%.covbatch.invalid' OR domain LIKE 'covbatch%.invalid'`, )
+		_, _ = d.Exec(`DELETE FROM task_scope WHERE task_id=$1`, taskID)
+		_, _ = d.Exec(`DELETE FROM assets WHERE domain = ANY($1::text[])`, []string{root1, sub1, sub2})
+		_ = d.DeleteTask(taskID)
 	})
 
 	// Insert one real root_domain (NOT directly in task scope, linked to company)
 	// and two in-scope subdomains: one under that real root, one under a missing synthetic root.
 	var realRootID int64
-	if err := d.QueryRow(`INSERT INTO assets(type,domain,root_domain,company_id) VALUES ('root_domain','covbatch1.invalid','covbatch1.invalid',$1) RETURNING id`, cid).Scan(&realRootID); err != nil {
+	if err := d.QueryRow(`INSERT INTO assets(type,domain,root_domain,company_id) VALUES ('root_domain',$1,$1,$2) RETURNING id`, root1, cid).Scan(&realRootID); err != nil {
 		t.Fatal(err)
 	}
 	var sub1ID, sub2ID int64
-	if err := d.QueryRow(`INSERT INTO assets(type,domain,root_domain,task_ids) VALUES ('subdomain','a.covbatch1.invalid','covbatch1.invalid',ARRAY[$1]::bigint[]) RETURNING id`, taskID).Scan(&sub1ID); err != nil {
+	if err := d.QueryRow(`INSERT INTO assets(type,domain,root_domain,task_ids) VALUES ('subdomain',$1,$2,ARRAY[$3]::bigint[]) RETURNING id`, sub1, root1, taskID).Scan(&sub1ID); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.QueryRow(`INSERT INTO assets(type,domain,root_domain,task_ids) VALUES ('subdomain','b.covbatch2.invalid','covbatch2.invalid',ARRAY[$1]::bigint[]) RETURNING id`, taskID).Scan(&sub2ID); err != nil {
+	if err := d.QueryRow(`INSERT INTO assets(type,domain,root_domain,task_ids) VALUES ('subdomain',$1,$2,ARRAY[$3]::bigint[]) RETURNING id`, sub2, root2, taskID).Scan(&sub2ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, dom := range []string{"a.covbatch1.invalid", "b.covbatch2.invalid"} {
-		if _, err := d.Exec(`INSERT INTO task_scopes(task_id,kind,domain,source) VALUES ($1,'subdomain',$2,'auto')`, taskID, dom); err != nil {
+	for _, dom := range []string{sub1, sub2} {
+		if _, err := d.Exec(`INSERT INTO task_scope(task_id,kind,domain,source) VALUES ($1,'subdomain',$2,'auto')`, taskID, dom); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -231,15 +240,15 @@ func TestBuildCoverageGraphBatchedMatchesReferencePG(t *testing.T) {
 		keys = append(keys, nd.Key)
 	}
 	sort.Strings(keys)
-	wantKeys := []string{assetKey(realRootID), assetKey(sub1ID), assetKey(sub2ID), companyKey(cid), "r:covbatch2.invalid"}
+	wantKeys := []string{assetKey(realRootID), assetKey(sub1ID), assetKey(sub2ID), companyKey(cid), "r:" + root2}
 	sort.Strings(wantKeys)
 	if strings.Join(keys, ",") != strings.Join(wantKeys, ",") {
 		t.Fatalf("node keys = %v, want %v", keys, wantKeys)
 	}
 	wantEdges := map[string]bool{
-		assetKey(sub1ID) + "->" + assetKey(realRootID):    true,
-		assetKey(realRootID) + "->" + companyKey(cid):     true,
-		assetKey(sub2ID) + "->" + "r:covbatch2.invalid":   true,
+		assetKey(sub1ID) + "->" + assetKey(realRootID): true,
+		assetKey(realRootID) + "->" + companyKey(cid):  true,
+		assetKey(sub2ID) + "->" + "r:" + root2:         true,
 	}
 	if len(g.Edges) != len(wantEdges) {
 		t.Fatalf("edges = %+v, want %d", g.Edges, len(wantEdges))
