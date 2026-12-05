@@ -1,8 +1,12 @@
 package filetools
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"math"
 	"math/rand"
 	"os"
@@ -11,6 +15,7 @@ import (
 	"strings"
 	"testing"
 	"testing/quick"
+	"time"
 
 	actool "github.com/Autumn-27/norma/tool"
 )
@@ -169,5 +174,106 @@ func TestReadMatchesNormasOnRandomFiles(t *testing.T) {
 	}
 	if err := quick.Check(check, &quick.Config{MaxCount: 300}); err != nil {
 		t.Error(err)
+	}
+}
+
+// 上限ちょうどのファイルは読め、1 バイトでも超えれば読まずに断る。断るときのエラーは、上限による
+// 断り（errFileTooLarge）で、パスは渡した名前にする（道具の出力に、そのまま入るため）。
+func TestReadFileWithinLimitBoundary(t *testing.T) {
+	const limit = 4096
+	dir := t.TempDir()
+	disks := map[string]disk{"by name": namedDisk{}, "rooted": rootedDisk{readWrite: []string{dir}}}
+	for mode, d := range disks {
+		for _, size := range []int{0, 1, limit - 1, limit} {
+			p := filepath.Join(dir, "f.txt")
+			body := strings.Repeat("a", size)
+			writeFile(t, p, body)
+			got, err := readFileWithin(d, p, limit)
+			if err != nil || string(got) != body {
+				t.Errorf("%s: a %d-byte file under the %d-byte limit: %d bytes, %v", mode, size, limit, len(got), err)
+			}
+		}
+		p := filepath.Join(dir, "f.txt")
+		writeFile(t, p, strings.Repeat("a", limit+1))
+		got, err := readFileWithin(d, p, limit)
+		wantTooLarge(t, mode, p, got, err)
+	}
+}
+
+func wantTooLarge(t *testing.T, mode, name string, got []byte, err error) {
+	t.Helper()
+	var pe *os.PathError
+	var tl errFileTooLarge
+	if got != nil || !errors.As(err, &pe) || pe.Path != name || !errors.As(err, &tl) {
+		t.Errorf("%s: must refuse with errFileTooLarge on %s, got %d bytes, %v", mode, name, len(got), err)
+	}
+}
+
+// growingDisk は、開いたときの大きさ（fstat）は 0 なのに、読むと size バイトの中身が返るファイルを
+// 開く。開いたあとに伸ばされたファイルや、大きさを 0 と答える特別なファイルの代わりである。size は
+// 上限より十分に大きくする（上限で止めなければ、断らずに読み終えてテストが落ちる）。
+type growingDisk struct {
+	disk
+	size int64
+}
+
+func (growingDisk) Stat(string) (fs.FileInfo, error) { return zeroInfo{}, nil }
+func (d growingDisk) Open(string) (fs.File, error) {
+	return &growingFile{left: d.size}, nil
+}
+
+type growingFile struct{ left int64 }
+
+func (*growingFile) Stat() (fs.FileInfo, error) { return zeroInfo{}, nil }
+func (*growingFile) Close() error               { return nil }
+func (f *growingFile) Read(p []byte) (int, error) {
+	if f.left == 0 {
+		return 0, io.EOF
+	}
+	n := int(min(int64(len(p)), f.left))
+	for i := range n {
+		p[i] = 'a'
+	}
+	f.left -= int64(n)
+	return n, nil
+}
+
+type zeroInfo struct{}
+
+func (zeroInfo) Name() string       { return "grows.md" }
+func (zeroInfo) Size() int64        { return 0 }
+func (zeroInfo) Mode() fs.FileMode  { return 0 }
+func (zeroInfo) ModTime() time.Time { return time.Time{} }
+func (zeroInfo) IsDir() bool        { return false }
+func (zeroInfo) Sys() any           { return nil }
+
+// 開いたときの大きさを確かめたあとに伸ばされても、上限より多くは読まない（Edit・MultiEdit が
+// 使う readFile と、範囲だけを読む Read の両方）。
+func TestReadingStopsAtLimitWhenFileGrows(t *testing.T) {
+	const limit = 1 << 20
+	var got []byte
+	var err error
+	grew := allocDuring(func() { got, err = readFileWithin(growingDisk{size: 64 * limit}, "grows.md", limit) })
+	wantTooLarge(t, "readFileWithin", "grows.md", got, err)
+	// 伸ばしながら読むので、上限の数倍は確保する（os.ReadFile と同じ伸ばし方）。見るのは、
+	// ファイルの大きさ（上限の 64 倍）ではなく、上限に比例することである。
+	if grew > 8*limit {
+		t.Errorf("readFileWithin allocated %d bytes for a %d-byte limit", grew, limit)
+	}
+
+	// Read は、本番の上限（maxFileBytes）まで流し読みしてから断る。1 行が終わらないので、範囲の
+	// 1 行目を書くまでに、上限まで読む。
+	dir := t.TempDir()
+	read := NewRead(func() (bool, []string, []string) { return false, nil, nil })
+	read = actool.Build(actool.Spec{Name: read.Name(), Run: func(ctx context.Context, in json.RawMessage, tc *actool.ToolContext) (actool.Result, error) {
+		return runRead(growingDisk{size: 2 * maxFileBytes}, ctx, in, tc)
+	}})
+	var out string
+	grew = allocDuring(func() { out = call(read, `{"file_path":"grows.md","limit":1}`, &actool.ToolContext{WorkingDir: dir}) })
+	if !strings.Contains(out, "Error reading grows.md: ") || !strings.Contains(out, "size limit") {
+		t.Errorf("Read of a file that grows past the limit must be refused, got: %.300s", out)
+	}
+	if grew > allocBudget {
+		t.Errorf("Read of a growing file allocated %d MiB (budget %d MiB)", grew>>20, allocBudget>>20)
 	}
 }

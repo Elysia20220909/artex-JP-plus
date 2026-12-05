@@ -3,6 +3,7 @@ package filetools
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -216,7 +217,7 @@ func TestRootsHoldWithoutTheCheck(t *testing.T) {
 }
 
 // disk の操作は、それぞれ単独で、根の中のリンクをたどって根の外に届かない。道具は Stat を先に
-// 呼ぶことが多いので、道具を通すテストでは、Stat のあとの ReadFile や、まだないフォルダーを作る
+// 呼ぶことが多いので、道具を通すテストでは、Stat のあとの Open や、まだないフォルダーを作る
 // MkdirAll を確かめきれない（判定と開くあいだの差し替えは、どの操作のあいだにも入りうる）。
 func TestEachDiskOperationStaysInsideTheRoot(t *testing.T) {
 	for _, c := range []struct {
@@ -227,8 +228,13 @@ func TestEachDiskOperationStaysInsideTheRoot(t *testing.T) {
 			info, err := d.Stat(filepath.Join(link, "jwt.key"))
 			return info != nil, err
 		}},
-		{"ReadFile", func(d disk, link string) (bool, error) {
-			b, err := d.ReadFile(filepath.Join(link, "jwt.key"))
+		{"Open", func(d disk, link string) (bool, error) {
+			f, err := d.Open(filepath.Join(link, "jwt.key"))
+			if err != nil {
+				return false, err
+			}
+			defer f.Close()
+			b, err := io.ReadAll(f)
 			return len(b) > 0, err
 		}},
 		{"WriteFile", func(d disk, link string) (bool, error) {
