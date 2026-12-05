@@ -8,12 +8,16 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/Autumn-27/artex/db"
 	"github.com/Autumn-27/artex/notify"
 	"github.com/Autumn-27/artex/secretbox"
+	"github.com/Autumn-27/artex/selfupdate"
 	"github.com/Autumn-27/artex/traffic"
 )
 
@@ -471,5 +475,107 @@ func TestServerSealsProxySettingsAndStopsAfterKeyChange(t *testing.T) {
 				t.Fatalf("response or log #%d carries a password or its stored ciphertext", i)
 			}
 		}
+	}
+}
+
+// proxiedGet returns a GET through the recording proxy of m: the status, or 0 when the
+// request failed.
+func proxiedGet(t *testing.T, m *Manager, target string) int {
+	t.Helper()
+	pu, err := url.Parse(m.traffic.ProxyAddr())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &http.Client{Timeout: 15 * time.Second, Transport: &http.Transport{Proxy: http.ProxyURL(pu), DisableKeepAlives: true}}
+	res, err := c.Get(target)
+	if err != nil {
+		return 0
+	}
+	defer res.Body.Close()
+	return res.StatusCode
+}
+
+// The server hands an unreadable global proxy to the recording proxy as a block: a request
+// through it does not reach the target directly, around the egress the operator set. Once
+// the proxy reads again (here: none is set, so direct is what the operator chose), it does.
+func TestUnreadableGlobalProxyBlocksTheRecordingProxy(t *testing.T) {
+	var hits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+	t.Cleanup(target.Close)
+	m := chatProxyManager(t, false, true)
+
+	m.globalProxyUnreadable = true
+	m.applyUpstreamProxy()
+	if got := proxiedGet(t, m, target.URL); got == http.StatusOK || hits.Load() != 0 {
+		t.Fatalf("unreadable global proxy: status %d, target reached %d time(s); want no direct connection", got, hits.Load())
+	}
+
+	m.globalProxyUnreadable = false
+	m.applyUpstreamProxy()
+	if got := proxiedGet(t, m, target.URL); got != http.StatusOK || hits.Load() != 1 {
+		t.Fatalf("after the proxy reads again: status %d, hits %d; want 200, 1", got, hits.Load())
+	}
+}
+
+// The recording proxy starts blocked (NewManager) until the stored proxies are read. A stored
+// global proxy that does not parse keeps its earlier meaning once read: it is ignored and the
+// traffic goes direct, as before RFC 0006. Only a proxy that does not open keeps the block.
+func TestInvalidStoredGlobalProxyLiftsTheStartupBlock(t *testing.T) {
+	var hits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+	t.Cleanup(target.Close)
+	m := chatProxyManager(t, false, true)
+	m.traffic.BlockUpstreamProxy() // as NewManager starts it
+
+	m.globalProxy = "not-a-proxy-url"
+	m.applyUpstreamProxy()
+	if got := proxiedGet(t, m, target.URL); got != http.StatusOK || hits.Load() != 1 {
+		t.Fatalf("invalid stored global proxy after the startup block: status %d, hits %d; want 200, 1 (ignored, as before)", got, hits.Load())
+	}
+}
+
+// A proxy setting that cannot be read (the database failed) counts as unreadable: the proxy
+// may well be set, so it is not taken as "none" (direct).
+func TestProxySettingReadErrorCountsAsUnreadable(t *testing.T) {
+	failing := func(string) (string, bool, error) { return "", false, errors.New("database unavailable") }
+	if v, unreadable := proxySettingFrom(failing, settingGlobalProxy); v != "" || !unreadable {
+		t.Fatalf("read error: value %q, unreadable %v; want \"\", true", v, unreadable)
+	}
+	stored := func(string) (string, bool, error) { return " http://proxy.example:3128 ", false, nil }
+	if v, unreadable := proxySettingFrom(stored, settingGlobalProxy); v != "http://proxy.example:3128" || unreadable {
+		t.Fatalf("stored proxy: value %q, unreadable %v", v, unreadable)
+	}
+}
+
+// With the stored search proxy unreadable, the form shows an empty proxy. Testing that empty
+// form does not search directly: it asks for the proxy again. (brave-free without a key would
+// fail before any network use if the test went on.)
+func TestWebSearchTestRefusesDirectWhileItsProxyIsUnreadable(t *testing.T) {
+	s := &Server{m: &Manager{webSearchProxyUnreadable: true}}
+	body, _ := json.Marshal(map[string]string{"web_search_backend": "brave-free", "web_search_proxy": ""})
+	w := httptest.NewRecorder()
+	s.testWebSearch(w, httptest.NewRequest("POST", "/api/settings/web-search/test", bytes.NewReader(body)))
+	if w.Code != 400 || !strings.Contains(w.Body.String(), errProxyUnreadableMasked.Error()) {
+		t.Fatalf("search test with an empty form over an unreadable proxy: %d %s; want 400 asking for the proxy", w.Code, w.Body)
+	}
+}
+
+// The update download goes through UpdateProxy too: with the global proxy unreadable it
+// refuses (409) before looking anything up, instead of downloading directly.
+func TestUpdateApplyRefusesWhileTheGlobalProxyIsUnreadable(t *testing.T) {
+	cache, hub, version := relCache, updHub, BuildVersion
+	t.Cleanup(func() { relCache, updHub, BuildVersion = cache, hub, version })
+	BuildVersion = "1.0.0"
+	calls := 0
+	relCache = newTestCache(func(context.Context, *http.Client) (*selfupdate.Release, error) {
+		calls++
+		return nil, errors.New("lookup stubbed out")
+	})
+	updHub = &updateHub{cur: updateProgress{Phase: selfupdate.PhaseIdle}}
+	s := &Server{m: &Manager{globalProxyUnreadable: true}}
+	w := httptest.NewRecorder()
+	s.updateApply(w, httptest.NewRequest("POST", "/api/update/apply", strings.NewReader(`{"target":"v1.2.0"}`)))
+	if w.Code != 409 || calls != 0 || !strings.Contains(w.Body.String(), errGlobalProxyUnreadable.Error()) {
+		t.Fatalf("update apply with an unreadable global proxy: %d %s, lookups %d; want 409 with the reason and no lookup", w.Code, w.Body, calls)
 	}
 }
