@@ -15,7 +15,7 @@ if [ "${ALLOW_PUBLIC_REPO:-false}" != "true" ]; then
   repo_slug="${repo_slug%.git}"
   repo_slug="${repo_slug%/}"
   if [[ "${repo_slug}" == */* ]]; then
-    vis="$(curl -fsSL --max-time 5 "https://api.github.com/repos/${repo_slug}" 2>/dev/null | jq -r '.private // empty' 2>/dev/null || true)"
+    vis="$(curl -fsSL --max-time 5 "https://api.github.com/repos/${repo_slug}" 2>/dev/null | jq -r 'if has("private") then (.private | tostring) else "" end' 2>/dev/null || true)"
     if [ "${vis}" = "false" ]; then
       echo "ERROR: ${repo_slug} is a PUBLIC repository. Refusing to start a persistent Docker self-hosted runner." >&2
       echo "       Use ephemeral VMs for public repos, or set ALLOW_PUBLIC_REPO=true if you explicitly accept the risk." >&2
