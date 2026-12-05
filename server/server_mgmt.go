@@ -967,10 +967,11 @@ func (s *Server) pgListMCP(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
-	if ms == nil {
-		ms = []*db.MCPServer{}
+	out := make([]*db.MCPServer, 0, len(ms))
+	for _, m := range ms {
+		out = append(out, mcpServerForResponse(m)) // values masked (RFC 0006)
 	}
-	writeJSON(w, 200, map[string]any{"servers": ms})
+	writeJSON(w, 200, map[string]any{"servers": out})
 }
 
 func (s *Server) pgSaveMCP(w http.ResponseWriter, r *http.Request) {
@@ -984,7 +985,38 @@ func (s *Server) pgSaveMCP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	isNew := m.ID == 0
+	// The env is returned masked: a masked value sent back keeps the stored one, and a
+	// new destination does not get the stored values (RFC 0006, mcp_secrets.go).
+	var current *db.MCPServer
+	if !isNew {
+		all, err := pg.ListMCP()
+		if err != nil {
+			writeErr(w, 500, err.Error())
+			return
+		}
+		for _, c := range all {
+			if c.ID == m.ID {
+				current = c
+				break
+			}
+		}
+		if current == nil {
+			writeErr(w, 404, errMgmtMCPNotFound)
+			return
+		}
+	}
+	env, keepStored, err := prepareMCPSave(current, &m)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	// Whether the stored env is kept is decided here, never by the request.
+	m.Env, m.EnvUnreadable = env, keepStored
 	id, err := pg.SaveMCP(&m)
+	if errors.Is(err, db.ErrMCPEnvSealed) {
+		writeErr(w, 400, err.Error())
+		return
+	}
 	if err != nil {
 		writeErr(w, 500, err.Error())
 		return

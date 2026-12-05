@@ -154,7 +154,7 @@ func (d *DB) SaveNotificationChannel(ctx context.Context, c *NotificationChannel
 	}
 	enabled := c.IsEnabled()
 	// 設定は、行に結び付けて暗号化して保存する（RFC 0006）。封筒の鍵名を持つ設定は断る。
-	if _, isEnvelope := sealedChannelConfig(c.Config); isEnvelope {
+	if _, isEnvelope := sealedJSONEnvelope(c.Config); isEnvelope {
 		return 0, ErrChannelConfigSealed
 	}
 
