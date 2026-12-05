@@ -7,7 +7,6 @@ import { byLocale } from "@/i18n/config";
 import type { ChatMention } from "@/lib/chat-mentions";
 import { connectEventStream } from "@/lib/event-stream";
 import { MOCK } from "@/lib/mock/enabled";
-import { mockHandle } from "@/lib/mock/handler";
 import type {
   ActiveFindingRetest,
   Activity,
@@ -124,7 +123,12 @@ export class HttpError extends Error {
 }
 
 export async function http<T>(path: string, init?: RequestInit, responseType: "json" | "blob" = "json"): Promise<T> {
-  if (MOCK) return mockHandle<T>(init?.method ?? "GET", path, init?.body ?? null);
+  // The mock router and its data (~210 KiB) are only for the NEXT_PUBLIC_MOCK=1 demo. Loading them
+  // on demand keeps them out of the chunks every production page downloads.
+  if (MOCK) {
+    const { mockHandle } = await import("@/lib/mock/handler");
+    return mockHandle<T>(init?.method ?? "GET", path, init?.body ?? null);
+  }
   const token = getToken();
   const r = await fetch(`/api${path}`, {
     ...init,
