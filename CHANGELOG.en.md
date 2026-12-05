@@ -8,6 +8,12 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Tor refusal: also refuse a leading-zero port and a full-width `.onion` (#233)
+
+- **An egress proxy (global, search, or HTTP tool) can no longer be set to the default Tor port written with leading zeros, such as `socks5://127.0.0.1:09050`.** The port is now compared as a number. Before, it was compared as a string, so the value was not refused as Tor although the connection reached port 9050. A global or search proxy saved earlier in this form is, like other Tor values, ignored at startup with a log line, and connections go direct (the stored value is not deleted).
+- **WebFetch, the `url` of browser and other MCP tools, the HTTP tool's destination, scope entries, and the recording proxy's destination now also refuse a `.onion` written with a full-width full stop (`．`), an ideographic full stop (`。`), a full-width `ｏｎｉｏｎ`, or `%EF%BC%8E`.** The name is mapped with the same IDNA (UTS #46) as Go's HTTP client, and `%` escapes are decoded, before the check. Before, such a request from WebFetch or the HTTP tool was not refused and was sent on to the `.onion` name.
+- The shell command check is unchanged, so the same spellings inside a command are still missed.
+
 ### update.sh: carry `jwt.key` over from a stopped container too (#196)
 
 - **The Docker update in `./update.sh` now takes `jwt.key` out of the container with `docker cp` even when the container is stopped (including a crash loop), and carries it into the key volume `artex-keys`.** Before, it skipped the carry when the container was not running and then recreated the container, losing the key. When a container exists but the key cannot be taken out of it, it now stops before recreating. The receiving side puts the key in place only when its length matches what was sent, so a key cut short on the way or an empty key is never used (the same goes for the manual command under "コンテナで動かすとき"). README and RFC 0006 now say that with the upstream image the key does not stay in the volume. Added tests for `carry_jwt_key` (with a fake `docker`) and a test that a `jwt.key` that is writable but cannot be read is not overwritten.
