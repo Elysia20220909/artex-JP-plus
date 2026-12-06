@@ -30,6 +30,16 @@ const AddrVar = "ARTEX_RUNNER_ADDR"
 // in a run folder's place must not change what the relay sends.
 const DirVar = "ARTEX_RUNNER_DIR"
 
+// LockdownFileVar optionally points the runner to a private persistent marker
+// file (outside the shared dataDir) so LEVEL 5 ABSOLUTE ICE survives a runner
+// process restart even before the server's background resync reconnects.
+const LockdownFileVar = "ARTEX_RUNNER_LOCKDOWN_FILE"
+
+// ResolveLockdownFile returns the configured persistent lockdown marker path, or "".
+func ResolveLockdownFile() string {
+	return strings.TrimSpace(os.Getenv(LockdownFileVar))
+}
+
 // workDir is the working directory the relay sends: the one the server named, or the relay's own
 // when the server named none (what it starts from its own directory, such as a stdio MCP server).
 func workDir() string {
@@ -70,7 +80,8 @@ const (
 	kKillDir // Dir = target directory; SIGKILL every active process group rooted at or under Dir
 	kKillAll // activate runner lockdown and SIGKILL every active process group
 	kUnlock  // lift runner lockdown after explicit human recovery
-	kAck     // control reply; Code = number of process groups killed
+	kAck     // control reply; Code = number of process groups killed (or status flag / -1 on error)
+	kStatus  // query whether runner lockdown is currently active (reply kAck Code=1 locked, 0 normal)
 )
 
 const controlTimeout = 3 * time.Second
@@ -135,8 +146,27 @@ func LockdownAll(addr string) (int, error) {
 
 // Unlock clears runner lockdown after explicit human administrator recovery.
 func Unlock(addr string) error {
-	_, err := sendControl(addr, msg{Kind: kUnlock})
-	return err
+	code, err := sendControl(addr, msg{Kind: kUnlock})
+	if err != nil {
+		return err
+	}
+	if code < 0 {
+		return fmt.Errorf("runner: failed to clear persistent lockdown marker")
+	}
+	return nil
+}
+
+// QueryLockdown reports whether the runner at addr currently has ABSOLUTE ICE
+// lockdown engaged. Returns (false, nil) when addr is empty.
+func QueryLockdown(addr string) (bool, error) {
+	if strings.TrimSpace(addr) == "" {
+		return false, nil
+	}
+	code, err := sendControl(addr, msg{Kind: kStatus})
+	if err != nil {
+		return false, err
+	}
+	return code != 0, nil
 }
 
 // Wrap returns the command line that starts name in the runner when the relay is installed,

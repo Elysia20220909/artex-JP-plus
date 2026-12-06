@@ -29,8 +29,12 @@ test("ICE mock status, decoys, and evidence return console shapes", async () => 
   assert.equal(typeof status.level_tag, "string");
   assert.equal(typeof status.chain_valid, "boolean");
   assert.equal(typeof status.trusted_proxies_configured, "boolean");
+  assert.equal(typeof status.untrusted_proxy_headers_seen, "number");
   assert.equal(typeof status.runner_configured, "boolean");
+  assert.equal(typeof status.runner_resync_active, "boolean");
   assert.equal(typeof status.pq_evidence_configured, "boolean");
+  assert.equal(typeof status.pq_evidence_source, "string");
+  assert.equal(typeof status.pq_evidence_required, "boolean");
   assert.ok(Array.isArray(status.revoked_sessions));
   assert.ok(Array.isArray(status.recent_events));
 

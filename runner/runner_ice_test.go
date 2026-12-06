@@ -82,6 +82,8 @@ func TestControlProtocolRoundTrip(t *testing.T) {
 					code = 5
 				case kUnlock:
 					code = 0
+				case kStatus:
+					code = 1
 				}
 				bw := bufio.NewWriter(conn)
 				if err := gob.NewEncoder(bw).Encode(msg{Kind: kAck, Code: code}); err == nil {
@@ -114,5 +116,13 @@ func TestControlProtocolRoundTrip(t *testing.T) {
 	}
 	if req3 := <-seen; req3.Kind != kUnlock {
 		t.Fatalf("unexpected kUnlock req: %+v", req3)
+	}
+
+	locked, err := QueryLockdown(addr)
+	if err != nil || !locked {
+		t.Fatalf("QueryLockdown = (%v, %v), want (true, nil)", locked, err)
+	}
+	if req4 := <-seen; req4.Kind != kStatus {
+		t.Fatalf("unexpected kStatus req: %+v", req4)
 	}
 }

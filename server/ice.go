@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"os"
@@ -83,33 +84,130 @@ func (s *Server) haltAllTasksForLockdown(reason string) {
 	}
 }
 
+var runnerLockdownSyncInterval = 3 * time.Second
+
+// syncRunnerLockdownOnce re-asserts LEVEL 5 ABSOLUTE ICE lockdown on the remote
+// runner if the server is currently locked down. LockdownAll is idempotent, so
+// repeating it re-locks a runner container that restarted with ephemeral tmpfs.
+func (s *Server) syncRunnerLockdownOnce() error {
+	if s.ice == nil || !s.ice.IsLockedDown() {
+		return nil
+	}
+	addr := strings.TrimSpace(os.Getenv(runner.AddrVar))
+	if addr == "" {
+		return nil
+	}
+	_, err := runner.LockdownAll(addr)
+	return err
+}
+
+// startRunnerLockdownResync runs a lightweight background loop while ctx is
+// alive: zero network traffic in normal operation, and automatic re-locking
+// within runnerLockdownSyncInterval whenever ABSOLUTE ICE is active (including
+// across independent runner container restarts).
+func (s *Server) startRunnerLockdownResync(ctx context.Context) {
+	if ctx == nil || s.ice == nil {
+		return
+	}
+	go func() {
+		if s.ice.IsLockedDown() {
+			if err := s.syncRunnerLockdownOnce(); err != nil {
+				log.Printf("[ice] startup runner lockdown sync warning: %v", err)
+			}
+		}
+		ticker := time.NewTicker(runnerLockdownSyncInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				if s.ice.IsLockedDown() {
+					_ = s.syncRunnerLockdownOnce()
+				}
+			}
+		}
+	}()
+}
+
+func hasForwardingHeaders(r *http.Request) bool {
+	if r == nil {
+		return false
+	}
+	for _, h := range []string{"X-Forwarded-For", "Forwarded", "X-Real-IP", "CF-Connecting-IP"} {
+		if strings.TrimSpace(r.Header.Get(h)) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// observeProxyHeaders detects reverse-proxy forwarding headers arriving while
+// ARTEX_TRUSTED_PROXIES is empty and records the proxy peer IP so operators
+// receive an immediate runtime warning in logs and the ICE console.
+func (s *Server) observeProxyHeaders(r *http.Request) {
+	if len(TrustedProxies) > 0 || !hasForwardingHeaders(r) {
+		return
+	}
+	peer := remoteHost(r.RemoteAddr)
+	s.proxyWarnMu.Lock()
+	s.untrustedProxyHeadersSeen++
+	count := s.untrustedProxyHeadersSeen
+	if peer != "" {
+		s.untrustedProxyLastPeer = peer
+	}
+	s.proxyWarnMu.Unlock()
+	if count == 1 {
+		log.Printf(locale.T("[ice] 警告: 信頼プロキシ（%s）が未設定のまま転送ヘッダー（X-Forwarded-For 等）を受信しました（接続元: %s）。リバースプロキシ配下で運用している場合は %s=%s を設定してください"),
+			TrustedProxiesVar, peer, TrustedProxiesVar, peer)
+	}
+}
+
+func (s *Server) untrustedProxyStats() (uint64, string) {
+	s.proxyWarnMu.Lock()
+	defer s.proxyWarnMu.Unlock()
+	return s.untrustedProxyHeadersSeen, s.untrustedProxyLastPeer
+}
+
 type iceStatusResponse struct {
 	ice.Snapshot
-	TrustedProxiesConfigured bool                `json:"trusted_proxies_configured"`
-	TrustedProxyCount        int                 `json:"trusted_proxy_count"`
-	RunnerConfigured         bool                `json:"runner_configured"`
-	PQEvidenceConfigured     bool                `json:"pq_evidence_configured"`
-	PQEvidenceSuite          string              `json:"pq_evidence_suite,omitempty"`
-	EvidenceCount            int                 `json:"evidence_count"`
-	RecentEvidence           []ICEEvidenceRecord `json:"recent_evidence"`
+	TrustedProxiesConfigured  bool                `json:"trusted_proxies_configured"`
+	TrustedProxyCount         int                 `json:"trusted_proxy_count"`
+	UntrustedProxyHeadersSeen uint64              `json:"untrusted_proxy_headers_seen"`
+	UntrustedProxyPeer        string              `json:"untrusted_proxy_peer,omitempty"`
+	RunnerConfigured          bool                `json:"runner_configured"`
+	RunnerResyncActive        bool                `json:"runner_resync_active"`
+	PQEvidenceConfigured      bool                `json:"pq_evidence_configured"`
+	PQEvidenceSuite           string              `json:"pq_evidence_suite,omitempty"`
+	PQEvidenceSource          string              `json:"pq_evidence_source"`
+	PQEvidenceRequired        bool                `json:"pq_evidence_required"`
+	EvidenceCount             int                 `json:"evidence_count"`
+	RecentEvidence            []ICEEvidenceRecord `json:"recent_evidence"`
 }
 
 func (s *Server) iceStatusPayload() iceStatusResponse {
-	pqReady, pqSuite := icePQEvidenceStatus()
+	pqReady, pqSuite, pqSource, pqRequired := s.icePQEvidenceStatus()
 	evidence := s.listICEEvidence()
 	recentEv := evidence
 	if len(recentEv) > 20 {
 		recentEv = recentEv[:20]
 	}
+	untrustedCount, untrustedPeer := s.untrustedProxyStats()
+	runnerConfigured := strings.TrimSpace(os.Getenv(runner.AddrVar)) != ""
 	return iceStatusResponse{
-		Snapshot:                 s.ice.Snapshot(),
-		TrustedProxiesConfigured: len(TrustedProxies) > 0,
-		TrustedProxyCount:        len(TrustedProxies),
-		RunnerConfigured:         strings.TrimSpace(os.Getenv(runner.AddrVar)) != "",
-		PQEvidenceConfigured:     pqReady,
-		PQEvidenceSuite:          pqSuite,
-		EvidenceCount:            len(evidence),
-		RecentEvidence:           recentEv,
+		Snapshot:                  s.ice.Snapshot(),
+		TrustedProxiesConfigured:  len(TrustedProxies) > 0,
+		TrustedProxyCount:         len(TrustedProxies),
+		UntrustedProxyHeadersSeen: untrustedCount,
+		UntrustedProxyPeer:        untrustedPeer,
+		RunnerConfigured:          runnerConfigured,
+		RunnerResyncActive:        runnerConfigured,
+		PQEvidenceConfigured:      pqReady,
+		PQEvidenceSuite:           pqSuite,
+		PQEvidenceSource:          pqSource,
+		PQEvidenceRequired:        pqRequired,
+		EvidenceCount:             len(evidence),
+		RecentEvidence:            recentEv,
 	}
 }
 

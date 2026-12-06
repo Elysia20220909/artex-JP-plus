@@ -159,7 +159,7 @@ export default function ICEConsolePage() {
   }, [status?.recent_events]);
 
   return (
-    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 md:p-6">
+    <div className="mx-auto flex w-full max-w-6xl min-w-0 flex-col gap-6 p-4 md:p-6">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="space-y-1">
@@ -211,11 +211,43 @@ export default function ICEConsolePage() {
       )}
 
       {/* Reverse Proxy Client-ID Visibility Banner */}
-      {status && !status.trusted_proxies_configured && (
+      {status && !status.trusted_proxies_configured && status.untrusted_proxy_headers_seen > 0 && (
+        <Alert variant="destructive">
+          <AlertTriangle className="size-4" />
+          <AlertTitle>{t("proxyDetectedTitle", { count: status.untrusted_proxy_headers_seen })}</AlertTitle>
+          <AlertDescription className="mt-1 flex flex-col gap-2 text-xs leading-relaxed sm:flex-row sm:items-center sm:justify-between">
+            <span>{t("proxyDetectedBody", { peer: status.untrusted_proxy_peer || "127.0.0.1" })}</span>
+            {status.untrusted_proxy_peer && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="shrink-0 font-mono text-xs"
+                onClick={() =>
+                  void handleCopy(`ARTEX_TRUSTED_PROXIES=${status.untrusted_proxy_peer}`, t("copiedProxyEnv"))
+                }
+              >
+                <Copy className="mr-1.5 size-3.5" />
+                {t("copyProxyEnv")}
+              </Button>
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+      {status && !status.trusted_proxies_configured && status.untrusted_proxy_headers_seen === 0 && (
         <Alert>
           <AlertTriangle className="size-4 text-amber-600 dark:text-amber-400" />
           <AlertTitle>{t("proxyWarnTitle")}</AlertTitle>
           <AlertDescription className="text-xs leading-relaxed">{t("proxyWarnBody")}</AlertDescription>
+        </Alert>
+      )}
+
+      {/* Strict PQ Evidence Missing Key Banner */}
+      {status?.pq_evidence_required && !status.pq_evidence_configured && (
+        <Alert variant="destructive">
+          <KeyRound className="size-4" />
+          <AlertTitle>{t("pqStrictMissingTitle")}</AlertTitle>
+          <AlertDescription className="text-xs leading-relaxed">{t("pqStrictMissingBody")}</AlertDescription>
         </Alert>
       )}
 
@@ -263,7 +295,9 @@ export default function ICEConsolePage() {
               )}
             </CardTitle>
           </CardHeader>
-          <CardContent className="text-muted-foreground font-mono text-xs">ARTEX_RUNNER_ADDR</CardContent>
+          <CardContent className="text-muted-foreground text-xs">
+            {status?.runner_resync_active ? t("runnerResyncOn") : "ARTEX_RUNNER_ADDR"}
+          </CardContent>
         </Card>
 
         <Card>
@@ -272,16 +306,19 @@ export default function ICEConsolePage() {
               <KeyRound className="size-3.5" />
               {t("metricPQEvidence")}
             </CardDescription>
-            <CardTitle className="text-lg">
+            <CardTitle className="flex flex-wrap items-center gap-1.5 text-lg">
               {status?.pq_evidence_configured ? (
                 <Badge className="bg-emerald-600 text-white">{status.pq_evidence_suite || t("configured")}</Badge>
               ) : (
                 <Badge variant="outline">{t("notConfigured")}</Badge>
               )}
+              {status?.pq_evidence_required && <Badge variant="secondary">{t("pqStrictBadge")}</Badge>}
             </CardTitle>
           </CardHeader>
           <CardContent className="text-muted-foreground text-xs">
-            {status?.pq_evidence_configured ? "ARTEX_ARCHIVE_PQ_PUBKEY" : t("plaintextFallback")}
+            {!status?.pq_evidence_configured && t("plaintextFallback")}
+            {status?.pq_evidence_configured && status.pq_evidence_source === "keydir" && t("pqSourceKeyDir")}
+            {status?.pq_evidence_configured && status.pq_evidence_source !== "keydir" && t("pqSourceEnv")}
           </CardContent>
         </Card>
       </div>
@@ -429,28 +466,30 @@ export default function ICEConsolePage() {
               {!status || status.revoked_sessions.length === 0 ? (
                 <p className="text-muted-foreground text-sm">{t("revokedEmpty")}</p>
               ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t("colJti")}</TableHead>
-                      <TableHead>{t("colActor")}</TableHead>
-                      <TableHead>{t("colReason")}</TableHead>
-                      <TableHead>{t("colRevokedAt")}</TableHead>
-                      <TableHead>{t("colExpiresAt")}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {status.revoked_sessions.map((sess) => (
-                      <TableRow key={sess.jti}>
-                        <TableCell className="font-mono text-xs">{sess.jti}</TableCell>
-                        <TableCell className="text-xs">{sess.actor}</TableCell>
-                        <TableCell className="text-xs">{sess.reason}</TableCell>
-                        <TableCell className="font-mono text-xs">{fmtDateTime(sess.revoked_at)}</TableCell>
-                        <TableCell className="font-mono text-xs">{fmtDateTime(sess.expires_at)}</TableCell>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{t("colJti")}</TableHead>
+                        <TableHead>{t("colActor")}</TableHead>
+                        <TableHead>{t("colReason")}</TableHead>
+                        <TableHead>{t("colRevokedAt")}</TableHead>
+                        <TableHead>{t("colExpiresAt")}</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {status.revoked_sessions.map((sess) => (
+                        <TableRow key={sess.jti}>
+                          <TableCell className="font-mono text-xs">{sess.jti}</TableCell>
+                          <TableCell className="text-xs">{sess.actor}</TableCell>
+                          <TableCell className="text-xs">{sess.reason}</TableCell>
+                          <TableCell className="font-mono text-xs">{fmtDateTime(sess.revoked_at)}</TableCell>
+                          <TableCell className="font-mono text-xs">{fmtDateTime(sess.expires_at)}</TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
               )}
             </CardContent>
           </Card>
@@ -526,28 +565,30 @@ export default function ICEConsolePage() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t("colPath")}</TableHead>
-                    <TableHead>{t("colMatch")}</TableHead>
-                    <TableHead>{t("colKind")}</TableHead>
-                    <TableHead>{t("colDesc")}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(decoys?.decoys ?? []).map((item) => (
-                    <TableRow key={`${item.kind}:${item.path}`}>
-                      <TableCell className="font-mono text-xs">{item.path}</TableCell>
-                      <TableCell className="text-xs">
-                        <Badge variant="outline">{item.prefix ? t("matchPrefix") : t("matchExact")}</Badge>
-                      </TableCell>
-                      <TableCell className="font-mono text-xs">{item.kind}</TableCell>
-                      <TableCell className="text-muted-foreground text-xs">{item.description}</TableCell>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t("colPath")}</TableHead>
+                      <TableHead>{t("colMatch")}</TableHead>
+                      <TableHead>{t("colKind")}</TableHead>
+                      <TableHead>{t("colDesc")}</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {(decoys?.decoys ?? []).map((item) => (
+                      <TableRow key={`${item.kind}:${item.path}`}>
+                        <TableCell className="font-mono text-xs">{item.path}</TableCell>
+                        <TableCell className="text-xs">
+                          <Badge variant="outline">{item.prefix ? t("matchPrefix") : t("matchExact")}</Badge>
+                        </TableCell>
+                        <TableCell className="font-mono text-xs">{item.kind}</TableCell>
+                        <TableCell className="text-muted-foreground text-xs">{item.description}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             </CardContent>
           </Card>
         </TabsContent>
@@ -563,55 +604,59 @@ export default function ICEConsolePage() {
               {!evidence || evidence.records.length === 0 ? (
                 <p className="text-muted-foreground text-sm">{t("evidenceEmpty")}</p>
               ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t("colTime")}</TableHead>
-                      <TableHead>{t("colTrigger")}</TableHead>
-                      <TableHead>{t("colTarget")}</TableHead>
-                      <TableHead>{t("colFile")}</TableHead>
-                      <TableHead>{t("colProtection")}</TableHead>
-                      <TableHead>{t("colHash")}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {evidence.records.map((rec) => (
-                      <TableRow key={rec.filename}>
-                        <TableCell className="font-mono text-xs">{fmtDateTime(rec.timestamp)}</TableCell>
-                        <TableCell>
-                          <Badge className={postureBadgeClass(rec.trigger)}>{rec.trigger}</Badge>
-                        </TableCell>
-                        <TableCell className="font-mono text-xs">
-                          {rec.scope}
-                          {rec.target ? `:${rec.target}` : ""}
-                        </TableCell>
-                        <TableCell className="font-mono text-xs">
-                          {rec.filename} ({fmtBytes(rec.size_bytes)})
-                        </TableCell>
-                        <TableCell className="text-xs">
-                          {rec.encrypted ? (
-                            <Badge className="bg-emerald-600 text-white">{rec.pq_suite || t("pqBadgeEncrypted")}</Badge>
-                          ) : (
-                            <Badge variant="outline">{t("pqBadgePlain")}</Badge>
-                          )}
-                        </TableCell>
-                        <TableCell>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="h-7 px-2 font-mono text-xs"
-                            title={t("copyHash")}
-                            onClick={() => void handleCopy(rec.sha256, t("copiedHash"))}
-                          >
-                            {rec.sha256.slice(0, 14)}…
-                            <Copy className="ml-1 size-3" />
-                          </Button>
-                        </TableCell>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{t("colTime")}</TableHead>
+                        <TableHead>{t("colTrigger")}</TableHead>
+                        <TableHead>{t("colTarget")}</TableHead>
+                        <TableHead>{t("colFile")}</TableHead>
+                        <TableHead>{t("colProtection")}</TableHead>
+                        <TableHead>{t("colHash")}</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {evidence.records.map((rec) => (
+                        <TableRow key={rec.filename}>
+                          <TableCell className="font-mono text-xs">{fmtDateTime(rec.timestamp)}</TableCell>
+                          <TableCell>
+                            <Badge className={postureBadgeClass(rec.trigger)}>{rec.trigger}</Badge>
+                          </TableCell>
+                          <TableCell className="font-mono text-xs">
+                            {rec.scope}
+                            {rec.target ? `:${rec.target}` : ""}
+                          </TableCell>
+                          <TableCell className="font-mono text-xs">
+                            {rec.filename} ({fmtBytes(rec.size_bytes)})
+                          </TableCell>
+                          <TableCell className="text-xs">
+                            {rec.encrypted ? (
+                              <Badge className="bg-emerald-600 text-white">
+                                {rec.pq_suite || t("pqBadgeEncrypted")}
+                              </Badge>
+                            ) : (
+                              <Badge variant="outline">{t("pqBadgePlain")}</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 px-2 font-mono text-xs"
+                              title={t("copyHash")}
+                              onClick={() => void handleCopy(rec.sha256, t("copiedHash"))}
+                            >
+                              {rec.sha256.slice(0, 14)}…
+                              <Copy className="ml-1 size-3" />
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
               )}
             </CardContent>
           </Card>
@@ -627,43 +672,45 @@ export default function ICEConsolePage() {
               {eventsNewest.length === 0 ? (
                 <p className="text-muted-foreground text-sm">{t("ledgerEmpty")}</p>
               ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>{t("colSeq")}</TableHead>
-                      <TableHead>{t("colTime")}</TableHead>
-                      <TableHead>{t("colLevel")}</TableHead>
-                      <TableHead>{t("colAction")}</TableHead>
-                      <TableHead>{t("colTarget")}</TableHead>
-                      <TableHead>{t("colActor")}</TableHead>
-                      <TableHead>{t("colReason")}</TableHead>
-                      <TableHead>{t("colHash")}</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {eventsNewest.map((ev) => (
-                      <TableRow key={ev.seq}>
-                        <TableCell className="font-mono text-xs">{ev.seq}</TableCell>
-                        <TableCell className="font-mono text-xs">{fmtDateTime(ev.time)}</TableCell>
-                        <TableCell>
-                          <Badge className={postureBadgeClass(ev.level_tag)}>{ev.level_tag}</Badge>
-                        </TableCell>
-                        <TableCell className="font-mono text-xs">{ev.action}</TableCell>
-                        <TableCell className="font-mono text-xs">
-                          {ev.scope}
-                          {ev.target ? `:${ev.target}` : ""}
-                        </TableCell>
-                        <TableCell className="text-xs">{ev.actor}</TableCell>
-                        <TableCell className="max-w-xs truncate text-xs" title={ev.reason}>
-                          {ev.reason || "—"}
-                        </TableCell>
-                        <TableCell className="text-muted-foreground font-mono text-xs">
-                          {ev.hash.slice(0, 12)}…
-                        </TableCell>
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{t("colSeq")}</TableHead>
+                        <TableHead>{t("colTime")}</TableHead>
+                        <TableHead>{t("colLevel")}</TableHead>
+                        <TableHead>{t("colAction")}</TableHead>
+                        <TableHead>{t("colTarget")}</TableHead>
+                        <TableHead>{t("colActor")}</TableHead>
+                        <TableHead>{t("colReason")}</TableHead>
+                        <TableHead>{t("colHash")}</TableHead>
                       </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
+                    </TableHeader>
+                    <TableBody>
+                      {eventsNewest.map((ev) => (
+                        <TableRow key={ev.seq}>
+                          <TableCell className="font-mono text-xs">{ev.seq}</TableCell>
+                          <TableCell className="font-mono text-xs">{fmtDateTime(ev.time)}</TableCell>
+                          <TableCell>
+                            <Badge className={postureBadgeClass(ev.level_tag)}>{ev.level_tag}</Badge>
+                          </TableCell>
+                          <TableCell className="font-mono text-xs">{ev.action}</TableCell>
+                          <TableCell className="font-mono text-xs">
+                            {ev.scope}
+                            {ev.target ? `:${ev.target}` : ""}
+                          </TableCell>
+                          <TableCell className="text-xs">{ev.actor}</TableCell>
+                          <TableCell className="max-w-xs truncate text-xs" title={ev.reason}>
+                            {ev.reason || "—"}
+                          </TableCell>
+                          <TableCell className="text-muted-foreground font-mono text-xs">
+                            {ev.hash.slice(0, 12)}…
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
               )}
             </CardContent>
           </Card>

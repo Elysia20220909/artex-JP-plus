@@ -124,3 +124,63 @@ func TestRunnerICEKillTaskAndLockdown(t *testing.T) {
 		t.Fatalf("post-unlock command failed: code=%d out=%q err=%q", code, out.String(), errBuf.String())
 	}
 }
+
+func TestRunnerICELockdownPersistsAcrossRestart(t *testing.T) {
+	dataDir := t.TempDir()
+	task1 := filepath.Join(dataDir, "tasks", "1")
+	for _, d := range []string{task1, filepath.Join(dataDir, "sessions")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", d, err)
+		}
+	}
+	markerPath := filepath.Join(t.TempDir(), "runner-ice-lockdown.json")
+	t.Setenv(LockdownFileVar, markerPath)
+
+	// Instance 1: activate lockdown, verify marker is written, then shut down.
+	ln1, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen 1: %v", err)
+	}
+	go func() { _ = Serve(ln1, dataDir) }()
+	if _, err := LockdownAll(ln1.Addr().String()); err != nil {
+		t.Fatalf("LockdownAll: %v", err)
+	}
+	if _, err := os.Stat(markerPath); err != nil {
+		t.Fatalf("expected persistent marker at %s: %v", markerPath, err)
+	}
+	ln1.Close()
+
+	// Instance 2 (simulates runner container/process restart): must start locked down immediately!
+	ln2, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen 2: %v", err)
+	}
+	defer ln2.Close()
+	go func() { _ = Serve(ln2, dataDir) }()
+	addr2 := ln2.Addr().String()
+
+	locked, err := QueryLockdown(addr2)
+	if err != nil || !locked {
+		t.Fatalf("restarted runner QueryLockdown = (%v, %v), want (true, nil)", locked, err)
+	}
+	r, w, _ := os.Pipe()
+	w.Close()
+	var out, errBuf bytes.Buffer
+	code := relay(addr2, []string{"bash", "-c", "echo should-not-run"}, task1, nil, r, &out, &errBuf)
+	r.Close()
+	if code != exitNoRunner || out.Len() != 0 {
+		t.Fatalf("restarted locked runner allowed command: code=%d out=%q err=%q", code, out.String(), errBuf.String())
+	}
+
+	// Unlock clears marker and restores execution.
+	if err := Unlock(addr2); err != nil {
+		t.Fatalf("Unlock: %v", err)
+	}
+	if _, err := os.Stat(markerPath); !os.IsNotExist(err) {
+		t.Fatalf("expected marker removed after Unlock, stat err=%v", err)
+	}
+	locked, err = QueryLockdown(addr2)
+	if err != nil || locked {
+		t.Fatalf("post-unlock QueryLockdown = (%v, %v), want (false, nil)", locked, err)
+	}
+}

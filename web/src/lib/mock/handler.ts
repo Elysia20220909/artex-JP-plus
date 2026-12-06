@@ -3129,9 +3129,13 @@ function mockICEStatusSnapshot(): ICEStatus {
     recent_events: [...mockICEEvents],
     trusted_proxies_configured: false,
     trusted_proxy_count: 0,
+    untrusted_proxy_headers_seen: 0,
     runner_configured: true,
+    runner_resync_active: true,
     pq_evidence_configured: true,
     pq_evidence_suite: "MLKEM1024-P384",
+    pq_evidence_source: "keydir",
+    pq_evidence_required: true,
     evidence_count: mockICEEvidence.length,
     recent_evidence: mockICEEvidence.slice(0, 20),
   };
@@ -3183,6 +3187,8 @@ function handleMockICE(seg: string[], method: string, body?: unknown): unknown {
       evidence_dir_configured: true,
       pq_pubkey_configured: true,
       pq_suite: "MLKEM1024-P384",
+      pq_source: "keydir",
+      pq_required: true,
       count: mockICEEvidence.length,
       records: [...mockICEEvidence],
     };

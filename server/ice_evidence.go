@@ -21,9 +21,11 @@ import (
 )
 
 const (
-	iceEvidenceDirName   = "ice-evidence"
-	iceEvidenceIndexName = "index.json"
-	iceEvidenceMaxIndex  = 200
+	iceEvidenceDirName      = "ice-evidence"
+	iceEvidenceIndexName    = "index.json"
+	iceEvidenceMaxIndex     = 200
+	iceRequirePQEvidenceVar = "ARTEX_ICE_REQUIRE_PQ_EVIDENCE"
+	keyDirPQPubKeyFilename  = "archive-pq.pub.pem"
 )
 
 var iceEvidenceMu sync.Mutex
@@ -109,24 +111,58 @@ func writeFileAtomic0600(path string, data []byte) error {
 	return nil
 }
 
-// icePQEvidenceStatus reports whether ARTEX_ARCHIVE_PQ_PUBKEY resolves to a
-// valid post-quantum HPKE public key for automatic evidence encryption.
-func icePQEvidenceStatus() (configured bool, suite string) {
-	if strings.TrimSpace(os.Getenv(archivePQPubKeyVar)) == "" {
-		return false, ""
+func iceRequirePQEvidence() bool {
+	switch strings.ToLower(strings.TrimSpace(os.Getenv(iceRequirePQEvidenceVar))) {
+	case "1", "true", "yes", "on":
+		return true
+	default:
+		return false
 	}
-	pub, err := resolveArchivePQPublicKey("")
+}
+
+// resolveICEPQPublicKey looks up a recipient post-quantum HPKE public key from
+// (1) ARTEX_ARCHIVE_PQ_PUBKEY env var, or (2) <keyDir>/archive-pq.pub.pem.
+// The server only ever reads the public key; the private key stays offline.
+func (s *Server) resolveICEPQPublicKey() (pub *pqarchive.PublicKey, source string, err error) {
+	if strings.TrimSpace(os.Getenv(archivePQPubKeyVar)) != "" {
+		p, err := resolveArchivePQPublicKey("")
+		return p, "env", err
+	}
+	if dir := strings.TrimSpace(s.keyDir); dir != "" {
+		keyPath := filepath.Join(dir, keyDirPQPubKeyFilename)
+		raw, rerr := os.ReadFile(keyPath)
+		if rerr == nil {
+			p, perr := pqarchive.ParsePublicKeyPEM(raw)
+			if perr != nil {
+				return nil, "keydir", fmt.Errorf(locale.T("%s の耐量子アーカイブ公開鍵の形式が正しくありません: %w"), keyPath, perr)
+			}
+			return p, "keydir", nil
+		}
+		if !os.IsNotExist(rerr) && rerr != fs.ErrNotExist {
+			return nil, "keydir", fmt.Errorf(locale.T("%s を読めません: %w"), keyPath, rerr)
+		}
+	}
+	return nil, "none", nil
+}
+
+// icePQEvidenceStatus reports post-quantum evidence encryption readiness,
+// suite, key discovery source ("env", "keydir", or "none"), and strict mode.
+func (s *Server) icePQEvidenceStatus() (configured bool, suite string, source string, required bool) {
+	required = iceRequirePQEvidence()
+	pub, src, err := s.resolveICEPQPublicKey()
 	if err != nil || pub == nil {
-		return false, ""
+		return false, "", src, required
 	}
-	return true, pub.Suite.String()
+	return true, pub.Suite.String(), src, required
 }
 
 // preserveICEEvidence writes an immutable point-in-time snapshot of the ICE
 // audit ledger and Liminal deception telemetry into <keyDir>/ice-evidence/
-// (outside browsable dataDir). When ARTEX_ARCHIVE_PQ_PUBKEY is configured, the
-// evidence bundle is encrypted immediately with hybrid post-quantum HPKE
-// (pqarchive.EncryptStream) so only the offline archive private key can read it.
+// (outside browsable dataDir). When ARTEX_ARCHIVE_PQ_PUBKEY or
+// <keyDir>/archive-pq.pub.pem is available, the evidence bundle is encrypted
+// immediately with hybrid post-quantum HPKE (pqarchive.EncryptStream).
+// When ARTEX_ICE_REQUIRE_PQ_EVIDENCE=1 is set, plaintext fallback is refused
+// (fail-closed) if no valid public key is available.
 func (s *Server) preserveICEEvidence(level ice.Level, trigger, scope, target, reason string) (*ICEEvidenceRecord, error) {
 	dir := s.iceEvidenceDir()
 	if dir == "" || s.ice == nil {
@@ -153,22 +189,35 @@ func (s *Server) preserveICEEvidence(level ice.Level, trigger, scope, target, re
 	encrypted := false
 	pqSuite := ""
 	ext := ".json"
+	strictPQ := iceRequirePQEvidence()
 
-	if strings.TrimSpace(os.Getenv(archivePQPubKeyVar)) != "" {
-		pub, perr := resolveArchivePQPublicKey("")
-		if perr != nil {
-			log.Printf("[ice-evidence] %s is set but unusable; falling back to plaintext JSON: %v", archivePQPubKeyVar, perr)
-		} else {
-			var encBuf bytes.Buffer
-			if eerr := pqarchive.EncryptStream(&encBuf, bytes.NewReader(rawJSON), pub, 0); eerr != nil {
-				log.Printf("[ice-evidence] PQ encryption failed; falling back to plaintext JSON: %v", eerr)
-			} else {
-				payload = encBuf.Bytes()
-				encrypted = true
-				pqSuite = pub.Suite.String()
-				ext = ".json.pq"
-			}
+	pub, src, perr := s.resolveICEPQPublicKey()
+	if perr != nil {
+		if strictPQ {
+			detail := fmt.Sprintf("strict_pq_refused source=%s err=%v", src, perr)
+			s.ice.RecordEvidencePreserved(level, scope, target, detail)
+			return nil, fmt.Errorf("ice-evidence: %s=1 refuses plaintext fallback: %w", iceRequirePQEvidenceVar, perr)
 		}
+		log.Printf("[ice-evidence] PQ public key (%s) unusable; falling back to plaintext JSON: %v", src, perr)
+	} else if pub != nil {
+		var encBuf bytes.Buffer
+		if eerr := pqarchive.EncryptStream(&encBuf, bytes.NewReader(rawJSON), pub, 0); eerr != nil {
+			if strictPQ {
+				detail := fmt.Sprintf("strict_pq_encrypt_failed err=%v", eerr)
+				s.ice.RecordEvidencePreserved(level, scope, target, detail)
+				return nil, fmt.Errorf("ice-evidence: %s=1 refuses plaintext fallback after encrypt error: %w", iceRequirePQEvidenceVar, eerr)
+			}
+			log.Printf("[ice-evidence] PQ encryption failed; falling back to plaintext JSON: %v", eerr)
+		} else {
+			payload = encBuf.Bytes()
+			encrypted = true
+			pqSuite = pub.Suite.String()
+			ext = ".json.pq"
+		}
+	} else if strictPQ {
+		detail := fmt.Sprintf("strict_pq_refused no_pubkey (%s or %s/%s)", archivePQPubKeyVar, s.keyDir, keyDirPQPubKeyFilename)
+		s.ice.RecordEvidencePreserved(level, scope, target, detail)
+		return nil, fmt.Errorf("ice-evidence: %s=1 requires a valid PQ public key (%s or %s)", iceRequirePQEvidenceVar, archivePQPubKeyVar, keyDirPQPubKeyFilename)
 	}
 
 	sum := sha256.Sum256(payload)
@@ -262,12 +311,14 @@ func (s *Server) iceEvidence(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 503, locale.T("ICE エンジンが初期化されていません"))
 		return
 	}
-	pqReady, pqSuite := icePQEvidenceStatus()
+	pqReady, pqSuite, pqSource, pqRequired := s.icePQEvidenceStatus()
 	records := s.listICEEvidence()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"evidence_dir_configured": s.iceEvidenceDir() != "",
 		"pq_pubkey_configured":    pqReady,
 		"pq_suite":                pqSuite,
+		"pq_source":               pqSource,
+		"pq_required":             pqRequired,
 		"count":                   len(records),
 		"records":                 records,
 	})

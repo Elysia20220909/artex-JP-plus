@@ -82,12 +82,13 @@ AI エージェントがプロンプトインジェクション等によって�
 
 ### 第 2 段階（実装完了）
 - **Runner Lockdown / Process Termination（`runner/runner.go`・`runner/runner_linux.go`・`server/quarantine.go`・`server/ice.go`）**：
-  - ランナー側で実行中の全プロセスグループ（PGID）と作業ディレクトリを状態管理し、制御フレーム（`kKillDir`・`kKillAll`・`kUnlock`・`kAck`）を追加。
+  - ランナー側で実行中の全プロセスグループ（PGID）と作業ディレクトリを状態管理し、制御フレーム（`kKillDir`・`kKillAll`・`kUnlock`・`kStatus`・`kAck`）を追加。
   - LEVEL 4 BLACK ICE（`quarantineTask`）発動時、対象タスクディレクトリ配下の全プロセスグループへ即時 `syscall.Kill(-pgid, syscall.SIGKILL)` を送信（兄弟ディレクトリ `tasks/10` と `tasks/1` の誤爆を防ぐ相対パス一致検証付き）。
-  - LEVEL 5 ABSOLUTE ICE 発動時、`runner.LockdownAll` で全実行中プロセスグループへ `SIGKILL` を送信しつつ新規コマンド起動を拒否（`register` の原子チェックにより起動直前の TOCTOU も遮断）。管理者の復旧承認（`/api/ice/recover`）時に `runner.Unlock` で解除。
+  - LEVEL 5 ABSOLUTE ICE 発動時、`runner.LockdownAll` で全実行中プロセスグループへ `SIGKILL` を送信しつつ新規コマンド起動を拒否（`register` の原子チェックにより起動直前の TOCTOU も遮断）。さらに、①ランナー側永続マーカー（`ARTEX_RUNNER_LOCKDOWN_FILE`、破損・読取不能時は fail-closed）と②サーバー側バックグラウンド自動再同期（`startRunnerLockdownResync`、3 秒間隔・正常時は通信ゼロ）および `artex ice lockdown` / `recover` CLI 同期により、ランナーコンテナ単体の再起動後も封鎖状態を維持。管理者の復旧承認（`/api/ice/recover`）時に `runner.Unlock` で解除。
 - **自動耐量子証拠保全（`server/ice_evidence.go`・`GET /api/ice/evidence`）**：
   - LEVEL 4 BLACK ICE または LEVEL 5 ABSOLUTE ICE 発動時、ハッシュ連鎖監査台帳・Liminal 統計・封鎖状態を含むフォレンジックバンドルをワークスペース外の `<keyDir>/ice-evidence/`（ディレクトリ `0700`・ファイル `0600`・原子的書き込み）へ自動出力。
-  - 環境変数 `ARTEX_ARCHIVE_PQ_PUBKEY` が有効な公開鍵を指している場合は [RFC 0008](0008-post-quantum.md) の `pqarchive.EncryptStream`（ハイブリッド HPKE `MLKEM1024-P384` / `MLKEM768-X25519`）で即時暗号化して `.json.pq` として保存。未設定時は平文 `.json` を保存し、いずれの場合も出力バイト列の SHA-256 を `index.json` と ICE ハッシュ連鎖監査台帳（`evidence_preserved` イベント）の双方へ記録。
+  - 公開鍵は ①環境変数 `ARTEX_ARCHIVE_PQ_PUBKEY` → ②`<keyDir>/archive-pq.pub.pem`（自動検出、秘密鍵はサーバーに置かない）の順で解決し、[RFC 0008](0008-post-quantum.md) の `pqarchive.EncryptStream`（ハイブリッド HPKE `MLKEM1024-P384` / `MLKEM768-X25519`）で即時暗号化して `.json.pq` として保存。
+  - 厳格モード `ARTEX_ICE_REQUIRE_PQ_EVIDENCE=1` を有効にすると、有効な公開鍵が存在しない場合の平文 `.json` フォールバックを fail-closed で拒否し、ICE ハッシュ連鎖へ拒否記録を残しつつ Web UI コンソールへ警告表示。未指定時は平文 `.json`＋SHA-256 へフォールバック。
 - **Web UI ICE コンソール（`/system/ice`）と防御専用ビルド対応（`server/defense_only.go`）**：
   - 防御専用ビルド（RFC 0003）でも `/api/ice/*` とサイドバー項目 `ARTEX ICE` を有効化。
   - 防御レベル・ハッシュ連鎖検証状態・RED ICE セッション失効（シャドーモード切替付き）・ABSOLUTE ICE 緊急封鎖／復旧（確認語 `LOCKDOWN` / `RECOVER` 必須）・Liminal 統計と新規カナリアトークン発行・自動保全済み証拠一覧・監査台帳を統合表示。
@@ -96,4 +97,4 @@ AI エージェントがプロンプトインジェクション等によって�
 ### リバースプロキシ配下のクライアント識別（運用要件）
 - `handleDecoyHit`・`handleCanaryReplay`・`handleShadowMirror` は既存の `loginClientKey(r)` を用いて送信元クライアントを識別します。
 - Nginx / Caddy / Cloudflare 等のリバースプロキシ配下で運用する場合、環境変数 `ARTEX_TRUSTED_PROXIES` に信頼するプロキシの IP または CIDR（例：`10.0.0.5,172.16.0.0/12`）を設定してください。未設定のままプロキシ配下で稼働すると、すべての要求がプロキシの接続元 IP に集約され、おとりヒット集計およびターピット遅延のクライアント単位分離が機能しません。
-- `GET /api/ice/status` は `trusted_proxies_configured` および `trusted_proxy_count` を返し、Web UI の ICE コンソール上で未設定時の注意喚起バナーを表示します。
+- `GET /api/ice/status` は `trusted_proxies_configured`・`trusted_proxy_count` に加え、`ARTEX_TRUSTED_PROXIES` 未設定のまま `X-Forwarded-For` / `Forwarded` / `X-Real-IP` / `CF-Connecting-IP` を受信した回数と接続元 IP（`untrusted_proxy_headers_seen`・`untrusted_proxy_peer`）をリアルタイム検知・通知し、サーバーログおよび Web UI の ICE コンソール上で具体的な設定値（`ARTEX_TRUSTED_PROXIES=<IP>`）とともに緊急警告を表示します。

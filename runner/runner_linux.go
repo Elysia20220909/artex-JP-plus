@@ -5,8 +5,10 @@ package runner
 import (
 	"bufio"
 	"encoding/gob"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"net"
 	"os"
@@ -148,13 +150,66 @@ func relay(addr string, args []string, dir string, env []string, stdin *os.File,
 // runnerState tracks active process groups (PGIDs) and LEVEL 5 ABSOLUTE ICE
 // lockdown status across all connections served by Serve.
 type runnerState struct {
-	mu         sync.Mutex
-	lockedDown bool
-	active     map[int]string // pgid -> command working directory
+	mu           sync.Mutex
+	lockdownFile string
+	lockedDown   bool
+	active       map[int]string // pgid -> command working directory
 }
 
-func newRunnerState() *runnerState {
-	return &runnerState{active: map[int]string{}}
+func newRunnerState(lockdownFile string) *runnerState {
+	st := &runnerState{
+		lockdownFile: lockdownFile,
+		active:       map[int]string{},
+	}
+	if lockdownFile != "" {
+		// Fail closed: if the persistent marker exists or cannot be stat'd,
+		// start in lockdown until explicit human recovery clears it.
+		if _, err := os.Stat(lockdownFile); err == nil {
+			st.lockedDown = true
+			log.Printf("[runner-ice] startup detected persistent ABSOLUTE ICE lockdown marker (%s); refusing spawns until unlocked", lockdownFile)
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			st.lockedDown = true
+			log.Printf("[runner-ice] startup failed closed: cannot stat lockdown marker %s (%v); refusing spawns until unlocked", lockdownFile, err)
+		}
+	}
+	return st
+}
+
+func writeLockdownMarker(path string) error {
+	if path == "" {
+		return nil
+	}
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	tmp, err := os.CreateTemp(dir, ".artex-runner-ice-*")
+	if err != nil {
+		return err
+	}
+	tmpName := tmp.Name()
+	ok := false
+	defer func() {
+		if !ok {
+			_ = tmp.Close()
+			_ = os.Remove(tmpName)
+		}
+	}()
+	payload := fmt.Sprintf("{\"active\":true,\"locked_at\":%q}\n", time.Now().UTC().Format(time.RFC3339Nano))
+	if _, err := tmp.WriteString(payload); err != nil {
+		return err
+	}
+	if err := tmp.Chmod(0o600); err != nil {
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return err
+	}
+	ok = true
+	return nil
 }
 
 func (st *runnerState) isLockedDown() bool {
@@ -199,21 +254,34 @@ func (st *runnerState) killDir(targetDir string) int {
 func (st *runnerState) lockdownAll() int {
 	st.mu.Lock()
 	st.lockedDown = true
+	lockFile := st.lockdownFile
 	victims := make([]int, 0, len(st.active))
 	for pgid := range st.active {
 		victims = append(victims, pgid)
 	}
 	st.mu.Unlock()
+	if lockFile != "" {
+		if err := writeLockdownMarker(lockFile); err != nil {
+			log.Printf("[runner-ice] persistent lockdown marker write warning (%s): %v", lockFile, err)
+		}
+	}
 	for _, pgid := range victims {
 		_ = syscall.Kill(-pgid, syscall.SIGKILL)
 	}
 	return len(victims)
 }
 
-func (st *runnerState) unlock() {
+func (st *runnerState) unlock() error {
 	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.lockdownFile != "" {
+		if err := os.Remove(st.lockdownFile); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			log.Printf("[runner-ice] cannot clear persistent lockdown marker (%s): %v", st.lockdownFile, err)
+			return err
+		}
+	}
 	st.lockedDown = false
-	st.mu.Unlock()
+	return nil
 }
 
 // Serve runs the commands that arrive on ln, one per connection, until ln is closed. dataDir is
@@ -224,7 +292,7 @@ func (st *runnerState) unlock() {
 // server and the runner itself are, and a command inside the runner gains nothing by asking
 // the runner to run a command.
 func Serve(ln net.Listener, dataDir string) error {
-	st := newRunnerState()
+	st := newRunnerState(ResolveLockdownFile())
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
@@ -264,8 +332,18 @@ func handle(conn net.Conn, dataDir string, st *runnerState) {
 		_ = send(msg{Kind: kAck, Code: killed})
 		return
 	case kUnlock:
-		st.unlock()
-		_ = send(msg{Kind: kAck, Code: 0})
+		code := 0
+		if err := st.unlock(); err != nil {
+			code = -1
+		}
+		_ = send(msg{Kind: kAck, Code: code})
+		return
+	case kStatus:
+		code := 0
+		if st.isLockedDown() {
+			code = 1
+		}
+		_ = send(msg{Kind: kAck, Code: code})
 		return
 	case kStart:
 		if len(h.Args) == 0 {
