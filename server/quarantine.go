@@ -94,6 +94,9 @@ func (s *Server) quarantineTask(t *Task, tool, reason string) {
 	abortCause := quarantineAbortCause(q.cause)
 	// Stop the run first. From here the task cannot run again, whatever fails below.
 	s.engine.Pause(t.ID, abortCause)
+	if s.ice != nil {
+		s.ice.RecordTaskBlackICE(t.ID, q.reason, tool)
+	}
 	log.Printf(locale.T("[quarantine] タスク #%s を隔離しました（%s）: %s"), t.ID, tool, reason)
 	id, idErr := strconv.ParseInt(t.ID, 10, 64)
 	saveErr := idErr

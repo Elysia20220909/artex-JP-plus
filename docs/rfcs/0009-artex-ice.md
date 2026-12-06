@@ -1,0 +1,79 @@
+# RFC 0009：ARTEX ICE — Active Intrusion Containment & Ejection
+
+- 状態：第 1 段階を実装中（`ice/` ステートマシン・RED ICE・BLACK ICE 連携・ABSOLUTE ICE 永続封鎖・ローカル CLI 復旧）
+- 作成：2026-12-06
+- 対象：侵入防御ステートマシン（`ice/`）、認証・セッション強制切断（`server/auth.go`、`server/ice.go`）、隔離連携（`server/quarantine.go`）、ローカル復旧 CLI（`cmd/artex/ice.go`）
+- 関連：[RFC 0001（防御優先）](0001-defense-first.md)、[RFC 0004（コマンドランナー）](0004-command-runner.md)、[RFC 0005（タスクの隔離）](0005-task-quarantine.md)、[RFC 0008（耐量子計算機暗号）](0008-post-quantum.md)
+
+## 設計思想
+
+> 「侵入を防ぐだけではない。侵入されても、支配されない。」
+
+ARTEX ICE（Intrusion Countermeasures Electronics）は、既存の防壁（RFC 0004）とタスク隔離（RFC 0005）の上に構築する**能動的な侵入封じ込め・排除システム**です。
+
+外部の攻撃者端末に対する反撃・破壊（Hack Back）は一切行いません。自らが管理するシステム内部において、侵害の兆候を検知し、侵害された認証情報・セッション・タスク・ランナーの権限を即座に剥奪して強制排除し、証跡を改ざんから保全したうえで、管理者の明示的な承認によってのみ復旧させることに徹します。
+
+## 設計原則
+
+| 設計原則 | 方針 |
+|---|---|
+| Zero Trust | すべての要求・セッション・ツール実行を毎回検証する |
+| Fail-closed | 永続ロックダウン記録や失効記録が破損・読取不能な場合は封鎖側へ倒す |
+| Least Privilege | 侵害の影響範囲を最小単位（セッション `jti`・タスク単位）に閉じ込め、正常な利用者を巻き込まない |
+| Tamper Resistance | ICE の状態ファイルはワークスペース外の `keyDir` に置き、監査イベントを SHA-256 ハッシュ連鎖で記録する |
+| Persistent Quarantine | RED ICE のトークン失効と ABSOLUTE ICE の緊急封鎖はディスクへ永続化し、再起動後も維持する |
+| Human Authority | AI に ICE の停止・設定変更・解除権限を与えず、復旧は管理者の明示承認またはローカル CLI に限定する |
+| No Hack Back | 外部への報復攻撃は設計上禁止し、管理下のシステムからの排除と保全のみを行う |
+
+## 5 段階の防御レベル
+
+| 防御レベル | 名称 | 機能 | 主な執行対象 |
+|---|---|---|---|
+| LEVEL 1 | **WHITE ICE** | 不審な操作・境界違反シグナルの検知とハッシュ連鎖記録 | `guard/`・`intercept/`・`ice/` 監査連鎖 |
+| LEVEL 2 | **BLUE ICE** | 危険な操作・未許可通信・範囲外アクセスの強制拒否 | `guard/`・`filetools/`・`traffic/connect_gate.go` |
+| LEVEL 3 | **RED ICE** | 認証情報の即時失効（JWT `jti` 失効）・アクティブストリーム強制切断・再侵入拒否 | `ice/`・`server/auth.go`・`server/ice.go` |
+| LEVEL 4 | **BLACK ICE** | タスクの強制停止・永続隔離・（第 2 段階）ランナー隔離とプロセス停止・耐量子証拠保全 | `containment/`・`server/quarantine.go`・`runner/`・`pqarchive/` |
+| LEVEL 5 | **ABSOLUTE ICE** | システム全体の永続緊急封鎖・全タスク停止・管理者承認またはローカル CLI による復旧 | `ice/`・`server/ice.go`・`cmd/artex/ice.go` |
+
+```mermaid
+flowchart TD
+ A["不審な操作を検知"] --> B["ICE 脅威判定（決定論的）"]
+ B --> C{"危険度"}
+ C -->|低| D["LEVEL 1 WHITE ICE: 監視・ハッシュ連鎖記録"]
+ C -->|中| E["LEVEL 2 BLUE ICE: 操作拒否"]
+ C -->|高| F["LEVEL 3 RED ICE: 認証情報失効・ストリーム切断"]
+ C -->|重大| G["LEVEL 4 BLACK ICE: タスク強制停止・永続隔離"]
+ C -->|緊急| L["LEVEL 5 ABSOLUTE ICE: システム永続封鎖"]
+ G --> H["ネットワーク・ランナー隔離"]
+ H --> I["証跡保全（ハッシュ連鎖 / pqarchive）"]
+ I --> K["管理者承認 / ローカル CLI による復旧"]
+ L --> K
+```
+
+## AI と強制執行層の完全分離
+
+AI エージェントがプロンプトインジェクション等によって侵害されても、ICE を無力化できない構造を不変条件とします。
+
+1. **決定論的ステートマシン**：`ice/` パッケージは LLM を一切呼び出さない純粋な Go 実装とします。
+2. **到達不能な管理経路**：エージェントに公開されるツールおよび MCP からは `/api/ice/*` を呼び出せず、ICE の解除・設定変更経路は存在しません。
+3. **ワークスペース外への永続化**：`ice-lockdown.json` および `ice-revoked.json` は `jwt.key` と同じ `keyDir`（ファイルマネージャー・`filetools` から到達不能なディレクトリ）へ `0600` で保存します。
+4. **自己ロックアウト耐性**：タスク発の異常は原則として当該タスクの LEVEL 4（BLACK ICE）に閉じ込め、LEVEL 5（ABSOLUTE ICE）が発動した場合でもローカル端末から `artex ice recover -confirm` で確実に復旧できます。
+
+## 段階的な実装計画
+
+### 第 1 段階（本 RFC と同時に実装）
+- **`ice/` パッケージ**：5 段階レベル定義、SHA-256 ハッシュ連鎖イベント記録（`VerifyChain` で改ざん検知）、セッション `jti` 失効とアクティブストリーム強制切断（RED ICE）、永続緊急封鎖と fail-closed 起動（ABSOLUTE ICE）。
+- **RED ICE（`server/auth.go`・`server/ice.go`）**：
+  - 新規発行するセッション JWT に 128-bit ランダム `jti` を付与（`jti` なしの既存セッションとの後方互換を維持）。
+  - 毎回の認証で失効済み `jti` を拒否（Credential Kill / Anti-Reentry）。
+  - 認証済みリクエストおよび SSE ストリームの `context.CancelCauseFunc` を `jti` ごとに登録し、失効と同時に即座にキャンセル（Session Ejection）。
+- **BLACK ICE 連携（`server/quarantine.go`）**：RFC 0005 のタスク隔離発動を `ice/` のハッシュ連鎖監査記録へ LEVEL 4 BLACK ICE として自動記録。
+- **ABSOLUTE ICE ゲートと管理 API（`server/ice.go`）**：
+  - `GET /api/ice/status`、`POST /api/ice/sessions/revoke`、`POST /api/ice/lockdown`（`"confirm": "LOCKDOWN"` 必須）、`POST /api/ice/recover`（`"confirm": "RECOVER"` 必須）。
+  - 封鎖中は `/api/health`（`ice_lockdown: true` を通知）・`/api/auth/*`・`/api/ice/status`・`/api/ice/recover` 以外の全 `/api/*` を `503 Service Unavailable` で遮断し、起動時も全タスクを一時停止状態で維持。
+- **ローカル CLI（`cmd/artex/ice.go`）**：`artex ice status`・`artex ice lockdown -reason "..."`・`artex ice recover -confirm`。
+
+### 第 2 段階（後続）
+- **Runner Lockdown / Process Termination**：ランナー側の実行中プロセスグループ（PGID）即時 `SIGKILL` とコンテナ側ロックダウン。
+- **自動耐量子証拠保全**：BLACK ICE / ABSOLUTE ICE 発動時に、当該タスクのログ・監査記録を [RFC 0008](0008-post-quantum.md) の `pqarchive`（`ARTEX_ARCHIVE_PQ_PUBKEY`）で自動暗号化スナップショット出力。
+- **Web UI ICE コンソール**：防御レベル表示・セッション一覧からの RED ICE 切断・緊急封鎖ボタンと復旧承認ダイアログ。

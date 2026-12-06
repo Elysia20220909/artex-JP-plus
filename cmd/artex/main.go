@@ -61,6 +61,8 @@ func main() {
 		os.Exit(runRunner(os.Args[2:]))
 	case len(os.Args) > 1 && os.Args[1] == "pq":
 		os.Exit(runPQ(os.Args[2:]))
+	case len(os.Args) > 1 && os.Args[1] == "ice":
+		os.Exit(runICE(os.Args[2:]))
 	}
 	os.Exit(run())
 }
