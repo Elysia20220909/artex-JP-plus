@@ -66,12 +66,15 @@ if [ "${ARTEX_OFFENSIVE:-}" = 1 ]; then
     set -- "$@" -f docker-compose.browser-runner.yml
   fi
   if [ "${ARTEX_TASK_CONTAINERS:-}" = 1 ]; then
-    mkdir -p .local-runtime/launcher-tokens .local-runtime/launcher-auth data/cmd-output/tasks data/cmd-output/sessions
-    chmod 700 .local-runtime/launcher-tokens .local-runtime/launcher-auth
+    mkdir -p .local-runtime/launcher-tokens .local-runtime/launcher-auth .local-runtime/runner-auth data/cmd-output/tasks data/cmd-output/sessions
+    chmod 700 .local-runtime/launcher-tokens .local-runtime/launcher-auth .local-runtime/runner-auth
     if [ ! -s .local-runtime/launcher-auth/token ]; then
       od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > .local-runtime/launcher-auth/token
     fi
-    chmod 600 .local-runtime/launcher-auth/token
+    if [ ! -s .local-runtime/runner-auth/token ]; then
+      od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > .local-runtime/runner-auth/token
+    fi
+    chmod 600 .local-runtime/launcher-auth/token .local-runtime/runner-auth/token
     ARTEX_HOST_ROOT="$(pwd)"
     if [ -z "${ARTEX_SANDBOX_NETWORK:-}" ]; then
       proj=$(basename "$ARTEX_HOST_ROOT" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')

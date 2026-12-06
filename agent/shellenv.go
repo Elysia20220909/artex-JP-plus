@@ -128,6 +128,12 @@ func shellEnvWithRunner(dir, proxyAddr, caCert string, target RunnerTarget) []st
 		// override server env (or blank ARTEX_RUNNER_ADDR="" for fail-closed exit 126).
 		// runner.forwardEnv never passes ARTEX_* into the runner container.
 		out = append(out, runner.AddrVar+"="+target.Addr, runner.TokenVar+"="+target.Token)
+	} else if runner.Installed {
+		// Pass the shared runner relay token only to the server-side bash relay
+		// (never in hostexec mode; runner.forwardEnv strips ARTEX_* before exec).
+		if tok := runner.DefaultToken(); tok != "" {
+			out = append(out, runner.TokenVar+"="+tok)
+		}
 	}
 	if abs, err := filepath.Abs(dir); runner.Installed && dir != "" && err == nil {
 		out = append(out, runner.DirVar+"="+abs) // 秘密を空にする指定（ARTEX_*）より後ろに置く

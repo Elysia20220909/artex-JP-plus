@@ -105,6 +105,10 @@ func mcpProcessEnvForCtx(ctx context.Context, m *db.MCPServer) map[string]string
 	if target := agent.RunnerTargetFrom(ctx); target.Override {
 		env[runner.AddrVar] = target.Addr
 		env[runner.TokenVar] = target.Token
+	} else if runner.Installed {
+		if tok := runner.DefaultToken(); tok != "" {
+			env[runner.TokenVar] = tok
+		}
 	}
 	return env
 }

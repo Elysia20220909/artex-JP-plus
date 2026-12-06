@@ -79,13 +79,19 @@ services:
     environment:
       ARTEX_LAUNCHER_ADDR: http://launcher:8792
       ARTEX_LAUNCHER_TOKEN_FILE: /run/artex-launcher/auth/token
+      # 共有 runner (:8790) にも専用認証トークンを要求し、同一 sandbox ネットワーク上の
+      # タスク別コンテナから共有 runner へ接続してセッション・.tools を操作されるのを防ぐ。
+      ARTEX_RUNNER_TOKEN_FILE: /run/artex-runner/token
     volumes:
       - ./.local-runtime/launcher-auth:/run/artex-launcher/auth:ro
+      - ./.local-runtime/runner-auth:/run/artex-runner:ro
     depends_on:
       launcher:
         condition: service_started
 
   runner:
+    # 共有 runner に必須トークン認証を有効化（launcher やタスク別コンテナにはこのトークンを渡さない）。
+    entrypoint: ["/app/artex", "runner", "-listen", ":8790", "-proxy", "artex:8788", "-socks", "artex:8789", "-lockdown-file", "/run/artex-ice/ice-lockdown.json", "-reject-self-peer", "-token-file", "/run/artex-runner/token"]
     volumes:
       # タスク実行はすべてタスク別ランナーコンテナへ振り分けられるため（失敗時は exit 126 で
       # fail-closed し共有 runner へフォールバックしない）、共有 runner からホスト ./data/tasks
@@ -99,3 +105,4 @@ services:
         tmpfs:
           size: 1048576
       - ./data/cmd-output/sessions:/app/data/cmd-output/sessions:ro
+      - ./.local-runtime/runner-auth:/run/artex-runner:ro

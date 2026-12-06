@@ -461,6 +461,20 @@ func execPython(ctx context.Context, interp, dataDir, key, code string, params m
 	c := exec.CommandContext(runCtx, name, args...)
 	c.Dir = workDir
 	base := agent.WithoutSecrets(os.Environ()) // サーバーの秘密はスクリプトに渡さない
+	if runner.Installed {
+		hasToken := false
+		for _, kv := range sessionEnv {
+			if strings.HasPrefix(kv, runner.TokenVar+"=") {
+				hasToken = true
+				break
+			}
+		}
+		if !hasToken {
+			if tok := runner.DefaultToken(); tok != "" {
+				base = append(base, runner.TokenVar+"="+tok)
+			}
+		}
+	}
 	c.Env = append(base, sessionEnv...)        // 会话代理 env
 	for k, v := range params {                 // 标量参数镜像成 TOOL_<NAME>
 		if sv, ok := scalarStr(v); ok {

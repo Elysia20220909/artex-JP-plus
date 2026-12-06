@@ -89,12 +89,18 @@ class LauncherComposeTests(unittest.TestCase):
         self.assertIn("-auth-token-file", launcher_blk)
         self.assertIn("ARTEX_LAUNCHER_ADDR: http://launcher:8792", artex_blk)
         self.assertIn("ARTEX_LAUNCHER_TOKEN_FILE:", artex_blk)
+        self.assertIn("ARTEX_RUNNER_TOKEN_FILE: /run/artex-runner/token", artex_blk)
+        self.assertIn("./.local-runtime/runner-auth:/run/artex-runner:ro", artex_blk)
+        # Launcher must never receive the shared runner auth token.
+        self.assertNotIn("runner-auth", launcher_blk)
 
-        # Shared runner must not keep RW access to host ./data/tasks or read tasks' cmd-output.
+        # Shared runner must require token auth and must not keep RW access to host ./data/tasks.
         self.assertIn("runner", blocks)
         runner_blk = "\n".join(
             line for line in blocks["runner"].splitlines() if not line.lstrip().startswith("#")
         )
+        self.assertIn('"-token-file", "/run/artex-runner/token"', runner_blk)
+        self.assertIn("./.local-runtime/runner-auth:/run/artex-runner:ro", runner_blk)
         self.assertNotIn("./data/tasks", runner_blk)
         self.assertIn("target: /app/data/tasks", runner_blk)
         self.assertIn("read_only: true", runner_blk)
@@ -157,6 +163,9 @@ class LauncherComposeTests(unittest.TestCase):
         self.assertIn("docker-compose.launcher.yml", log_file.read_text(encoding="utf-8"))
         tok = tmp / ".local-runtime" / "launcher-auth" / "token"
         self.assertTrue(tok.is_file() and len(tok.read_text(encoding="utf-8").strip()) >= 32)
+        rtok = tmp / ".local-runtime" / "runner-auth" / "token"
+        self.assertTrue(rtok.is_file() and len(rtok.read_text(encoding="utf-8").strip()) >= 32)
+        self.assertNotEqual(tok.read_text(encoding="utf-8").strip(), rtok.read_text(encoding="utf-8").strip())
         self.assertTrue((tmp / "data" / "cmd-output" / "tasks").is_dir())
         self.assertTrue((tmp / "data" / "cmd-output" / "sessions").is_dir())
 

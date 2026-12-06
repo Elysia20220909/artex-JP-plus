@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"os"
 	"runtime"
 	"slices"
 	"strings"
@@ -175,5 +176,32 @@ func TestShellEnvWithRunnerOverrideAndFailClosed(t *testing.T) {
 	got := RunnerTargetFrom(ctx)
 	if !got.Override || got.Addr != "172.31.255.9:8790" || got.Token != "tok9" {
 		t.Fatalf("RunnerTargetFrom mismatch: %+v", got)
+	}
+
+	// Non-override shared runner inherits ARTEX_RUNNER_TOKEN_FILE only when runner.Installed.
+	tokFile := t.TempDir() + "/runner.token"
+	if err := os.WriteFile(tokFile, []byte("shared-runner-secret\n"), 0o600); err != nil {
+		t.Fatalf("write runner token file: %v", err)
+	}
+	t.Setenv(runner.TokenVar, "")
+	t.Setenv(runner.TokenFileVar, tokFile)
+	runner.Installed = true
+	defer func() { runner.Installed = false }()
+	sharedEnv := shellEnvWithRunner("", "", "", RunnerTarget{})
+	var sharedTok string
+	for _, kv := range sharedEnv {
+		if strings.HasPrefix(kv, runner.TokenVar+"=") {
+			sharedTok = strings.TrimPrefix(kv, runner.TokenVar+"=")
+		}
+	}
+	if sharedTok != "shared-runner-secret" {
+		t.Fatalf("expected shared runner token from %s when runner.Installed, got %q", runner.TokenFileVar, sharedTok)
+	}
+	// Fail-closed task override must NOT receive the shared runner token.
+	closedWithShared := shellEnvWithRunner("", "", "", RunnerTarget{Override: true})
+	for _, kv := range closedWithShared {
+		if kv == runner.TokenVar+"=shared-runner-secret" {
+			t.Fatalf("fail-closed task override leaked shared runner token: %v", closedWithShared)
+		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"sync"
 	"testing"
 
@@ -184,5 +185,24 @@ func TestMCPProcessEnvForCtxRoutesTaskRunnerAndRespectsDedicatedBrowserRunner(t 
 	dedEnv := mcpProcessEnvForCtx(ctx, browserRow)
 	if dedEnv[runner.AddrVar] != "browser-runner:8791" {
 		t.Fatalf("expected dedicated browser-runner addr to win for browser MCP, got %q", dedEnv[runner.AddrVar])
+	}
+
+	// Non-task stdio MCP uses shared runner token from ARTEX_RUNNER_TOKEN_FILE when runner.Installed,
+	// while fail-closed task MCP never receives the shared token.
+	tokFile := t.TempDir() + "/runner.token"
+	if err := os.WriteFile(tokFile, []byte("shared-mcp-tok\n"), 0o600); err != nil {
+		t.Fatalf("write runner token file: %v", err)
+	}
+	t.Setenv(runner.TokenVar, "")
+	t.Setenv(runner.TokenFileVar, tokFile)
+	runner.Installed = true
+	defer func() { runner.Installed = false }()
+	sharedMCPEnv := mcpProcessEnvForCtx(context.Background(), &db.MCPServer{Name: "custom-stdio"})
+	if sharedMCPEnv[runner.TokenVar] != "shared-mcp-tok" {
+		t.Fatalf("expected shared runner token for non-task MCP, got %q", sharedMCPEnv[runner.TokenVar])
+	}
+	failTaskMCPEnv := mcpProcessEnvForCtx(failCtx, &db.MCPServer{Name: "custom-stdio"})
+	if failTaskMCPEnv[runner.TokenVar] != "" || failTaskMCPEnv[runner.AddrVar] != "" {
+		t.Fatalf("fail-closed task MCP must not inherit shared runner token/addr: addr=%q tok=%q", failTaskMCPEnv[runner.AddrVar], failTaskMCPEnv[runner.TokenVar])
 	}
 }
