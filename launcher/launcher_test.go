@@ -16,14 +16,17 @@ import (
 )
 
 type fakeDockerBackend struct {
-	mu         sync.Mutex
-	nextSeq    int
-	created    map[string]ContainerSpec
-	started    map[string]bool
-	removed    []string
-	managed    []ManagedContainer
-	createErr  error
-	inspectErr error
+	mu          sync.Mutex
+	nextSeq     int
+	created     map[string]ContainerSpec
+	started     map[string]bool
+	removed     []string
+	managed     []ManagedContainer
+	createErr   error
+	inspectErr  error
+	removeErr   error
+	createHook  func(name string)
+	createCount int
 }
 
 func newFakeDocker() *fakeDockerBackend {
@@ -35,11 +38,18 @@ func newFakeDocker() *fakeDockerBackend {
 
 func (f *fakeDockerBackend) CreateContainer(_ context.Context, name string, spec ContainerSpec) (string, error) {
 	f.mu.Lock()
+	hook := f.createHook
+	f.mu.Unlock()
+	if hook != nil {
+		hook(name)
+	}
+	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.createErr != nil {
 		return "", f.createErr
 	}
 	f.nextSeq++
+	f.createCount++
 	id := fmt.Sprintf("cid-%d-%s", f.nextSeq, name)
 	f.created[id] = spec
 	f.managed = append(f.managed, ManagedContainer{ID: id, Name: name, TaskID: spec.Labels[LabelTaskID]})
@@ -65,6 +75,9 @@ func (f *fakeDockerBackend) InspectContainerIP(_ context.Context, id, _ string) 
 func (f *fakeDockerBackend) RemoveContainer(_ context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.removeErr != nil {
+		return f.removeErr
+	}
 	f.removed = append(f.removed, id)
 	var kept []ManagedContainer
 	for _, m := range f.managed {
@@ -346,5 +359,165 @@ func TestHTTPAPILifecycleAuthLimitUnknownFieldsAndOrphanCleanup(t *testing.T) {
 	}
 	if len(svc.ListTasks()) != 0 {
 		t.Fatalf("expected 0 active tasks after CleanupOrphans, got %d", len(svc.ListTasks()))
+	}
+}
+
+func TestStartTaskConcurrentSameIDSingleContainerAndValidToken(t *testing.T) {
+	svc, fb, _, runtimeDir := testService(t, 4, "auth-token")
+	entered := make(chan struct{}, 1)
+	release := make(chan struct{})
+	var once sync.Once
+	fb.createHook = func(string) {
+		once.Do(func() {
+			entered <- struct{}{}
+			<-release
+		})
+	}
+
+	const N = 8
+	eps := make([]Endpoint, N)
+	errs := make([]error, N)
+	var wg sync.WaitGroup
+	wg.Add(N)
+	for i := 0; i < N; i++ {
+		go func(idx int) {
+			defer wg.Done()
+			eps[idx], errs[idx] = svc.StartTask(context.Background(), "42")
+		}(i)
+	}
+	<-entered
+	close(release)
+	wg.Wait()
+
+	for i := 0; i < N; i++ {
+		if errs[i] != nil {
+			t.Fatalf("goroutine %d failed: %v", i, errs[i])
+		}
+		if eps[i] != eps[0] {
+			t.Fatalf("goroutine %d got different endpoint %+v vs %+v", i, eps[i], eps[0])
+		}
+	}
+	if fb.createCount != 1 {
+		t.Fatalf("expected exactly 1 CreateContainer for concurrent same-task starts, got %d", fb.createCount)
+	}
+	rawTok, err := os.ReadFile(filepath.Join(runtimeDir, "task-42.token"))
+	if err != nil || strings.TrimSpace(string(rawTok)) != eps[0].Token {
+		t.Fatalf("token file must match single returned token: err=%v file=%q ep=%q", err, string(rawTok), eps[0].Token)
+	}
+}
+
+func TestStartTaskConcurrentDifferentIDsStrictlyEnforcesMaxContainers(t *testing.T) {
+	svc, fb, _, _ := testService(t, 3, "auth-token")
+	release := make(chan struct{})
+	var activeCreating int
+	var mu sync.Mutex
+	allIn := make(chan struct{})
+	fb.createHook = func(string) {
+		mu.Lock()
+		activeCreating++
+		if activeCreating == 3 {
+			close(allIn)
+		}
+		mu.Unlock()
+		<-release
+	}
+
+	const total = 10
+	errs := make([]error, total)
+	var wg sync.WaitGroup
+	wg.Add(total)
+	for i := 0; i < total; i++ {
+		go func(idx int) {
+			defer wg.Done()
+			_, errs[idx] = svc.StartTask(context.Background(), fmt.Sprintf("%d", idx+1))
+		}(i)
+	}
+	<-allIn
+	close(release)
+	wg.Wait()
+
+	okCount := 0
+	limitCount := 0
+	for _, err := range errs {
+		if err == nil {
+			okCount++
+		} else if err == ErrLimitReached {
+			limitCount++
+		} else {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	}
+	if okCount != 3 || limitCount != total-3 || fb.createCount != 3 {
+		t.Fatalf("expected exactly 3 starts and %d limit rejections, got ok=%d limit=%d creates=%d", total-3, okCount, limitCount, fb.createCount)
+	}
+}
+
+func TestFailedStopPreservesActiveStateAndAllowsRetry(t *testing.T) {
+	svc, fb, _, runtimeDir := testService(t, 2, "auth-token")
+	ep, err := svc.StartTask(context.Background(), "55")
+	if err != nil {
+		t.Fatalf("StartTask: %v", err)
+	}
+
+	// Simulate transient Docker removal error.
+	fb.mu.Lock()
+	fb.removeErr = fmt.Errorf("transient docker daemon error")
+	fb.mu.Unlock()
+	if err := svc.StopTask(context.Background(), "55"); err == nil {
+		t.Fatal("expected StopTask to return removal error")
+	}
+	// Active entry and token file must still be tracked so retry removes the container.
+	if len(svc.ListTasks()) != 1 {
+		t.Fatalf("expected task 55 to remain tracked after failed stop, got %+v", svc.ListTasks())
+	}
+	if _, err := os.Stat(filepath.Join(runtimeDir, "task-55.token")); err != nil {
+		t.Fatalf("token file must remain intact after failed stop: %v", err)
+	}
+	// Subsequent StartTask returns existing healthy record instead of colliding on container name.
+	epAgain, err := svc.StartTask(context.Background(), "55")
+	if err != nil || epAgain != ep {
+		t.Fatalf("StartTask after failed stop returned (%+v, %v), want %+v", epAgain, err, ep)
+	}
+
+	// Once Docker recovers, StopTask retry succeeds and clears state cleanly.
+	fb.mu.Lock()
+	fb.removeErr = nil
+	fb.mu.Unlock()
+	if err := svc.StopTask(context.Background(), "55"); err != nil {
+		t.Fatalf("StopTask retry failed: %v", err)
+	}
+	if len(svc.ListTasks()) != 0 {
+		t.Fatalf("expected 0 active tasks after retry stop, got %+v", svc.ListTasks())
+	}
+}
+
+func TestStartAndStopRaceLeavesNoOrphanContainer(t *testing.T) {
+	svc, fb, _, _ := testService(t, 4, "auth-token")
+	inCreate := make(chan struct{})
+	release := make(chan struct{})
+	fb.createHook = func(string) {
+		close(inCreate)
+		<-release
+	}
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		_, _ = svc.StartTask(context.Background(), "88")
+	}()
+	<-inCreate
+	go func() {
+		defer wg.Done()
+		_ = svc.StopTask(context.Background(), "88")
+	}()
+	close(release)
+	wg.Wait()
+
+	if len(svc.ListTasks()) != 0 {
+		t.Fatalf("expected StopTask waiting behind StartTask to remove container, got %+v", svc.ListTasks())
+	}
+	if managed, _ := fb.ListManagedContainers(context.Background()); len(managed) != 0 {
+		t.Fatalf("expected zero managed containers remaining, got %+v", managed)
 	}
 }

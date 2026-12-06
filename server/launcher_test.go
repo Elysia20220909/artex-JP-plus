@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 
@@ -51,25 +52,41 @@ func (c *stubLauncherClient) ListTaskRunners(_ context.Context) ([]launcher.Endp
 	return out, nil
 }
 
-func TestResolveTaskRunnerRoutesAndCachesPerTask(t *testing.T) {
-	stub := &stubLauncherClient{}
+func TestResolveTaskRunnerRoutesPerTaskAndRecoversAfterLauncherRestart(t *testing.T) {
+	generation := 1
+	var mu sync.Mutex
+	stub := &stubLauncherClient{
+		startFn: func(taskID string) (launcher.Endpoint, error) {
+			mu.Lock()
+			gen := generation
+			mu.Unlock()
+			return launcher.Endpoint{
+				TaskID:      taskID,
+				ContainerID: fmt.Sprintf("cid-%s-g%d", taskID, gen),
+				Addr:        fmt.Sprintf("172.31.255.%d:8790", gen*10+int(taskID[0]-'0')),
+				Token:       fmt.Sprintf("tok-%s-g%d", taskID, gen),
+			}, nil
+		},
+	}
 	s := &Server{taskLauncher: newTaskLauncherState(stub)}
 
 	t1 := s.resolveTaskRunner(context.Background(), "1")
 	t2 := s.resolveTaskRunner(context.Background(), "2")
-	t1Again := s.resolveTaskRunner(context.Background(), "1")
-
 	if !t1.Override || !t2.Override {
 		t.Fatalf("expected Override=true for per-task launcher endpoints: %+v %+v", t1, t2)
 	}
 	if t1.Addr == t2.Addr || t1.Token == t2.Token {
 		t.Fatalf("tasks 1 and 2 must not share addr/token: %+v vs %+v", t1, t2)
 	}
-	if t1 != t1Again {
-		t.Fatalf("expected cached endpoint for task 1: %+v vs %+v", t1, t1Again)
-	}
-	if stub.startCnt != 2 {
-		t.Fatalf("expected 2 StartTaskRunner calls (cached hit on 3rd), got %d", stub.startCnt)
+
+	// Simulate launcher restart (CleanupOrphans removes old containers; next
+	// StartTaskRunner returns fresh IP + token). Server must not serve stale cache.
+	mu.Lock()
+	generation = 2
+	mu.Unlock()
+	t1AfterRestart := s.resolveTaskRunner(context.Background(), "1")
+	if t1AfterRestart.Addr == t1.Addr || t1AfterRestart.Token == t1.Token {
+		t.Fatalf("expected fresh endpoint after launcher restart, got stale %+v", t1AfterRestart)
 	}
 }
 
@@ -90,28 +107,50 @@ func TestResolveTaskRunnerFailsClosedWhenLauncherUnavailableOrAtCapacity(t *test
 	}
 }
 
-func TestStopTaskRunnerAndStopAllTaskRunners(t *testing.T) {
+func TestStopTaskRunnerAndStopAllSerializeWithInFlightResolve(t *testing.T) {
+	inStart := make(chan struct{})
+	release := make(chan struct{})
 	stub := &stubLauncherClient{
+		startFn: func(taskID string) (launcher.Endpoint, error) {
+			if taskID == "1" {
+				close(inStart)
+				<-release
+			}
+			return launcher.Endpoint{
+				TaskID:      taskID,
+				ContainerID: "cid-" + taskID,
+				Addr:        "172.31.255.1" + taskID + ":8790",
+				Token:       "tok-" + taskID,
+			}, nil
+		},
 		listed: []launcher.EndpointSummary{
-			{TaskID: "1", ContainerID: "cid-1", Addr: "172.31.255.11:8790"},
 			{TaskID: "3", ContainerID: "cid-3", Addr: "172.31.255.13:8790"},
 		},
 	}
 	s := &Server{taskLauncher: newTaskLauncherState(stub)}
-	_ = s.resolveTaskRunner(context.Background(), "1")
 	_ = s.resolveTaskRunner(context.Background(), "2")
 
-	s.stopTaskRunner("2")
-	s.stopAllTaskRunners()
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		_ = s.resolveTaskRunner(context.Background(), "1")
+	}()
+	<-inStart
+	go func() {
+		defer wg.Done()
+		s.stopAllTaskRunners()
+	}()
+	close(release)
+	wg.Wait()
 
-	// Expect task 2 stopped first, then cached task 1 and uncached listed task 3.
 	seen := map[string]bool{}
 	for _, id := range stub.stopped {
 		seen[id] = true
 	}
 	for _, want := range []string{"1", "2", "3"} {
 		if !seen[want] {
-			t.Fatalf("expected task %s to be stopped, got %v", want, stub.stopped)
+			t.Fatalf("expected task %s to be stopped (including in-flight resolve), got %v", want, stub.stopped)
 		}
 	}
 }

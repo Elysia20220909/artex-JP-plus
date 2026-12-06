@@ -280,8 +280,10 @@ type Service struct {
 	cfg     Config
 	backend DockerBackend
 
-	mu     sync.Mutex
-	active map[string]*activeRunner
+	mu        sync.Mutex
+	active    map[string]*activeRunner
+	reserved  map[string]bool        // in-flight StartTask slots counted against MaxContainers
+	taskLocks map[string]*sync.Mutex // per-task serialization for StartTask / StopTask
 }
 
 var (
@@ -298,10 +300,23 @@ func NewService(cfg Config, backend DockerBackend) (*Service, error) {
 		return nil, errors.New("launcher: docker backend is required")
 	}
 	return &Service{
-		cfg:     cfg,
-		backend: backend,
-		active:  make(map[string]*activeRunner),
+		cfg:       cfg,
+		backend:   backend,
+		active:    make(map[string]*activeRunner),
+		reserved:  make(map[string]bool),
+		taskLocks: make(map[string]*sync.Mutex),
 	}, nil
+}
+
+func (s *Service) taskLock(idStr string) *sync.Mutex {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	m := s.taskLocks[idStr]
+	if m == nil {
+		m = &sync.Mutex{}
+		s.taskLocks[idStr] = m
+	}
+	return m
 }
 
 // CleanupOrphans force-removes any managed task-runner containers left over
@@ -456,6 +471,11 @@ func generateToken() (string, error) {
 
 // StartTask ensures a dedicated runner container exists for rawTaskID and
 // returns its sandbox address and per-task relay token.
+//
+// Per-task operations are serialized via taskLock(idStr), and capacity slots
+// are reserved atomically under s.mu before any container or token file is
+// created, preventing concurrent-start token corruption, start/stop races, and
+// MaxContainers cap overruns.
 func (s *Service) StartTask(ctx context.Context, rawTaskID string) (Endpoint, error) {
 	taskID, err := ValidateTaskID(rawTaskID)
 	if err != nil {
@@ -463,17 +483,32 @@ func (s *Service) StartTask(ctx context.Context, rawTaskID string) (Endpoint, er
 	}
 	idStr := strconv.FormatInt(taskID, 10)
 
+	tmu := s.taskLock(idStr)
+	tmu.Lock()
+	defer tmu.Unlock()
+
+	// Fast path + atomic capacity reservation under s.mu.
 	s.mu.Lock()
 	if cur, ok := s.active[idStr]; ok {
 		ep := Endpoint{TaskID: cur.taskID, ContainerID: cur.containerID, Addr: cur.addr, Token: cur.token}
 		s.mu.Unlock()
 		return ep, nil
 	}
-	if len(s.active) >= s.cfg.MaxContainers {
+	if len(s.active)+len(s.reserved) >= s.cfg.MaxContainers {
 		s.mu.Unlock()
 		return Endpoint{}, ErrLimitReached
 	}
+	s.reserved[idStr] = true
 	s.mu.Unlock()
+
+	promoted := false
+	defer func() {
+		if !promoted {
+			s.mu.Lock()
+			delete(s.reserved, idStr)
+			s.mu.Unlock()
+		}
+	}()
 
 	if err := verifyTaskDirNoSymlink(s.cfg.ContainerDataDir, idStr); err != nil {
 		return Endpoint{}, err
@@ -499,20 +534,6 @@ func (s *Service) StartTask(ctx context.Context, rawTaskID string) (Endpoint, er
 	spec := s.BuildContainerSpec(taskID)
 	containerName := "artex-task-runner-" + idStr
 
-	// Re-check capacity and duplicates under lock right before container creation.
-	s.mu.Lock()
-	if cur, ok := s.active[idStr]; ok {
-		ep := Endpoint{TaskID: cur.taskID, ContainerID: cur.containerID, Addr: cur.addr, Token: cur.token}
-		s.mu.Unlock()
-		return ep, nil
-	}
-	if len(s.active) >= s.cfg.MaxContainers {
-		s.mu.Unlock()
-		cleanupToken()
-		return Endpoint{}, ErrLimitReached
-	}
-	s.mu.Unlock()
-
 	cid, err := s.backend.CreateContainer(ctx, containerName, spec)
 	if err != nil {
 		cleanupToken()
@@ -535,13 +556,7 @@ func (s *Service) StartTask(ctx context.Context, rawTaskID string) (Endpoint, er
 	addr := net.JoinHostPort(strings.TrimSpace(ip), strconv.Itoa(s.cfg.RunnerPort))
 
 	s.mu.Lock()
-	if cur, ok := s.active[idStr]; ok {
-		// Lost a concurrent start race: drop the extra container and return the winner.
-		ep := Endpoint{TaskID: cur.taskID, ContainerID: cur.containerID, Addr: cur.addr, Token: cur.token}
-		s.mu.Unlock()
-		_ = s.backend.RemoveContainer(context.Background(), cid)
-		return ep, nil
-	}
+	delete(s.reserved, idStr)
 	s.active[idStr] = &activeRunner{
 		taskID:      idStr,
 		containerID: cid,
@@ -549,13 +564,16 @@ func (s *Service) StartTask(ctx context.Context, rawTaskID string) (Endpoint, er
 		token:       token,
 		tokenPath:   tokenPath,
 	}
+	promoted = true
 	s.mu.Unlock()
 
 	return Endpoint{TaskID: idStr, ContainerID: cid, Addr: addr, Token: token}, nil
 }
 
 // StopTask stops and removes the dedicated container and token file for
-// rawTaskID. It is idempotent if the task container is already stopped.
+// rawTaskID. It is serialized with StartTask for the same task and keeps the
+// entry in s.active if RemoveContainer fails so subsequent StopTask retries can
+// complete removal without leaving a name-conflicting orphan container.
 func (s *Service) StopTask(ctx context.Context, rawTaskID string) error {
 	taskID, err := ValidateTaskID(rawTaskID)
 	if err != nil {
@@ -563,23 +581,30 @@ func (s *Service) StopTask(ctx context.Context, rawTaskID string) error {
 	}
 	idStr := strconv.FormatInt(taskID, 10)
 
+	tmu := s.taskLock(idStr)
+	tmu.Lock()
+	defer tmu.Unlock()
+
 	s.mu.Lock()
 	cur := s.active[idStr]
-	delete(s.active, idStr)
 	s.mu.Unlock()
 
-	var removeErr error
 	if cur != nil {
 		if err := s.backend.RemoveContainer(ctx, cur.containerID); err != nil {
-			removeErr = err
+			// Keep cur in s.active and keep tokenPath intact until removal succeeds.
+			return err
 		}
+		s.mu.Lock()
+		delete(s.active, idStr)
+		s.mu.Unlock()
 		if cur.tokenPath != "" {
 			_ = os.Remove(cur.tokenPath)
 		}
-		return removeErr
+		return nil
 	}
-	// Best-effort cleanup in case the container exists outside in-memory map.
-	_ = os.Remove(filepath.Join(s.cfg.RuntimeDir, "task-"+idStr+".token"))
+
+	// Best-effort cleanup in case a managed container exists outside in-memory map.
+	var removeErr error
 	if list, err := s.backend.ListManagedContainers(ctx); err == nil {
 		for _, c := range list {
 			if c.TaskID == idStr {
@@ -588,6 +613,9 @@ func (s *Service) StopTask(ctx context.Context, rawTaskID string) error {
 				}
 			}
 		}
+	}
+	if removeErr == nil {
+		_ = os.Remove(filepath.Join(s.cfg.RuntimeDir, "task-"+idStr+".token"))
 	}
 	return removeErr
 }

@@ -21,8 +21,10 @@ type taskLauncherClient interface {
 
 type taskLauncherState struct {
 	client    taskLauncherClient
+	globalMu  sync.RWMutex // RLock for per-task resolve/stop; Lock for stopAllTaskRunners (ABSOLUTE ICE)
 	mu        sync.Mutex
-	endpoints map[string]launcher.Endpoint
+	taskLocks map[string]*sync.Mutex
+	tracked   map[string]bool // task IDs started by this server, as fallback if ListTaskRunners fails
 }
 
 func newTaskLauncherState(cl taskLauncherClient) *taskLauncherState {
@@ -31,8 +33,20 @@ func newTaskLauncherState(cl taskLauncherClient) *taskLauncherState {
 	}
 	return &taskLauncherState{
 		client:    cl,
-		endpoints: make(map[string]launcher.Endpoint),
+		taskLocks: make(map[string]*sync.Mutex),
+		tracked:   make(map[string]bool),
 	}
+}
+
+func (tl *taskLauncherState) taskLock(taskID string) *sync.Mutex {
+	tl.mu.Lock()
+	defer tl.mu.Unlock()
+	m := tl.taskLocks[taskID]
+	if m == nil {
+		m = &sync.Mutex{}
+		tl.taskLocks[taskID] = m
+	}
+	return m
 }
 
 // initTaskLauncher configures the opt-in per-task runner container client when
@@ -65,25 +79,33 @@ func (f failingLauncherClient) ListTaskRunners(context.Context) ([]launcher.Endp
 	return nil, f.err
 }
 
-// resolveTaskRunner resolves the dedicated runner endpoint for taskID when
-// per-task containers are enabled (#245).
+// resolveTaskRunner asks the launcher for the authoritative runner endpoint of
+// taskID on each agent run (#245).
 //
-// Fail-closed guarantee: when taskLauncher is configured and starting/reaching
-// the launcher fails (launcher stopped, network failure, or MaxContainers limit),
-// this returns RunnerTarget{Override: true, Addr: "", Token: ""} so the relay
-// exits with code 126 instead of falling back to a shared runner or host exec.
+// Design invariants:
+//   - No stale server-side endpoint cache: the launcher's StartTask is idempotent
+//     and O(1) when the container is already running, and transparently recreates
+//     the container after `docker compose restart launcher` + CleanupOrphans.
+//   - Serialized per task with stopTaskRunner (and globally with stopAllTaskRunners)
+//     so an in-flight start cannot race past quarantine, delete, or ABSOLUTE ICE.
+//   - Fail-closed: if ctx is cancelled or the launcher is unavailable / at cap,
+//     returns RunnerTarget{Override: true, Addr: "", Token: ""} so the relay exits
+//     with code 126 instead of falling back to shared runner:8790 or host exec.
 func (s *Server) resolveTaskRunner(ctx context.Context, taskID string) agent.RunnerTarget {
 	if s == nil || s.taskLauncher == nil {
 		return agent.RunnerTarget{}
 	}
 	tl := s.taskLauncher
-	tl.mu.Lock()
-	if ep, ok := tl.endpoints[taskID]; ok && ep.Addr != "" && ep.Token != "" {
-		tl.mu.Unlock()
-		return agent.RunnerTarget{Override: true, Addr: ep.Addr, Token: ep.Token}
-	}
-	tl.mu.Unlock()
+	tl.globalMu.RLock()
+	defer tl.globalMu.RUnlock()
 
+	tmu := tl.taskLock(taskID)
+	tmu.Lock()
+	defer tmu.Unlock()
+
+	if ctx.Err() != nil || (s.ice != nil && s.ice.IsLockedDown()) {
+		return agent.RunnerTarget{Override: true}
+	}
 	startCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	ep, err := tl.client.StartTaskRunner(startCtx, taskID)
@@ -93,51 +115,65 @@ func (s *Server) resolveTaskRunner(ctx context.Context, taskID string) agent.Run
 	}
 
 	tl.mu.Lock()
-	tl.endpoints[taskID] = ep
+	tl.tracked[taskID] = true
 	tl.mu.Unlock()
 	return agent.RunnerTarget{Override: true, Addr: ep.Addr, Token: ep.Token}
 }
 
-// stopTaskRunner stops and removes the dedicated container for taskID (if any)
-// and evicts its cached endpoint.
+// stopTaskRunner stops and removes the dedicated container for taskID (if any),
+// serialized with any concurrent resolveTaskRunner for the same task.
 func (s *Server) stopTaskRunner(taskID string) {
 	if s == nil || s.taskLauncher == nil || taskID == "" {
 		return
 	}
 	tl := s.taskLauncher
-	tl.mu.Lock()
-	delete(tl.endpoints, taskID)
-	tl.mu.Unlock()
+	tl.globalMu.RLock()
+	defer tl.globalMu.RUnlock()
+
+	tmu := tl.taskLock(taskID)
+	tmu.Lock()
+	defer tmu.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := tl.client.StopTaskRunner(ctx, taskID); err != nil {
 		log.Printf("[launcher] stop task #%s runner warning: %v", taskID, err)
+		return
 	}
+	tl.mu.Lock()
+	delete(tl.tracked, taskID)
+	tl.mu.Unlock()
 }
 
 // stopAllTaskRunners stops every per-task runner container on LEVEL 5 ABSOLUTE
-// ICE lockdown.
+// ICE lockdown. Acquires globalMu exclusively so any in-flight resolveTaskRunner
+// completes before teardown and cannot leave an unstopped container behind.
 func (s *Server) stopAllTaskRunners() {
 	if s == nil || s.taskLauncher == nil {
 		return
 	}
 	tl := s.taskLauncher
+	tl.globalMu.Lock()
+	defer tl.globalMu.Unlock()
+
 	tl.mu.Lock()
-	cached := make([]string, 0, len(tl.endpoints))
-	for id := range tl.endpoints {
-		cached = append(cached, id)
+	trackedIDs := make([]string, 0, len(tl.tracked))
+	for id := range tl.tracked {
+		trackedIDs = append(trackedIDs, id)
 	}
-	tl.endpoints = make(map[string]launcher.Endpoint)
 	tl.mu.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	seen := make(map[string]bool, len(cached))
-	for _, id := range cached {
+	seen := make(map[string]bool, len(trackedIDs))
+	for _, id := range trackedIDs {
 		seen[id] = true
 		if err := tl.client.StopTaskRunner(ctx, id); err != nil {
 			log.Printf("[launcher] ABSOLUTE ICE stop task #%s warning: %v", id, err)
+		} else {
+			tl.mu.Lock()
+			delete(tl.tracked, id)
+			tl.mu.Unlock()
 		}
 	}
 	if list, err := tl.client.ListTaskRunners(ctx); err == nil {
