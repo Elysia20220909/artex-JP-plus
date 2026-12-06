@@ -567,7 +567,7 @@ expect 'ICE 演習用の管理者 JWT を取得できた' yes test -n "$ice_jwt"
 relayed 'sleep 60' >/dev/null 2>&1 &
 ice_sleeper=$!
 for _try in 1 2 3 4 5 6 7 8 9 10; do
-  if in_runner sh -c 'grep -qa "sleep" /proc/[0-9]*/cmdline' 2>/dev/null; then break; fi
+  if in_runner sh -c 'for f in /proc/[0-9]*/comm; do [ "$(cat "$f" 2>/dev/null)" = sleep ] && exit 0; done; exit 1'; then break; fi
   sleep 0.5
 done
 lock_resp=$(in_artex curl -sS -X POST http://127.0.0.1:8787/api/ice/lockdown \
@@ -581,7 +581,7 @@ same 'POST /api/ice/lockdown が ABSOLUTE_ICE と PQ 自動検出 (keydir) を�
 # ランナー内プロセスが即時終了し、:ro ロックミラーが削除不能かつ新規コマンドが拒否されること。
 killed_ok=no
 for _try in 1 2 3 4 5 6 7 8 9 10; do
-  if ! in_runner sh -c 'grep -qa "sleep" /proc/[0-9]*/cmdline' 2>/dev/null; then killed_ok=yes; break; fi
+  if ! in_runner sh -c 'for f in /proc/[0-9]*/comm; do [ "$(cat "$f" 2>/dev/null)" = sleep ] && exit 0; done; exit 1'; then killed_ok=yes; break; fi
   sleep 0.5
 done
 wait "$ice_sleeper" 2>/dev/null || true
