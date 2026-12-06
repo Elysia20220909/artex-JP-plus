@@ -475,8 +475,8 @@ func execPython(ctx context.Context, interp, dataDir, key, code string, params m
 			}
 		}
 	}
-	c.Env = append(base, sessionEnv...)        // 会话代理 env
-	for k, v := range params {                 // 标量参数镜像成 TOOL_<NAME>
+	c.Env = append(base, sessionEnv...) // 会话代理 env
+	for k, v := range params {          // 标量参数镜像成 TOOL_<NAME>
 		if sv, ok := scalarStr(v); ok {
 			c.Env = append(c.Env, "TOOL_"+strings.ToUpper(k)+"="+sv)
 		}
