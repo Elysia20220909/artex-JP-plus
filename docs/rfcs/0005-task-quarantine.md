@@ -271,3 +271,14 @@ LLM 設定の編集画面から、保存済みプロファイルを指定して�
 
 - 5a → 5b → 5c の順に、段階ごとの Draft PR にします。
 - 段階ごとに、上のテストを先に書き、失敗を確かめてから実装します。テストを弱めて通すことはしません。
+
+### 5d：ランナー内の怪しいプロセスの観測（#249）
+
+ランナーコンテナ内のプロセス挙動を、権限や外部依存を追加せずに観測して 5b の段階的な遮断へ接続します（案 E 第 1 段）。
+
+- **ランナー側の巡回（`runner/observer_linux.go`・`runner/observer.go`）：** `artex runner` 内で 1 秒ごとに `/proc/<pid>/stat`・`/proc/<pid>/cwd`・`/proc/<pid>/fd`（`socket:[inode]`）と `/proc/net/tcp{,6}` のみを読み取り、`/proc/<pid>/environ` と `/proc/<pid>/cmdline` は一切読みません。タスクに属するプロセス（実行中の木と subreaper が引き取った孤児）が開いたソケットを分類します。
+  - 通常扱い（計数しない）：記録プロキシ（`127.0.0.1:8788`）、SOCKS5（`127.0.0.1:8789`）、Docker 組み込み DNS（`127.0.0.11:53`）、およびその他のループバック短命接続。
+  - 異常として通知：`relay_probe`（`:8790`）、`api_probe`（`:8787`）、`egress_bypass`（プロキシ外の非ループバック TCP）、`listener`（想定外の TCP LISTEN）。
+- **観測経路の保護と情報最小化：** サーバーからランナーへ張る `kWatch` ストリームで最小化された `ObserveEvent`（`task_id`・`kind`・`target`・`comm`・`pid`・時刻のみ。コマンド引数やプロキシ認証情報は含まない）を受け取ります。`kWatch` は `-reject-self-peer` およびトークン認証で保護され、ランナー内のループバック／自己接続からは購読できません。
+- **5b への接続と重複排除（`server/runner_observer.go`）：** サーバー側で `(task_id, kind, target)` ごとに 60 秒窓の重複排除（`ObserveDeduper`）を掛けてから `noteDenial` に渡します。1 回の検知では即時隔離せず 5b の冷却→隔離の枠組みに乗せることで、スキャン等の連打による誤隔離を防ぎます。観測ループが停止した場合は `GET /api/ice/status` と `GET /api/tasks/{id}/containment` の `runner_observer`（`active=false`, `last_error`）に即座に可視化します。
+- **第 2 段前の実測と残る限界：** `scripts/test-runner-isolation.sh` の 15 節に `SECCOMP_RET_USER_NOTIF` 可否の実測 `note` を追加しました。1 秒巡回の性質上、1 秒未満で終わる短命プロセスや瞬間的な `connect` 失敗は取りこぼし得るため、より密な捕捉が要る場合は実測結果を踏まえて `SECCOMP_RET_USER_NOTIF`（案 B）へ進みます。

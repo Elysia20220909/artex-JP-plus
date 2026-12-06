@@ -552,20 +552,24 @@ func ServeWithOptions(ln net.Listener, dataDir string, opts ServeOptions) error 
 	}
 	startOrphanReaper()
 	st := newRunnerState(opts.LockdownFile)
+	hub := newEventHub()
+	stopObs := make(chan struct{})
+	defer close(stopObs)
+	startProcessObserver(stopObs, st, dataDir, hub, opts.ObserveInterval)
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
 			return err
 		}
-		go handleWithOptions(conn, dataDir, st, opts)
+		go handleWithOptions(conn, dataDir, st, hub, opts)
 	}
 }
 
 func handle(conn net.Conn, dataDir string, st *runnerState) {
-	handleWithOptions(conn, dataDir, st, ServeOptions{})
+	handleWithOptions(conn, dataDir, st, nil, ServeOptions{})
 }
 
-func handleWithOptions(conn net.Conn, dataDir string, st *runnerState, opts ServeOptions) {
+func handleWithOptions(conn net.Conn, dataDir string, st *runnerState, hub *eventHub, opts ServeOptions) {
 	defer conn.Close()
 	if opts.RejectSelfPeer && isSelfOrLoopbackPeer(conn.RemoteAddr()) {
 		log.Printf("[runner] rejected self/loopback relay connection from %v (#202)", conn.RemoteAddr())
@@ -620,6 +624,34 @@ func handleWithOptions(conn net.Conn, dataDir string, st *runnerState, opts Serv
 		}
 		_ = send(msg{Kind: kAck, Code: code})
 		return
+	case kWatch:
+		if hub == nil {
+			_ = send(msg{Kind: kAck, Code: -1})
+			return
+		}
+		if err := send(msg{Kind: kAck, Code: 0}); err != nil {
+			return
+		}
+		ch := hub.subscribe()
+		defer hub.unsubscribe(ch)
+		closed := make(chan struct{})
+		go func() {
+			// Detect peer disconnect promptly.
+			var discard msg
+			_ = dec.Decode(&discard)
+			close(closed)
+		}()
+		for {
+			select {
+			case <-closed:
+				return
+			case ev := <-ch:
+				evCopy := ev
+				if err := send(msg{Kind: kEvent, Event: &evCopy}); err != nil {
+					return
+				}
+			}
+		}
 	case kStart:
 		if len(h.Args) == 0 {
 			return

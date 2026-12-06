@@ -171,18 +171,19 @@ func (s *Server) untrustedProxyStats() (uint64, string) {
 
 type iceStatusResponse struct {
 	ice.Snapshot
-	TrustedProxiesConfigured  bool                `json:"trusted_proxies_configured"`
-	TrustedProxyCount         int                 `json:"trusted_proxy_count"`
-	UntrustedProxyHeadersSeen uint64              `json:"untrusted_proxy_headers_seen"`
-	UntrustedProxyPeer        string              `json:"untrusted_proxy_peer,omitempty"`
-	RunnerConfigured          bool                `json:"runner_configured"`
-	RunnerResyncActive        bool                `json:"runner_resync_active"`
-	PQEvidenceConfigured      bool                `json:"pq_evidence_configured"`
-	PQEvidenceSuite           string              `json:"pq_evidence_suite,omitempty"`
-	PQEvidenceSource          string              `json:"pq_evidence_source"`
-	PQEvidenceRequired        bool                `json:"pq_evidence_required"`
-	EvidenceCount             int                 `json:"evidence_count"`
-	RecentEvidence            []ICEEvidenceRecord `json:"recent_evidence"`
+	TrustedProxiesConfigured  bool                 `json:"trusted_proxies_configured"`
+	TrustedProxyCount         int                  `json:"trusted_proxy_count"`
+	UntrustedProxyHeadersSeen uint64               `json:"untrusted_proxy_headers_seen"`
+	UntrustedProxyPeer        string               `json:"untrusted_proxy_peer,omitempty"`
+	RunnerConfigured          bool                 `json:"runner_configured"`
+	RunnerResyncActive        bool                 `json:"runner_resync_active"`
+	RunnerObserver            RunnerObserverStatus `json:"runner_observer"`
+	PQEvidenceConfigured      bool                 `json:"pq_evidence_configured"`
+	PQEvidenceSuite           string               `json:"pq_evidence_suite,omitempty"`
+	PQEvidenceSource          string               `json:"pq_evidence_source"`
+	PQEvidenceRequired        bool                 `json:"pq_evidence_required"`
+	EvidenceCount             int                  `json:"evidence_count"`
+	RecentEvidence            []ICEEvidenceRecord  `json:"recent_evidence"`
 }
 
 func (s *Server) iceStatusPayload() iceStatusResponse {
@@ -202,6 +203,7 @@ func (s *Server) iceStatusPayload() iceStatusResponse {
 		UntrustedProxyPeer:        untrustedPeer,
 		RunnerConfigured:          runnerConfigured,
 		RunnerResyncActive:        runnerConfigured,
+		RunnerObserver:            s.runnerObs.snapshot(),
 		PQEvidenceConfigured:      pqReady,
 		PQEvidenceSuite:           pqSuite,
 		PQEvidenceSource:          pqSource,

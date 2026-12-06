@@ -34,9 +34,10 @@ const TokenVar = "ARTEX_RUNNER_TOKEN"
 // ServeOptions configures security controls on ServeWithOptions.
 type ServeOptions struct {
 	LockdownFile    string
-	Token           string // if non-empty, every message must carry this exact Token
-	RejectSelfPeer  bool   // if true, drop connections from loopback or the runner's own IPs (#202)
-	DisableLandlock bool   // if true, skip per-run Landlock confinement (#202 Option C)
+	Token           string        // if non-empty, every message must carry this exact Token
+	RejectSelfPeer  bool          // if true, drop connections from loopback or the runner's own IPs (#202)
+	DisableLandlock bool          // if true, skip per-run Landlock confinement (#202 Option C)
+	ObserveInterval time.Duration // /proc observer polling interval (defaults to 1s; #249)
 }
 
 // DirVar names the environment variable in which the server tells the relay the work folder of
@@ -83,6 +84,9 @@ type msg struct {
 	Env        []string
 	TTY        bool
 	Rows, Cols uint16
+
+	// kEvent only (#249 runner process observer).
+	Event *ObserveEvent
 }
 
 const (
@@ -99,6 +103,9 @@ const (
 	kUnlock  // lift runner lockdown after explicit human recovery
 	kAck     // control reply; Code = process groups killed plus attributed processes outside them (or status flag / -1 on error)
 	kStatus  // query whether runner lockdown is currently active (reply kAck Code=1 locked, 0 normal)
+	// RFC 0005 5d (#249) suspicious runner process observation stream.
+	kWatch // server subscribes to suspicious runner socket/process events (reply kAck Code=0 followed by kEvent stream)
+	kEvent // runner pushes one minimized ObserveEvent to a kWatch subscriber
 )
 
 const controlTimeout = 3 * time.Second
