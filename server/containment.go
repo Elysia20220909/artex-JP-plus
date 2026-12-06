@@ -45,6 +45,9 @@ func readableHostName(target string) bool {
 }
 
 func (m *Manager) recordContainment(id int64, kind, target, reason string, stage containment.Stage) {
+	if m.pg == nil {
+		return
+	}
 	if err := m.pg.RecordContainment(id, kind, auditTarget(kind, target), reason, string(stage)); err != nil {
 		log.Printf("[containment] task %d audit write failed: %v", id, err)
 	}
@@ -124,5 +127,9 @@ func (s *Server) taskContainment(w http.ResponseWriter, r *http.Request) {
 			stage = "quarantined"
 		}
 	}
-	writeJSON(w, 200, map[string]any{"stage": stage, "events": events})
+	writeJSON(w, 200, map[string]any{
+		"stage":           stage,
+		"events":          events,
+		"runner_observer": s.runnerObs.snapshot(),
+	})
 }

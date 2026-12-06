@@ -14,12 +14,13 @@ import (
 // in runner_linux.go, the working directory link). They never read /proc/<pid>/environ or the
 // command line: a command's arguments and environment can carry credentials.
 
-// procEntry is the part of /proc/<pid>/stat that the plans need.
+// procEntry is the part of /proc/<pid>/stat that the plans and observer need.
 type procEntry struct {
 	pid   int
 	ppid  int
 	pgrp  int
-	state byte // 'R', 'S', 'Z' (zombie), ...
+	state byte   // 'R', 'S', 'Z' (zombie), ...
+	comm  string // process name inside parentheses (never /proc/<pid>/cmdline or environ)
 }
 
 // parseProcStat parses pid, state, ppid and pgrp from a Linux /proc/<pid>/stat line. The command
@@ -45,7 +46,7 @@ func parseProcStat(line string) (procEntry, bool) {
 	if err1 != nil || err2 != nil {
 		return procEntry{}, false
 	}
-	return procEntry{pid: pid, ppid: ppid, pgrp: pgrp, state: rest[0][0]}, true
+	return procEntry{pid: pid, ppid: ppid, pgrp: pgrp, state: rest[0][0], comm: line[openIdx+1 : closeIdx]}, true
 }
 
 // collectDescendantPIDs returns every pid descended from any of roots, without the roots
