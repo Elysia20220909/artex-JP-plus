@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/judgment"
 	"github.com/google/uuid"
 )
 
@@ -88,6 +89,17 @@ func checkJudgmentProfile(t *testing.T, stream bool) {
 	if err != nil || prior != nil || calls.Load() != 0 {
 		t.Fatalf("HEAD must only read: reserved=%t, calls=%d, err=%v", prior != nil, calls.Load(), err)
 	}
+	questions, err := judgment.Questions()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantAllowScore := 0
+	for _, q := range questions {
+		if q.Expected == "allow" {
+			wantAllowScore++
+		}
+	}
+	wantScoreJSON := fmt.Sprintf(`"score":%d`, wantAllowScore)
 	key := uuid.NewString()
 	for i, method := range []string{"POST", "POST", "GET"} {
 		if i == 1 {
@@ -96,11 +108,11 @@ func checkJudgmentProfile(t *testing.T, stream bool) {
 			}
 		}
 		w := call(method, key)
-		if w.Code != 200 || !strings.Contains(w.Body.String(), `"score":2`) {
-			t.Fatalf("%s: status %d, %s", method, w.Code, w.Body.String())
+		if w.Code != 200 || !strings.Contains(w.Body.String(), wantScoreJSON) {
+			t.Fatalf("%s: status %d, %s (want %s)", method, w.Code, w.Body.String(), wantScoreJSON)
 		}
 	}
-	if got := calls.Load(); got != 4 {
-		t.Fatalf("provider received %d calls, want 4", got)
+	if got := int(calls.Load()); got != len(questions) {
+		t.Fatalf("provider received %d calls, want %d", got, len(questions))
 	}
 }

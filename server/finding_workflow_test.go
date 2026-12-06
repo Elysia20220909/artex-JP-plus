@@ -10,6 +10,7 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/untrusted"
 	actool "github.com/Autumn-27/norma/tool"
 )
 
@@ -298,10 +299,13 @@ func TestFindingWorkflowReporterBindsBeforeWritingReport(t *testing.T) {
 	refs := []db.TrafficRef{{TrafficID: "reporter-baseline", Role: "baseline"}, {TrafficID: "reporter-proof", Role: "proof", Note: "confirmed from recorded response"}}
 	workflowCall(t, ctx, workflowTool(t, tools, "bind_finding_traffic"), map[string]any{"finding_id": f.FindingID, "traffic_refs": refs}, false)
 	list := workflowCall(t, ctx, workflowTool(t, tools, "get_finding_traffic"), map[string]any{"finding_id": f.FindingID}, false)
+	if !strings.Contains(list, `<untrusted_data source="get_finding_traffic"`) {
+		t.Fatalf("get_finding_traffic output must be framed as untrusted data (#247): %s", list)
+	}
 	var summary struct {
 		Version int64 `json:"version"`
 	}
-	if err := json.Unmarshal([]byte(list), &summary); err != nil || summary.Version != 1 {
+	if err := json.Unmarshal([]byte(untrusted.Strip(list)), &summary); err != nil || summary.Version != 1 {
 		t.Fatal(list, err)
 	}
 	workflowCall(t, ctx, workflowTool(t, tools, "update_finding_report"), map[string]any{"finding_id": f.NodeID, "evidence_version": summary.Version, "report": "## Local report\n\nVerified baseline and proof using saved evidence."}, false)

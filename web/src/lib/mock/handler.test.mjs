@@ -259,9 +259,17 @@ test("saving a stored candidate refuses to switch it on for a public host, like 
   const saved = { action: "allow", kind: "exact_domain", pattern: rule.pattern, note: "確認中" };
 
   await assert.rejects(put({ ...saved, enabled: true }), /所有を確かめて/);
-  await assert.rejects(put({ ...saved, kind: "exact_url", pattern: "https://login.example.org/", enabled: true }), /所有を確かめて/);
-  const stored = () => get("/tasks/t-acme-api/intercept-rules").then(({ rules }) => rules.find((r) => r.id === rule.id));
-  assert.deepEqual([(await stored()).enabled, (await stored()).note], [false, rule.note], "a refused save changes nothing");
+  await assert.rejects(
+    put({ ...saved, kind: "exact_url", pattern: "https://login.example.org/", enabled: true }),
+    /所有を確かめて/,
+  );
+  const stored = () =>
+    get("/tasks/t-acme-api/intercept-rules").then(({ rules }) => rules.find((r) => r.id === rule.id));
+  assert.deepEqual(
+    [(await stored()).enabled, (await stored()).note],
+    [false, rule.note],
+    "a refused save changes nothing",
+  );
 
   const kept = await put({ ...saved, enabled: false });
   assert.deepEqual([kept.enabled, kept.note], [false, "確認中"], "a save that leaves it off goes through");
@@ -321,7 +329,7 @@ test("the demo judges ownership exactly as db.HostNeedsOwnership does", () => {
     "256.1.1.1": true,
     "1.2.3": true,
     "::ffff:1.2.3": true,
-    "134744072": true,
+    134744072: true,
     "0x7f000001": true,
     deadbeef: false,
     "1::2::3": false,
@@ -369,7 +377,8 @@ test("the judgment exam returns the last graded run and grades a new one once pe
   const { run: last } = await get("/llm/profiles/2/judgment");
   assert.equal(last.status, "complete");
   assert.ok(!Number.isNaN(Date.parse(last.started_at)), "started_at");
-  assert.equal(last.result.items.length, 4);
+  assert.equal(last.result.version, 2);
+  assert.equal(last.result.items.length, 8);
   assert.equal(last.result.score, last.result.items.filter((item) => item.correct).length);
   assert.ok(
     last.result.items.some((item) => item.answer === "invalid" && !item.correct),
@@ -379,11 +388,12 @@ test("the judgment exam returns the last graded run and grades a new one once pe
   const requestID = "0123456789abcdef0123456789abcdef";
   const { run } = await post("/llm/profiles/1/judgment", { request_id: requestID });
   assert.equal(run.model, "claude-opus-4-8");
-  assert.equal(run.result.score, 4);
+  assert.equal(run.result.version, 2);
+  assert.equal(run.result.score, 8);
   assert.equal(run.started_at, undefined, "the fresh response has no started_at");
   const replay = await post("/llm/profiles/1/judgment", { request_id: requestID });
   assert.deepEqual(replay.run.result, run.result);
-  assert.equal((await get("/llm/profiles/1/judgment")).run.result.score, 4);
+  assert.equal((await get("/llm/profiles/1/judgment")).run.result.score, 8);
   await assert.rejects(post("/llm/profiles/1/judgment", { request_id: "x" }), /invalid request id/);
 });
 
@@ -401,7 +411,11 @@ test("mock notification channels persist mute_containment and deliveries disting
 
   // PATCH toggles mute_containment and keeps it when patching enabled without filter.
   const target = channels.find((c) => !c.filter?.mute_containment);
-  await mockHandle("PATCH", `/notify/channels/${target.id}`, JSON.stringify({ filter: { ...target.filter, mute_containment: true } }));
+  await mockHandle(
+    "PATCH",
+    `/notify/channels/${target.id}`,
+    JSON.stringify({ filter: { ...target.filter, mute_containment: true } }),
+  );
   await mockHandle("PATCH", `/notify/channels/${target.id}`, JSON.stringify({ enabled: false }));
   const afterPatch = (await get("/notify/channels")).channels.find((c) => c.id === target.id);
   assert.equal(afterPatch.filter.mute_containment, true);
