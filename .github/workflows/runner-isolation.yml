@@ -16,6 +16,7 @@ on:
     paths:
       - docker-compose.local.yml
       - docker-compose.runner.yml
+      - docker-compose.runner-runtime.yml
       - Dockerfile.local
       - scripts/local-start.sh
       - scripts/test-runner-isolation.sh

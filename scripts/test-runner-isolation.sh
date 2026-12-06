@@ -6,7 +6,14 @@ cd "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
 
 ARTEX_OFFENSIVE=1 ./scripts/local-start.sh
 
-compose() { docker compose --env-file .env.local -f docker-compose.local.yml -f docker-compose.runner.yml "$@"; }
+# ARTEX_RUNNER_RUNTIME を指定したときは、local-start.sh と同じく実行基盤のオーバーレイを重ねる（#246）。
+compose() {
+  if [ -n "${ARTEX_RUNNER_RUNTIME:-}" ]; then
+    docker compose --env-file .env.local -f docker-compose.local.yml -f docker-compose.runner.yml -f docker-compose.runner-runtime.yml "$@"
+  else
+    docker compose --env-file .env.local -f docker-compose.local.yml -f docker-compose.runner.yml "$@"
+  fi
+}
 in_runner() { compose exec -T runner "$@"; }
 in_artex() { compose exec -T artex "$@"; }
 
@@ -95,6 +102,15 @@ relayed_unnamed_from() {
 }
 # same <説明> <得た値> <期待する値>
 same() { if [ "$2" = "$3" ]; then ok "$1"; else bad "$1: '$2'（'$3' のはず）"; fi; }
+
+# 実行基盤（#246）。指定したときは一致を確かめ、指定しないときはデーモンの既定を記録する。
+runner_runtime=$(docker inspect -f '{{.HostConfig.Runtime}}' "$(compose ps -q runner)" 2>/dev/null || true)
+if [ -n "${ARTEX_RUNNER_RUNTIME:-}" ]; then
+  same 'runner は ARTEX_RUNNER_RUNTIME で指定した実行基盤で動いている（#246）' "$runner_runtime" "$ARTEX_RUNNER_RUNTIME"
+else
+  printf 'note  runner の実行基盤（ARTEX_RUNNER_RUNTIME なし。デーモンの既定）: %s\n' "${runner_runtime:-測れなかった}"
+fi
+printf 'note  Docker デーモンの SecurityOptions（rootless はここに出る。#246 の案 D）: %s\n' "$(docker info --format '{{join .SecurityOptions " "}}' 2>/dev/null || echo 測れなかった)"
 mkdir -p data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link data/tasks/decoy-rel data/tasks/decoy-proxychains
 printf 'other task\n' > data/tasks/decoy-other/note.txt
 
@@ -564,6 +580,20 @@ fi
 expect 'ICE 演習用の管理者 JWT を取得できた' yes test -n "$ice_jwt"
 
 # 16b. 実行中プロセス（sleep 60）を runner 内で起動した状態で POST /api/ice/lockdown を発動。
+# #249：setsid と二重 fork で元のプロセスグループから抜け、親がもう終わった子孫（tail）も一緒に置く。
+# ランナーは child subreaper なので、その子孫の親はコンテナの init ではなくランナーになる。
+# find_comm <名前>：runner の中で、その名前のプロセスの pid を 1 つ示す。なければ none と示す
+# （runner に入れなかったときは何も示さないので、「いない」と取り違えない）。
+find_comm() { in_runner sh -c 'for d in /proc/[0-9]*; do [ "$(cat "$d/comm" 2>/dev/null)" = "$1" ] && { echo "${d#/proc/}"; exit 0; }; done; echo none' find_comm "$1"; }
+relayed 'setsid sh -c "tail -f /dev/null </dev/null >/dev/null 2>&1 &" </dev/null >/dev/null 2>&1' >/dev/null 2>&1 || true
+escapee=
+for _try in 1 2 3 4 5 6 7 8 9 10; do
+  escapee=$(find_comm tail 2>/dev/null || true)
+  case $escapee in ''|none) escapee= ;; *) break ;; esac
+  sleep 0.5
+done
+expect 'setsid と二重 fork で抜けた子孫が、起動したコマンドの終了後も runner に残っている（比較の基準）' yes test -n "$escapee"
+same 'その子孫の親は runner のプロセス（child subreaper。#249）' "$(in_runner sh -c 'read -r _ _ _ ppid _ < "/proc/$1/stat" && cat "/proc/$ppid/comm"' x "${escapee:-0}" 2>/dev/null || true)" artex
 relayed 'sleep 60' >/dev/null 2>&1 &
 ice_sleeper=$!
 for _try in 1 2 3 4 5 6 7 8 9 10; do
@@ -579,6 +609,12 @@ same 'POST /api/ice/lockdown が ABSOLUTE_ICE と PQ 自動検出 (keydir) を�
   "$(printf 'ABSOLUTE_ICE\ttrue\ttrue\tkeydir\ttrue\ttrue')"
 
 # ランナー内プロセスが即時終了し、:ro ロックミラーが削除不能かつ新規コマンドが拒否されること。
+escapee_gone=no
+for _try in 1 2 3 4 5 6 7 8 9 10; do
+  if [ "$(find_comm tail 2>/dev/null || true)" = none ]; then escapee_gone=yes; break; fi
+  sleep 0.5
+done
+same 'ABSOLUTE ICE 発動で、setsid と二重 fork でプロセスグループを抜け、親が終了した子孫も止まる（#249）' "$escapee_gone" yes
 killed_ok=no
 for _try in 1 2 3 4 5 6 7 8 9 10; do
   if ! in_runner sh -c 'for f in /proc/[0-9]*/comm; do [ "$(cat "$f" 2>/dev/null)" = sleep ] && exit 0; done; exit 1'; then killed_ok=yes; break; fi

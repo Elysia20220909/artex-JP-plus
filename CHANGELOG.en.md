@@ -8,6 +8,10 @@ The upstream ARTEX project's per-version release history (0.3.x and earlier) and
 
 ## [Unreleased]
 
+### Let the runner's container runtime be chosen, and stop descendants that left their process group (#246, #249)
+
+- **With `ARTEX_OFFENSIVE=1`, setting `ARTEX_RUNNER_RUNTIME` (for example `runsc`) now starts the runner on that container runtime.** Without it, the runner keeps the Docker daemon's default as before. If the daemon does not have the runtime, nothing starts; if the runner turns out to run on another runtime after start, the runner is stopped and the script fails. BLACK ICE, ABSOLUTE ICE and a lost server connection now also stop descendants that left their process group with `setsid` or a double fork (the runner becomes a child subreaper and reaps the orphans that exit). The runner freezes the process tree with `SIGSTOP` before it kills, so a command that keeps forking children while it is being stopped leaves none behind. A process that moves to a new session with `setsid` in every generation while its parent exits at once can still get away, and BLACK ICE does not stop an orphan that moved its working directory out of the task or made its cwd unreadable (see "残る限界" in RFC 0004). Other tasks' processes and the runner itself are never stopped. See "実行基盤の選択と、グループを抜けた子孫の停止" in RFC 0004.
+
 ### Encrypt MCP server env and headers, and mask them in the API and the UI (RFC 0006 stage 3, #192, #236)
 
 - **The env and HTTP headers of MCP servers (`mcp_servers.env`) are now stored encrypted, names included.** Before, they were plaintext. At startup, plaintext rows are encrypted one at a time (a row is rewritten only while it still holds the value that was read, so an interrupted run loses nothing). The child process of an MCP server and its request headers still get the plaintext values.
