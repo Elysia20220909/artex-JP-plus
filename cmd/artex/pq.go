@@ -82,12 +82,8 @@ func runPQKeygen(args []string) int {
 	}
 	pubPath := *out + ".pub.pem"
 	privPath := *out + ".key.pem"
-	if err := os.WriteFile(privPath, privPEM, 0o600); err != nil {
-		fmt.Fprintf(os.Stderr, "pq keygen: write private key: %v\n", err)
-		return 1
-	}
-	if err := os.WriteFile(pubPath, pubPEM, 0o644); err != nil {
-		fmt.Fprintf(os.Stderr, "pq keygen: write public key: %v\n", err)
+	if err := writeNewKeyPair(privPath, privPEM, pubPath, pubPEM); err != nil {
+		fmt.Fprintf(os.Stderr, "pq keygen: %v\n", err)
 		return 1
 	}
 	fmt.Printf("suite=%s pub=%s key=%s\n", suite, pubPath, privPath)
@@ -216,12 +212,8 @@ func runPQSignKeygen(args []string) int {
 	}
 	pubPath := *out + ".pub.pem"
 	privPath := *out + ".key.pem"
-	if err := os.WriteFile(privPath, privPEM, 0o600); err != nil {
-		fmt.Fprintf(os.Stderr, "pq sign-keygen: write private key: %v\n", err)
-		return 1
-	}
-	if err := os.WriteFile(pubPath, pubPEM, 0o644); err != nil {
-		fmt.Fprintf(os.Stderr, "pq sign-keygen: write public key: %v\n", err)
+	if err := writeNewKeyPair(privPath, privPEM, pubPath, pubPEM); err != nil {
+		fmt.Fprintf(os.Stderr, "pq sign-keygen: %v\n", err)
 		return 1
 	}
 	fmt.Printf("pub=%s key=%s\nreleasePQKeys_entry=%s\n", pubPath, privPath, pubB64)
@@ -286,4 +278,50 @@ func runPQVerify(args []string) int {
 		return 1
 	}
 	return 0
+}
+
+// writeNewKeyPair writes a freshly generated key pair without replacing anything.
+// Overwriting a private key makes every archive sealed to its public key permanently
+// undecryptable, and a replaced release signing key no longer matches the pinned
+// public keys, so an existing file at either path fails the call instead. Each file
+// is created exclusively (O_EXCL), which also refuses a link planted at the path.
+// On any failure, the files this call created are removed again, so a half-written
+// pair is never left behind.
+func writeNewKeyPair(privPath string, privPEM []byte, pubPath string, pubPEM []byte) error {
+	for _, p := range []string{privPath, pubPath} {
+		if _, err := os.Lstat(p); err == nil {
+			return fmt.Errorf("%s already exists; refusing to overwrite an existing key (move it away first)", p)
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	if err := writeNewFile(privPath, privPEM, 0o600); err != nil {
+		return fmt.Errorf("write private key: %w", err)
+	}
+	if err := writeNewFile(pubPath, pubPEM, 0o644); err != nil {
+		_ = os.Remove(privPath)
+		return fmt.Errorf("write public key: %w", err)
+	}
+	return nil
+}
+
+// writeNewFile creates path, which must not exist yet, and writes data to it. A file
+// it created but could not finish is removed.
+func writeNewFile(path string, data []byte, perm os.FileMode) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(data)
+	if werr == nil {
+		werr = f.Sync()
+	}
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		_ = os.Remove(path)
+		return werr
+	}
+	return nil
 }
