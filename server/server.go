@@ -209,6 +209,7 @@ type Server struct {
 	ice          *ice.Engine
 	runnerObs    *runnerObserverState
 	runnerSyncMu sync.Mutex
+	taskLauncher *taskLauncherState
 
 	// Tracks forwarding headers observed while ARTEX_TRUSTED_PROXIES is empty so
 	// operators behind a reverse proxy get an immediate actionable warning.
@@ -269,6 +270,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 	}
 	s.startRunnerLockdownResync(ctx)
 	s.startRunnerObserver(ctx)
+	s.initTaskLauncher()
 	s.initSideQuestions()
 	if m != nil {
 		m.SetMetricsInvalidator(s.taskMetrics.InvalidateAll)

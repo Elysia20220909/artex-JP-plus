@@ -236,6 +236,9 @@ func WatchEvents(ctx context.Context, addr, token string, onEvent func(ObserveEv
 	if addr == "" || ctx == nil {
 		return
 	}
+	if strings.TrimSpace(token) == "" {
+		token = DefaultToken()
+	}
 	backoff := 500 * time.Millisecond
 	for {
 		if ctx.Err() != nil {

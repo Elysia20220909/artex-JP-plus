@@ -85,7 +85,8 @@ type Worker struct {
 	noaEnabledFn func() bool
 	// maxTokensFn resolves the per-reply output cap in tokens, on the same
 	// per-run basis. nil or 0 = send no cap and let the endpoint decide.
-	maxTokensFn func() int
+	maxTokensFn    func() int
+	runnerResolver RunnerTargetResolver
 }
 
 // WorkerSessionID returns the stable transcript key used by a worker intent.
@@ -116,6 +117,16 @@ func hasWorkerChatMessage(messages []llm.Message, requestID string) bool {
 // model path (true = non-streaming). nil/unset = streaming (default). Read per
 // run so a profile or task-chain toggle takes effect without rebuilding.
 func (w *Worker) SetNonStreaming(fn func() bool) { w.nonStreamingFn = fn }
+
+// SetRunnerResolver wires opt-in per-task runner container resolution (#245).
+func (w *Worker) SetRunnerResolver(fn RunnerTargetResolver) { w.runnerResolver = fn }
+
+func (w *Worker) resolveRunner(ctx context.Context) RunnerTarget {
+	if w.runnerResolver == nil {
+		return RunnerTarget{}
+	}
+	return w.runnerResolver(ctx)
+}
 
 func (w *Worker) nonStreaming() bool { return w.nonStreamingFn != nil && w.nonStreamingFn() }
 
@@ -387,6 +398,8 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 	// 收敛工具面、减少低价值调用。其余 SDK 默认工具(Read/Write/Edit/LS/Bash/Sleep)照常。
 	base = append(base, defaultToolsExcept("MultiEdit", "Glob", "Grep")...)
 	ctx = WithRunInfo(ctx, RunInfo{TaskID: taskID, ExplorationID: explorationID(ts), IntentID: intent.ID})
+	runnerTarget := w.resolveRunner(ctx)
+	ctx = WithRunnerTarget(ctx, runnerTarget)
 	tools, def, cleanup := AugmentTools(ctx, "worker", base)
 	defer cleanup()
 
@@ -457,7 +470,7 @@ func (w *Worker) execute(ctx context.Context, name string, taskID int64, as *db.
 		DeepSeekSearchModel:   w.webSearch.DeepSeekModel,
 		WebSearchProxy:        w.webSearch.Proxy,
 		// Bash 子命令的 HTTP 默认走记录代理 + 信任其 CA（工具无需 -x/-k）。
-		BashEnv:    shellEnv(runDir, w.proxyAddr, w.proxyCACert),
+		BashEnv:    shellEnvWithRunner(runDir, w.proxyAddr, w.proxyCACert, runnerTarget),
 		WorkingDir: runDir,
 		MaxTurns:   w.maxTurns, // 0 = unlimited (configurable in agent management)
 		// 墙钟预算,轮边界判,不打断半路;0 = 不限。有任务级 deadline 时夹逼到 min(自身预算,

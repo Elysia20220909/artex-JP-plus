@@ -18,6 +18,7 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/config"
+	"github.com/Autumn-27/artex/launcher"
 	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/runner"
 	"github.com/Autumn-27/artex/selfupdate"
@@ -63,6 +64,8 @@ func main() {
 		os.Exit(runner.Relay(append([]string{"bash"}, os.Args[1:]...)))
 	case len(os.Args) > 1 && os.Args[1] == "runner":
 		os.Exit(runRunner(os.Args[2:]))
+	case len(os.Args) > 1 && os.Args[1] == "launcher":
+		os.Exit(runLauncher(os.Args[2:]))
 	case len(os.Args) > 1 && os.Args[1] == "pq":
 		os.Exit(runPQ(os.Args[2:]))
 	case len(os.Args) > 1 && os.Args[1] == "ice":
@@ -151,7 +154,12 @@ func run() int {
 
 	// RFC 0004: where the commands of agents run. Settled before any agent can start one.
 	runnerAddr := os.Getenv(runner.AddrVar)
-	server.SandboxNet, err = sandboxConfig(runnerAddr, os.Getenv(sandboxCIDRVar), *proxy)
+	launcherAddr := os.Getenv(launcher.AddrVar)
+	effectiveRunner := runnerAddr
+	if effectiveRunner == "" {
+		effectiveRunner = launcherAddr
+	}
+	server.SandboxNet, err = sandboxConfig(effectiveRunner, os.Getenv(sandboxCIDRVar), *proxy)
 	if err != nil {
 		log.Printf("[config] %v", err)
 		return 1
@@ -163,7 +171,7 @@ func run() int {
 		return 1
 	}
 	switch {
-	case runnerAddr != "" || (offensiveBuild && !hostExecBuild):
+	case effectiveRunner != "" || (offensiveBuild && !hostExecBuild):
 		// An offensive build never runs a command next to the server: without a runner the
 		// relay refuses each command. No setting changes this; -tags hostexec does.
 		cleanup, err := runner.Install()

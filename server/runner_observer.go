@@ -126,7 +126,7 @@ func (s *Server) startRunnerObserver(ctx context.Context) {
 	s.runnerObs.mu.Lock()
 	s.runnerObs.configured = true
 	s.runnerObs.mu.Unlock()
-	token := strings.TrimSpace(os.Getenv(runner.TokenVar))
+	token := runner.DefaultToken()
 	go runner.WatchEvents(ctx, addr, token, func(ev runner.ObserveEvent) {
 		now := ev.ObservedAt
 		if now.IsZero() {

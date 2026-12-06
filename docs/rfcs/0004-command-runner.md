@@ -34,8 +34,8 @@
 ## やらないこと
 
 - **norma を書き換える、またはフォークすること。** 上流の依存を抱え込むためです。
-- **サーバーのコンテナに Docker のソケットを渡すこと。** ホストの管理者と同じ権限を渡すことになります。
-- **タスクごとにコンテナを作ること。** コンテナを作るには、上のソケットが要ります。
+- **サーバーのコンテナに Docker のソケットを渡すこと。** ホストの管理者と同じ権限を渡すことになります（`#245` の任意オーバーレイでも `artex` には一切渡さず、固定ひな形だけを受け付ける専用 `launcher` コンテナに閉じ込めます）。
+- **既定構成でタスクごとにコンテナを作ること。** 既定の `docker-compose.runner.yml` はソケット不要の共有ランナー＋Landlock 案 C のまま保ち、タスク別コンテナが必要な環境だけ `ARTEX_TASK_CONTAINERS=1`（`docker-compose.launcher.yml`）を任意で重ねます。
 - **Docker を使わない起動（ホストで直接動かす）で、通信を絞ること。** 絞る手段がありません。扱いは「決定事項」の 1 です。
 - **UDP、ICMP、SYN スキャンを通すこと。** プロキシを通せない通信は、ランナーから出られなくなります（「互換性」）。
 
@@ -838,3 +838,23 @@ A と F の第 1 段は、どちらも先に落とすテストを書いてから
 - **ブラウザー MCP とスキル内 Chromium の隔離（#248）：**
   - **案 A（実測と限界の公開）：** `scripts/test-runner-isolation.sh` 13c の `mcp-check.js` で起動中の Chromium / `headless_shell` プロセスの `--no-sandbox` 有無・`NoNewPrivs`・`Seccomp`・`ns/user` を `/proc` から捕捉して `note` に記録・検証し、15 節の `unshare -Ur true` 拒否を `expect` の歯止めへ昇格しました。既定ランナーは `cap_drop: [ALL]`・`no-new-privileges`・既定 seccomp（userns 拒否）で動くため、既定構成のブラウザー MCP および `skills/api-recon/scripts/runtime_harvest.js:97` の Puppeteer は Chromium 内部のサンドボックスなし（`--no-sandbox` 相当）で動きます。また配布用 `Dockerfile`（root 実行）およびランナーなし構成ではサーバーと同一コンテナ内で動く限界が残ります。
   - **案 B（任意・opt-in の専用 `browser-runner`）：** `ARTEX_OFFENSIVE=1 ARTEX_BROWSER_RUNNER=1 ./scripts/local-start.sh` で `docker-compose.browser-runner.yml` を重ねると、コマンド用 `runner` の seccomp を一切緩めずに、ブラウザー MCP だけを専用コンテナ `browser-runner:8791`（`seccomp/browser-runner.json` で userns を許可）へ振り分けます（`ARTEX_BROWSER_RUNNER_ADDR`）。専用モードでは `server/browser_task.go` が `chromiumSandbox: true` を設定し、`--no-sandbox` / `--disable-setuid-sandbox` 引数を自動除去して fail-closed を保ちます。なおホスト側で非特権 userns が無効な環境（AppArmor 制限など）での `browser-runner` 起動可否は `UNTESTED` です。
+
+## タスク別ランナーコンテナ（専用起動役 `artex launcher`・#245 案 3）
+
+共有ランナー＋Landlock 案 C（`#202`）では防ぎきれない PID 名前空間・`/proc/<pid>/environ`・資源上限（メモリ / PID）・`/tmp` 共有を構造的に分離したい運用向けに、**任意（opt-in）**の `docker-compose.launcher.yml` と専用起動役 `artex launcher`（`launcher/`、`cmd/artex/launcher.go`）を追加しました。
+
+- **起動方法：** `ARTEX_OFFENSIVE=1 ARTEX_TASK_CONTAINERS=1 ./scripts/local-start.sh`（既定の共有ランナーへ戻すときは `ARTEX_TASK_CONTAINERS` を外して再起動するだけ。データ移行不要）。
+- **権限境界と固定ひな形（許可リスト）：**
+  - `/var/run/docker.sock` を持つのは `control` ネットワーク側の `launcher` コンテナのみとし、`artex` サーバーには `docker.sock` も `DOCKER_HOST` も渡しません。`launcher` は `sandbox` ネットワークへ接続しないため、ランナー内プロセスから到達不能です。また `launcher` は `artex`・タスク別ランナーと同じ `ARTEX_UID:ARTEX_GID`（＋ホスト側 `docker.sock` の GID のみ `group_add`）で非 root 実行し、`data/tasks/<id>` および `data/cmd-output/tasks/<id>` の所有者を一致させます。
+  - `docker-compose.launcher.yml` 有効時は、共有 `runner` コンテナの `/app/data/tasks` を読み取り専用 `tmpfs` へ差し替えてホスト `./data/tasks` への RW マウントを外し、`/app/data/cmd-output` も `sessions:ro` のみに限定するとともに、共有 `runner` にも専用の必須中継認証トークン（`-token-file /run/artex-runner/token`、`artex` 側は `ARTEX_RUNNER_TOKEN_FILE`、launcher やタスク別コンテナには非公開）を有効化します。これにより、同一 `sandbox` ネットワーク上のタスク別コンテナから共有 `runner:8790` へ直接接続してセッション・`.tools` へ横展開する経路や、共有 `runner` 側から `data/tasks/<id>` をシンボリックリンクへ差し替える TOCTOU を断ちます（`ARTEX_BROWSER_RUNNER=1` を併用する場合は `browser-runner` 側が `./data/tasks` と無認証 `:8791` を保持する境界が残るため、厳格なタスク別分離が目的のときはタスク別コンテナ内蔵のブラウザー MCP を使い `ARTEX_BROWSER_RUNNER` は併用しません）。
+  - `launcher` の HTTP API は `GET /v1/tasks`・`POST /v1/tasks/{id}/start`・`POST /v1/tasks/{id}/stop` の 3 操作（必須の共有 Bearer トークン認証 `-auth-token-file` で未設定起動を拒否・未知 JSON フィールド拒否 `DisallowUnknownFields`・数値タスク ID 検証・`O_NOFOLLOW` による起動前後 `os.SameFile` inode 再検証）に限定します。
+  - 作成するタスク別コンテナの定義は `launcher/launcher.go` の固定ひな形のみ（`Privileged=false`、`CapDrop=["ALL"]`、`no-new-privileges:true`、`ReadonlyRootfs=true`、`NetworkMode=sandbox`、`Memory=1GiB`、`PidsLimit=256`、`/tmp` と `/home/artex` の `tmpfs`、環境変数空、**当該タスクの `data/tasks/<id>` と `data/cmd-output/tasks/<id>:ro` のみ**をバインドマウントし、タスクごとの 256-bit 乱数トークンを `:ro` ファイルで渡して `-reject-self-peer -token-file` で中継 `:8790` を保護）。
+- **全経路の宛先解決と障害時（fail-closed）：**
+  - `server/launcher.go` がタスク実行ごとに専用コンテナの `addr`・`token` を解決し、`agent/shellenv.go`（Bash・対話シェル・スクリプト型カスタムツールの `tc.Env`）および `server/mcpdiscover.go`（タスク内 stdio MCP・ブラウザー MCP。`ARTEX_BROWSER_RUNNER_ADDR` 明示時は専用 `browser-runner` を優先）へ渡します。タスクに属さない stdio MCP とチャットは共有 `runner` をそのまま使います。
+  - `launcher` 停止・通信障害・同時起動上限（既定 8、最大 64）超過時は、共有ランナーやサーバー側実行へフォールバックせず `ARTEX_RUNNER_ADDR=""` を明示して終了コード `126` で fail-closed します。防御機能と UI は稼働を継続します。
+- **停止・孤立掃除・復旧：**
+  - タスク削除（`pgDeleteTask`）、BLACK ICE 隔離（`quarantineTask`）、LEVEL 5 ABSOLUTE ICE 発動（`haltAllTasksForLockdown`）時に該当タスクコンテナを停止・削除します。
+  - `launcher` 起動時に管理ラベル（`artex.managed=true, artex.role=task-runner`）付きの孤立コンテナと古いトークンファイルを掃除するため、`docker compose restart launcher` で安全に復旧できます。
+- **検証済み範囲と `UNTESTED`：**
+  - 検証済み（Go 単体試験＋Python 構成試験）：数値 ID / パストラバーサル / 桁あふれ拒否、`Lstat` シンボリックリンク拒否、未知 JSON フィールド拒否、固定ひな形（`Privileged=false`・`CapDrop=ALL`・`ReadonlyRootfs=true`・`sandbox` のみ・単一タスクバインド・環境変数空・トークン保護）、Bearer 認証、上限 `429`、孤立掃除、`server` 側 fail-closed（`ARTEX_RUNNER_ADDR=""`）、`docker-compose.launcher.yml` 権限境界と `scripts/local-start.sh` 分岐。
+  - `UNTESTED`：CI 上での実 Docker デーモン経由の動的タスクコンテナ起動（DinD 連携実測）、および Windows Docker Desktop 環境でのホスト側バインドパス（`ARTEX_HOST_ROOT`）挙動。

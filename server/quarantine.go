@@ -99,6 +99,7 @@ func (s *Server) quarantineTask(t *Task, tool, reason string) {
 	abortCause := quarantineAbortCause(q.cause)
 	// Stop the run first. From here the task cannot run again, whatever fails below.
 	s.engine.Pause(t.ID, abortCause)
+	s.stopTaskRunner(t.ID)
 	if s.ice != nil {
 		s.ice.RecordTaskBlackICE(t.ID, q.reason, tool)
 		if addr := strings.TrimSpace(os.Getenv(runner.AddrVar)); addr != "" && s.m != nil && s.m.dir != "" {

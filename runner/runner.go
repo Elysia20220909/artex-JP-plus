@@ -31,6 +31,24 @@ const BrowserAddrVar = "ARTEX_BROWSER_RUNNER_ADDR"
 // (#202 / #245). ForwardEnv never forwards it into commands running in the runner.
 const TokenVar = "ARTEX_RUNNER_TOKEN"
 
+// TokenFileVar optionally points to a file containing the shared runner relay
+// authentication token (#245) so secrets do not need to be placed in compose env.
+const TokenFileVar = "ARTEX_RUNNER_TOKEN_FILE"
+
+// DefaultToken returns the configured shared runner relay token from
+// ARTEX_RUNNER_TOKEN, falling back to reading ARTEX_RUNNER_TOKEN_FILE.
+func DefaultToken() string {
+	if tok := strings.TrimSpace(os.Getenv(TokenVar)); tok != "" {
+		return tok
+	}
+	if p := strings.TrimSpace(os.Getenv(TokenFileVar)); p != "" {
+		if raw, err := os.ReadFile(p); err == nil {
+			return strings.TrimSpace(string(raw))
+		}
+	}
+	return ""
+}
+
 // ServeOptions configures security controls on ServeWithOptions.
 type ServeOptions struct {
 	LockdownFile    string
@@ -130,7 +148,7 @@ func sendControl(addr string, m msg) (int, error) {
 		return 0, nil
 	}
 	if m.Token == "" {
-		m.Token = strings.TrimSpace(os.Getenv(TokenVar))
+		m.Token = DefaultToken()
 	}
 	conn, err := net.DialTimeout("tcp", addr, controlTimeout)
 	if err != nil {
