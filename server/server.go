@@ -253,6 +253,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 		provByProfile:  map[int64]*provEntry{}, llmHealth: newLLMHealthRegistry(m.pg),
 		taskAgents: map[string]*taskAgentBundle{}, archiveWake: make(chan struct{}, 1),
 		pollEpoch: newPollEpoch(), ice: ice.New(keyDir, nil)}
+	s.ice.SetLiminal(ice.NewLiminal(key))
 	s.ice.SetOnLockdown(s.haltAllTasksForLockdown)
 	if s.ice.IsLockedDown() {
 		log.Print(locale.T("[ice] 起動時に LEVEL 5 ABSOLUTE ICE 緊急封鎖を検出しました。管理者の復旧承認（artex ice recover -confirm または /api/ice/recover）まで全操作を遮断します"))
@@ -1088,6 +1089,7 @@ func (s *Server) Handler() http.Handler {
 
 	// ARTEX ICE (RFC 0009): active intrusion containment & ejection control plane.
 	mux.HandleFunc("GET /api/ice/status", s.iceStatus)
+	mux.HandleFunc("GET /api/ice/decoys", s.iceDecoys)
 	mux.HandleFunc("POST /api/ice/sessions/revoke", s.iceRevokeSession)
 	mux.HandleFunc("POST /api/ice/lockdown", s.iceLockdown)
 	mux.HandleFunc("POST /api/ice/recover", s.iceRecover)
@@ -1110,10 +1112,10 @@ func (s *Server) Handler() http.Handler {
 			mux.ServeHTTP(w, r)
 		}
 	})
-	api := cors(http.NewCrossOriginProtection().Handler(s.requireAuth(s.iceGate(mutatingInvalidator))))
+	api := cors(http.NewCrossOriginProtection().Handler(s.iceLiminalGate(s.requireAuth(s.iceGate(mutatingInvalidator)))))
 	root := http.NewServeMux()
 	root.Handle("/api/", defenseOnlyGate(api))
-	root.Handle("/", s.webuiHandler())
+	root.Handle("/", s.iceLiminalGate(s.webuiHandler()))
 	return root
 }
 
