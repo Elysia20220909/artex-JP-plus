@@ -64,7 +64,7 @@ class RunnerRuntimeOverlayTests(unittest.TestCase):
         # Minimal fake repo copy containing local-start.sh and compose files.
         (self.tmp / "scripts").mkdir(parents=True)
         shutil.copy2(LOCAL_START, self.tmp / "scripts" / "local-start.sh")
-        for yml in ("docker-compose.local.yml", "docker-compose.runner.yml", "docker-compose.runner-runtime.yml", "docker-compose.browser-runner.yml"):
+        for yml in ("docker-compose.local.yml", "docker-compose.runner.yml", "docker-compose.runner-runtime.yml", "docker-compose.browser-runner.yml", "docker-compose.launcher.yml"):
             shutil.copy2(ROOT / yml, self.tmp / yml)
 
         self.bin_dir = self.tmp / "bin"
@@ -81,6 +81,7 @@ class RunnerRuntimeOverlayTests(unittest.TestCase):
         env["ARTEX_OFFENSIVE"] = "1"
         env.pop("ARTEX_RUNNER_RUNTIME", None)
         env.pop("ARTEX_BROWSER_RUNNER", None)
+        env.pop("ARTEX_TASK_CONTAINERS", None)
         env.update(extra_env)
         return subprocess.run(
             [self.sh, str(self.tmp / "scripts" / "local-start.sh")],

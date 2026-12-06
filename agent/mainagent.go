@@ -35,6 +35,7 @@ type MainAgent struct {
 	nonStreamingFn  func() bool                            // resolver: use non-streaming (Complete) path? (nil = streaming)
 	noaEnabledFn    func() bool                            // resolver: use experimental noa compaction? (nil = off)
 	maxTokensFn     func() int                             // resolver: per-reply output cap (nil/0 = send no cap)
+	runnerResolver  RunnerTargetResolver                   // opt-in per-task runner container resolver (#245)
 }
 
 // SetNoaEnabled wires a resolver deciding whether runs use the experimental noa
@@ -79,6 +80,16 @@ func (m *MainAgent) compactionWindow() int {
 // SetProxy points the main agent's WebFetch at the recording proxy plus the CA
 // cert it trusts to verify HTTPS through it (empty addr = direct).
 func (m *MainAgent) SetProxy(addr, caCert string) { m.proxyAddr, m.proxyCACert = addr, caCert }
+
+// SetRunnerResolver wires opt-in per-task runner container resolution (#245).
+func (m *MainAgent) SetRunnerResolver(fn RunnerTargetResolver) { m.runnerResolver = fn }
+
+func (m *MainAgent) resolveRunner(ctx context.Context) RunnerTarget {
+	if m.runnerResolver == nil {
+		return RunnerTarget{}
+	}
+	return m.runnerResolver(ctx)
+}
 
 // SetWebSearch selects the web_search backend for the main agent (off by default).
 func (m *MainAgent) SetWebSearch(o WebSearchOpts) { m.webSearch = o }
@@ -133,6 +144,8 @@ func (m *MainAgent) Chat(ctx context.Context, taskID int64, mainSeg int, as *db.
 	base := append(tsx.DropCoverageTools(tsx.MainAgentTools()), defaultTools()...)
 	ctx = WithRunInfo(ctx, RunInfo{TaskID: taskID, ExplorationID: explorationID(ts)})
 	ctx = gateContext(ctx, taskID, "mainagent", emit)
+	runnerTarget := m.resolveRunner(ctx)
+	ctx = WithRunnerTarget(ctx, runnerTarget)
 	tools, def, cleanup := AugmentTools(ctx, "mainagent", base)
 	defer cleanup()
 	// 本任务的工作目录 <workDir>/tasks/<taskID>，先建好。
@@ -158,8 +171,8 @@ func (m *MainAgent) Chat(ctx context.Context, taskID int64, mainSeg int, as *db.
 		DeepSeekSearchAPIKey:  m.webSearch.DeepSeekAPIKey,
 		DeepSeekSearchModel:   m.webSearch.DeepSeekModel,
 		WebSearchProxy:        m.webSearch.Proxy,
-		BashEnv:               shellEnv(mainDir, m.proxyAddr, m.proxyCACert), // Bash 子命令默认走代理+信任 CA
-		WorkingDir:            mainDir,                                       // 本任务工作目录 <workDir>/tasks/<taskID>
+		BashEnv:               shellEnvWithRunner(mainDir, m.proxyAddr, m.proxyCACert, runnerTarget), // Bash 子命令默认走代理+信任 CA
+		WorkingDir:            mainDir,                                                               // 本任务工作目录 <workDir>/tasks/<taskID>
 		ToolOutputDir:         CmdOutDir(mainDir),
 		MaxTurns:              m.maxTurns,                             // 0 = unlimited (configurable in agent management)
 		Compaction:            compactionConfig(m.compactionWindow()), // long chats stay within the window

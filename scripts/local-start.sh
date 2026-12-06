@@ -65,6 +65,21 @@ if [ "${ARTEX_OFFENSIVE:-}" = 1 ]; then
   if [ "${ARTEX_BROWSER_RUNNER:-}" = 1 ]; then
     set -- "$@" -f docker-compose.browser-runner.yml
   fi
+  if [ "${ARTEX_TASK_CONTAINERS:-}" = 1 ]; then
+    mkdir -p .local-runtime/launcher-tokens .local-runtime/launcher-auth
+    chmod 700 .local-runtime/launcher-tokens .local-runtime/launcher-auth
+    if [ ! -s .local-runtime/launcher-auth/token ]; then
+      od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > .local-runtime/launcher-auth/token
+    fi
+    chmod 600 .local-runtime/launcher-auth/token
+    ARTEX_HOST_ROOT="$(pwd)"
+    if [ -z "${ARTEX_SANDBOX_NETWORK:-}" ]; then
+      proj=$(basename "$ARTEX_HOST_ROOT" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')
+      ARTEX_SANDBOX_NETWORK="${proj}_sandbox"
+    fi
+    export ARTEX_HOST_ROOT ARTEX_SANDBOX_NETWORK
+    set -- "$@" -f docker-compose.launcher.yml
+  fi
 fi
 if [ -f .local-runtime/attack-range/bridge/compose.env ]; then
   set -- "$@" --env-file .local-runtime/attack-range/bridge/compose.env -f docker-compose.range-bridge.yml

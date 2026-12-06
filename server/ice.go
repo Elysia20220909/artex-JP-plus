@@ -68,6 +68,7 @@ func (s *Server) haltAllTasksForLockdown(reason string) {
 	}
 	s.chatMu.Unlock()
 
+	s.stopAllTaskRunners()
 	if addr := strings.TrimSpace(os.Getenv(runner.AddrVar)); addr != "" {
 		s.runnerSyncMu.Lock()
 		stillLocked := s.ice == nil || s.ice.IsLockedDown()

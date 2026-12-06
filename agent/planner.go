@@ -46,8 +46,9 @@ type Planner struct {
 	// planner's multi-step plan survives across wake-ups — each Plan() is a fresh
 	// session, but the shared store lets it record a serial exploit chain once and
 	// dispatch it step-by-step over rounds instead of front-loading it in parallel.
-	todoMu sync.Mutex
-	todos  map[int64]*actool.TodoStore
+	todoMu         sync.Mutex
+	todos          map[int64]*actool.TodoStore
+	runnerResolver RunnerTargetResolver
 }
 
 func NewPlanner(prov llm.Provider, model, workDir string, tx *transcript.Store, window, maxTurns int) *Planner {
@@ -97,6 +98,16 @@ func (p *Planner) compactionWindow() int {
 // SetProxy points the planner's WebFetch at the recording proxy plus the CA cert
 // it trusts to verify HTTPS through it (empty addr = direct).
 func (p *Planner) SetProxy(addr, caCert string) { p.proxyAddr, p.proxyCACert = addr, caCert }
+
+// SetRunnerResolver wires opt-in per-task runner container resolution (#245).
+func (p *Planner) SetRunnerResolver(fn RunnerTargetResolver) { p.runnerResolver = fn }
+
+func (p *Planner) resolveRunner(ctx context.Context) RunnerTarget {
+	if p.runnerResolver == nil {
+		return RunnerTarget{}
+	}
+	return p.runnerResolver(ctx)
+}
 
 // SetWebSearch selects the web_search backend for the planner (off by default).
 func (p *Planner) SetWebSearch(o WebSearchOpts) { p.webSearch = o }
@@ -381,6 +392,8 @@ func (p *Planner) Plan(ctx context.Context, taskID int64, as *db.AssetStore, ts 
 	base := append(tsx.DropCoverageTools(tsx.PlannerTools()), defaultTools()...)
 	ctx = WithRunInfo(ctx, RunInfo{TaskID: taskID, ExplorationID: explorationID(ts)})
 	ctx = gateContext(ctx, taskID, "planner", emit)
+	runnerTarget := p.resolveRunner(ctx)
+	ctx = WithRunnerTarget(ctx, runnerTarget)
 	tools, def, cleanup := AugmentTools(ctx, "planner", base)
 	defer cleanup()
 	// 关键态势（刚完成的意图 + 预取的完整图）改放【本轮 user 输入】(见下方 input)，system
@@ -428,8 +441,8 @@ func (p *Planner) Plan(ctx context.Context, taskID int64, as *db.AssetStore, ts 
 		DeepSeekSearchAPIKey:  p.webSearch.DeepSeekAPIKey,
 		DeepSeekSearchModel:   p.webSearch.DeepSeekModel,
 		WebSearchProxy:        p.webSearch.Proxy,
-		BashEnv:               shellEnv(taskDir, p.proxyAddr, p.proxyCACert), // Bash 子命令默认走代理+信任 CA
-		WorkingDir:            taskDir,                                       // 本任务工作目录 <workDir>/tasks/<taskID>
+		BashEnv:               shellEnvWithRunner(taskDir, p.proxyAddr, p.proxyCACert, runnerTarget), // Bash 子命令默认走代理+信任 CA
+		WorkingDir:            taskDir,                                                               // 本任务工作目录 <workDir>/tasks/<taskID>
 		ToolOutputDir:         CmdOutDir(taskDir),
 		MaxTurns:              p.maxTurns, // 0 = unlimited (configurable in agent management)
 		MaxDuration:           maxDur,     // 0=不限;有 deadline 时=距 deadline 剩余

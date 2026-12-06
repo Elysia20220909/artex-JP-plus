@@ -54,7 +54,7 @@ func connectMCP(ctx context.Context, m *db.MCPServer) (mcpClient, error) {
 		}
 		// With a command runner (RFC 0004) the MCP server starts there, not next to this process.
 		command, args := runner.Wrap(m.Command, jsonStrSlice(m.Args), jsonStrMap(m.Env))
-		return mcp.NewStdioClient(ctx, m.Name, command, mcpProcessEnvFor(m), args...)
+		return mcp.NewStdioClient(ctx, m.Name, command, mcpProcessEnvForCtx(ctx, m), args...)
 	case "http":
 		if m.URL == "" {
 			return nil, errors.New(errMCPHTTPNoURL)
@@ -87,11 +87,24 @@ func mcpProcessEnv(configured json.RawMessage) map[string]string {
 // browser MCP to ARTEX_BROWSER_RUNNER_ADDR when dedicated browser isolation (#248
 // Option B) is configured.
 func mcpProcessEnvFor(m *db.MCPServer) map[string]string {
+	return mcpProcessEnvForCtx(context.Background(), m)
+}
+
+// mcpProcessEnvForCtx builds the child environment for a stdio MCP server.
+// Dedicated browser-runner (#248 Option B) takes precedence for browser MCP;
+// otherwise when a per-task runner container is active on ctx (#245), stdio MCPs
+// for that task route to the task container (or fail closed with blank addr).
+func mcpProcessEnvForCtx(ctx context.Context, m *db.MCPServer) map[string]string {
 	env := mcpProcessEnv(m.Env)
 	if m != nil && m.Name == browserMCPName {
 		if addr := browserRunnerAddr(); addr != "" {
 			env[runner.AddrVar] = addr
+			return env
 		}
+	}
+	if target := agent.RunnerTargetFrom(ctx); target.Override {
+		env[runner.AddrVar] = target.Addr
+		env[runner.TokenVar] = target.Token
 	}
 	return env
 }
