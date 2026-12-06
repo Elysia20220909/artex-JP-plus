@@ -44,10 +44,39 @@ fi
 set -- --env-file .env.local -f docker-compose.local.yml
 if [ "${ARTEX_OFFENSIVE:-}" = 1 ]; then
   set -- "$@" -f docker-compose.runner.yml
+  if [ -n "${ARTEX_RUNNER_RUNTIME:-}" ]; then
+    case "$ARTEX_RUNNER_RUNTIME" in
+      *[!A-Za-z0-9._/-]*)
+        printf 'Invalid ARTEX_RUNNER_RUNTIME: %s\n' "$ARTEX_RUNNER_RUNTIME" >&2
+        exit 1
+        ;;
+    esac
+    avail_runtimes=$(docker info --format '{{range $k,$v := .Runtimes}}{{$k}} {{end}}' 2>/dev/null || true)
+    case " $avail_runtimes " in
+      *" $ARTEX_RUNNER_RUNTIME "*) ;;
+      *)
+        printf 'ARTEX_RUNNER_RUNTIME=%s is not registered in Docker daemon (available: %s).\n' \
+          "$ARTEX_RUNNER_RUNTIME" "${avail_runtimes:-none}" >&2
+        exit 1
+        ;;
+    esac
+    set -- "$@" -f docker-compose.runner-runtime.yml
+  fi
 fi
 if [ -f .local-runtime/attack-range/bridge/compose.env ]; then
   set -- "$@" --env-file .local-runtime/attack-range/bridge/compose.env -f docker-compose.range-bridge.yml
 fi
 docker compose "$@" config --quiet
 docker compose "$@" up -d --build --wait --wait-timeout 180
+if [ "${ARTEX_OFFENSIVE:-}" = 1 ] && [ -n "${ARTEX_RUNNER_RUNTIME:-}" ]; then
+  runner_cid=$(docker compose "$@" ps -q runner)
+  actual_runtime=$(docker inspect -f '{{.HostConfig.Runtime}}' "$runner_cid" 2>/dev/null || true)
+  if [ -z "$runner_cid" ] || [ "$actual_runtime" != "$ARTEX_RUNNER_RUNTIME" ]; then
+    printf 'runner runtime verification failed: expected ARTEX_RUNNER_RUNTIME=%s, actual=%s (container=%s). Stopping the runner.\n' \
+      "$ARTEX_RUNNER_RUNTIME" "${actual_runtime:-unknown}" "${runner_cid:-missing}" >&2
+    # Do not leave commands running on a weaker runtime than the one asked for.
+    docker compose "$@" stop runner >&2 || true
+    exit 1
+  fi
+fi
 printf 'First-run setup token: ARTEX_SETUP_TOKEN in .env.local (needed only until the admin password is set).\n'

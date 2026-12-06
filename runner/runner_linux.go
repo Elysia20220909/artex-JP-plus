@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"syscall"
 	"time"
@@ -246,19 +247,96 @@ func (st *runnerState) unregister(pgid int) {
 	st.mu.Unlock()
 }
 
+// The runner is a child subreaper (#249, ServeWithLockdownFile): a process that a command leaves
+// behind, by setsid, a double fork or plain "cmd &", reparents to the runner when its parent
+// exits, instead of leaving the runner's tree for the container's init. That keeps such processes
+// findable for the kills below, and makes their exit status the runner's to collect (reapOrphans).
+
+// scanProcEntries reads pid, parent, group and state of every process from /proc/<pid>/stat.
+// Processes that exit while it reads are skipped.
+func scanProcEntries() ([]procEntry, error) {
+	dirs, err := os.ReadDir("/proc")
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]procEntry, 0, len(dirs))
+	for _, d := range dirs {
+		name := d.Name()
+		if !d.IsDir() || name == "" || name[0] < '0' || name[0] > '9' {
+			continue
+		}
+		raw, err := os.ReadFile("/proc/" + name + "/stat")
+		if err != nil {
+			continue
+		}
+		if e, ok := parseProcStat(string(raw)); ok {
+			entries = append(entries, e)
+		}
+	}
+	return entries, nil
+}
+
+// cwdIn returns an adopt function for planEscapedKill that accepts a process whose working
+// directory is targetDir or lies under it.
+func cwdIn(targetDir string) func(pid int) bool {
+	return func(pid int) bool {
+		cwd, err := os.Readlink("/proc/" + strconv.Itoa(pid) + "/cwd")
+		return err == nil && DirMatchesTarget(cwd, targetDir)
+	}
+}
+
+// killVictims SIGKILLs the victims' process groups and every process planEscapedKill attributes
+// to them, and returns how many groups and attributed processes it signalled. The snapshot is
+// taken before any signal: once a victim dies its children reparent to the runner, and a later
+// snapshot would no longer show them under it. Without /proc it still kills the victims' groups.
+func killVictims(victims, others []int, adopt func(pid int) bool) int {
+	entries, err := scanProcEntries()
+	if err != nil {
+		log.Printf("[runner] cannot read /proc (%v); signalling only the process groups, escaped descendants are not stopped", err)
+	}
+	plan := planEscapedKill(entries, os.Getpid(), syscall.Getpgrp(), victims, others, adopt)
+	for _, pgid := range victims {
+		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+		_ = syscall.Kill(pgid, syscall.SIGKILL) // the root, should it have left its own group
+	}
+	for _, pgrp := range plan.groups {
+		_ = syscall.Kill(-pgrp, syscall.SIGKILL)
+	}
+	for _, pid := range plan.pids {
+		_ = syscall.Kill(pid, syscall.SIGKILL)
+	}
+	return len(victims) + len(plan.pids)
+}
+
+// killDir stops the commands started in targetDir or under it (BLACK ICE for one task): their
+// process groups, their descendants that left those groups, and the orphans the runner adopted
+// whose working directory is there. Nothing in the tree of a command running elsewhere is touched.
 func (st *runnerState) killDir(targetDir string) int {
 	st.mu.Lock()
-	var victims []int
+	var victims, others []int
 	for pgid, dir := range st.active {
 		if DirMatchesTarget(dir, targetDir) {
 			victims = append(victims, pgid)
+		} else {
+			others = append(others, pgid)
 		}
 	}
 	st.mu.Unlock()
-	for _, pgid := range victims {
-		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+	return killVictims(victims, others, cwdIn(targetDir))
+}
+
+// killCommand stops one command whose server side has gone: its group and its descendants, but
+// not the orphans the runner adopted, which carry no mark of which command left them.
+func (st *runnerState) killCommand(pgid int) {
+	st.mu.Lock()
+	others := make([]int, 0, len(st.active))
+	for other := range st.active {
+		if other != pgid {
+			others = append(others, other)
+		}
 	}
-	return len(victims)
+	st.mu.Unlock()
+	killVictims([]int{pgid}, others, nil)
 }
 
 func (st *runnerState) lockdownAll() int {
@@ -275,10 +353,67 @@ func (st *runnerState) lockdownAll() int {
 			log.Printf("[runner-ice] persistent lockdown marker write warning (%s): %v", lockFile, err)
 		}
 	}
-	for _, pgid := range victims {
-		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+	// Lockdown stops everything the runner started, adopted orphans included.
+	return killVictims(victims, nil, func(int) bool { return true })
+}
+
+// orphans tracks the commands' own child processes, so that reaping adopted orphans never takes
+// the exit status a command's Wait is waiting for. It is process-wide, like the subreaper flag:
+// every Serve in the process shares it. The runner process starts children only in handle.
+var orphans = struct {
+	start sync.Once
+	spawn sync.RWMutex // held shared while a command starts, exclusively while reaping
+	mu    sync.Mutex
+	owned map[int]bool // pids of started commands whose Wait has not returned
+}{owned: map[int]bool{}}
+
+func ownChild(pid int) {
+	orphans.mu.Lock()
+	orphans.owned[pid] = true
+	orphans.mu.Unlock()
+}
+
+func disownChild(pid int) {
+	orphans.mu.Lock()
+	delete(orphans.owned, pid)
+	orphans.mu.Unlock()
+}
+
+// startOrphanReaper reaps adopted orphans on every SIGCHLD, and every few seconds in case one was
+// missed. Without it every orphan that exits stays a zombie in the runner and holds its pid.
+func startOrphanReaper() {
+	orphans.start.Do(func() {
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, syscall.SIGCHLD)
+		go func() {
+			tick := time.NewTicker(5 * time.Second)
+			defer tick.Stop()
+			for {
+				select {
+				case <-sig:
+				case <-tick.C:
+				}
+				reapOrphans()
+			}
+		}()
+	})
+}
+
+func reapOrphans() {
+	orphans.spawn.Lock() // no command is between its start and ownChild
+	defer orphans.spawn.Unlock()
+	entries, err := scanProcEntries()
+	if err != nil {
+		log.Printf("[runner] cannot read /proc to reap adopted orphans: %v", err)
+		return
 	}
-	return len(victims)
+	orphans.mu.Lock()
+	zombies := orphanZombies(entries, os.Getpid(), orphans.owned)
+	orphans.mu.Unlock()
+	for _, pid := range zombies {
+		var ws syscall.WaitStatus
+		_, _ = syscall.Wait4(pid, &ws, syscall.WNOHANG, nil)
+	}
 }
 
 func (st *runnerState) unlock() error {
@@ -315,6 +450,13 @@ func Serve(ln net.Listener, dataDir string) error {
 // marker path (used by `artex runner -lockdown-file` so no ARTEX_* env vars
 // are needed inside the runner container).
 func ServeWithLockdownFile(ln net.Listener, dataDir, lockdownFile string) error {
+	// Become a child subreaper (#249), so that what a command leaves behind stays in the runner's
+	// tree where the kills can find it. Fail closed: without it, BLACK ICE and lockdown would
+	// silently miss every process that left its command's group.
+	if err := unix.Prctl(unix.PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0); err != nil {
+		return fmt.Errorf("runner: cannot become a child subreaper (PR_SET_CHILD_SUBREAPER): %w", err)
+	}
+	startOrphanReaper()
 	st := newRunnerState(lockdownFile)
 	for {
 		conn, err := ln.Accept()
@@ -397,6 +539,9 @@ func handle(conn net.Conn, dataDir string, st *runnerState) {
 		ptmx  *os.File
 		wait  = cmd.Wait
 	)
+	// Hold off reapOrphans from the start until the child is owned: it must never reap a
+	// command's own child, whose exit status cmd.Wait collects.
+	orphans.spawn.RLock()
 	if h.TTY {
 		// StartWithSize makes the command a session leader, so its pid is also its group.
 		ptmx, err = pty.StartWithSize(cmd, &pty.Winsize{Rows: h.Rows, Cols: h.Cols})
@@ -422,6 +567,10 @@ func handle(conn net.Conn, dataDir string, st *runnerState) {
 			err = cmd.Start()
 		}
 	}
+	if err == nil {
+		ownChild(cmd.Process.Pid)
+	}
+	orphans.spawn.RUnlock()
 	if err != nil {
 		send(msg{Kind: kStderr, Data: []byte("【ARTEX】ランナーでコマンドを起動できません: " + err.Error() + "\n")})
 		send(msg{Kind: kExit, Code: exitNoRunner})
@@ -429,6 +578,7 @@ func handle(conn net.Conn, dataDir string, st *runnerState) {
 	}
 
 	pgid := cmd.Process.Pid
+	defer disownChild(pgid) // after wait() below has reaped it
 	if !st.register(pgid, h.Dir) {
 		_ = syscall.Kill(-pgid, syscall.SIGKILL)
 		wait()
@@ -446,8 +596,8 @@ func handle(conn net.Conn, dataDir string, st *runnerState) {
 				select {
 				case <-exited:
 				default:
-					// The server side is gone while the command still runs: stop its whole group.
-					syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+					// The server side is gone while the command still runs: stop its whole group and escaped descendants.
+					st.killCommand(pgid)
 				}
 				return
 			}

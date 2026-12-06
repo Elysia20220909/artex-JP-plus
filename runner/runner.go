@@ -77,10 +77,10 @@ const (
 	kStderr
 	kExit
 	// ARTEX ICE (RFC 0009 Phase 2) runner process-group control messages.
-	kKillDir // Dir = target directory; SIGKILL every active process group rooted at or under Dir
-	kKillAll // activate runner lockdown and SIGKILL every active process group
+	kKillDir // Dir = target directory; SIGKILL every active process group rooted at or under Dir, and the processes attributed to it (#249)
+	kKillAll // activate runner lockdown and SIGKILL every active process group and every process the runner started or adopted
 	kUnlock  // lift runner lockdown after explicit human recovery
-	kAck     // control reply; Code = number of process groups killed (or status flag / -1 on error)
+	kAck     // control reply; Code = process groups killed plus attributed processes outside them (or status flag / -1 on error)
 	kStatus  // query whether runner lockdown is currently active (reply kAck Code=1 locked, 0 normal)
 )
 
