@@ -4,6 +4,7 @@ package runner
 
 import (
 	"bufio"
+	"crypto/subtle"
 	"encoding/gob"
 	"errors"
 	"fmt"
@@ -16,6 +17,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -82,7 +84,13 @@ func relay(addr string, args []string, dir string, env []string, stdin *os.File,
 		return enc.Encode(m)
 	}
 
-	start := msg{Kind: kStart, Args: args, Dir: dir, Env: forwardEnv(env)}
+	var token string
+	for _, kv := range env {
+		if k, v, ok := strings.Cut(kv, "="); ok && k == TokenVar {
+			token = strings.TrimSpace(v)
+		}
+	}
+	start := msg{Kind: kStart, Token: token, Args: args, Dir: dir, Env: forwardEnv(env)}
 	fd := int(stdin.Fd())
 	if old, err := unix.IoctlGetTermios(fd, unix.TCGETS); err == nil {
 		// A terminal: the runner opens one for the command, and this one only carries bytes.
@@ -494,10 +502,48 @@ func Serve(ln net.Listener, dataDir string) error {
 	return ServeWithLockdownFile(ln, dataDir, ResolveLockdownFile())
 }
 
+func isSelfOrLoopbackPeer(remote net.Addr) bool {
+	if remote == nil {
+		return true
+	}
+	host, _, err := net.SplitHostPort(remote.String())
+	if err != nil {
+		return true
+	}
+	ip := net.ParseIP(host)
+	if ip == nil || ip.IsLoopback() || ip.IsUnspecified() {
+		return true
+	}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		// Fail closed when local interface addresses cannot be read.
+		return true
+	}
+	for _, a := range addrs {
+		var localIP net.IP
+		switch v := a.(type) {
+		case *net.IPNet:
+			localIP = v.IP
+		case *net.IPAddr:
+			localIP = v.IP
+		}
+		if localIP != nil && localIP.Equal(ip) {
+			return true
+		}
+	}
+	return false
+}
+
 // ServeWithLockdownFile is Serve with an explicit persistent/read-only lockdown
 // marker path (used by `artex runner -lockdown-file` so no ARTEX_* env vars
 // are needed inside the runner container).
 func ServeWithLockdownFile(ln net.Listener, dataDir, lockdownFile string) error {
+	return ServeWithOptions(ln, dataDir, ServeOptions{LockdownFile: lockdownFile})
+}
+
+// ServeWithOptions starts the runner listener with explicit lockdown, peer,
+// token, and Landlock options (#202 / #245 / #249).
+func ServeWithOptions(ln net.Listener, dataDir string, opts ServeOptions) error {
 	// Become a child subreaper (#249), so that what a command leaves behind stays in the runner's
 	// tree where the kills can find it. Fail closed: without it, BLACK ICE and lockdown would
 	// silently miss every process that left its command's group.
@@ -505,18 +551,26 @@ func ServeWithLockdownFile(ln net.Listener, dataDir, lockdownFile string) error 
 		return fmt.Errorf("runner: cannot become a child subreaper (PR_SET_CHILD_SUBREAPER): %w", err)
 	}
 	startOrphanReaper()
-	st := newRunnerState(lockdownFile)
+	st := newRunnerState(opts.LockdownFile)
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
 			return err
 		}
-		go handle(conn, dataDir, st)
+		go handleWithOptions(conn, dataDir, st, opts)
 	}
 }
 
 func handle(conn net.Conn, dataDir string, st *runnerState) {
+	handleWithOptions(conn, dataDir, st, ServeOptions{})
+}
+
+func handleWithOptions(conn net.Conn, dataDir string, st *runnerState, opts ServeOptions) {
 	defer conn.Close()
+	if opts.RejectSelfPeer && isSelfOrLoopbackPeer(conn.RemoteAddr()) {
+		log.Printf("[runner] rejected self/loopback relay connection from %v (#202)", conn.RemoteAddr())
+		return
+	}
 	bw := bufio.NewWriter(conn)
 	dec, enc := gob.NewDecoder(conn), gob.NewEncoder(bw)
 	var mu sync.Mutex
@@ -533,6 +587,14 @@ func handle(conn net.Conn, dataDir string, st *runnerState) {
 	}
 	var h msg
 	if err := dec.Decode(&h); err != nil {
+		return
+	}
+	if opts.Token != "" && subtle.ConstantTimeCompare([]byte(h.Token), []byte(opts.Token)) != 1 {
+		log.Printf("[runner] rejected unauthenticated relay frame (kind=%d, peer=%v)", h.Kind, conn.RemoteAddr())
+		if h.Kind == kStart {
+			_ = send(msg{Kind: kStderr, Data: []byte("【ARTEX】ランナー認証に失敗したためコマンド実行を拒否しました。\n")})
+			_ = send(msg{Kind: kExit, Code: exitNoRunner})
+		}
 		return
 	}
 	switch h.Kind {
@@ -578,7 +640,22 @@ func handle(conn net.Conn, dataDir string, st *runnerState) {
 		send(msg{Kind: kExit, Code: exitNoRunner})
 		return
 	}
-	cmd := exec.Command(h.Args[0], h.Args[1:]...)
+	var cmd *exec.Cmd
+	if home != "" && !opts.DisableLandlock && LandlockExecSupported && LandlockABI() >= 1 {
+		exe, exeErr := os.Executable()
+		if exeErr != nil {
+			send(msg{Kind: kStderr, Data: []byte("【ARTEX】Landlock 実行補助のバイナリを解決できません: " + exeErr.Error() + "\n")})
+			send(msg{Kind: kExit, Code: exitNoRunner})
+			return
+		}
+		runRoot := filepath.Dir(home)
+		llArgs := make([]string, 0, 4+len(h.Args))
+		llArgs = append(llArgs, landlockExecFlag, dataDir, runRoot, "--")
+		llArgs = append(llArgs, h.Args...)
+		cmd = exec.Command(exe, llArgs...)
+	} else {
+		cmd = exec.Command(h.Args[0], h.Args[1:]...)
+	}
 	cmd.Dir = h.Dir
 	cmd.Env = commandEnv(os.Environ(), h.Env, home)
 

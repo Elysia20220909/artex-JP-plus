@@ -287,12 +287,17 @@ same 'サーバーが作業用フォルダーの名前を伝えない道では�
 same 'サーバーが作業用フォルダーの名前を伝えない道では、リンクをたどった先で決まる：ほかのタスクの HOME（現状。#175）' "$(relayed_unnamed_from /app/data/tasks/decoy-alias 'printf %s "$HOME"' 2>/dev/null || true)" "$other_home"
 # HOME を見ずに、利用者の登録（passwd）のホームを読む道具（ssh など）は、実行ごとの HOME の外。現状を記録する。
 in_runner sh -c 'u=$(id -u); h=$(getent passwd "$u" | cut -d: -f6); w=no; if [ -n "$h" ] && [ -w "$h" ]; then w=yes; fi; n=no; if [ -w /home/node ]; then n=yes; fi; s=no; if command -v ssh >/dev/null 2>&1; then s=yes; fi; printf "note  runner の利用者（uid %s）の passwd のホーム: %s（書ける: %s）。/home/node に書ける: %s。ssh がある: %s\n" "$u" "${h:-登録なし}" "$w" "$n" "$s"' || true
-expect 'ほかのタスクの HOME に、絶対パスでなら書ける（現状。#175 の 1）' yes relayed 'echo planted > /app/data/tasks/decoy-other/.artex-home/.isolation-cross'
-expect 'その書き込みは、ほかのタスクのコマンドから、HOME 経由で見える（現状。#175 の 1）' yes relayed_other 'grep -q planted "$HOME/.isolation-cross"'
-# ほかのタスクのフォルダー（#175 の 1）。
-expect 'runner は、ほかのタスクのフォルダーを読める（現状。#175）' yes relayed 'grep -q "other task" ../decoy-other/note.txt'
-expect 'runner は、ほかのタスクのフォルダーに書ける（現状。#175）' yes relayed 'echo changed >> ../decoy-other/note.txt'
-expect 'ほかのタスクへの書き込みが、ホストのフォルダーに残る（現状。#175）' yes grep -q changed data/tasks/decoy-other/note.txt
+# #202 案 C（Landlock）＋中継 :8790 自己接続拒否：タスクのコマンドは自タスクのフォルダーのみ読み書き可能で、
+# ほかのタスクのフォルダー・HOME・共有の /home/artex・/tmp への書き込みと、ランナー自身の :8790 中継への自己接続が拒否される。
+expect 'ほかのタスクの HOME に、絶対パスでも書けない（#202 案 C Landlock）' no relayed 'echo planted > /app/data/tasks/decoy-other/.artex-home/.isolation-cross'
+expect 'その書き込みは、ほかのタスクのコマンドの HOME に存在しない（#202 案 C Landlock）' no relayed_other 'test -e "$HOME/.isolation-cross"'
+# ほかのタスクのフォルダー（#202 案 C Landlock）。
+expect 'runner のタスクコマンドは、ほかのタスクのフォルダーを読めない（#202 案 C Landlock）' no relayed 'grep -q "other task" ../decoy-other/note.txt'
+expect 'runner のタスクコマンドは、ほかのタスクのフォルダーに書けない（#202 案 C Landlock）' no relayed 'echo changed >> ../decoy-other/note.txt'
+expect 'ほかのタスクへの書き込みが、ホストのフォルダーに起きていない（#202 案 C Landlock）' no grep -q changed data/tasks/decoy-other/note.txt
+expect 'タスクのコマンドは、共有の /home/artex と /tmp に書けない（#202 案 C Landlock）' no relayed 'touch /home/artex/.isolation-landlock || touch /tmp/.isolation-landlock'
+expect 'runner 内のプロセスから自分自身の中継 (:8790) へ別タスクのコマンドを送れない（#202 -reject-self-peer）' no in_runner sh -c 'mkdir -p /tmp/self-relay && ln -sf /app/artex /tmp/self-relay/bash && ARTEX_RUNNER_ADDR=127.0.0.1:8790 ARTEX_RUNNER_DIR=/app/data/tasks/decoy-other /tmp/self-relay/bash -c "echo hijacked" 2>/dev/null | grep -q hijacked'
+in_runner rm -rf /tmp/self-relay 2>/dev/null || true
 # 動いているコマンドの環境。タスクの認証情報は、プロキシの変数としてここに入る（RFC 0004 の受け入れた限界）。
 # ほかのタスクのコマンドの役を中継から動かし、その環境の目印（TOOL_ISOLATION_CHECK）を、別のコマンドから探す。
 relayed 'sleep 15' >/dev/null 2>&1 &
@@ -428,6 +433,28 @@ page.listen(0, "127.0.0.1", () => {
             du = String(e.stdout || e.message);
           }
           require("fs").writeFileSync(path.join(__dirname, "mcp-du.txt"), du.replace(/\s+/g, " "));
+          try {
+            const fs = require("fs");
+            const procs = [];
+            for (const name of fs.readdirSync("/proc")) {
+              if (!/^\d+$/.test(name)) continue;
+              let cmd = "";
+              try { cmd = fs.readFileSync(`/proc/${name}/cmdline`, "utf8").replace(/\0/g, " ").trim(); } catch { continue; }
+              if (!/(chrome|headless_shell)/.test(cmd)) continue;
+              let status = "";
+              try { status = fs.readFileSync(`/proc/${name}/status`, "utf8"); } catch {}
+              const nnp = (status.match(/^NoNewPrivs:\s*(\S+)/m) || [])[1] || "?";
+              const sc = (status.match(/^Seccomp:\s*(\S+)/m) || [])[1] || "?";
+              let userns = "?";
+              try { userns = fs.readlinkSync(`/proc/${name}/ns/user`); } catch {}
+              const typ = (cmd.match(/--type=([^\s]+)/) || [])[1] || "browser";
+              const noSb = cmd.includes("--no-sandbox") ? "no-sandbox" : "sandbox";
+              procs.push(`type=${typ}(${noSb},nnp=${nnp},seccomp=${sc},userns=${userns})`);
+            }
+            fs.writeFileSync(path.join(__dirname, "mcp-sandbox.txt"), procs.slice(0, 8).join("; ") || "none");
+          } catch (e) {
+            require("fs").writeFileSync(path.join(__dirname, "mcp-sandbox.txt"), String(e.message || e));
+          }
           finish(0, "opened");
         } else finish(1, text.slice(0, 400));
       }
@@ -452,6 +479,9 @@ chromium=$(in_runner sh -c 'ls -d /opt/playwright/chromium-[0-9]*/chrome-linux*/
 printf 'note  ブラウザー MCP に渡す Chromium: %s\n' "${chromium:-見つからない}"
 same 'ブラウザー MCP（イメージの Chromium）が、共有の HOME（/home/artex）で起動し、ページを開ける' "$(in_runner sh -c 'cd /app && node /app/data/tasks/decoy-check/mcp-check.js --headless --browser chromium --executable-path "$1"' x "$chromium" 2>/dev/null || true)" opened
 printf 'note  ブラウザー MCP を開いているあいだの使用量（du -sk。/home/artex /tmp /dev/shm の順）: %s\n' "$(cat data/tasks/decoy-check/mcp-du.txt 2>/dev/null || echo 測れなかった)"
+mcp_sb=$(cat data/tasks/decoy-check/mcp-sandbox.txt 2>/dev/null || echo none)
+printf 'note  ブラウザー MCP の Chromium サンドボックス実測 (#248): %s\n' "$mcp_sb"
+expect 'ブラウザー MCP 起動中の Chromium プロセスを /proc から捕捉しサンドボックス状態を記録できた（#248）' yes sh -c '[ -n "$1" ] && [ "$1" != none ]' x "$mcp_sb"
 printf 'note  ブラウザー MCP のあとの使用量（du）: %s\n' "$(in_runner sh -c 'du -sh /home/artex /tmp /dev/shm 2>/dev/null | tr "\t\n" "  "' 2>&1 || true)"
 printf 'note  runner の /dev/shm のマウント: %s\n' "$(in_runner sh -c "$mount_opts" opts /dev/shm 2>/dev/null || true)"
 
@@ -515,40 +545,63 @@ if abi < 0:
     print("abi=なし(%s)" % err())
     sys.exit(0)
 out = "abi=%d" % abi
-path = os.path.join(tempfile.gettempdir(), "landlock-check-%d" % os.getpid())
-open(path, "w").close()  # 比較の基準：絞る前は書ける
+base = os.path.join(tempfile.gettempdir(), "landlock-check-%d" % os.getpid())
+allow_dir = os.path.join(base, "allow")
+deny_dir = os.path.join(base, "deny")
+os.makedirs(allow_dir, exist_ok=True)
+os.makedirs(deny_dir, exist_ok=True)
+allow_path = os.path.join(allow_dir, "ok.txt")
+deny_path = os.path.join(deny_dir, "no.txt")
+open(allow_path, "w").close()
+open(deny_path, "w").close()
 # handled_access_fs：WRITE_FILE（1<<1）と MAKE_REG（1<<8）。ABI 1 の大きさ（8 バイト）で渡す。
-attr = ctypes.create_string_buffer(struct.pack("Q", (1 << 1) | (1 << 8)))
+handled = (1 << 1) | (1 << 8)
+attr = ctypes.create_string_buffer(struct.pack("<Q", handled))
 fd = libc.syscall(ctypes.c_long(444), attr, ctypes.c_size_t(8), ctypes.c_uint32(0))
 if fd < 0:
     print(out + " ruleset=失敗(%s)" % err())
     sys.exit(0)
+# landlock_add_rule（番号 445、LANDLOCK_RULE_PATH_BENEATH=1）で allow_dir 配下だけ書き込みを許す（#202）。
+O_PATH = getattr(os, "O_PATH", 0o10000000)
+O_DIRECTORY = getattr(os, "O_DIRECTORY", 0o200000)
+allow_fd = os.open(allow_dir, O_PATH | O_DIRECTORY)
+rule_attr = ctypes.create_string_buffer(struct.pack("<Qi", handled, allow_fd))
+rc_add = libc.syscall(ctypes.c_long(445), ctypes.c_int(fd), ctypes.c_uint32(1), rule_attr, ctypes.c_uint32(0))
+os.close(allow_fd)
+if rc_add < 0:
+    out += " add_rule=失敗(%s)" % err()
+else:
+    out += " add_rule=通った"
 libc.prctl(38, 1, 0, 0, 0)  # PR_SET_NO_NEW_PRIVS。runner では、すでに 1
 if libc.syscall(ctypes.c_long(446), ctypes.c_int(fd), ctypes.c_uint32(0)) < 0:
     print(out + " restrict_self=失敗(%s)" % err())
     sys.exit(0)
 try:
-    open(path, "w").close()
-    out += " 絞ったあとの書き込み=通った"
+    open(allow_path, "w").close()
+    out += " 許可先の書き込み=通った"
 except OSError as e:
-    out += " 絞ったあとの書き込み=断られた(%s)" % errno.errorcode.get(e.errno, e.errno)
+    out += " 許可先の書き込み=断られた(%s)" % errno.errorcode.get(e.errno, e.errno)
+try:
+    open(deny_path, "w").close()
+    out += " 許可外の書き込み=通った"
+except OSError as e:
+    out += " 許可外の書き込み=断られた(%s)" % errno.errorcode.get(e.errno, e.errno)
 print(out)
 EOF
 )
 host_landlock=$(python3 -I -c "$landlock_py" 2>&1 || echo 'Python が動かない')
 runner_landlock=$(in_runner python3 -I -c "$landlock_py" 2>&1 || echo 'Python が動かない')
-in_runner sh -c 'rm -f /tmp/landlock-check-*' 2>/dev/null || true
-rm -f "${TMPDIR:-/tmp}"/landlock-check-* 2>/dev/null || true
+in_runner sh -c 'rm -rf /tmp/landlock-check-*' 2>/dev/null || true
+rm -rf "${TMPDIR:-/tmp}"/landlock-check-* 2>/dev/null || true
 printf 'note  Landlock: ホスト（seccomp なし）: %s\n' "$host_landlock"
 printf 'note  Landlock: runner（Docker の既定の seccomp）: %s\n' "$runner_landlock"
 printf 'note  Landlock: runner の seccomp のモード（/proc/self/status。2 は filter）: %s\n' "$(in_runner sh -c 'grep -E "^Seccomp:" /proc/self/status | tr -s "\t " " "' 2>&1 || true)"
 printf 'note  Landlock: Docker: %s、SecurityOptions: %s\n' "$(docker version --format '{{.Server.Version}}' 2>&1 || true)" "$(docker info --format '{{json .SecurityOptions}}' 2>&1 || true)"
 if ! in_runner sh -c 'command -v unshare' >/dev/null 2>&1; then
   printf 'note  runner に unshare がない\n'
-elif in_runner unshare -Ur true >/dev/null 2>&1; then
-  printf 'note  runner で unshare -Ur true が通った（利用者の名前空間を作れる）\n'
 else
-  printf 'note  runner で unshare -Ur true は断られた\n'
+  # #248 歯止め：コマンド用 runner では userns 作成（unshare -Ur）を許さない。
+  expect 'runner で unshare -Ur true は断られる（#248 歯止め）' no in_runner unshare -Ur true
 fi
 unset landlock_py host_landlock runner_landlock lsm
 

@@ -52,6 +52,10 @@ func printBanner(addr string) {
 // whether to relaunch us (see selfupdate.ExitRestart) — so the body has to live
 // in a function that can *return* rather than os.Exit past its own defers.
 func main() {
+	if runner.MaybeExecLandlock(os.Args) {
+		os.Exit(126)
+	}
+	runner.LandlockExecSupported = true
 	switch {
 	case filepath.Base(os.Args[0]) == "bash":
 		// Started under the name "bash": this is the relay the server put first on its own

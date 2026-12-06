@@ -25,4 +25,8 @@ func ServeWithLockdownFile(ln net.Listener, dataDir, lockdownFile string) error 
 	return errUnsupported
 }
 
+func ServeWithOptions(ln net.Listener, dataDir string, opts ServeOptions) error {
+	return errUnsupported
+}
+
 func Forward(ln net.Listener, upstream string) error { return errUnsupported }

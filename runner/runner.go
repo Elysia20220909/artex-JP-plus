@@ -23,6 +23,22 @@ import (
 // reads it, so the agent's shell environment must keep it (see agent.secretEnvKey).
 const AddrVar = "ARTEX_RUNNER_ADDR"
 
+// BrowserAddrVar optionally points browser MCP traffic to a dedicated browser-runner
+// container (RFC 0004 / #248 Option B) so command execution keeps strict default seccomp.
+const BrowserAddrVar = "ARTEX_BROWSER_RUNNER_ADDR"
+
+// TokenVar optionally holds a shared authentication secret for the runner relay
+// (#202 / #245). ForwardEnv never forwards it into commands running in the runner.
+const TokenVar = "ARTEX_RUNNER_TOKEN"
+
+// ServeOptions configures security controls on ServeWithOptions.
+type ServeOptions struct {
+	LockdownFile    string
+	Token           string // if non-empty, every message must carry this exact Token
+	RejectSelfPeer  bool   // if true, drop connections from loopback or the runner's own IPs (#202)
+	DisableLandlock bool   // if true, skip per-run Landlock confinement (#202 Option C)
+}
+
 // DirVar names the environment variable in which the server tells the relay the work folder of
 // the command it starts (agent.shellEnv). The relay cannot find that name itself: its own working
 // directory is the folder a link led to, not the folder the server named, and the runner decides
@@ -56,9 +72,10 @@ var Installed bool
 
 // msg is the one frame type of the relay protocol, gob-encoded in both directions.
 type msg struct {
-	Kind byte
-	Data []byte // kStdin, kStdout, kStderr
-	Code int    // kExit
+	Kind  byte
+	Token string // optional relay authentication token (#202 / #245)
+	Data  []byte // kStdin, kStdout, kStderr
+	Code  int    // kExit
 
 	// kStart only. Rows and Cols are also sent with kResize.
 	Args       []string
@@ -105,6 +122,9 @@ func sendControl(addr string, m msg) (int, error) {
 	if addr == "" {
 		return 0, nil
 	}
+	if m.Token == "" {
+		m.Token = strings.TrimSpace(os.Getenv(TokenVar))
+	}
 	conn, err := net.DialTimeout("tcp", addr, controlTimeout)
 	if err != nil {
 		return 0, err
@@ -128,14 +148,19 @@ func sendControl(addr string, m msg) (int, error) {
 	return reply.Code, nil
 }
 
+// KillTaskProcessesWithToken is KillTaskProcesses with an explicit per-runner token (#245).
+func KillTaskProcessesWithToken(addr, token, taskDir string) (int, error) {
+	if strings.TrimSpace(addr) == "" || strings.TrimSpace(taskDir) == "" {
+		return 0, nil
+	}
+	return sendControl(addr, msg{Kind: kKillDir, Token: token, Dir: filepath.Clean(taskDir)})
+}
+
 // KillTaskProcesses asks the runner at addr to SIGKILL every active process
 // group whose working directory equals or lies beneath taskDir (LEVEL 4 BLACK ICE).
 // Returns (0, nil) when addr or taskDir is empty (no remote runner configured).
 func KillTaskProcesses(addr, taskDir string) (int, error) {
-	if strings.TrimSpace(addr) == "" || strings.TrimSpace(taskDir) == "" {
-		return 0, nil
-	}
-	return sendControl(addr, msg{Kind: kKillDir, Dir: filepath.Clean(taskDir)})
+	return KillTaskProcessesWithToken(addr, "", taskDir)
 }
 
 // LockdownAll asks the runner at addr to SIGKILL every active process group

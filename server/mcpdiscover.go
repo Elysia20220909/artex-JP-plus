@@ -54,7 +54,7 @@ func connectMCP(ctx context.Context, m *db.MCPServer) (mcpClient, error) {
 		}
 		// With a command runner (RFC 0004) the MCP server starts there, not next to this process.
 		command, args := runner.Wrap(m.Command, jsonStrSlice(m.Args), jsonStrMap(m.Env))
-		return mcp.NewStdioClient(ctx, m.Name, command, mcpProcessEnv(m.Env), args...)
+		return mcp.NewStdioClient(ctx, m.Name, command, mcpProcessEnvFor(m), args...)
 	case "http":
 		if m.URL == "" {
 			return nil, errors.New(errMCPHTTPNoURL)
@@ -79,6 +79,19 @@ func mcpProcessEnv(configured json.RawMessage) map[string]string {
 	env := agent.SecretBlanks()
 	for k, v := range jsonStrMap(configured) {
 		env[k] = v
+	}
+	return env
+}
+
+// mcpProcessEnvFor builds the child environment for a stdio MCP server, routing
+// browser MCP to ARTEX_BROWSER_RUNNER_ADDR when dedicated browser isolation (#248
+// Option B) is configured.
+func mcpProcessEnvFor(m *db.MCPServer) map[string]string {
+	env := mcpProcessEnv(m.Env)
+	if m != nil && m.Name == browserMCPName {
+		if addr := browserRunnerAddr(); addr != "" {
+			env[runner.AddrVar] = addr
+		}
 	}
 	return env
 }

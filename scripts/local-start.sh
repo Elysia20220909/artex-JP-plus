@@ -62,6 +62,9 @@ if [ "${ARTEX_OFFENSIVE:-}" = 1 ]; then
     esac
     set -- "$@" -f docker-compose.runner-runtime.yml
   fi
+  if [ "${ARTEX_BROWSER_RUNNER:-}" = 1 ]; then
+    set -- "$@" -f docker-compose.browser-runner.yml
+  fi
 fi
 if [ -f .local-runtime/attack-range/bridge/compose.env ]; then
   set -- "$@" --env-file .local-runtime/attack-range/bridge/compose.env -f docker-compose.range-bridge.yml
