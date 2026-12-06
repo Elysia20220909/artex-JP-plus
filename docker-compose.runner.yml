@@ -50,7 +50,7 @@ services:
     tmpfs:
       - /tmp:exec,mode=1777,size=512m
       - /home/artex:exec,mode=1777,size=512m
-    entrypoint: ["/app/artex", "runner", "-listen", ":8790", "-proxy", "artex:8788", "-socks", "artex:8789", "-lockdown-file", "/run/artex-ice/ice-lockdown.json"]
+    entrypoint: ["/app/artex", "runner", "-listen", ":8790", "-proxy", "artex:8788", "-socks", "artex:8789", "-lockdown-file", "/run/artex-ice/ice-lockdown.json", "-reject-self-peer"]
     command: []
     networks: [sandbox]
     # 見せるのは、作業用のフォルダーと、読み取り専用の skills・CA の証明書（公開の側）・

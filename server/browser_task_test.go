@@ -12,6 +12,7 @@ import (
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/runner"
 )
 
 // RFC 0004 の 3d：ランナーを使う構成で、タスクの実行が起動するブラウザー MCP に、
@@ -144,5 +145,57 @@ func TestMCPForRunAppliesOnlyToTaskBrowser(t *testing.T) {
 			t.Errorf("%s: want --config in %s", c.name, got.Args)
 		}
 		cleanup()
+	}
+}
+
+// #248 案 B：ARTEX_BROWSER_RUNNER_ADDR が設定されているときは browser MCP を専用ランナーへ
+// 振り分け、chromiumSandbox: true を有効にして --no-sandbox 引数を除去する。
+func TestBrowserRunnerModeEnablesSandboxAndRoutesOnlyBrowserMCP(t *testing.T) {
+	t.Setenv(runner.BrowserAddrVar, "browser-runner:8791")
+	dataDir := t.TempDir()
+	dir := filepath.Join(dataDir, "tasks", "9")
+	row := browserRow()
+	row.Args = json.RawMessage(`["@playwright/mcp","--headless","--no-sandbox","--disable-setuid-sandbox"]`)
+
+	got, cleanup, err := browserTaskMCP(row, "http://task-9:pw99@127.0.0.1:8788", dataDir, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer cleanup()
+
+	args := decodeStrSlice(got.Args)
+	if slices.Contains(args, "--no-sandbox") || slices.Contains(args, "--disable-setuid-sandbox") {
+		t.Fatalf("sandbox disable flags were not stripped: %v", args)
+	}
+	cfgIdx := slices.Index(args, "--config")
+	if cfgIdx < 0 || cfgIdx+1 >= len(args) {
+		t.Fatalf("missing --config in %v", args)
+	}
+	raw, err := os.ReadFile(args[cfgIdx+1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cfg struct {
+		Browser struct {
+			LaunchOptions struct {
+				ChromiumSandbox bool `json:"chromiumSandbox"`
+			} `json:"launchOptions"`
+		} `json:"browser"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Browser.LaunchOptions.ChromiumSandbox {
+		t.Fatalf("chromiumSandbox = false, want true in dedicated browser-runner mode (%s)", raw)
+	}
+
+	bEnv := mcpProcessEnvFor(row)
+	if bEnv[runner.AddrVar] != "browser-runner:8791" {
+		t.Fatalf("browser MCP %s = %q, want browser-runner:8791", runner.AddrVar, bEnv[runner.AddrVar])
+	}
+	other := &db.MCPServer{Name: "fs", Transport: "stdio", Command: "npx"}
+	oEnv := mcpProcessEnvFor(other)
+	if oEnv[runner.AddrVar] == "browser-runner:8791" {
+		t.Fatalf("non-browser MCP must not route to browser-runner: %q", oEnv[runner.AddrVar])
 	}
 }

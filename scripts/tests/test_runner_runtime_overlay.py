@@ -64,7 +64,7 @@ class RunnerRuntimeOverlayTests(unittest.TestCase):
         # Minimal fake repo copy containing local-start.sh and compose files.
         (self.tmp / "scripts").mkdir(parents=True)
         shutil.copy2(LOCAL_START, self.tmp / "scripts" / "local-start.sh")
-        for yml in ("docker-compose.local.yml", "docker-compose.runner.yml", "docker-compose.runner-runtime.yml"):
+        for yml in ("docker-compose.local.yml", "docker-compose.runner.yml", "docker-compose.runner-runtime.yml", "docker-compose.browser-runner.yml"):
             shutil.copy2(ROOT / yml, self.tmp / yml)
 
         self.bin_dir = self.tmp / "bin"
@@ -80,6 +80,7 @@ class RunnerRuntimeOverlayTests(unittest.TestCase):
         env["FAKE_DOCKER_LOG"] = str(self.log_file)
         env["ARTEX_OFFENSIVE"] = "1"
         env.pop("ARTEX_RUNNER_RUNTIME", None)
+        env.pop("ARTEX_BROWSER_RUNNER", None)
         env.update(extra_env)
         return subprocess.run(
             [self.sh, str(self.tmp / "scripts" / "local-start.sh")],
@@ -171,6 +172,15 @@ class RunnerRuntimeOverlayTests(unittest.TestCase):
         self.assertNotRegex(text, r"(?m)^\s*runtime\s*:")
         overlay = (ROOT / "docker-compose.runner-runtime.yml").read_text(encoding="utf-8")
         self.assertRegex(overlay, r"(?m)^\s+runtime: \$\{ARTEX_RUNNER_RUNTIME:\?")
+
+    def test_browser_runner_overlay_is_opt_in(self):
+        res_off = self.run_start({})
+        self.assertEqual(res_off.returncode, 0, res_off.stderr)
+        self.assertNotIn("docker-compose.browser-runner.yml", self.log_file.read_text(encoding="utf-8"))
+        self.log_file.unlink()
+        res_on = self.run_start({"ARTEX_BROWSER_RUNNER": "1"})
+        self.assertEqual(res_on.returncode, 0, res_on.stderr)
+        self.assertIn("docker-compose.browser-runner.yml", self.log_file.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":

@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"log"
 	"net/url"
+	"os"
 	"strings"
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/runner"
 )
 
 // RFC 0004, 3d: the browser MCP a task's run starts gets that task's proxy credential, so that
@@ -42,6 +44,12 @@ func mcpForRun(ctx context.Context, m *db.MCPServer, taskBrowser func(taskID int
 // link the runner planted cannot lead the credential out of it.
 // The secret stays out of argv and the environment: the relay to the runner carries both on
 // a command line. A proxy address without a credential (capture off) leaves m as it is.
+// browserRunnerAddr returns the dedicated browser-runner address when configured
+// (#248 Option B: ARTEX_BROWSER_RUNNER_ADDR=browser-runner:8791).
+func browserRunnerAddr() string {
+	return strings.TrimSpace(os.Getenv(runner.BrowserAddrVar))
+}
+
 func browserTaskMCP(m *db.MCPServer, proxy, dataDir, dir string) (*db.MCPServer, func(), error) {
 	noop := func() {}
 	u, err := url.Parse(proxy)
@@ -49,10 +57,12 @@ func browserTaskMCP(m *db.MCPServer, proxy, dataDir, dir string) (*db.MCPServer,
 		return m, noop, nil
 	}
 	pass, _ := u.User.Password()
+	dedicatedBrowser := browserRunnerAddr() != ""
 	var cfg struct {
 		Browser struct {
 			LaunchOptions struct {
-				Proxy struct {
+				ChromiumSandbox bool `json:"chromiumSandbox,omitempty"`
+				Proxy           struct {
 					Server   string `json:"server"`
 					Username string `json:"username"`
 					Password string `json:"password"`
@@ -66,6 +76,7 @@ func browserTaskMCP(m *db.MCPServer, proxy, dataDir, dir string) (*db.MCPServer,
 			} `json:"contextOptions"`
 		} `json:"browser"`
 	}
+	cfg.Browser.LaunchOptions.ChromiumSandbox = dedicatedBrowser
 	cfg.Browser.LaunchOptions.Proxy.Username = u.User.Username()
 	cfg.Browser.LaunchOptions.Proxy.Password = pass
 	u.User = nil
@@ -103,6 +114,11 @@ func browserTaskMCP(m *db.MCPServer, proxy, dataDir, dir string) (*db.MCPServer,
 	// A --proxy-server flag or PLAYWRIGHT_MCP_PROXY_SERVER would replace the whole proxy from the
 	// file, credential included; another config would replace the file.
 	args := stripConfigArgs(stripProxyArgs(decodeStrSlice(m.Args)))
+	if dedicatedBrowser {
+		// In dedicated browser-runner mode (#248 Option B), strip user-supplied sandbox
+		// disable flags so Chromium fails closed instead of silently running unsandboxed.
+		args = stripNoSandboxArgs(args)
+	}
 	args = append(args, "--config", path)
 	env := decodeStrMap(m.Env)
 	delete(env, "PLAYWRIGHT_MCP_PROXY_SERVER")
@@ -125,6 +141,19 @@ func stripConfigArgs(args []string) []string {
 			continue
 		}
 		out = append(out, args[i])
+	}
+	return out
+}
+
+// stripNoSandboxArgs removes Chromium sandbox disable flags (--no-sandbox,
+// --disable-setuid-sandbox) when dedicated browser-runner isolation is active (#248).
+func stripNoSandboxArgs(args []string) []string {
+	out := make([]string, 0, len(args))
+	for _, a := range args {
+		if a == "--no-sandbox" || a == "--disable-setuid-sandbox" {
+			continue
+		}
+		out = append(out, a)
 	}
 	return out
 }

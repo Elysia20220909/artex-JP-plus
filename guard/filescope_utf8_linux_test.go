@@ -81,10 +81,14 @@ func TestFileScopeRewriteKeepsTheJudgedBytes(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.Symlink(name, filepath.Join(dir, "l")); err != nil {
+		linkName := "l"
+		if name == "l" {
+			linkName = "m"
+		}
+		if err := os.Symlink(name, filepath.Join(dir, linkName)); err != nil {
 			t.Fatal(err)
 		}
-		blocked, _, updated := preFile(t, g, wdCtx(dir), "Read", map[string]any{"file_path": "l"})
+		blocked, _, updated := preFile(t, g, wdCtx(dir), "Read", map[string]any{"file_path": linkName})
 		if !utf8.ValidString(name) {
 			if !blocked {
 				t.Logf("name %q is not UTF-8 but was allowed; the tool gets %s", name, updated)
@@ -112,8 +116,8 @@ func TestFileScopeRewriteKeepsTheJudgedBytes(t *testing.T) {
 	if err := quick.Check(property, &quick.Config{MaxCount: 300}); err != nil {
 		t.Error(err)
 	}
-	// 正しくないバイトを必ず含む例も通す（quick の乱数に任せない）。
-	for _, raw := range [][]byte{{'k', 0xff}, {0xc3}, {0xed, 0xa0, 0x80}, []byte("メモ.md")} {
+	// 正しくないバイトを必ず含む例と、シンボリックリンク名と重なる "l" も通す（#310）。
+	for _, raw := range [][]byte{{'k', 0xff}, {0xc3}, {0xed, 0xa0, 0x80}, []byte("メモ.md"), []byte("l")} {
 		if !property(raw) {
 			t.Errorf("property fails for %q", raw)
 		}

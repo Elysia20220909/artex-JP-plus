@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/config"
@@ -78,8 +80,23 @@ func runRunner(args []string) int {
 	// The same default as the server's -data: both containers see the work folders at one path.
 	dataDir := fs.String("data", filepath.Join(config.BaseDir(), "data"), "data directory, as the server names it; a command started in a task's or a session's folder there gets a HOME of its own in that folder")
 	lockdownFile := fs.String("lockdown-file", runner.ResolveLockdownFile(), "optional path to a persistent or server-managed read-only ABSOLUTE ICE lockdown marker file")
+	rejectSelfPeer := fs.Bool("reject-self-peer", false, "reject relay connections from loopback or the runner container's own IPs (#202)")
+	tokenFile := fs.String("token-file", "", "optional path to a file containing the shared relay authentication token (#202 / #245)")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	var token string
+	if *tokenFile != "" {
+		raw, err := os.ReadFile(*tokenFile)
+		if err != nil {
+			log.Printf("[runner] cannot read -token-file %s: %v", *tokenFile, err)
+			return 1
+		}
+		token = strings.TrimSpace(string(raw))
+		if token == "" {
+			log.Printf("[runner] -token-file %s is empty", *tokenFile)
+			return 1
+		}
 	}
 	for _, upstream := range []string{*proxy, *socks} {
 		if upstream == "" {
@@ -115,6 +132,11 @@ func runRunner(args []string) int {
 	}
 	log.Printf(locale.T("[runner] コマンドを待ち受けます: %s（記録プロキシ: %s、SOCKS5: %s）"), *listen, *proxy, *socks)
 	log.Printf(locale.T("[runner] データのフォルダー: %s（この中の tasks と sessions から起動したコマンドは、実行ごとの HOME で動きます）"), data)
-	log.Printf("[runner] %v", runner.ServeWithLockdownFile(ln, data, *lockdownFile))
+	log.Printf("[runner] Landlock ABI=%d reject-self-peer=%v token-auth=%v", runner.LandlockABI(), *rejectSelfPeer, token != "")
+	log.Printf("[runner] %v", runner.ServeWithOptions(ln, data, runner.ServeOptions{
+		LockdownFile:   *lockdownFile,
+		Token:          token,
+		RejectSelfPeer: *rejectSelfPeer,
+	}))
 	return 1
 }
