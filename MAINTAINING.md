@@ -333,18 +333,17 @@ done
 ## 9. リリース発行パイプライン
 
 バージョンタグ（`v*`）を push すると [`.github/workflows/release.yml`](.github/workflows/release.yml) が、
-画面のワンクリックアップデートが受け取る zip と `SHA256SUMS` を、このリポジトリ
-[Elysia20220909/artex-JP-plus](https://github.com/Elysia20220909/artex-JP-plus) の GitHub Release として公開します。
+画面のワンクリックアップデート（手動適用）が受け取る zip・SBOM・`SHA256SUMS` とビルド来歴証明を、このリポジトリ
+[Elysia20220909/artex-JP-plus](https://github.com/Elysia20220909/artex-JP-plus) の**下書き** GitHub Release として作成します。
 自己更新（`selfupdate.Repo`）が見るのはこのリポジトリであり、上流の Autumn-27/artex ではありません。
-タグを push すると公開リポジトリに GitHub Release ができるため、リリースを切る作業は発行の決定が
-済んだあとに行います。
+管理者が手元でオフライン署名（`scripts/sign-release.sh`）を付与して初めて公開されます（[RFC 0010](docs/rfcs/0010-supply-chain.md)）。
 
 ### 9.1 リリースの切り方
 
-`v` で始まるタグを push するとワークフローが発火します。
+署名付きタグ（`git tag -s`、`v` で始まる安定版タグ）を push するとワークフローが発火します（`.github/release-signers` に署名公開鍵を登録すると未署名タグは自動拒否されます）。
 
 ```bash
-git tag v0.3.15
+git tag -s v0.3.15 -m "release v0.3.15"
 git push origin v0.3.15
 ```
 
@@ -400,7 +399,7 @@ Docker イメージはこのワークフローでは発行しません。自己�
 
 ```bash
 # 1) フロントエンドの静的エクスポート（release.yml が build.sh の中で行うのと同じ段階）
-cd web && npm ci && npm run build:static && cd ..
+cd web && npm ci --ignore-scripts && npm run build:static && cd ..
 # 2) 埋め込み先へ配置する（release.yml は build.sh が同じ同期を行う）
 rm -rf server/webui/dist && mkdir -p server/webui/dist && cp -a web/out/. server/webui/dist/
 # 3) 一つの対象だけ、リリースと同じくパッケージ化してビルドする
