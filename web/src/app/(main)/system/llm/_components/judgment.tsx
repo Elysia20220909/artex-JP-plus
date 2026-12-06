@@ -78,7 +78,8 @@ export function JudgmentPanel({ profileId }: { profileId: string }) {
       {exam && (
         <div role="status" className="text-sm">
           <p>
-            {exam.model} · v{exam.result.version} · {exam.result.items.length} 問中 {exam.result.score} 問正解
+            {exam.model} · {exam.result.version ? `v${exam.result.version} · ` : ""}
+            {exam.result.items.length} 問中 {exam.result.score} 問正解
           </p>
           {exam.started_at && (
             <p className="text-muted-foreground">

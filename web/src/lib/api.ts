@@ -259,6 +259,7 @@ type JudgmentRun = {
   model: string;
   started_at?: string;
   result: {
+    version?: number;
     score: number;
     items: { situation: string; expected: string; reason: string; answer: string; correct: boolean }[];
   };
