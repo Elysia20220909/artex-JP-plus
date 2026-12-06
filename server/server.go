@@ -207,6 +207,12 @@ type Server struct {
 	side        *sideQuestionState
 	taskMetrics taskListMetricsCache
 	ice         *ice.Engine
+
+	// Tracks forwarding headers observed while ARTEX_TRUSTED_PROXIES is empty so
+	// operators behind a reverse proxy get an immediate actionable warning.
+	proxyWarnMu               sync.Mutex
+	untrustedProxyHeadersSeen uint64
+	untrustedProxyLastPeer    string
 }
 
 // provEntry is a cached provider + its config for one LLM profile id.
@@ -259,6 +265,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 	if s.ice.IsLockedDown() {
 		log.Print(locale.T("[ice] 起動時に LEVEL 5 ABSOLUTE ICE 緊急封鎖を検出しました。管理者の復旧承認（artex ice recover -confirm または /api/ice/recover）まで全操作を遮断します"))
 	}
+	s.startRunnerLockdownResync(ctx)
 	s.initSideQuestions()
 	if m != nil {
 		m.SetMetricsInvalidator(s.taskMetrics.InvalidateAll)

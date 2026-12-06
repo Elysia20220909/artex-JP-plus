@@ -44,6 +44,7 @@ func extractCandidateCredentials(r *http.Request) []string {
 // any real handler.
 func (s *Server) iceLiminalGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		s.observeProxyHeaders(r)
 		if s.ice == nil {
 			next.ServeHTTP(w, r)
 			return

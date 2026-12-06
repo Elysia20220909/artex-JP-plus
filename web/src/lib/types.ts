@@ -1695,9 +1695,14 @@ export interface ICEStatus {
   recent_events: ICEEvent[];
   trusted_proxies_configured: boolean;
   trusted_proxy_count: number;
+  untrusted_proxy_headers_seen: number;
+  untrusted_proxy_peer?: string;
   runner_configured: boolean;
+  runner_resync_active: boolean;
   pq_evidence_configured: boolean;
   pq_evidence_suite?: string;
+  pq_evidence_source: "env" | "keydir" | "none";
+  pq_evidence_required: boolean;
   evidence_count: number;
   recent_evidence: ICEEvidenceRecord[];
 }
@@ -1712,6 +1717,8 @@ export interface ICEEvidenceResponse {
   evidence_dir_configured: boolean;
   pq_pubkey_configured: boolean;
   pq_suite?: string;
+  pq_source: "env" | "keydir" | "none";
+  pq_required: boolean;
   count: number;
   records: ICEEvidenceRecord[];
 }

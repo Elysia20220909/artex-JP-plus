@@ -6,9 +6,11 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/Autumn-27/artex/config"
 	"github.com/Autumn-27/artex/ice"
+	"github.com/Autumn-27/artex/runner"
 )
 
 // runICE implements the local `artex ice` CLI (RFC 0009):
@@ -89,6 +91,13 @@ func runICELockdown(args []string) int {
 		fmt.Fprintf(os.Stderr, "ice lockdown: %v\n", err)
 		return 1
 	}
+	if addr := strings.TrimSpace(os.Getenv(runner.AddrVar)); addr != "" {
+		if killed, err := runner.LockdownAll(addr); err != nil {
+			fmt.Fprintf(os.Stderr, "ice lockdown: runner sync warning (%s): %v\n", addr, err)
+		} else {
+			fmt.Printf("runner %s locked down (terminated %d active process group(s))\n", addr, killed)
+		}
+	}
 	fmt.Printf("ABSOLUTE ICE lockdown activated in %s (restart server if already running to halt tasks immediately, or call POST /api/ice/lockdown)\n", dir)
 	return 0
 }
@@ -109,6 +118,13 @@ func runICERecover(args []string) int {
 	if err := ice.RemoveLockdownFile(dir); err != nil {
 		fmt.Fprintf(os.Stderr, "ice recover: %v\n", err)
 		return 1
+	}
+	if addr := strings.TrimSpace(os.Getenv(runner.AddrVar)); addr != "" {
+		if err := runner.Unlock(addr); err != nil {
+			fmt.Fprintf(os.Stderr, "ice recover: runner unlock warning (%s): %v\n", addr, err)
+		} else {
+			fmt.Printf("runner %s unlocked\n", addr)
+		}
 	}
 	fmt.Printf("ABSOLUTE ICE lockdown cleared in %s\n", dir)
 	return 0
