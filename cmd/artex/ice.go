@@ -95,7 +95,7 @@ func runICELockdown(args []string) int {
 		if killed, err := runner.LockdownAll(addr); err != nil {
 			fmt.Fprintf(os.Stderr, "ice lockdown: runner sync warning (%s): %v\n", addr, err)
 		} else {
-			fmt.Printf("runner %s locked down (terminated %d active process group(s))\n", addr, killed)
+			fmt.Printf("runner %s locked down (terminated %d process group(s) and attributed process(es))\n", addr, killed)
 		}
 	}
 	fmt.Printf("ABSOLUTE ICE lockdown activated in %s (restart server if already running to halt tasks immediately, or call POST /api/ice/lockdown)\n", dir)

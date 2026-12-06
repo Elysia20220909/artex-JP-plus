@@ -107,7 +107,7 @@ func (s *Server) quarantineTask(t *Task, tool, reason string) {
 			if kerr != nil {
 				log.Printf("[ice] runner KillTaskProcesses warning for task #%s (%s): %v", t.ID, addr, kerr)
 			} else if killed > 0 {
-				log.Printf("[ice] BLACK ICE runner SIGKILL for task #%s: terminated %d process group(s)", t.ID, killed)
+				log.Printf("[ice] BLACK ICE runner SIGKILL for task #%s: terminated %d process group(s) and attributed process(es)", t.ID, killed)
 			}
 		}
 		if rec, eerr := s.preserveICEEvidence(ice.LevelBlack, "BLACK_ICE", "task", t.ID, q.reason); eerr != nil {

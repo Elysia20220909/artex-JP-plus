@@ -138,6 +138,22 @@ class RunnerRuntimeOverlayTests(unittest.TestCase):
         log = self.log_file.read_text(encoding="utf-8")
         self.assertNotIn(" up ", log)
 
+    def test_runtime_must_match_a_whole_name_in_docker_info(self):
+        # 部分一致で受け入れない：runs を runsc で、runc を io.containerd.runc.v2 で通さない。
+        for name, runtimes in (("runs", "runc runsc "), ("runc", "io.containerd.runc.v2 ")):
+            with self.subTest(name=name, runtimes=runtimes):
+                if self.log_file.exists():
+                    self.log_file.unlink()
+                res = self.run_start({
+                    "ARTEX_RUNNER_RUNTIME": name,
+                    "FAKE_RUNTIMES": runtimes,
+                    "FAKE_INSPECT_RUNTIME": name,
+                })
+                self.assertNotEqual(res.returncode, 0)
+                self.assertIn("is not registered", res.stderr)
+                log = self.log_file.read_text(encoding="utf-8")
+                self.assertNotIn(" up ", log)
+
     def test_invalid_runtime_names_are_rejected_before_docker(self):
         for name in ("run sc", "runsc\nrunc", "runsc:latest", "$(id)", "runsc;id"):
             with self.subTest(name=name):

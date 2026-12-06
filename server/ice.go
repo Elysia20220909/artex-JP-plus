@@ -73,7 +73,7 @@ func (s *Server) haltAllTasksForLockdown(reason string) {
 		if err != nil {
 			log.Printf("[ice] runner LockdownAll failed (%s): %v", addr, err)
 		} else {
-			log.Printf("[ice] runner LockdownAll engaged (%s): killed %d active process group(s)", addr, killed)
+			log.Printf("[ice] runner LockdownAll engaged (%s): killed %d process group(s) and attributed process(es)", addr, killed)
 		}
 	}
 
