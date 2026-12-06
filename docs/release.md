@@ -112,9 +112,9 @@ docker compose --env-file .env.local -f docker-compose.local.yml stop
 
 - 秘密鍵は管理者の PC にだけ置きます（既定は `~/.config/artex-release/release.pem`）。リポジトリにも、GitHub の Secrets にも置きません。
 - 公開鍵は 2 本埋め込んであります。2 本目は、1 本目を失ったときの予備です。予備の秘密鍵は、別の媒体に分けて保管してください。
-- 鍵を替えるときは、新しい公開鍵を `releaseKeys` に足した版を、古い鍵で署名して先に配ります。両方の秘密鍵を失うと自動更新を配れなくなり、利用者は手動で入れ替えることになります。
+- 鍵を替えるときは、新しい公開鍵を `releaseKeys` に足した版を、古い鍵で署名して先に配ります。両方の秘密鍵を失うと画面のワンクリック更新（手動適用）を配れなくなり、利用者は手動で入れ替えることになります。
 
-署名が示すのは「管理者がこのチェックサムを承認した」ことです。CI が正しくビルドしたことまでは示しません。
+署名が示すのは「管理者がこのチェックサム（5 種の ZIP と `sbom-go.json`・`sbom-web.cdx.json`）を承認した」ことです。CI でのビルド来歴は、公開リポジトリ上で付与される GitHub Artifact Attestations（`gh attestation verify`）で確認できます（[RFC 0010](rfcs/0010-supply-chain.md)）。
 
 前提と限界：
 

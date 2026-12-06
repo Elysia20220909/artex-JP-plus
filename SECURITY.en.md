@@ -43,3 +43,9 @@ The following are **not** covered by this security policy.
 - The mere fact that ARTEX runs an offensive tool "by design." This tool is built to perform penetration testing within an authorized scope.
 
 If you witness **misuse** of this tool (use beyond the authorized scope), do not report it through GitHub. Use the lawful reporting channels appropriate to the conduct (the owner of the affected system or the relevant authorities).
+
+## Update Policy and Supply-Chain Verification (RFC 0010)
+
+- **Manual apply only:** ARTEX does not automatically install new releases. Updates are downloaded and staged only when an administrator explicitly invokes one-click update (`POST /api/update/apply`).
+- **Update-check network traffic:** Opening the admin UI queries `/api/update/check` against `api.github.com` (cached for 30 minutes on the server) to display whether a newer release exists.
+- **Signatures, SBOMs, and provenance:** Release builds publish `SHA256SUMS` covering all 5 ZIP archives plus `sbom-go.json` and `sbom-web.cdx.json`, signed offline with both Ed25519 (`SHA256SUMS.sig`) and post-quantum ML-DSA-87 (`SHA256SUMS.pq.sig`). Unsigned or tampered releases are rejected fail-closed. Build provenance can be verified via `gh attestation verify <asset> --repo Elysia20220909/artex-JP-plus` (see [RFC 0010](docs/rfcs/0010-supply-chain.md)).

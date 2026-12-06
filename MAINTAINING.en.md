@@ -355,19 +355,21 @@ ones we cannot fix, so they go on the allowlist with a reason and are excluded f
 
 ## 9. The release pipeline
 
-Pushing a version tag (`v*`) makes [`.github/workflows/release.yml`](.github/workflows/release.yml)
-publish the zips and `SHA256SUMS` that the in-app updater accepts, as a GitHub Release on this
-repository [Elysia20220909/artex-JP-plus](https://github.com/Elysia20220909/artex-JP-plus).
-Self-update (`selfupdate.Repo`) reads this repository, not upstream Autumn-27/artex.
-Because pushing a tag creates a GitHub Release on the public repository, cut a release only
-after the publishing decision is made.
+Pushing a signed version tag (`v*`) makes [`.github/workflows/release.yml`](.github/workflows/release.yml)
+create a **draft** GitHub Release on
+[Elysia20220909/artex-JP-plus](https://github.com/Elysia20220909/artex-JP-plus) containing the zips,
+SBOMs (`sbom-go.json`, `sbom-web.cdx.json`), `SHA256SUMS`, and build provenance attestations
+([RFC 0010](docs/rfcs/0010-supply-chain.md)).
+Self-update (`selfupdate.Repo`) reads this repository, not upstream Autumn-27/artex, and only publishes
+after a maintainer attaches offline Ed25519 + ML-DSA-87 signatures via `scripts/sign-release.sh`.
 
 ### 9.1 How to cut a release
 
-Pushing a tag that starts with `v` fires the workflow.
+Push a signed stable tag starting with `v` (registering maintainer keys in `.github/release-signers`
+enforces `git verify-tag` automatically):
 
 ```bash
-git tag v0.3.15
+git tag -s v0.3.15 -m "release v0.3.15"
 git push origin v0.3.15
 ```
 
