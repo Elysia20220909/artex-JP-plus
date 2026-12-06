@@ -202,10 +202,10 @@ type Server struct {
 
 	// Cold task archives run through one persistent FIFO worker. The buffered wake
 	// channel coalesces enqueue bursts; the database remains the source of truth.
-	archiveWake chan struct{}
-	archiveWG   sync.WaitGroup
-	side        *sideQuestionState
-	taskMetrics taskListMetricsCache
+	archiveWake  chan struct{}
+	archiveWG    sync.WaitGroup
+	side         *sideQuestionState
+	taskMetrics  taskListMetricsCache
 	ice          *ice.Engine
 	runnerObs    *runnerObserverState
 	runnerSyncMu sync.Mutex
