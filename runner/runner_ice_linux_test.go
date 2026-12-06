@@ -184,3 +184,59 @@ func TestRunnerICELockdownPersistsAcrossRestart(t *testing.T) {
 		t.Fatalf("post-unlock QueryLockdown = (%v, %v), want (false, nil)", locked, err)
 	}
 }
+
+func TestRunnerICELockdownReadOnlyMirrorZeroWindow(t *testing.T) {
+	dataDir := t.TempDir()
+	task1 := filepath.Join(dataDir, "tasks", "1")
+	for _, d := range []string{task1, filepath.Join(dataDir, "sessions")} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatalf("mkdir %s: %v", d, err)
+		}
+	}
+	mirrorDir := t.TempDir()
+	mirrorPath := filepath.Join(mirrorDir, "ice-lockdown.json")
+
+	// Start runner pointing at server-managed mirror path (initially unlocked).
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer ln.Close()
+	go func() { _ = ServeWithLockdownFile(ln, dataDir, mirrorPath) }()
+	addr := ln.Addr().String()
+
+	// Server writes the mirror file directly (simulating shared :ro mount):
+	// runner MUST refuse commands immediately with zero RPC/resync delay.
+	if err := os.WriteFile(mirrorPath, []byte(`{"active":true}`), 0o600); err != nil {
+		t.Fatalf("write mirror: %v", err)
+	}
+	locked, err := QueryLockdown(addr)
+	if err != nil || !locked {
+		t.Fatalf("QueryLockdown with mirror present = (%v, %v), want (true, nil)", locked, err)
+	}
+	r, w, _ := os.Pipe()
+	w.Close()
+	var out, errBuf bytes.Buffer
+	code := relay(addr, []string{"bash", "-c", "echo blocked"}, task1, nil, r, &out, &errBuf)
+	r.Close()
+	if code != exitNoRunner || out.Len() != 0 {
+		t.Fatalf("expected immediate mirror lockdown refusal, got code=%d out=%q err=%q", code, out.String(), errBuf.String())
+	}
+
+	// Server removes mirror and calls Unlock -> commands resume immediately.
+	if err := os.Remove(mirrorPath); err != nil {
+		t.Fatalf("remove mirror: %v", err)
+	}
+	if err := Unlock(addr); err != nil {
+		t.Fatalf("Unlock: %v", err)
+	}
+	r2, w2, _ := os.Pipe()
+	w2.Close()
+	out.Reset()
+	errBuf.Reset()
+	code = relay(addr, []string{"bash", "-c", "echo unblocked"}, task1, nil, r2, &out, &errBuf)
+	r2.Close()
+	if code != 0 || strings.TrimSpace(out.String()) != "unblocked" {
+		t.Fatalf("post-mirror-unlock failed: code=%d out=%q err=%q", code, out.String(), errBuf.String())
+	}
+}

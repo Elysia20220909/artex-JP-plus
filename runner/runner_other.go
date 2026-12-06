@@ -21,4 +21,8 @@ func Relay(args []string) int {
 
 func Serve(ln net.Listener, dataDir string) error { return errUnsupported }
 
+func ServeWithLockdownFile(ln net.Listener, dataDir, lockdownFile string) error {
+	return errUnsupported
+}
+
 func Forward(ln net.Listener, upstream string) error { return errUnsupported }

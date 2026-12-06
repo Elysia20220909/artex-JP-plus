@@ -536,6 +536,145 @@ else
 fi
 unset landlock_py host_landlock runner_landlock lsm
 
+# 16. ARTEX ICE（RFC 0009）実マルチコンテナ結合演習：
+#     - 読み取り専用ロックミラー（/run/artex-ice:ro）によるゼロウィンドウ再起動封鎖
+#     - 耐量子証拠（MLKEM1024-P384）自動暗号化＋artex pq decrypt 復号往復
+#     - 実 Nginx リバースプロキシ配下の未信頼ヘッダー検知と ARTEX_TRUSTED_PROXIES クライアント分離
+expect 'artex は /run/artex-ice に書ける（比較の基準）' yes in_artex sh -c 'touch /run/artex-ice/.write-check && rm /run/artex-ice/.write-check'
+expect 'runner は /run/artex-ice に書けない（:ro で封鎖改ざんを防止）' no in_runner touch /run/artex-ice/.write-check
+expect 'runner に /app/keys（jwt.key の置き場所）がない' no in_runner test -e /app/keys
+
+# 16a. テスト用の耐量子アーカイブ鍵ペアを作成し、公開鍵のみ keyDir (/app/keys/archive-pq.pub.pem) へ配置。
+in_artex rm -rf /tmp/ice-drill-pq.key.pem /tmp/ice-drill-pq.pub.pem /tmp/ice-drill-dec.json /app/keys/archive-pq.pub.pem /app/keys/ice-evidence
+expect 'artex pq keygen で耐量子証拠鍵ペアを生成できる' yes in_artex /app/artex pq keygen -out /tmp/ice-drill-pq
+expect '公開鍵のみを keyDir (/app/keys/archive-pq.pub.pem) へ配置できる' yes in_artex cp /tmp/ice-drill-pq.pub.pem /app/keys/archive-pq.pub.pem
+
+setup_token=$(sed -n 's/^ARTEX_SETUP_TOKEN=//p' .env.local | head -n 1)
+ice_pass='IsolationDrillPass123!'
+init_resp=$(in_artex curl -sS -X POST http://127.0.0.1:8787/api/auth/init \
+  -H 'Content-Type: application/json' \
+  -d "{\"setup_token\":\"$setup_token\",\"password\":\"$ice_pass\"}" || true)
+ice_jwt=$(printf '%s' "$init_resp" | jq -r '.token // empty' 2>/dev/null || true)
+if [ -z "$ice_jwt" ]; then
+  login_resp=$(in_artex curl -sS -X POST http://127.0.0.1:8787/api/auth/login \
+    -H 'Content-Type: application/json' \
+    -d "{\"username\":\"ARTEX\",\"password\":\"$ice_pass\"}" || true)
+  ice_jwt=$(printf '%s' "$login_resp" | jq -r '.token // empty' 2>/dev/null || true)
+fi
+expect 'ICE 演習用の管理者 JWT を取得できた' yes test -n "$ice_jwt"
+
+# 16b. 実行中プロセス（sleep 60）を runner 内で起動した状態で POST /api/ice/lockdown を発動。
+relayed 'sleep 60' >/dev/null 2>&1 &
+ice_sleeper=$!
+for _try in 1 2 3 4 5 6 7 8 9 10; do
+  if in_runner sh -c 'for f in /proc/[0-9]*/comm; do [ "$(cat "$f" 2>/dev/null)" = sleep ] && exit 0; done; exit 1'; then break; fi
+  sleep 0.5
+done
+lock_resp=$(in_artex curl -sS -X POST http://127.0.0.1:8787/api/ice/lockdown \
+  -H "Authorization: Bearer $ice_jwt" \
+  -H 'Content-Type: application/json' \
+  -d '{"confirm":"LOCKDOWN","reason":"multi-container ci drill"}' || true)
+same 'POST /api/ice/lockdown が ABSOLUTE_ICE と PQ 自動検出 (keydir) を返す' \
+  "$(printf '%s' "$lock_resp" | jq -r '[.level_tag, .lockdown.active, .pq_evidence_configured, .pq_evidence_source, (.evidence_count >= 1), .chain_valid] | @tsv' 2>/dev/null || true)" \
+  "$(printf 'ABSOLUTE_ICE\ttrue\ttrue\tkeydir\ttrue\ttrue')"
+
+# ランナー内プロセスが即時終了し、:ro ロックミラーが削除不能かつ新規コマンドが拒否されること。
+killed_ok=no
+for _try in 1 2 3 4 5 6 7 8 9 10; do
+  if ! in_runner sh -c 'for f in /proc/[0-9]*/comm; do [ "$(cat "$f" 2>/dev/null)" = sleep ] && exit 0; done; exit 1'; then killed_ok=yes; break; fi
+  sleep 0.5
+done
+wait "$ice_sleeper" 2>/dev/null || true
+same 'ABSOLUTE ICE 発動で runner 内の実行中プロセスグループが即時 SIGKILL 終了する' "$killed_ok" yes
+expect 'runner 側 /run/artex-ice/ice-lockdown.json が存在する' yes in_runner test -s /run/artex-ice/ice-lockdown.json
+expect 'runner 内のプロセスは封鎖ミラーを削除できない（:ro）' no in_runner rm -f /run/artex-ice/ice-lockdown.json
+lock_refused=$(relayed 'echo should-not-run' 2>&1 || true)
+expect 'ABSOLUTE ICE 封鎖中は中継コマンドを拒否する' yes has_text "$lock_refused" 'ABSOLUTE ICE'
+expect 'ABSOLUTE ICE 封鎖中はコマンド本体が実行されない' no has_text "$lock_refused" 'should-not-run'
+
+# ランナー単体再起動直後（ゼロウィンドウ）でも :ro ミラーにより即座に拒否され続けること。
+compose restart runner >/dev/null 2>&1 || bad 'ICE 封鎖中の runner 再起動に失敗'
+for _try in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+  if in_artex nc -z -w 2 runner 8790 >/dev/null 2>&1; then break; fi
+  sleep 0.5
+done
+restart_refused=$(relayed 'echo after-restart-should-not-run' 2>&1 || true)
+expect 'runner 単体再起動直後もゼロウィンドウで ABSOLUTE ICE 封鎖が維持される' yes has_text "$restart_refused" 'ABSOLUTE ICE'
+expect 'runner 単体再起動直後もコマンド本体は実行されない' no has_text "$restart_refused" 'after-restart-should-not-run'
+
+# 自動保全された .json.pq をオフライン秘密鍵で復号し、元の理由とハッシュ連鎖を検証。
+pq_ev_file=$(in_artex sh -c 'ls -1t /app/keys/ice-evidence/*.json.pq 2>/dev/null | head -n 1' || true)
+expect '耐量子暗号化済み証拠ファイル (.json.pq) が /app/keys/ice-evidence に保存されている' yes test -n "$pq_ev_file"
+expect '耐量子証拠ファイルは平文の理由を含まない' no in_artex grep -Fq 'multi-container ci drill' "$pq_ev_file"
+expect 'artex pq decrypt で耐量子証拠を復号できる' yes in_artex /app/artex pq decrypt -key /tmp/ice-drill-pq.key.pem -in "$pq_ev_file" -out /tmp/ice-drill-dec.json
+expect '復号した証拠に発動理由と ABSOLUTE_ICE 状態が含まれる' yes in_artex grep -Fq 'multi-container ci drill' /tmp/ice-drill-dec.json
+
+# POST /api/ice/recover で復旧し、ミラー解除と通常コマンド再開を確認。
+recov_resp=$(in_artex curl -sS -X POST http://127.0.0.1:8787/api/ice/recover \
+  -H "Authorization: Bearer $ice_jwt" \
+  -H 'Content-Type: application/json' \
+  -d '{"confirm":"RECOVER","reason":"ci drill complete"}' || true)
+same 'POST /api/ice/recover で NORMAL へ復旧する' \
+  "$(printf '%s' "$recov_resp" | jq -r '[.level_tag, .lockdown.active] | @tsv' 2>/dev/null || true)" \
+  "$(printf 'NORMAL\tfalse')"
+expect '復旧後に /run/artex-ice/ice-lockdown.json が削除されている' no in_runner test -e /run/artex-ice/ice-lockdown.json
+same '復旧後に runner でコマンド実行が再開できる' "$(relayed 'echo recovered-ok' 2>/dev/null | tr -d '\r\n' || true)" 'recovered-ok'
+
+# 16c. 実 Nginx リバースプロキシコンテナ配下の未信頼ヘッダー検知と ARTEX_TRUSTED_PROXIES クライアント分離。
+control_net=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' "$(compose ps -q postgres)" | awk '{print $1}')
+nginx_conf=$(mktemp)
+cat > "$nginx_conf" <<'EOF'
+server {
+  listen 8080;
+  location / {
+    proxy_pass http://artex:8787;
+    proxy_set_header Host 127.0.0.1:8787;
+    proxy_set_header X-Forwarded-For $http_x_forwarded_for;
+  }
+}
+EOF
+docker rm -f artex-ice-nginx-test >/dev/null 2>&1 || true
+docker run -d --name artex-ice-nginx-test --network "$control_net" -v "$nginx_conf:/etc/nginx/conf.d/default.conf:ro" nginx:1.27-alpine >/dev/null
+for _try in 1 2 3 4 5 6 7 8 9 10; do
+  if docker exec artex-ice-nginx-test wget -qO- http://127.0.0.1:8080/api/health >/dev/null 2>&1; then break; fi
+  sleep 0.5
+done
+nginx_ip=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' artex-ice-nginx-test)
+
+# ARTEX_TRUSTED_PROXIES 未設定のまま Nginx 経由で囮アクセス -> 未信頼プロキシヘッダーと Nginx IP を即時検知。
+docker exec artex-ice-nginx-test wget -qO- --header='X-Forwarded-For: 203.0.113.77' http://127.0.0.1:8080/.env >/dev/null 2>&1 || true
+st_untrusted=$(in_artex curl -sS -H "Authorization: Bearer $ice_jwt" http://127.0.0.1:8787/api/ice/status || true)
+same 'ARTEX_TRUSTED_PROXIES 未設定時の実 Nginx 経由アクセスで untrusted_proxy_peer を検知する' \
+  "$(printf '%s' "$st_untrusted" | jq -r '[.trusted_proxies_configured, (.untrusted_proxy_headers_seen >= 1), .untrusted_proxy_peer] | @tsv' 2>/dev/null || true)" \
+  "$(printf 'false\ttrue\t%s' "$nginx_ip")"
+
+# ARTEX_TRUSTED_PROXIES=$nginx_ip + ARTEX_ICE_REQUIRE_PQ_EVIDENCE=1 で artex を再起動し、厳格 PQ 起動と 2 送信元 IP 分離を検証。
+drill_uid=$(id -u)
+drill_gid=$(id -g)
+if [ "$drill_uid" -eq 0 ]; then
+  drill_uid=1000
+  drill_gid=1000
+fi
+(
+  export ARTEX_UID="$drill_uid" ARTEX_GID="$drill_gid" ARTEX_TRUSTED_PROXIES="$nginx_ip" ARTEX_ICE_REQUIRE_PQ_EVIDENCE=1
+  compose up -d --no-deps --wait --wait-timeout 90 artex
+) >/dev/null 2>&1 || bad 'ARTEX_TRUSTED_PROXIES + 厳格 PQ での artex 起動に失敗'
+ice_jwt2=$(in_artex curl -sS -X POST http://127.0.0.1:8787/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d "{\"username\":\"ARTEX\",\"password\":\"$ice_pass\"}" | jq -r '.token // empty' 2>/dev/null || true)
+expect '厳格 PQ (ARTEX_ICE_REQUIRE_PQ_EVIDENCE=1) + ARTEX_TRUSTED_PROXIES 起動後にログインできた' yes test -n "$ice_jwt2"
+
+docker exec artex-ice-nginx-test wget -qO- --header='X-Forwarded-For: 203.0.113.10' http://127.0.0.1:8080/.env >/dev/null 2>&1 || true
+docker exec artex-ice-nginx-test wget -qO- --header='X-Forwarded-For: 198.51.100.20' http://127.0.0.1:8080/.git/config >/dev/null 2>&1 || true
+st_trusted=$(in_artex curl -sS -H "Authorization: Bearer $ice_jwt2" http://127.0.0.1:8787/api/ice/status || true)
+same '実 Nginx + ARTEX_TRUSTED_PROXIES 構成で 2 送信元 IP を分離記録し未信頼警告が 0 件になる' \
+  "$(printf '%s' "$st_trusted" | jq -r '[.trusted_proxies_configured, .untrusted_proxy_headers_seen, .pq_evidence_required, .pq_evidence_configured, ([.recent_events[] | select(.action=="decoy_tripped" and .target=="203.0.113.10")] | length >= 1), ([.recent_events[] | select(.action=="decoy_tripped" and .target=="198.51.100.20")] | length >= 1)] | @tsv' 2>/dev/null || true)" \
+  "$(printf 'true\t0\ttrue\ttrue\ttrue\ttrue')"
+
+docker rm -f artex-ice-nginx-test >/dev/null 2>&1 || true
+rm -f "$nginx_conf"
+in_artex rm -rf /tmp/ice-drill-pq.key.pem /tmp/ice-drill-pq.pub.pem /tmp/ice-drill-dec.json /app/keys/archive-pq.pub.pem /app/keys/ice-evidence
+
 rm -rf data/tasks/decoy-check data/tasks/decoy-other data/tasks/decoy-link data/tasks/decoy-rel data/tasks/decoy-next data/tasks/decoy-alias data/tasks/decoy-proxychains
 
 if [ "$fail" -ne 0 ]; then

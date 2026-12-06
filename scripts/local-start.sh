@@ -8,7 +8,7 @@ if [ ! -e .env.local ]; then
   password=$(od -An -N32 -tx1 /dev/urandom | tr -d ' \n')
   printf 'POSTGRES_PASSWORD=%s\n' "$password" > .env.local
 fi
-mkdir -p .local-runtime data
+mkdir -p .local-runtime .local-runtime/ice-lock data
 # ARTEX_OFFENSIVE=1: the attack-simulation build. Agent commands run in a second container that
 # sees only these folders (RFC 0004). Made here so that they belong to this user, not to root.
 if [ "${ARTEX_OFFENSIVE:-}" = 1 ]; then
@@ -31,7 +31,7 @@ chmod 600 .env.local .local-runtime/jwt.key
 ARTEX_UID=$(id -u) ARTEX_GID=$(id -g)
 if [ "$ARTEX_UID" -eq 0 ]; then
   ARTEX_UID=1000 ARTEX_GID=1000
-  chown -R 1000:1000 data .local-runtime/jwt.key
+  chown -R 1000:1000 data .local-runtime
 fi
 export ARTEX_UID ARTEX_GID
 # Files written by the earlier root container are not writable any more; do not guess, ask.

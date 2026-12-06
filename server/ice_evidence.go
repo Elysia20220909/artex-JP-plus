@@ -120,6 +120,25 @@ func iceRequirePQEvidence() bool {
 	}
 }
 
+// ValidateICEStartupConfig fails fast at server startup when strict PQ evidence
+// mode (ARTEX_ICE_REQUIRE_PQ_EVIDENCE=1) is enabled without a valid recipient
+// public key in ARTEX_ARCHIVE_PQ_PUBKEY or <keyDir>/archive-pq.pub.pem.
+func ValidateICEStartupConfig(keyDir string) error {
+	if !iceRequirePQEvidence() {
+		return nil
+	}
+	probe := &Server{keyDir: keyDir}
+	pub, src, err := probe.resolveICEPQPublicKey()
+	if err != nil {
+		return fmt.Errorf(locale.T("%s=1 が有効ですが、耐量子証拠公開鍵（%s）を読み込めません: %w"), iceRequirePQEvidenceVar, src, err)
+	}
+	if pub == nil {
+		return fmt.Errorf(locale.T("%s=1 が有効ですが、耐量子証拠公開鍵が未設定です。%s を指定するか、%s に公開鍵を配置してください"),
+			iceRequirePQEvidenceVar, archivePQPubKeyVar, filepath.Join(keyDir, keyDirPQPubKeyFilename))
+	}
+	return nil
+}
+
 // resolveICEPQPublicKey looks up a recipient post-quantum HPKE public key from
 // (1) ARTEX_ARCHIVE_PQ_PUBKEY env var, or (2) <keyDir>/archive-pq.pub.pem.
 // The server only ever reads the public key; the private key stays offline.

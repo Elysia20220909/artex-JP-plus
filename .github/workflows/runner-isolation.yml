@@ -22,7 +22,9 @@ on:
       - scripts/proxychains-task.sh
       - traffic/socks.go
       - traffic/connect_gate.go
+      - ice/**
       - runner/**
+      - server/ice*.go
       - cmd/artex/**
       - .github/workflows/runner-isolation.yml
   workflow_dispatch:

@@ -92,6 +92,13 @@ const (
 	revokedFilename  = "ice-revoked.json"
 	defaultMaxEvents = 500
 	genesisHash      = "0000000000000000000000000000000000000000000000000000000000000000"
+
+	// LockMirrorFileVar optionally points to a second lockdown marker file
+	// outside keyDir (for example, a dedicated directory mounted read-only into
+	// the runner container at /run/artex-ice/ice-lockdown.json) so the runner
+	// enforces ABSOLUTE ICE with a zero-millisecond window across restarts
+	// without ever gaining access to keyDir or jwt.key.
+	LockMirrorFileVar = "ARTEX_ICE_LOCK_MIRROR"
 )
 
 var (
@@ -255,6 +262,11 @@ func (e *Engine) loadPersistentState() {
 		e.appendEventLocked(LevelAbsolute, "lockdown_fail_closed", "system", "", e.lockdown.Reason, "system")
 	} else if exists && info.Active {
 		e.lockdown = info
+	}
+	if e.lockdown.Active {
+		_ = writeLockMirrorFile(e.lockdown)
+	} else {
+		_ = removeLockMirrorFile()
 	}
 
 	// Load persistent RED ICE revoked session list (fail-closed into lockdown if corrupt).
@@ -608,9 +620,37 @@ func WriteLockdownFile(stateDir, reason, actor string) error {
 }
 
 // RemoveLockdownFile removes the persistent ABSOLUTE ICE lockdown marker in stateDir
-// for offline CLI recovery (`artex ice recover -confirm`).
+// (and any configured LockMirrorFileVar mirror) for offline CLI recovery (`artex ice recover -confirm`).
 func RemoveLockdownFile(stateDir string) error {
 	err := os.Remove(filepath.Join(stateDir, lockdownFilename))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	return removeLockMirrorFile()
+}
+
+func lockMirrorPath() string {
+	return strings.TrimSpace(os.Getenv(LockMirrorFileVar))
+}
+
+func writeLockMirrorFile(info LockdownInfo) error {
+	mirror := lockMirrorPath()
+	if mirror == "" {
+		return nil
+	}
+	raw, err := json.MarshalIndent(info, "", "  ")
+	if err != nil {
+		return err
+	}
+	return writeFileAtomic(mirror, raw, 0o600)
+}
+
+func removeLockMirrorFile() error {
+	mirror := lockMirrorPath()
+	if mirror == "" {
+		return nil
+	}
+	err := os.Remove(mirror)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
@@ -637,7 +677,10 @@ func writeLockdownFile(stateDir string, info LockdownInfo) error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(filepath.Join(stateDir, lockdownFilename), raw, 0o600)
+	if err := writeFileAtomic(filepath.Join(stateDir, lockdownFilename), raw, 0o600); err != nil {
+		return err
+	}
+	return writeLockMirrorFile(info)
 }
 
 func writeFileAtomic(path string, data []byte, perm fs.FileMode) error {

@@ -183,6 +183,10 @@ func run() int {
 		log.Printf("[config] %v", err)
 		return 1
 	}
+	if err := server.ValidateICEStartupConfig(keys); err != nil {
+		log.Printf("[config] %v", err)
+		return 1
+	}
 
 	// RFC 0003: NewManager 内の初期化（containment 等）も DefenseOnly を参照するため、必ず先に確定する（#251）。
 	server.DefenseOnly = !offensiveBuild
