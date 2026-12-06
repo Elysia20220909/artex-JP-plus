@@ -10,8 +10,11 @@ package filetools
 //     名前で開き直すので、判定のあとにパスの途中をリンクへ差し替えられると、根の外に届く。
 //   - Grep が読むファイルの大きさに上限（maxFileBytes）を置き、超えたファイルは読まないこと。
 //     通常のファイルでないもの（名前付きパイプなど）も読まない。開くところで止まりうるため。
+//   - Grep の Go の経路で、ファイルを 1 行ずつの文字列に分けず、表示の窓に入る行だけを持つこと。
+//     multiline では、一致から行を前から一度だけ歩いて引くこと（#293 への Codex の指摘）。
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -245,10 +248,19 @@ func runGrep(t tree, _ context.Context, input json.RawMessage, tc *actool.ToolCo
 		}
 	}
 
+	headLimit := 250
+	if in.HeadLimit != nil {
+		headLimit = *in.HeadLimit
+	}
+	// artex: 1 つのファイルから持つのは、窓（offset から head_limit 件）に入りうる項目までにする（#293）。
+	keep := 0
+	if headLimit > 0 {
+		keep = max(in.Offset, 0) + headLimit
+	}
 	typeGlobs := rgTypeGlobs(in.Type)
 	var results []grepHit
 	scan := func(p, base string) {
-		fh := scanFile(t, p, base, re, mode, showLines, in.Multiline, before, after)
+		fh := scanFile(t, p, base, re, mode, showLines, in.Multiline, before, after, keep)
 		if fh != nil {
 			results = append(results, *fh)
 		}
@@ -292,33 +304,19 @@ func runGrep(t tree, _ context.Context, input json.RawMessage, tc *actool.ToolCo
 	}
 	sort.Slice(results, func(i, j int) bool { return results[i].path < results[j].path })
 
-	// Flatten to output entries per mode, then page with offset + head_limit.
-	var lines []string
-	switch mode {
-	case "content":
-		for _, r := range results {
-			lines = append(lines, r.lines...)
-		}
-	case "count":
-		for _, r := range results {
-			lines = append(lines, fmt.Sprintf("%s: %d", r.path, r.count))
-		}
-	default: // files_with_matches
-		for _, r := range results {
-			lines = append(lines, r.path)
-		}
-	}
-	headLimit := 250
-	if in.HeadLimit != nil {
-		headLimit = *in.HeadLimit
-	}
-	kept, more := applyHeadOffset(lines, headLimit, in.Offset)
+	// Page with offset + head_limit over the entries each file contributes.
+	kept, more := pageHits(results, mode, headLimit, in.Offset)
 	out := strings.Join(kept, "\n")
 	if len(kept) > 0 {
 		out += "\n"
 	}
 	if more > 0 {
 		out += fmt.Sprintf("... [%d more result(s) — page with offset=%d, or head_limit=0 for all] ...\n", more, in.Offset+len(kept))
+	}
+	for _, r := range results {
+		if r.truncated {
+			out += fmt.Sprintf("... [%s: multiline search stopped after %d matches] ...\n", r.path, maxMultilineMatches)
+		}
 	}
 	return actool.Text(actool.Capture(tc, out)), nil
 }
@@ -390,13 +388,105 @@ func applyHeadOffset(lines []string, limit, offset int) (kept []string, more int
 }
 
 // grepHit holds one file's grep results.
+//
+// artex: entries is the number of output entries the file contributes (content: matching
+// and context lines plus "--" separators; count and files_with_matches: 1). lines holds
+// only the first of them: scanFile keeps no more than the page can show, so a file of
+// many short matching lines is not expanded into one string per line (#293).
 type grepHit struct {
-	path  string
-	lines []string
-	count int
+	path      string
+	lines     []string
+	count     int
+	entries   int
+	truncated bool // multiline: stopped after maxMultilineMatches regex matches
 }
 
-func scanFile(t tree, path, base string, re *regexp.Regexp, mode string, showLines, multiline bool, before, after int) *grepHit {
+// maxMultilineMatches bounds the regex matches one multiline scan maps to lines. Each
+// match costs about 40 bytes (TARGET: at most ~40 MiB per file); a file with more
+// matches is reported up to that point and flagged.
+const maxMultilineMatches = 1 << 20
+
+// lineCursor walks data line by line, as strings.Split(data, "\n") with a trailing
+// empty element dropped would, without storing the lines.
+type lineCursor struct {
+	data       []byte
+	idx        int // index of the current line
+	start, end int // byte range of the current line, end excludes the newline
+}
+
+func newLineCursor(data []byte) lineCursor {
+	c := lineCursor{data: data, idx: 0}
+	c.end = lineEnd(data, 0)
+	return c
+}
+
+func lineEnd(data []byte, start int) int {
+	if i := bytes.IndexByte(data[start:], '\n'); i >= 0 {
+		return start + i
+	}
+	return len(data)
+}
+
+// next moves to the following line; it reports false past the last line.
+func (c *lineCursor) next() bool {
+	if c.end >= len(c.data) {
+		return false
+	}
+	c.idx++
+	c.start = c.end + 1
+	if c.start >= len(c.data) {
+		return false // a trailing newline ends the file without another line
+	}
+	c.end = lineEnd(c.data, c.start)
+	return true
+}
+
+func (c *lineCursor) line() []byte { return c.data[c.start:c.end] }
+
+// countLines is len(strings.Split(data, "\n")) with a trailing empty element dropped.
+func countLines(data []byte) int {
+	if len(data) == 0 {
+		return 0
+	}
+	n := bytes.Count(data, []byte{'\n'})
+	if data[len(data)-1] != '\n' {
+		n++
+	}
+	return n
+}
+
+// hitAccumulator takes matching line indices in increasing order. It counts them, counts
+// the output entries they produce with their context, and keeps the first keep of them
+// (0: all), which are enough to produce the first keep entries.
+type hitAccumulator struct {
+	lines, before, after, keep int
+	hasContext                 bool
+	count, entries, printedHi  int
+	last                       int // the last line added; -1 before any
+	kept                       []int
+}
+
+func (a *hitAccumulator) add(m int) {
+	if m == a.last {
+		return // the same line again (a multiline match ending where the next starts)
+	}
+	a.last = m
+	a.count++
+	lo, hi := max(m-a.before, 0), min(m+a.after, a.lines-1)
+	from := max(lo, a.printedHi+1)
+	if from <= hi {
+		if a.hasContext && a.printedHi >= 0 && from != a.printedHi+1 {
+			a.entries++ // "--" between non-contiguous groups
+		}
+		a.entries += hi - from + 1
+		a.printedHi = hi
+	}
+	if a.keep == 0 || len(a.kept) < a.keep {
+		a.kept = append(a.kept, m)
+	}
+}
+
+func scanFile(t tree, path, base string, re *regexp.Regexp, mode string, showLines, multiline bool, before, after, keep int) *grepHit {
 	data, err := t.ReadFileLimit(path, maxFileBytes) // artex: 上限を超えるファイルは読まない
 	if err != nil || isBinary(data) {
 		return nil
@@ -405,65 +495,74 @@ func scanFile(t tree, path, base string, re *regexp.Regexp, mode string, showLin
 	if r, e := filepath.Rel(base, path); e == nil {
 		rel = r
 	}
-	lines := strings.Split(string(data), "\n")
-	if n := len(lines); n > 0 && lines[n-1] == "" {
-		lines = lines[:n-1] // drop the empty element from a trailing newline
+	n := countLines(data)
+	if n == 0 {
+		return nil
 	}
-
-	var matches []int
+	acc := &hitAccumulator{lines: n, before: before, after: after, keep: keep,
+		hasContext: before > 0 || after > 0, printedHi: -1, last: -1}
+	if mode != "content" {
+		acc.before, acc.after, acc.hasContext = 0, 0, false
+		if mode != "count" {
+			acc.keep = 1
+		}
+	}
+	res := &grepHit{path: rel}
+	// artex: 一致からは、行を前から一度だけ歩いて引く（一致ごとに全行を見直さない、#293）。
 	if multiline {
-		// Match against the whole file; a line "matches" if it overlaps any match span.
-		lineStart := make([]int, len(lines))
-		off := 0
-		for i, ln := range lines {
-			lineStart[i] = off
-			off += len(ln) + 1 // + newline
+		// Match against the whole file; a line "matches" if it overlaps any match span:
+		// start <= line end and match end > line start.
+		locs := re.FindAllIndex(data, maxMultilineMatches+1)
+		if len(locs) > maxMultilineMatches {
+			locs, res.truncated = locs[:maxMultilineMatches], true
 		}
-		hit := make([]bool, len(lines))
-		for _, loc := range re.FindAllIndex(data, -1) {
+		cur := newLineCursor(data)
+		ok := true
+		for _, loc := range locs {
 			s, e := loc[0], loc[1]
-			for i := range lines {
-				ls, le := lineStart[i], lineStart[i]+len(lines[i])
-				if s <= le && e > ls {
-					hit[i] = true
-				}
+			for ok && cur.end < s {
+				ok = cur.next()
 			}
-		}
-		for i, h := range hit {
-			if h {
-				matches = append(matches, i)
+			if !ok {
+				break
+			}
+			span := cur
+			for spanOK := true; spanOK && span.start < e; spanOK = span.next() {
+				acc.add(span.idx)
+			}
+			if mode == "files_with_matches" && acc.count > 0 {
+				break
 			}
 		}
 	} else {
-		for i, ln := range lines {
-			if re.MatchString(ln) {
-				matches = append(matches, i)
+		cur := newLineCursor(data)
+		for ok := true; ok; ok = cur.next() {
+			if re.Match(cur.line()) {
+				acc.add(cur.idx)
+				if mode != "content" && mode != "count" {
+					break // files_with_matches: one match is enough
+				}
 			}
 		}
 	}
-	if len(matches) == 0 {
+	if acc.count == 0 {
 		return nil
 	}
-	res := &grepHit{path: rel, count: len(matches)}
+	res.count, res.entries = acc.count, 1
 	if mode != "content" {
 		return res
 	}
+	res.entries = acc.entries
 
-	isMatch := make(map[int]bool, len(matches))
-	for _, m := range matches {
+	isMatch := make(map[int]bool, len(acc.kept))
+	for _, m := range acc.kept {
 		isMatch[m] = true
 	}
 	// Collect the set of line indices to print (matches plus context), in order.
 	var order []int
 	seen := map[int]bool{}
-	for _, m := range matches {
-		lo, hi := m-before, m+after
-		if lo < 0 {
-			lo = 0
-		}
-		if hi >= len(lines) {
-			hi = len(lines) - 1
-		}
+	for _, m := range acc.kept {
+		lo, hi := max(m-before, 0), min(m+after, n-1)
 		for j := lo; j <= hi; j++ {
 			if !seen[j] {
 				seen[j] = true
@@ -475,20 +574,67 @@ func scanFile(t tree, path, base string, re *regexp.Regexp, mode string, showLin
 
 	hasContext := before > 0 || after > 0
 	prev := -2
+	cur := newLineCursor(data)
 	for _, j := range order {
+		if keep > 0 && len(res.lines) >= keep {
+			break
+		}
+		for cur.idx < j && cur.next() {
+		}
 		if hasContext && prev >= 0 && j != prev+1 {
 			res.lines = append(res.lines, "--") // separate non-contiguous groups
+			if keep > 0 && len(res.lines) >= keep {
+				break
+			}
 		}
 		sep := "-" // context line
 		if isMatch[j] {
 			sep = ":" // matching line
 		}
 		if showLines {
-			res.lines = append(res.lines, fmt.Sprintf("%s%s%d%s%s", rel, sep, j+1, sep, lines[j]))
+			res.lines = append(res.lines, fmt.Sprintf("%s%s%d%s%s", rel, sep, j+1, sep, cur.line()))
 		} else {
-			res.lines = append(res.lines, fmt.Sprintf("%s%s%s", rel, sep, lines[j]))
+			res.lines = append(res.lines, fmt.Sprintf("%s%s%s", rel, sep, cur.line()))
 		}
 		prev = j
 	}
 	return res
+}
+
+// pageHits returns the entries of results in [offset, offset+limit) (limit 0: all) and
+// the number of entries after that window, as applyHeadOffset does on the flattened
+// list. Each hit holds at least its first offset+limit entries (scanFile's keep), so
+// every entry in the window is held even though later ones are only counted.
+func pageHits(results []grepHit, mode string, limit, offset int) (kept []string, more int) {
+	offset = max(offset, 0)
+	total := 0
+	for _, r := range results {
+		total += r.entries
+	}
+	end := total
+	if limit > 0 {
+		end = min(offset+limit, total)
+	}
+	pos := 0
+	for _, r := range results {
+		if pos >= end {
+			break
+		}
+		lo, hi := max(offset-pos, 0), min(end-pos, r.entries)
+		for i := lo; i < hi; i++ {
+			switch mode {
+			case "content":
+				kept = append(kept, r.lines[i])
+			case "count":
+				kept = append(kept, fmt.Sprintf("%s: %d", r.path, r.count))
+			default: // files_with_matches
+				kept = append(kept, r.path)
+			}
+		}
+		pos += r.entries
+	}
+	if limit > 0 && total > offset+limit {
+		more = total - (offset + limit)
+	}
+	return kept, more
 }
