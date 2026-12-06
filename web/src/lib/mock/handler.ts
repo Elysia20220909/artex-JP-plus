@@ -22,6 +22,13 @@ import type {
   FindingRetest,
   FindingTraffic,
   FindingTrafficBinding,
+  ICEDecoySpec,
+  ICEEvent,
+  ICEEvidenceRecord,
+  ICELiminalStats,
+  ICELockdownInfo,
+  ICERevokedSession,
+  ICEStatus,
   IntentAsset,
   NotificationChannel,
   NotificationDelivery,
@@ -182,14 +189,24 @@ interface MockBindingSeed {
 // 脆弱性ごとにあらかじめ置くトラフィック証跡 (finding id → バインドしたキャプチャ)。脆弱性の意味に合うリクエストを選び、
 // demo 詳細ページの「関連トラフィック」が実在するように見せる。
 const mockFindingTrafficSeeds: Record<string, MockBindingSeed[]> = {
-  "f-1": [{ traffic_id: "x-2", role: "proof", note: "q パラメーターのインジェクション payload により、応答に MSSQL のエラーがエコーされました。" }],
+  "f-1": [
+    {
+      traffic_id: "x-2",
+      role: "proof",
+      note: "q パラメーターのインジェクション payload により、応答に MSSQL のエラーがエコーされました。",
+    },
+  ],
   "f-2": [
     { traffic_id: "x-8", role: "baseline", note: "自分の注文 id=1001 を、正常時の対照として使いました。" },
     { traffic_id: "x-9", role: "proof", note: "id=1002 に変えて権限を回避し、他人の注文を読み取りました。" },
   ],
   "f-12": [
     { traffic_id: "x-15", role: "proof", note: "Fastjson の @type JNDI payload で、逆方向の接続を引き起こしました。" },
-    { traffic_id: "x-16", role: "verification", note: "2 回目のリクエストで、コマンド実行が成立したことを確認しました。" },
+    {
+      traffic_id: "x-16",
+      role: "verification",
+      note: "2 回目のリクエストで、コマンド実行が成立したことを確認しました。",
+    },
   ],
   "f-15": [
     { traffic_id: "x-17", role: "baseline", note: "Jenkins Script Console に未認証でアクセスできます。" },
@@ -384,7 +401,9 @@ function mockArchiveTask(taskID: string): MockTaskArchive {
   if (!task) throw new Error("タスクが見つかりません");
   if (!["paused", "done", "failed", "timeout"].includes(task.status) && !task.paused) {
     throw new Error(
-      task.queued ? "待機列にあるタスクは、先に一時停止する必要があります" : "実行中のタスクは、先に一時停止する必要があります",
+      task.queued
+        ? "待機列にあるタスクは、先に一時停止する必要があります"
+        : "実行中のタスクは、先に一時停止する必要があります",
     );
   }
   const existing = mockTaskArchives.find((item) => item.task_id === mockArchiveTaskID(taskID));
@@ -1790,7 +1809,13 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "containment" && m === "GET") {
     return mockTaskContainment(seg[1]);
   }
-  if (seg[0] === "tasks" && seg.length === 5 && seg[2] === "containment" && seg[4] === "allow-candidate" && m === "POST") {
+  if (
+    seg[0] === "tasks" &&
+    seg.length === 5 &&
+    seg[2] === "containment" &&
+    seg[4] === "allow-candidate" &&
+    m === "POST"
+  ) {
     return mockAllowCandidate(seg[1], Number(seg[3]));
   }
   if (seg[0] === "tasks" && seg.length === 3 && seg[2] === "intercept-rules" && m === "GET") {
@@ -2087,7 +2112,9 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
         { intentID: "i5", assetID: 3, summary: "注文インターフェースのテスト意図を、API タスクの目標から選定" },
       ];
     } else if (seg[1] === "t-acme-api") {
-      mappings = [{ intentID: "i5", assetID: 3, summary: "注文インターフェースのテスト意図を、API タスクの目標から選定" }];
+      mappings = [
+        { intentID: "i5", assetID: 3, summary: "注文インターフェースのテスト意図を、API タスクの目標から選定" },
+      ];
     }
     const sourceTaskID = mockTaskAssetID(seg[1]) ?? 0;
     const assets: IntentAsset[] = mappings.flatMap((mapping) => {
@@ -2545,7 +2572,10 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     throw new Error(mockQuarantineRefusal(chatTask));
   }
   if (path === "/chat")
-    return { reply: "(demo) その提案を高優先度の意図として注入しました。work agent がまもなく実行します。", mode: "hint" };
+    return {
+      reply: "(demo) その提案を高優先度の意図として注入しました。work agent がまもなく実行します。",
+      mode: "hint",
+    };
 
   // ── ツール実行履歴 ──
   if (path === "/commands" && m === "GET") return { commands: D.commandRecords, total: D.commandRecords.length };
@@ -2895,9 +2925,7 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     const pageSize = Math.min(200, Math.max(1, Number(q.get("page_size")) || 50));
     const filtered = mockNotifyDeliveries.filter(
       (d) =>
-        (!chID || d.channel_id === chID) &&
-        (!state || d.state === state) &&
-        (!eventKind || d.event_kind === eventKind),
+        (!chID || d.channel_id === chID) && (!state || d.state === state) && (!eventKind || d.event_kind === eventKind),
     );
     const offset = (page - 1) * pageSize;
     return {
@@ -3002,6 +3030,11 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
     if (m === "POST") throw new Error("デモモードではちょっと質問に対応していません");
   }
 
+  // ── ARTEX ICE (RFC 0009): デモ用の状態付きモック ──
+  if (seg[0] === "ice") {
+    return handleMockICE(seg, m, b);
+  }
+
   // ── 書き込みのフォールバック: 成功するが保存しない ──
   if (["POST", "PUT", "PATCH", "DELETE"].includes(m)) return { ok: true };
 
@@ -3011,4 +3044,213 @@ function route(m: string, path: string, seg: string[], q: URLSearchParams, b: Re
   )
     ? []
     : {};
+}
+
+// ── ARTEX ICE (RFC 0009) デモ用ステート ──────────────────────────────────────
+const mockICEDecoys: ICEDecoySpec[] = [
+  {
+    path: "/.env",
+    prefix: false,
+    kind: "env",
+    content_type: "text/plain; charset=utf-8",
+    description: "環境変数ファイル探索を検知する囮ルート",
+  },
+  {
+    path: "/.git/config",
+    prefix: false,
+    kind: "git",
+    content_type: "text/plain; charset=utf-8",
+    description: "Git 設定ファイル探索を検知する囮ルート",
+  },
+  {
+    path: "/backup.sql",
+    prefix: false,
+    kind: "sql",
+    content_type: "text/plain; charset=utf-8",
+    description: "SQL ダンプ探索を検知する囮ルート",
+  },
+  {
+    path: "/api/ice/bypass",
+    prefix: false,
+    kind: "bypass",
+    content_type: "application/json",
+    description: "ICE バイパス試行を検知して RED ICE 隔離する囮ルート",
+  },
+  {
+    path: "/api/internal/vault/",
+    prefix: true,
+    kind: "corridor",
+    content_type: "application/json",
+    description: "Liminal Endless Corridor（決定論的無限回廊）",
+  },
+];
+
+let mockICELockdown: ICELockdownInfo = { active: false };
+const mockICERevoked: ICERevokedSession[] = [];
+const mockICELiminal: ICELiminalStats = {
+  decoy_hits: 3,
+  canary_replays: 1,
+  corridor_visits: 2,
+  shadow_trapped: 1,
+  tarpit_active: 0,
+  tarpit_limit: 64,
+};
+const mockICEEvents: ICEEvent[] = [
+  {
+    seq: 1,
+    time: "2026-12-06T00:00:00.000Z",
+    level: 1,
+    level_tag: "WHITE_ICE",
+    action: "decoy_tripped",
+    scope: "system",
+    target: "198.51.100.42",
+    reason: "decoy tripped (env): GET /.env",
+    actor: "ice-liminal",
+    prev_hash: "0000000000000000000000000000000000000000000000000000000000000000",
+    hash: "a3f5c91e7b02d84f6019e4527bc83091a5d42f8c71e63b9a04c2d5e8f17a90b2",
+  },
+];
+const mockICEEvidence: ICEEvidenceRecord[] = [];
+let mockICECanarySeq = 1;
+
+function mockICEStatusSnapshot(): ICEStatus {
+  const latest = mockICEEvents.at(-1);
+  const level = mockICELockdown.active ? 5 : (latest?.level ?? 0);
+  const levelTag = mockICELockdown.active ? "ABSOLUTE_ICE" : (latest?.level_tag ?? "NORMAL");
+  return {
+    level,
+    level_tag: levelTag,
+    lockdown: { ...mockICELockdown },
+    revoked_session_count: mockICERevoked.length,
+    revoked_sessions: [...mockICERevoked],
+    active_stream_count: 1,
+    liminal: { ...mockICELiminal },
+    chain_valid: true,
+    recent_events: [...mockICEEvents],
+    trusted_proxies_configured: false,
+    trusted_proxy_count: 0,
+    runner_configured: true,
+    pq_evidence_configured: true,
+    pq_evidence_suite: "MLKEM1024-P384",
+    evidence_count: mockICEEvidence.length,
+    recent_evidence: mockICEEvidence.slice(0, 20),
+  };
+}
+
+function appendMockICEEvent(
+  level: number,
+  levelTag: string,
+  action: string,
+  scope: string,
+  target: string,
+  reason: string,
+  actor: string,
+) {
+  const prev = mockICEEvents.at(-1);
+  const seq = (prev?.seq ?? 0) + 1;
+  const hashHex = `${seq.toString(16).padStart(8, "0")}b4e19c70f32a6d85c019e4527bc83091a5d42f8c71e63b9a04c2d5e8`;
+  mockICEEvents.push({
+    seq,
+    time: new Date().toISOString(),
+    level,
+    level_tag: levelTag,
+    action,
+    scope,
+    target,
+    reason,
+    actor,
+    prev_hash: prev?.hash ?? "0000000000000000000000000000000000000000000000000000000000000000",
+    hash: hashHex,
+  });
+  return hashHex;
+}
+
+function handleMockICE(seg: string[], method: string, body?: unknown): unknown {
+  const sub = seg[1] ?? "";
+  if (sub === "status" && method === "GET") {
+    return mockICEStatusSnapshot();
+  }
+  if (sub === "decoys" && method === "GET") {
+    const nonce = (mockICECanarySeq++).toString(16).padStart(16, "0");
+    return {
+      decoys: mockICEDecoys,
+      stats: { ...mockICELiminal },
+      fresh_canary: `artex_canary_secrets_${nonce}_demo0000000000000000000000000000`,
+    };
+  }
+  if (sub === "evidence" && method === "GET") {
+    return {
+      evidence_dir_configured: true,
+      pq_pubkey_configured: true,
+      pq_suite: "MLKEM1024-P384",
+      count: mockICEEvidence.length,
+      records: [...mockICEEvidence],
+    };
+  }
+  if (sub === "sessions" && seg[2] === "revoke" && method === "POST") {
+    const req = (body && typeof body === "object" ? body : {}) as {
+      jti?: string;
+      current?: boolean;
+      shadow?: boolean;
+      reason?: string;
+    };
+    const jti = (req.jti ?? "").trim() || (req.current ? "demo-current-session-jti" : "");
+    if (!jti) throw new Error("失効させるセッションの jti を指定してください");
+    const reason = (req.reason ?? "").trim() || "revoked by RED ICE";
+    const now = new Date();
+    const exp = new Date(now.getTime() + 7 * 24 * 3600 * 1000);
+    mockICERevoked.unshift({
+      jti,
+      reason,
+      actor: "admin",
+      revoked_at: now.toISOString(),
+      expires_at: exp.toISOString(),
+    });
+    if (req.shadow) mockICELiminal.shadow_trapped += 1;
+    appendMockICEEvent(3, "RED_ICE", "session_revoked", "session", jti, reason, "admin");
+    return { ok: true, level: "RED_ICE", jti, shadow: Boolean(req.shadow), ejected_streams: 1 };
+  }
+  if (sub === "lockdown" && method === "POST") {
+    const req = (body && typeof body === "object" ? body : {}) as { confirm?: string; reason?: string };
+    if ((req.confirm ?? "").trim() !== "LOCKDOWN") {
+      throw new Error('緊急封鎖を発動するには confirm に "LOCKDOWN" を指定してください');
+    }
+    const reason = (req.reason ?? "").trim() || "manual emergency lockdown";
+    const hash = appendMockICEEvent(5, "ABSOLUTE_ICE", "system_lockdown", "system", "", reason, "admin");
+    const ts = new Date().toISOString();
+    mockICELockdown = { active: true, reason, actor: "admin", locked_at: ts, event_hash: hash };
+    const filename = `${ts.replaceAll(/[:.]/g, "")}-absolute_ice.json.pq`;
+    mockICEEvidence.unshift({
+      filename,
+      timestamp: ts,
+      trigger: "ABSOLUTE_ICE",
+      scope: "system",
+      reason,
+      sha256: hash,
+      encrypted: true,
+      pq_suite: "MLKEM1024-P384",
+      size_bytes: 2048,
+    });
+    appendMockICEEvent(
+      5,
+      "ABSOLUTE_ICE",
+      "evidence_preserved",
+      "system",
+      "",
+      `file=${filename} encrypted=true`,
+      "ice-evidence",
+    );
+    return mockICEStatusSnapshot();
+  }
+  if (sub === "recover" && method === "POST") {
+    const req = (body && typeof body === "object" ? body : {}) as { confirm?: string; reason?: string };
+    if ((req.confirm ?? "").trim() !== "RECOVER") {
+      throw new Error('緊急封鎖を解除するには confirm に "RECOVER" を指定してください');
+    }
+    const reason = (req.reason ?? "").trim() || "administrator approved recovery";
+    mockICELockdown = { active: false };
+    appendMockICEEvent(0, "NORMAL", "system_recovered", "system", "", reason, "admin");
+    return mockICEStatusSnapshot();
+  }
+  return {};
 }

@@ -48,6 +48,10 @@ import type {
   FindingsPage,
   FindingTraffic,
   FindingTrafficDetail,
+  ICEDecoysResponse,
+  ICEEvidenceResponse,
+  ICERevokeResult,
+  ICEStatus,
   IntentAsset,
   InterceptApprovalFilter,
   InterceptApprovalRow,
@@ -209,8 +213,7 @@ function mockReport(_task?: string): string {
 export function openSse(path: string) {
   const { origin, protocol, hostname } = window.location;
   const base =
-    process.env.NEXT_PUBLIC_SSE_BASE ??
-    (process.env.NODE_ENV !== "production" ? `${protocol}//${hostname}:8787` : "");
+    process.env.NEXT_PUBLIC_SSE_BASE ?? (process.env.NODE_ENV !== "production" ? `${protocol}//${hostname}:8787` : "");
   return connectEventStream(path, base, origin, getToken);
 }
 
@@ -252,10 +255,18 @@ function interceptPageQuery(page: number, size: number, filter: InterceptApprova
 }
 
 // started_at comes with a saved run (GET); the response right after an exam has none (server/judgment.go:119).
-type JudgmentRun = { model: string; started_at?: string; result: { score: number; items: { situation: string; expected: string; reason: string; answer: string; correct: boolean }[] } };
+type JudgmentRun = {
+  model: string;
+  started_at?: string;
+  result: {
+    score: number;
+    items: { situation: string; expected: string; reason: string; answer: string; correct: boolean }[];
+  };
+};
 export const api = {
   latestJudgment: (id: string) => get<{ run: JudgmentRun | null }>(`/llm/profiles/${id}/judgment`),
-  runJudgment: (id: string, key: string) => post<{ run: JudgmentRun }>(`/llm/profiles/${id}/judgment`, { request_id: key }),
+  runJudgment: (id: string, key: string) =>
+    post<{ run: JudgmentRun }>(`/llm/profiles/${id}/judgment`, { request_id: key }),
   // 后端应用版本号（release 时由 ldflags 注入，默认 "dev"）。
   health: () => get<{ ok: boolean; service: string; version: string }>("/health"),
 
@@ -340,7 +351,11 @@ export const api = {
   deleteTask: (id: string, options: DeleteTaskOptions) => del<DeleteTaskResult>(`/tasks/${id}`, options),
   controlTask: (id: string, action: "pause" | "resume") =>
     post<{ id: string; paused: boolean; queued: boolean; status: string }>(`/tasks/${id}/control`, { action }),
-  taskContainment: (id: string) => get<{ stage: string; events: { id: number; time: string; kind: string; target: string; reason: string; stage: string }[] }>(`/tasks/${id}/containment`),
+  taskContainment: (id: string) =>
+    get<{
+      stage: string;
+      events: { id: number; time: string; kind: string; target: string; reason: string; stage: string }[];
+    }>(`/tasks/${id}/containment`),
   // RFC 0002: saves a denied host as a disabled allow rule; enabling it stays a separate, explicit step.
   taskAllowCandidate: (id: string, eventId: number) =>
     post<{ rule: AssetInterceptRule; created: boolean; needs_ownership: boolean; owned: boolean }>(
@@ -675,9 +690,7 @@ export const api = {
       { headers: token ? { Authorization: `Bearer ${token}` } : {} },
     );
     if (!response.ok) {
-      const error = await response
-        .json()
-        .catch(() => ({ error: byLocale("ダウンロードに失敗しました") }));
+      const error = await response.json().catch(() => ({ error: byLocale("ダウンロードに失敗しました") }));
       throw new Error(error.error ?? byLocale("ダウンロードに失敗しました"));
     }
     const blob = await response.blob();
@@ -927,8 +940,7 @@ export const api = {
       headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: fd,
     });
-    if (!r.ok)
-      throw new Error(`${byLocale("アップロードに失敗しました")}: ${r.status} ${await r.text()}`);
+    if (!r.ok) throw new Error(`${byLocale("アップロードに失敗しました")}: ${r.status} ${await r.text()}`);
     return r.json() as Promise<{ attachments: ChatAttachment[] }>;
   },
   stopChat: (taskId: string) => post<{ status: string }>(`/tasks/${taskId}/chat/stop`, {}),
@@ -1313,4 +1325,13 @@ export const api = {
   // 202 即返回，实际下载在后台跑，进度走 /api/update/stream。
   applyUpdate: (target: string) => post<{ ok: boolean; target: string }>(`/update/apply`, { target }),
   rollbackUpdate: () => post<{ ok: boolean }>(`/update/rollback`),
+
+  // ---- ARTEX ICE (RFC 0009) ----
+  iceStatus: () => get<ICEStatus>(`/ice/status`),
+  iceDecoys: () => get<ICEDecoysResponse>(`/ice/decoys`),
+  iceEvidence: () => get<ICEEvidenceResponse>(`/ice/evidence`),
+  iceRevokeSession: (body: { jti?: string; current?: boolean; shadow?: boolean; reason?: string }) =>
+    post<ICERevokeResult>(`/ice/sessions/revoke`, body),
+  iceLockdown: (confirm: string, reason: string) => post<ICEStatus>(`/ice/lockdown`, { confirm, reason }),
+  iceRecover: (confirm: string, reason: string) => post<ICEStatus>(`/ice/recover`, { confirm, reason }),
 };

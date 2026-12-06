@@ -3,6 +3,7 @@
 package runner
 
 import (
+	"bufio"
 	"encoding/gob"
 	"fmt"
 	"io"
@@ -144,6 +145,77 @@ func relay(addr string, args []string, dir string, env []string, stdin *os.File,
 	}
 }
 
+// runnerState tracks active process groups (PGIDs) and LEVEL 5 ABSOLUTE ICE
+// lockdown status across all connections served by Serve.
+type runnerState struct {
+	mu         sync.Mutex
+	lockedDown bool
+	active     map[int]string // pgid -> command working directory
+}
+
+func newRunnerState() *runnerState {
+	return &runnerState{active: map[int]string{}}
+}
+
+func (st *runnerState) isLockedDown() bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.lockedDown
+}
+
+// register atomically checks lockdown status and records pgid. Returning false
+// means ABSOLUTE ICE engaged concurrently and the caller must SIGKILL -pgid immediately.
+func (st *runnerState) register(pgid int, dir string) bool {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	if st.lockedDown {
+		return false
+	}
+	st.active[pgid] = dir
+	return true
+}
+
+func (st *runnerState) unregister(pgid int) {
+	st.mu.Lock()
+	delete(st.active, pgid)
+	st.mu.Unlock()
+}
+
+func (st *runnerState) killDir(targetDir string) int {
+	st.mu.Lock()
+	var victims []int
+	for pgid, dir := range st.active {
+		if DirMatchesTarget(dir, targetDir) {
+			victims = append(victims, pgid)
+		}
+	}
+	st.mu.Unlock()
+	for _, pgid := range victims {
+		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+	}
+	return len(victims)
+}
+
+func (st *runnerState) lockdownAll() int {
+	st.mu.Lock()
+	st.lockedDown = true
+	victims := make([]int, 0, len(st.active))
+	for pgid := range st.active {
+		victims = append(victims, pgid)
+	}
+	st.mu.Unlock()
+	for _, pgid := range victims {
+		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+	}
+	return len(victims)
+}
+
+func (st *runnerState) unlock() {
+	st.mu.Lock()
+	st.lockedDown = false
+	st.mu.Unlock()
+}
+
 // Serve runs the commands that arrive on ln, one per connection, until ln is closed. dataDir is
 // the data dir as the runner sees it: a command started in a run's folder there gets that run's
 // own HOME (runHome); "" leaves every command the runner's HOME.
@@ -152,29 +224,59 @@ func relay(addr string, args []string, dir string, env []string, stdin *os.File,
 // server and the runner itself are, and a command inside the runner gains nothing by asking
 // the runner to run a command.
 func Serve(ln net.Listener, dataDir string) error {
+	st := newRunnerState()
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
 			return err
 		}
-		go handle(conn, dataDir)
+		go handle(conn, dataDir, st)
 	}
 }
 
-func handle(conn net.Conn, dataDir string) {
+func handle(conn net.Conn, dataDir string, st *runnerState) {
 	defer conn.Close()
-	dec, enc := gob.NewDecoder(conn), gob.NewEncoder(conn)
+	bw := bufio.NewWriter(conn)
+	dec, enc := gob.NewDecoder(conn), gob.NewEncoder(bw)
 	var mu sync.Mutex
 	send := func(m msg) error {
 		mu.Lock()
 		defer mu.Unlock()
-		return enc.Encode(m)
+		if err := enc.Encode(m); err != nil {
+			return err
+		}
+		return bw.Flush()
 	}
 	out := func(kind byte) io.Writer {
 		return writerFunc(func(p []byte) (int, error) { return len(p), send(msg{Kind: kind, Data: p}) })
 	}
 	var h msg
-	if err := dec.Decode(&h); err != nil || h.Kind != kStart || len(h.Args) == 0 {
+	if err := dec.Decode(&h); err != nil {
+		return
+	}
+	switch h.Kind {
+	case kKillDir:
+		killed := st.killDir(h.Dir)
+		_ = send(msg{Kind: kAck, Code: killed})
+		return
+	case kKillAll:
+		killed := st.lockdownAll()
+		_ = send(msg{Kind: kAck, Code: killed})
+		return
+	case kUnlock:
+		st.unlock()
+		_ = send(msg{Kind: kAck, Code: 0})
+		return
+	case kStart:
+		if len(h.Args) == 0 {
+			return
+		}
+	default:
+		return
+	}
+	if st.isLockedDown() {
+		send(msg{Kind: kStderr, Data: []byte("【ARTEX ICE】ABSOLUTE ICE 緊急封鎖中のため、ランナーでのコマンド実行を拒否しました。\n")})
+		send(msg{Kind: kExit, Code: exitNoRunner})
 		return
 	}
 	// A run's command never falls back to the HOME every run shares: a command can make this fail
@@ -224,6 +326,16 @@ func handle(conn net.Conn, dataDir string) {
 		send(msg{Kind: kExit, Code: exitNoRunner})
 		return
 	}
+
+	pgid := cmd.Process.Pid
+	if !st.register(pgid, h.Dir) {
+		_ = syscall.Kill(-pgid, syscall.SIGKILL)
+		wait()
+		send(msg{Kind: kStderr, Data: []byte("【ARTEX ICE】ABSOLUTE ICE 緊急封鎖によりプロセスグループを即時終了しました。\n")})
+		send(msg{Kind: kExit, Code: 128 + int(syscall.SIGKILL)})
+		return
+	}
+	defer st.unregister(pgid)
 
 	exited := make(chan struct{})
 	go func() {

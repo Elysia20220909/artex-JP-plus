@@ -116,6 +116,7 @@ type Server struct {
 	ownerCheck *ownercheck.Verifier // nil: the real network (tests replace it)
 
 	skillDir string // root directory for skill subdirectories
+	keyDir   string // non-browsable key & ICE state directory (outside dataDir)
 	jwtKey   []byte // HS256 signing key, and the master key of stored secrets (RFC 0006); from keyDir/jwt.key
 	// jwtKeyCreated: jwt.key was generated at this start (nothing sealed earlier can open).
 	jwtKeyCreated bool
@@ -245,7 +246,7 @@ func New(ctx context.Context, m *Manager, skillDir string, dataDir string, keyDi
 	if m != nil && m.pg != nil {
 		m.pg.SetProfileKeyBox(profileKeys)
 	}
-	s := &Server{m: m, engine: NewEngine(m), ctx: ctx, skillDir: skillDir, jwtKey: key, jwtKeyCreated: keyCreated, chatBusy: map[string]bool{},
+	s := &Server{m: m, engine: NewEngine(m), ctx: ctx, skillDir: skillDir, keyDir: keyDir, jwtKey: key, jwtKeyCreated: keyCreated, chatBusy: map[string]bool{},
 		setupToken: setupToken, setupTokenFromEnv: setupTokenFromEnv,
 		chatCancel: map[string]context.CancelCauseFunc{}, triggerQ: map[string][]triggeredRun{},
 		triggerActive: map[string]int{}, triggerCfg: map[string]triggerBehavior{},
@@ -1090,6 +1091,7 @@ func (s *Server) Handler() http.Handler {
 	// ARTEX ICE (RFC 0009): active intrusion containment & ejection control plane.
 	mux.HandleFunc("GET /api/ice/status", s.iceStatus)
 	mux.HandleFunc("GET /api/ice/decoys", s.iceDecoys)
+	mux.HandleFunc("GET /api/ice/evidence", s.iceEvidence)
 	mux.HandleFunc("POST /api/ice/sessions/revoke", s.iceRevokeSession)
 	mux.HandleFunc("POST /api/ice/lockdown", s.iceLockdown)
 	mux.HandleFunc("POST /api/ice/recover", s.iceRecover)

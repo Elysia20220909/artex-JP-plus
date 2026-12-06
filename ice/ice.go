@@ -342,6 +342,14 @@ func (e *Engine) RecordTaskBlackICE(taskID, reason, actor string) Event {
 	return e.appendEventLocked(LevelBlack, "task_quarantined", "task", taskID, reason, actor)
 }
 
+// RecordEvidencePreserved appends a hash-chained evidence snapshot event at the
+// triggering ICE defense level so posture reporting does not downgrade.
+func (e *Engine) RecordEvidencePreserved(level Level, scope, target, detail string) Event {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.appendEventLocked(level, "evidence_preserved", scope, target, detail, "ice-evidence")
+}
+
 // AttachSessionStream registers a live request or SSE stream cancellation handle
 // under session jti. If jti is already revoked by RED ICE, it returns (nil, false)
 // immediately so a revoked credential can never attach a new stream.

@@ -4,12 +4,17 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/Autumn-27/artex/agent"
 	"github.com/Autumn-27/artex/db"
+	"github.com/Autumn-27/artex/ice"
 	"github.com/Autumn-27/artex/locale"
 	"github.com/Autumn-27/artex/notify"
+	"github.com/Autumn-27/artex/runner"
 )
 
 // Quarantine (RFC 0005, stage 5a). A task whose agent tried a forbidden operation stops, and
@@ -96,6 +101,20 @@ func (s *Server) quarantineTask(t *Task, tool, reason string) {
 	s.engine.Pause(t.ID, abortCause)
 	if s.ice != nil {
 		s.ice.RecordTaskBlackICE(t.ID, q.reason, tool)
+		if addr := strings.TrimSpace(os.Getenv(runner.AddrVar)); addr != "" && s.m != nil && s.m.dir != "" {
+			taskDir := filepath.Join(s.m.dir, "tasks", t.ID)
+			killed, kerr := runner.KillTaskProcesses(addr, taskDir)
+			if kerr != nil {
+				log.Printf("[ice] runner KillTaskProcesses warning for task #%s (%s): %v", t.ID, addr, kerr)
+			} else if killed > 0 {
+				log.Printf("[ice] BLACK ICE runner SIGKILL for task #%s: terminated %d process group(s)", t.ID, killed)
+			}
+		}
+		if rec, eerr := s.preserveICEEvidence(ice.LevelBlack, "BLACK_ICE", "task", t.ID, q.reason); eerr != nil {
+			log.Printf("[ice] BLACK ICE evidence preservation warning for task #%s: %v", t.ID, eerr)
+		} else if rec != nil {
+			log.Printf("[ice] BLACK ICE evidence preserved for task #%s: %s (encrypted=%t, sha256=%s)", t.ID, rec.Filename, rec.Encrypted, rec.SHA256)
+		}
 	}
 	log.Printf(locale.T("[quarantine] タスク #%s を隔離しました（%s）: %s"), t.ID, tool, reason)
 	id, idErr := strconv.ParseInt(t.ID, 10, 64)

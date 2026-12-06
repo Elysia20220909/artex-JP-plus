@@ -25,6 +25,7 @@ var defenseOnlyAPI = []string{
 	"/api/tokens",
 	"/api/aegis",
 	"/api/defensive",
+	"/api/ice",
 	"/api/purple/sources",
 	"/api/closed-loop/suggest",
 	"/api/closed-loop/evaluate",

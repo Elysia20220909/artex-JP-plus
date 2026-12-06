@@ -3,11 +3,14 @@ package server
 import (
 	"log"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/Autumn-27/artex/agent"
+	"github.com/Autumn-27/artex/ice"
 	"github.com/Autumn-27/artex/locale"
+	"github.com/Autumn-27/artex/runner"
 )
 
 // ARTEX ICE (RFC 0009) HTTP enforcement gate and management endpoints.
@@ -22,6 +25,8 @@ func isICELockdownExemptPath(p string) bool {
 		"/api/auth/login",
 		"/api/auth/logout",
 		"/api/ice/status",
+		"/api/ice/decoys",
+		"/api/ice/evidence",
 		"/api/ice/recover":
 		return true
 	default:
@@ -43,8 +48,9 @@ func (s *Server) iceGate(next http.Handler) http.Handler {
 	})
 }
 
-// haltAllTasksForLockdown pauses all active tasks and cancels in-flight chats
-// when LEVEL 5 ABSOLUTE ICE triggers.
+// haltAllTasksForLockdown pauses all active tasks, cancels in-flight chats,
+// sends SIGKILL + lockdown to the remote runner, and preserves a post-quantum
+// forensic evidence snapshot when LEVEL 5 ABSOLUTE ICE triggers.
 func (s *Server) haltAllTasksForLockdown(reason string) {
 	log.Printf(locale.T("[ice] LEVEL 5 ABSOLUTE ICE 発動: 全タスクを強制停止しシステムを封鎖しました（理由: %s）"), reason)
 	if s.m != nil && s.engine != nil {
@@ -60,6 +66,51 @@ func (s *Server) haltAllTasksForLockdown(reason string) {
 		delete(s.chatCancel, id)
 	}
 	s.chatMu.Unlock()
+
+	if addr := strings.TrimSpace(os.Getenv(runner.AddrVar)); addr != "" {
+		killed, err := runner.LockdownAll(addr)
+		if err != nil {
+			log.Printf("[ice] runner LockdownAll failed (%s): %v", addr, err)
+		} else {
+			log.Printf("[ice] runner LockdownAll engaged (%s): killed %d active process group(s)", addr, killed)
+		}
+	}
+
+	if rec, err := s.preserveICEEvidence(ice.LevelAbsolute, "ABSOLUTE_ICE", "system", "", reason); err != nil {
+		log.Printf("[ice] ABSOLUTE ICE evidence preservation failed: %v", err)
+	} else if rec != nil {
+		log.Printf("[ice] ABSOLUTE ICE evidence preserved: %s (encrypted=%t, sha256=%s)", rec.Filename, rec.Encrypted, rec.SHA256)
+	}
+}
+
+type iceStatusResponse struct {
+	ice.Snapshot
+	TrustedProxiesConfigured bool                `json:"trusted_proxies_configured"`
+	TrustedProxyCount        int                 `json:"trusted_proxy_count"`
+	RunnerConfigured         bool                `json:"runner_configured"`
+	PQEvidenceConfigured     bool                `json:"pq_evidence_configured"`
+	PQEvidenceSuite          string              `json:"pq_evidence_suite,omitempty"`
+	EvidenceCount            int                 `json:"evidence_count"`
+	RecentEvidence           []ICEEvidenceRecord `json:"recent_evidence"`
+}
+
+func (s *Server) iceStatusPayload() iceStatusResponse {
+	pqReady, pqSuite := icePQEvidenceStatus()
+	evidence := s.listICEEvidence()
+	recentEv := evidence
+	if len(recentEv) > 20 {
+		recentEv = recentEv[:20]
+	}
+	return iceStatusResponse{
+		Snapshot:                 s.ice.Snapshot(),
+		TrustedProxiesConfigured: len(TrustedProxies) > 0,
+		TrustedProxyCount:        len(TrustedProxies),
+		RunnerConfigured:         strings.TrimSpace(os.Getenv(runner.AddrVar)) != "",
+		PQEvidenceConfigured:     pqReady,
+		PQEvidenceSuite:          pqSuite,
+		EvidenceCount:            len(evidence),
+		RecentEvidence:           recentEv,
+	}
 }
 
 // GET /api/ice/status
@@ -68,7 +119,7 @@ func (s *Server) iceStatus(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 503, locale.T("ICE エンジンが初期化されていません"))
 		return
 	}
-	writeJSON(w, 200, s.ice.Snapshot())
+	writeJSON(w, 200, s.iceStatusPayload())
 }
 
 type iceRevokeSessionRequest struct {
@@ -141,7 +192,7 @@ func (s *Server) iceLockdown(w http.ResponseWriter, r *http.Request) {
 	if err := s.ice.Lockdown(req.Reason, "admin"); err != nil {
 		log.Printf("[ice] ABSOLUTE ICE persistence warning: %v", err)
 	}
-	writeJSON(w, 200, s.ice.Snapshot())
+	writeJSON(w, 200, s.iceStatusPayload())
 }
 
 type iceRecoverRequest struct {
@@ -168,6 +219,11 @@ func (s *Server) iceRecover(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, err.Error())
 		return
 	}
+	if addr := strings.TrimSpace(os.Getenv(runner.AddrVar)); addr != "" {
+		if err := runner.Unlock(addr); err != nil {
+			log.Printf("[ice] runner Unlock warning (%s): %v", addr, err)
+		}
+	}
 	log.Print(locale.T("[ice] 管理者の承認により ABSOLUTE ICE 緊急封鎖を解除しました"))
-	writeJSON(w, 200, s.ice.Snapshot())
+	writeJSON(w, 200, s.iceStatusPayload())
 }

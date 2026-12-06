@@ -1,8 +1,8 @@
 # RFC 0009：ARTEX ICE — Active Intrusion Containment & Ejection
 
-- 状態：第 1 段階を実装中（`ice/` ステートマシン・RED ICE・BLACK ICE 連携・ABSOLUTE ICE 永続封鎖・ローカル CLI 復旧）
+- 状態：第 1 段階・第 2 段階 実装完了（`ice/` ステートマシン・RED ICE・Liminal 囮/カナリア・BLACK ICE ランナー PGID 即時停止・耐量子自動証拠保全・ABSOLUTE ICE 永続封鎖・Web UI コンソール・ローカル CLI 復旧）
 - 作成：2026-12-06
-- 対象：侵入防御ステートマシン（`ice/`）、認証・セッション強制切断（`server/auth.go`、`server/ice.go`）、隔離連携（`server/quarantine.go`）、ローカル復旧 CLI（`cmd/artex/ice.go`）
+- 対象：侵入防御ステートマシン（`ice/`）、認証・セッション強制切断（`server/auth.go`、`server/ice.go`、`server/ice_liminal.go`、`server/ice_evidence.go`）、隔離・ランナー即時停止（`server/quarantine.go`、`runner/`）、防御専用ゲート（`server/defense_only.go`）、Web UI コンソール（`web/src/app/(main)/system/ice/page.tsx`）、ローカル復旧 CLI（`cmd/artex/ice.go`）
 - 関連：[RFC 0001（防御優先）](0001-defense-first.md)、[RFC 0004（コマンドランナー）](0004-command-runner.md)、[RFC 0005（タスクの隔離）](0005-task-quarantine.md)、[RFC 0008（耐量子計算機暗号）](0008-post-quantum.md)
 
 ## 設計思想
@@ -32,7 +32,7 @@ ARTEX ICE（Intrusion Countermeasures Electronics）は、既存の防壁（RFC 
 | LEVEL 1 | **WHITE ICE** | 不審な操作・境界違反シグナルの検知とハッシュ連鎖記録 | `guard/`・`intercept/`・`ice/` 監査連鎖 |
 | LEVEL 2 | **BLUE ICE** | 危険な操作・未許可通信・範囲外アクセスの強制拒否 | `guard/`・`filetools/`・`traffic/connect_gate.go` |
 | LEVEL 3 | **RED ICE** | 認証情報の即時失効（JWT `jti` 失効）・アクティブストリーム強制切断・再侵入拒否 | `ice/`・`server/auth.go`・`server/ice.go` |
-| LEVEL 4 | **BLACK ICE** | タスクの強制停止・永続隔離・（第 2 段階）ランナー隔離とプロセス停止・耐量子証拠保全 | `containment/`・`server/quarantine.go`・`runner/`・`pqarchive/` |
+| LEVEL 4 | **BLACK ICE** | タスクの強制停止・永続隔離・ランナー PGID 即時 `SIGKILL`・自動耐量子証拠保全 | `containment/`・`server/quarantine.go`・`runner/`・`server/ice_evidence.go`・`pqarchive/` |
 | LEVEL 5 | **ABSOLUTE ICE** | システム全体の永続緊急封鎖・全タスク停止・管理者承認またはローカル CLI による復旧 | `ice/`・`server/ice.go`・`cmd/artex/ice.go` |
 
 ```mermaid
@@ -80,7 +80,20 @@ AI エージェントがプロンプトインジェクション等によって�
   - **Shadow Session / Mirror Hall（幽霊セッション化）**：認証済みセッションがおとりを踏むか、管理者が `POST /api/ice/sessions/revoke` で `"shadow": true` を指定すると、裏側で即座に RED ICE 失効したうえで、以後の呼び出しには本物のハンドラーを一切通さず無害な `200 OK` 偽ミラー JSON のみを返し続けながら全プローブをハッシュ連鎖監査ログへ記録。
   - **管理エンドポイント**：`GET /api/ice/decoys`（おとり一覧・統計・手動設置用の新規カナリアトークン発行）。
 
-### 第 2 段階（後続）
-- **Runner Lockdown / Process Termination**：ランナー側の実行中プロセスグループ（PGID）即時 `SIGKILL` とコンテナ側ロックダウン。
-- **自動耐量子証拠保全**：BLACK ICE / ABSOLUTE ICE 発動時に、当該タスクのログ・監査記録を [RFC 0008](0008-post-quantum.md) の `pqarchive`（`ARTEX_ARCHIVE_PQ_PUBKEY`）で自動暗号化スナップショット出力。
-- **Web UI ICE コンソール**：防御レベル表示・セッション一覧からの RED ICE 切断・緊急封鎖ボタンと復旧承認ダイアログ。
+### 第 2 段階（実装完了）
+- **Runner Lockdown / Process Termination（`runner/runner.go`・`runner/runner_linux.go`・`server/quarantine.go`・`server/ice.go`）**：
+  - ランナー側で実行中の全プロセスグループ（PGID）と作業ディレクトリを状態管理し、制御フレーム（`kKillDir`・`kKillAll`・`kUnlock`・`kAck`）を追加。
+  - LEVEL 4 BLACK ICE（`quarantineTask`）発動時、対象タスクディレクトリ配下の全プロセスグループへ即時 `syscall.Kill(-pgid, syscall.SIGKILL)` を送信（兄弟ディレクトリ `tasks/10` と `tasks/1` の誤爆を防ぐ相対パス一致検証付き）。
+  - LEVEL 5 ABSOLUTE ICE 発動時、`runner.LockdownAll` で全実行中プロセスグループへ `SIGKILL` を送信しつつ新規コマンド起動を拒否（`register` の原子チェックにより起動直前の TOCTOU も遮断）。管理者の復旧承認（`/api/ice/recover`）時に `runner.Unlock` で解除。
+- **自動耐量子証拠保全（`server/ice_evidence.go`・`GET /api/ice/evidence`）**：
+  - LEVEL 4 BLACK ICE または LEVEL 5 ABSOLUTE ICE 発動時、ハッシュ連鎖監査台帳・Liminal 統計・封鎖状態を含むフォレンジックバンドルをワークスペース外の `<keyDir>/ice-evidence/`（ディレクトリ `0700`・ファイル `0600`・原子的書き込み）へ自動出力。
+  - 環境変数 `ARTEX_ARCHIVE_PQ_PUBKEY` が有効な公開鍵を指している場合は [RFC 0008](0008-post-quantum.md) の `pqarchive.EncryptStream`（ハイブリッド HPKE `MLKEM1024-P384` / `MLKEM768-X25519`）で即時暗号化して `.json.pq` として保存。未設定時は平文 `.json` を保存し、いずれの場合も出力バイト列の SHA-256 を `index.json` と ICE ハッシュ連鎖監査台帳（`evidence_preserved` イベント）の双方へ記録。
+- **Web UI ICE コンソール（`/system/ice`）と防御専用ビルド対応（`server/defense_only.go`）**：
+  - 防御専用ビルド（RFC 0003）でも `/api/ice/*` とサイドバー項目 `ARTEX ICE` を有効化。
+  - 防御レベル・ハッシュ連鎖検証状態・RED ICE セッション失効（シャドーモード切替付き）・ABSOLUTE ICE 緊急封鎖／復旧（確認語 `LOCKDOWN` / `RECOVER` 必須）・Liminal 統計と新規カナリアトークン発行・自動保全済み証拠一覧・監査台帳を統合表示。
+  - ABSOLUTE ICE 封鎖中も管理者による状況調査のため `GET /api/ice/status`・`GET /api/ice/decoys`・`GET /api/ice/evidence` および `POST /api/ice/recover` を許可。
+
+### リバースプロキシ配下のクライアント識別（運用要件）
+- `handleDecoyHit`・`handleCanaryReplay`・`handleShadowMirror` は既存の `loginClientKey(r)` を用いて送信元クライアントを識別します。
+- Nginx / Caddy / Cloudflare 等のリバースプロキシ配下で運用する場合、環境変数 `ARTEX_TRUSTED_PROXIES` に信頼するプロキシの IP または CIDR（例：`10.0.0.5,172.16.0.0/12`）を設定してください。未設定のままプロキシ配下で稼働すると、すべての要求がプロキシの接続元 IP に集約され、おとりヒット集計およびターピット遅延のクライアント単位分離が機能しません。
+- `GET /api/ice/status` は `trusted_proxies_configured` および `trusted_proxy_count` を返し、Web UI の ICE コンソール上で未設定時の注意喚起バナーを表示します。

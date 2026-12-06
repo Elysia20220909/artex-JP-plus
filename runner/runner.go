@@ -8,11 +8,15 @@
 package runner
 
 import (
+	"bufio"
+	"encoding/gob"
+	"fmt"
 	"net"
 	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 )
 
 // AddrVar names the environment variable holding the runner's address (host:port). The relay
@@ -62,7 +66,78 @@ const (
 	kStdout
 	kStderr
 	kExit
+	// ARTEX ICE (RFC 0009 Phase 2) runner process-group control messages.
+	kKillDir // Dir = target directory; SIGKILL every active process group rooted at or under Dir
+	kKillAll // activate runner lockdown and SIGKILL every active process group
+	kUnlock  // lift runner lockdown after explicit human recovery
+	kAck     // control reply; Code = number of process groups killed
 )
+
+const controlTimeout = 3 * time.Second
+
+// DirMatchesTarget reports whether cmdDir equals targetDir or lies inside it.
+// Uses cleaned relative paths so sibling prefixes like ".../tasks/10" never
+// match ".../tasks/1".
+func DirMatchesTarget(cmdDir, targetDir string) bool {
+	if strings.TrimSpace(cmdDir) == "" || strings.TrimSpace(targetDir) == "" {
+		return false
+	}
+	rel, err := filepath.Rel(filepath.Clean(targetDir), filepath.Clean(cmdDir))
+	if err != nil {
+		return false
+	}
+	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
+}
+
+func sendControl(addr string, m msg) (int, error) {
+	addr = strings.TrimSpace(addr)
+	if addr == "" {
+		return 0, nil
+	}
+	conn, err := net.DialTimeout("tcp", addr, controlTimeout)
+	if err != nil {
+		return 0, err
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(controlTimeout))
+	bw := bufio.NewWriter(conn)
+	if err := gob.NewEncoder(bw).Encode(m); err != nil {
+		return 0, err
+	}
+	if err := bw.Flush(); err != nil {
+		return 0, err
+	}
+	var reply msg
+	if err := gob.NewDecoder(conn).Decode(&reply); err != nil {
+		return 0, err
+	}
+	if reply.Kind != kAck {
+		return 0, fmt.Errorf("runner: unexpected control reply kind %d", reply.Kind)
+	}
+	return reply.Code, nil
+}
+
+// KillTaskProcesses asks the runner at addr to SIGKILL every active process
+// group whose working directory equals or lies beneath taskDir (LEVEL 4 BLACK ICE).
+// Returns (0, nil) when addr or taskDir is empty (no remote runner configured).
+func KillTaskProcesses(addr, taskDir string) (int, error) {
+	if strings.TrimSpace(addr) == "" || strings.TrimSpace(taskDir) == "" {
+		return 0, nil
+	}
+	return sendControl(addr, msg{Kind: kKillDir, Dir: filepath.Clean(taskDir)})
+}
+
+// LockdownAll asks the runner at addr to SIGKILL every active process group
+// and refuse all new command executions until Unlock is called (LEVEL 5 ABSOLUTE ICE).
+func LockdownAll(addr string) (int, error) {
+	return sendControl(addr, msg{Kind: kKillAll})
+}
+
+// Unlock clears runner lockdown after explicit human administrator recovery.
+func Unlock(addr string) error {
+	_, err := sendControl(addr, msg{Kind: kUnlock})
+	return err
+}
 
 // Wrap returns the command line that starts name in the runner when the relay is installed,
 // and name and args unchanged otherwise. env is given to the command through env(1), because
