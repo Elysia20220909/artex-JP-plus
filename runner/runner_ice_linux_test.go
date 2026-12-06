@@ -458,3 +458,139 @@ func TestRunnerDisconnectKillsDescendantsOutsideTheGroup(t *testing.T) {
 		t.Fatalf("setsid child pid=%d of another, still connected command was killed", other)
 	}
 }
+
+// liveSleeps returns the pids of the processes running "sleep <arg>" that are not zombies. Only
+// the tests read command lines; the runner itself never does.
+func liveSleeps(arg string) []int {
+	want := "sleep\x00" + arg + "\x00"
+	dirs, _ := os.ReadDir("/proc")
+	var out []int
+	for _, d := range dirs {
+		pid, err := strconv.Atoi(d.Name())
+		if err != nil {
+			continue
+		}
+		cmdline, err := os.ReadFile("/proc/" + d.Name() + "/cmdline")
+		if err != nil || string(cmdline) != want {
+			continue
+		}
+		raw, err := os.ReadFile("/proc/" + d.Name() + "/stat")
+		if e, ok := parseProcStat(string(raw)); err == nil && ok && e.state != 'Z' {
+			out = append(out, pid)
+		}
+	}
+	return out
+}
+
+// A command that keeps forking setsid children while it is stopped must leave none behind: a
+// child forked between the runner's /proc read and its signals would otherwise reparent to the
+// runner and escape (#249). The runner freezes the tree before it kills, for BLACK ICE, for a lost
+// connection (where adopted orphans are not attributed) and for ABSOLUTE ICE.
+func TestRunnerKillsCommandThatKeepsForkingSetsidChildren(t *testing.T) {
+	dataDir := t.TempDir()
+	task := filepath.Join(dataDir, "tasks", "1")
+	if err := os.MkdirAll(task, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	go func() { _ = ServeWithLockdownFile(ln, dataDir, "") }()
+	addr := ln.Addr().String()
+
+	loop := func(arg string) string {
+		return "while :; do setsid sleep " + arg + " </dev/null >/dev/null 2>&1 & sleep 0.005; done"
+	}
+	killLeft := func(arg string) {
+		for _, pid := range liveSleeps(arg) {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	}
+	// waitForking waits until the loop has left some setsid children running.
+	waitForking := func(arg string) {
+		t.Helper()
+		deadline := time.Now().Add(5 * time.Second)
+		for len(liveSleeps(arg)) < 5 {
+			if time.Now().After(deadline) {
+				t.Fatalf("the loop started only %d setsid children", len(liveSleeps(arg)))
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		time.Sleep(100 * time.Millisecond) // keep it forking while the runner acts
+	}
+	// expectNoneLeft fails if any child is still running, or a survivor of the loop starts one.
+	expectNoneLeft := func(how, arg string) {
+		t.Helper()
+		deadline := time.Now().Add(3 * time.Second)
+		for len(liveSleeps(arg)) > 0 && time.Now().Before(deadline) {
+			time.Sleep(25 * time.Millisecond)
+		}
+		time.Sleep(200 * time.Millisecond)
+		if left := liveSleeps(arg); len(left) > 0 {
+			t.Fatalf("%s left %d setsid children running: %v", how, len(left), left)
+		}
+	}
+	runRelay := func(arg string) chan int {
+		done := make(chan int, 1)
+		go func() {
+			r, w, err := os.Pipe()
+			if err != nil {
+				done <- -1
+				return
+			}
+			defer r.Close()
+			defer w.Close()
+			var out, errBuf bytes.Buffer
+			done <- relay(addr, []string{"bash", "-c", loop(arg)}, task, nil, r, &out, &errBuf)
+		}()
+		return done
+	}
+
+	// BLACK ICE, a few times: a miss depends on timing.
+	for i, arg := range []string{"1001", "1002", "1003"} {
+		t.Cleanup(func() { killLeft(arg) })
+		done := runRelay(arg)
+		waitForking(arg)
+		if _, err := KillTaskProcesses(addr, task); err != nil {
+			t.Fatalf("KillTaskProcesses: %v", err)
+		}
+		select {
+		case <-done:
+		case <-time.After(3 * time.Second):
+			t.Fatalf("round %d: the loop did not end after KillTaskProcesses", i)
+		}
+		expectNoneLeft("BLACK ICE", arg)
+	}
+
+	// A lost connection.
+	t.Cleanup(func() { killLeft("1004") })
+	conn, err := net.Dial("tcp", addr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := gob.NewEncoder(conn).Encode(msg{Kind: kStart, Args: []string{"bash", "-c", loop("1004")}, Dir: task}); err != nil {
+		t.Fatal(err)
+	}
+	waitForking("1004")
+	conn.Close()
+	expectNoneLeft("a lost connection", "1004")
+
+	// ABSOLUTE ICE.
+	t.Cleanup(func() { killLeft("1005") })
+	done := runRelay("1005")
+	waitForking("1005")
+	if _, err := LockdownAll(addr); err != nil {
+		t.Fatalf("LockdownAll: %v", err)
+	}
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the loop did not end after LockdownAll")
+	}
+	expectNoneLeft("ABSOLUTE ICE", "1005")
+	if err := Unlock(addr); err != nil {
+		t.Fatalf("Unlock: %v", err)
+	}
+}

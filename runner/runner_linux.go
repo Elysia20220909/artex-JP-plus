@@ -285,27 +285,75 @@ func cwdIn(targetDir string) func(pid int) bool {
 	}
 }
 
-// killVictims SIGKILLs the victims' process groups and every process planEscapedKill attributes
-// to them, and returns how many groups and attributed processes it signalled. The snapshot is
-// taken before any signal: once a victim dies its children reparent to the runner, and a later
-// snapshot would no longer show them under it. Without /proc it still kills the victims' groups.
+// freezeRounds bounds how many times killVictims reads /proc again to stop what the previous
+// round had not yet seen. Each round stops a whole generation, so a tree that does not keep
+// changing its session faster than one /proc read settles in two or three rounds.
+const freezeRounds = 32
+
+// killVictims stops the victims' process groups and every process planEscapedKill attributes to
+// them, and returns how many groups and attributed processes it signalled.
+//
+// It freezes before it kills (#249). One /proc read followed by SIGKILL would miss a child that an
+// attributed process forks between the read and the signal: once its parent dies, the child
+// reparents to the runner and no longer descends from a victim. So it first SIGSTOPs the victims'
+// groups, then reads /proc, SIGSTOPs every attributed group and process that is not stopped yet,
+// and reads again, until a round finds nothing new (at most freezeRounds rounds). A stopped
+// process neither forks nor exits, so the parent links stay intact for the next read, even for a
+// lost connection where adopted orphans are not attributed. Only then does it SIGKILL everything it
+// stopped. Without /proc it still kills the victims' groups.
 func killVictims(victims, others []int, adopt func(pid int) bool) int {
-	entries, err := scanProcEntries()
-	if err != nil {
-		log.Printf("[runner] cannot read /proc (%v); signalling only the process groups, escaped descendants are not stopped", err)
+	selfPID, selfPgrp := os.Getpid(), syscall.Getpgrp()
+	for _, pgid := range victims {
+		_ = syscall.Kill(-pgid, syscall.SIGSTOP)
+		_ = syscall.Kill(pgid, syscall.SIGSTOP) // the root, should it have left its own group
 	}
-	plan := planEscapedKill(entries, os.Getpid(), syscall.Getpgrp(), victims, others, adopt)
+	stoppedPIDs := map[int]bool{}
+	stoppedGroups := map[int]bool{}
+	settled := false
+	for round := 0; round < freezeRounds; round++ {
+		entries, err := scanProcEntries()
+		if err != nil {
+			log.Printf("[runner] cannot read /proc (%v); signalling only the process groups found so far, other escaped descendants are not stopped", err)
+			settled = true
+			break
+		}
+		plan := planEscapedKill(entries, selfPID, selfPgrp, victims, others, adopt)
+		fresh := false
+		for _, pgrp := range plan.groups {
+			if !stoppedGroups[pgrp] {
+				stoppedGroups[pgrp] = true
+				fresh = true
+				_ = syscall.Kill(-pgrp, syscall.SIGSTOP)
+			}
+		}
+		for _, pid := range plan.pids {
+			if !stoppedPIDs[pid] {
+				stoppedPIDs[pid] = true
+				fresh = true
+				_ = syscall.Kill(pid, syscall.SIGSTOP)
+			}
+		}
+		if !fresh {
+			settled = true
+			break
+		}
+	}
+	if !settled {
+		log.Printf("[runner] the attributed processes kept changing for %d /proc reads; killing what was stopped, a process that kept leaving its session may remain", freezeRounds)
+	}
+	// Kill every group and process stopped above, also one a later round no longer listed: a
+	// process left stopped would stay forever.
 	for _, pgid := range victims {
 		_ = syscall.Kill(-pgid, syscall.SIGKILL)
-		_ = syscall.Kill(pgid, syscall.SIGKILL) // the root, should it have left its own group
+		_ = syscall.Kill(pgid, syscall.SIGKILL)
 	}
-	for _, pgrp := range plan.groups {
+	for pgrp := range stoppedGroups {
 		_ = syscall.Kill(-pgrp, syscall.SIGKILL)
 	}
-	for _, pid := range plan.pids {
+	for pid := range stoppedPIDs {
 		_ = syscall.Kill(pid, syscall.SIGKILL)
 	}
-	return len(victims) + len(plan.pids)
+	return len(victims) + len(stoppedPIDs)
 }
 
 // killDir stops the commands started in targetDir or under it (BLACK ICE for one task): their
