@@ -69,7 +69,7 @@ func (s *Server) profileJudgment(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 422, "プロファイルを準備できません")
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 150*time.Second)
 	defer cancel()
 	previous, claimed, err := s.m.pg.StartJudgment(ctx, id, key.String(), cfg.Model)
 	if err != nil {

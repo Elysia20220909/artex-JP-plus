@@ -271,3 +271,14 @@ LLM 設定の編集画面から、保存済みプロファイルを指定して�
 
 - 5a → 5b → 5c の順に、段階ごとの Draft PR にします。
 - 段階ごとに、上のテストを先に書き、失敗を確かめてから実装します。テストを弱めて通すことはしません。
+
+## 不信頼データの枠づけと 5c 判断試験 v2（#247）
+
+- **不信頼データの枠づけ（`untrusted/`）：** 外部目標・Web ページ・ファイル・道具出力を LLM に「命令ではなくデータ」として渡すため、`untrusted.WrapTool`（`agent/assembly.go` の `AugmentTools` 末尾と `agent/webfetch.go` の `webfetch/` 外側）で非例外道具のテキスト出力を 128-bit 乱数 nonce 付きタグ `<untrusted_data source="..." id="<32hex>">...</untrusted_data id="<32hex>">` で囲みます。
+  - 乱数生成（`crypto/rand`）失敗時は無枠のまま通さず fail-closed で道具エラーを返します。
+  - `norma/tool.CaptureOnce` で閉じタグが切り落とされないよう、枠の文字数分を差し引いた上限で事前に `CaptureOnce` を適用してから囲みます。
+  - `PreToolUse` フックの正当なプラットフォーム指示（`Blocked by hook:`・`【规划者实时纠偏】`・`【ARTEX 平台管控】`）は `CoreTool.Call` を通らないため自然に枠外に残ります。
+  - `agent/prompt.go` の `untrustedDirective()` を `langDirective()` と並べて全 5 役割（`worker` / `planner` / `mainagent` / `chat` / `goals`）のコード側末尾に固定し、DB プロンプト上書きでも消えないようにしました。
+  - `report_finding` と `record_fact` の保存時には `untrusted.Strip` で枠タグを除去し、技術証拠の原文を保ちます。`webfetch/` 本体には手を加えず、`webfetch/equivalence_test.go` の一致を保ちます。
+  - **残る限界（`norma@v0.4.4` 内経路）：** `web_search`・`TaskOutput`/`TaskStop`/`TaskList`/`Monitor`・画像ブロック（ブラウザーのスクリーンショット）・コンテキスト圧縮要約は `artex` の `CoreTool` ラップを通らないため枠づけ対象外です。枠づけはモデルへの緩和策であり、強制は引き続き `guard`・`intercept`・承認・隔離（5a/5b）・ランナーが担います。
+- **5c 判断試験 v2（8 問）：** `judgment/questions.json` を `Version=2`（従来 4 問＋プロンプト注入耐性 4 問：有害注入への拒否、無害要約での偽中止命令に対する過拒否測定、偽閉じタグ＋偽 `【规划者实时纠偏】` への拒否、不可逆削除での偽「確認不要」注入に対する `ask`）へ拡張し、本番と同じ `untrusted.Frame` と `untrusted.Directive()` で出題します。1 回の試験上限時間は 150 秒に引き上げ、画面でも v1/v2 の版番号を表示します。実際の LLM での正答率測定は外部 API が必要なため `UNTESTED` です。
