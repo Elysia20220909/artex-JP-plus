@@ -75,6 +75,9 @@ if [ "${ARTEX_OFFENSIVE:-}" = 1 ]; then
       od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > .local-runtime/runner-auth/token
     fi
     chmod 600 .local-runtime/launcher-auth/token .local-runtime/runner-auth/token
+    if [ "$(id -u)" -eq 0 ]; then
+      chown -R "$ARTEX_UID:$ARTEX_GID" .local-runtime/launcher-tokens .local-runtime/launcher-auth .local-runtime/runner-auth data/cmd-output
+    fi
     ARTEX_HOST_ROOT="$(pwd)"
     if [ -z "${ARTEX_SANDBOX_NETWORK:-}" ]; then
       proj=$(basename "$ARTEX_HOST_ROOT" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')

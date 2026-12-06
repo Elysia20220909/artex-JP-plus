@@ -487,15 +487,25 @@ func (p *pinnedTaskDirs) VerifyUnchanged() error {
 func verifyAndPinTaskDirs(containerDataDir, taskID string, uid, gid int) (*pinnedTaskDirs, error) {
 	ensureDir := func(p string) error {
 		if _, err := os.Lstat(p); errors.Is(err, os.ErrNotExist) {
-			if mkErr := os.Mkdir(p, 0o750); mkErr != nil && !errors.Is(mkErr, os.ErrExist) {
+			mkErr := os.Mkdir(p, 0o750)
+			if mkErr != nil && !errors.Is(mkErr, os.ErrExist) {
 				return mkErr
 			}
 			// In compose mode launcher runs as ARTEX_UID:ARTEX_GID so newly created
 			// directories already match artex and the task runner. If invoked as root
-			// directly, explicitly chown to the configured runner UID:GID.
-			if os.Geteuid() == 0 && uid > 0 {
-				if chErr := os.Chown(p, uid, gid); chErr != nil {
-					return chErr
+			// directly and we created the directory, fchown via an O_NOFOLLOW fd so a
+			// swapped symlink can never be retargeted.
+			if mkErr == nil && os.Geteuid() == 0 && uid > 0 {
+				f, _, openErr := openDirNoFollow(p)
+				if openErr != nil {
+					return openErr
+				}
+				if f != nil {
+					chErr := f.Chown(uid, gid)
+					_ = f.Close()
+					if chErr != nil {
+						return chErr
+					}
 				}
 			}
 		}

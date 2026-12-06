@@ -168,6 +168,12 @@ class LauncherComposeTests(unittest.TestCase):
         self.assertNotEqual(tok.read_text(encoding="utf-8").strip(), rtok.read_text(encoding="utf-8").strip())
         self.assertTrue((tmp / "data" / "cmd-output" / "tasks").is_dir())
         self.assertTrue((tmp / "data" / "cmd-output" / "sessions").is_dir())
+        # Root invocation must chown newly created launcher/runner auth tokens to ARTEX_UID:ARTEX_GID.
+        script_text = LOCAL_START.read_text(encoding="utf-8")
+        self.assertIn(
+            'chown -R "$ARTEX_UID:$ARTEX_GID" .local-runtime/launcher-tokens .local-runtime/launcher-auth .local-runtime/runner-auth data/cmd-output',
+            script_text,
+        )
 
 
 if __name__ == "__main__":
