@@ -69,11 +69,20 @@ func (s *Server) haltAllTasksForLockdown(reason string) {
 	s.chatMu.Unlock()
 
 	if addr := strings.TrimSpace(os.Getenv(runner.AddrVar)); addr != "" {
-		killed, err := runner.LockdownAll(addr)
-		if err != nil {
-			log.Printf("[ice] runner LockdownAll failed (%s): %v", addr, err)
-		} else {
-			log.Printf("[ice] runner LockdownAll engaged (%s): killed %d process group(s) and attributed process(es)", addr, killed)
+		s.runnerSyncMu.Lock()
+		stillLocked := s.ice == nil || s.ice.IsLockedDown()
+		var killed int
+		var err error
+		if stillLocked {
+			killed, err = runner.LockdownAll(addr)
+		}
+		s.runnerSyncMu.Unlock()
+		if stillLocked {
+			if err != nil {
+				log.Printf("[ice] runner LockdownAll failed (%s): %v", addr, err)
+			} else {
+				log.Printf("[ice] runner LockdownAll engaged (%s): killed %d process group(s) and attributed process(es)", addr, killed)
+			}
 		}
 	}
 
@@ -90,6 +99,8 @@ var runnerLockdownSyncInterval = 3 * time.Second
 // runner if the server is currently locked down. LockdownAll is idempotent, so
 // repeating it re-locks a runner container that restarted with ephemeral tmpfs.
 func (s *Server) syncRunnerLockdownOnce() error {
+	s.runnerSyncMu.Lock()
+	defer s.runnerSyncMu.Unlock()
 	if s.ice == nil || !s.ice.IsLockedDown() {
 		return nil
 	}
@@ -171,18 +182,19 @@ func (s *Server) untrustedProxyStats() (uint64, string) {
 
 type iceStatusResponse struct {
 	ice.Snapshot
-	TrustedProxiesConfigured  bool                `json:"trusted_proxies_configured"`
-	TrustedProxyCount         int                 `json:"trusted_proxy_count"`
-	UntrustedProxyHeadersSeen uint64              `json:"untrusted_proxy_headers_seen"`
-	UntrustedProxyPeer        string              `json:"untrusted_proxy_peer,omitempty"`
-	RunnerConfigured          bool                `json:"runner_configured"`
-	RunnerResyncActive        bool                `json:"runner_resync_active"`
-	PQEvidenceConfigured      bool                `json:"pq_evidence_configured"`
-	PQEvidenceSuite           string              `json:"pq_evidence_suite,omitempty"`
-	PQEvidenceSource          string              `json:"pq_evidence_source"`
-	PQEvidenceRequired        bool                `json:"pq_evidence_required"`
-	EvidenceCount             int                 `json:"evidence_count"`
-	RecentEvidence            []ICEEvidenceRecord `json:"recent_evidence"`
+	TrustedProxiesConfigured  bool                 `json:"trusted_proxies_configured"`
+	TrustedProxyCount         int                  `json:"trusted_proxy_count"`
+	UntrustedProxyHeadersSeen uint64               `json:"untrusted_proxy_headers_seen"`
+	UntrustedProxyPeer        string               `json:"untrusted_proxy_peer,omitempty"`
+	RunnerConfigured          bool                 `json:"runner_configured"`
+	RunnerResyncActive        bool                 `json:"runner_resync_active"`
+	RunnerObserver            RunnerObserverStatus `json:"runner_observer"`
+	PQEvidenceConfigured      bool                 `json:"pq_evidence_configured"`
+	PQEvidenceSuite           string               `json:"pq_evidence_suite,omitempty"`
+	PQEvidenceSource          string               `json:"pq_evidence_source"`
+	PQEvidenceRequired        bool                 `json:"pq_evidence_required"`
+	EvidenceCount             int                  `json:"evidence_count"`
+	RecentEvidence            []ICEEvidenceRecord  `json:"recent_evidence"`
 }
 
 func (s *Server) iceStatusPayload() iceStatusResponse {
@@ -202,6 +214,7 @@ func (s *Server) iceStatusPayload() iceStatusResponse {
 		UntrustedProxyPeer:        untrustedPeer,
 		RunnerConfigured:          runnerConfigured,
 		RunnerResyncActive:        runnerConfigured,
+		RunnerObserver:            s.runnerObs.snapshot(),
 		PQEvidenceConfigured:      pqReady,
 		PQEvidenceSuite:           pqSuite,
 		PQEvidenceSource:          pqSource,
@@ -318,8 +331,15 @@ func (s *Server) iceRecover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if addr := strings.TrimSpace(os.Getenv(runner.AddrVar)); addr != "" {
-		if err := runner.Unlock(addr); err != nil {
-			log.Printf("[ice] runner Unlock warning (%s): %v", addr, err)
+		s.runnerSyncMu.Lock()
+		unlocked := !s.ice.IsLockedDown()
+		var unlockErr error
+		if unlocked {
+			unlockErr = runner.Unlock(addr)
+		}
+		s.runnerSyncMu.Unlock()
+		if unlocked && unlockErr != nil {
+			log.Printf("[ice] runner Unlock warning (%s): %v", addr, unlockErr)
 		}
 	}
 	log.Print(locale.T("[ice] 管理者の承認により ABSOLUTE ICE 緊急封鎖を解除しました"))

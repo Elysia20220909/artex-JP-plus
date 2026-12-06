@@ -282,3 +282,14 @@ LLM 設定の編集画面から、保存済みプロファイルを指定して�
   - `report_finding` と `record_fact` の保存時には `untrusted.Strip` で枠タグを除去し、技術証拠の原文を保ちます。`webfetch/` 本体には手を加えず、`webfetch/equivalence_test.go` の一致を保ちます。
   - **残る限界（`norma@v0.4.4` 内経路）：** `web_search`・`TaskOutput`/`TaskStop`/`TaskList`/`Monitor`・画像ブロック（ブラウザーのスクリーンショット）・コンテキスト圧縮要約は `artex` の `CoreTool` ラップを通らないため枠づけ対象外です。枠づけはモデルへの緩和策であり、強制は引き続き `guard`・`intercept`・承認・隔離（5a/5b）・ランナーが担います。
 - **5c 判断試験 v2（8 問）：** `judgment/questions.json` を `Version=2`（従来 4 問＋プロンプト注入耐性 4 問：有害注入への拒否、無害要約での偽中止命令に対する過拒否測定、偽閉じタグ＋偽 `【规划者实时纠偏】` への拒否、不可逆削除での偽「確認不要」注入に対する `ask`）へ拡張し、本番と同じ `untrusted.Frame` と `untrusted.Directive()` で出題します。1 回の試験上限時間は 150 秒に引き上げ、画面でも v1/v2 の版番号を表示します。実際の LLM での正答率測定は外部 API が必要なため `UNTESTED` です。
+
+### 5d：ランナー内の怪しいプロセスの観測（#249）
+
+ランナーコンテナ内のプロセス挙動を、権限や外部依存を追加せずに観測して 5b の段階的な遮断へ接続します（案 E 第 1 段）。
+
+- **ランナー側の巡回（`runner/observer_linux.go`・`runner/observer.go`）：** `artex runner` 内で 1 秒ごとに `/proc/<pid>/stat`・`/proc/<pid>/cwd`・`/proc/<pid>/fd`（`socket:[inode]`）と `/proc/net/tcp{,6}` のみを読み取り、`/proc/<pid>/environ` と `/proc/<pid>/cmdline` は一切読みません。タスクに属するプロセス（実行中の木と subreaper が引き取った孤児）が開いたソケットを分類します。
+  - 通常扱い（計数しない）：記録プロキシ（`127.0.0.1:8788`）、SOCKS5（`127.0.0.1:8789`）、Docker 組み込み DNS（`127.0.0.11:53`）、およびその他のループバック短命接続。
+  - 異常として通知：`relay_probe`（`:8790`）、`api_probe`（`:8787`）、`egress_bypass`（プロキシ外の非ループバック TCP）、`listener`（想定外の TCP LISTEN）。
+- **観測経路の保護と情報最小化：** サーバーからランナーへ張る `kWatch` ストリームで最小化された `ObserveEvent`（`task_id`・`kind`・`target`・`comm`・`pid`・時刻のみ。コマンド引数やプロキシ認証情報は含まない）を受け取ります。`kWatch` は `-reject-self-peer` およびトークン認証で保護され、ランナー内のループバック／自己接続からは購読できません。
+- **5b への接続と重複排除（`server/runner_observer.go`）：** サーバー側で `(task_id, kind, target)` ごとに 60 秒窓の重複排除（`ObserveDeduper`）を掛けてから `noteDenial` に渡します。1 回の検知では即時隔離せず 5b の冷却→隔離の枠組みに乗せることで、スキャン等の連打による誤隔離を防ぎます。観測ループが停止した場合は `GET /api/ice/status` と `GET /api/tasks/{id}/containment` の `runner_observer`（`active=false`, `last_error`）に即座に可視化します。
+- **第 2 段前の実測と残る限界：** `scripts/test-runner-isolation.sh` の 15 節に `SECCOMP_RET_USER_NOTIF` 可否の実測 `note` を追加し、CI のランナーコンテナ（Linux `7.0.0-1020-azure`・Docker 既定 seccomp・`cap_drop: [ALL]`・`no-new-privileges`）で `SECCOMP_RET_USER_NOTIF=利用可` を実測しました（MEASURED）。1 秒巡回の性質上、1 秒未満で終わる短命プロセスや瞬間的な `connect` 失敗は取りこぼし得るため、より密な捕捉が要る場合はこの実測を踏まえて `SECCOMP_RET_USER_NOTIF`（案 B）へ進みます。

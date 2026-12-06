@@ -603,7 +603,22 @@ else
   # #248 歯止め：コマンド用 runner では userns 作成（unshare -Ur）を許さない。
   expect 'runner で unshare -Ur true は断られる（#248 歯止め）' no in_runner unshare -Ur true
 fi
-unset landlock_py host_landlock runner_landlock lsm
+# #249 第 2 段前の実測：runner 内で seccomp(SECCOMP_GET_ACTION_AVAIL, SECCOMP_RET_USER_NOTIF) が使えるかを note に記録。
+user_notif_py='import ctypes, errno, struct
+libc = ctypes.CDLL(None, use_errno=True)
+libc.syscall.restype = ctypes.c_long
+# SYS_seccomp=317 (x86_64) / 277 (arm64); SECCOMP_GET_ACTION_AVAIL=2; SECCOMP_RET_USER_NOTIF=0x7fc00000
+import platform
+nr = 277 if platform.machine() in ("aarch64", "arm64") else 317
+val = ctypes.create_string_buffer(struct.pack("<I", 0x7fc00000))
+rc = libc.syscall(ctypes.c_long(nr), ctypes.c_uint(2), ctypes.c_uint(0), val)
+if rc == 0:
+    print("SECCOMP_RET_USER_NOTIF=利用可")
+else:
+    e = ctypes.get_errno()
+    print("SECCOMP_RET_USER_NOTIF=不可(%s)" % errno.errorcode.get(e, e))'
+printf 'note  runner の seccomp USER_NOTIF 実測 (#249): %s\n' "$(in_runner python3 -I -c "$user_notif_py" 2>&1 || echo 測れなかった)"
+unset landlock_py host_landlock runner_landlock lsm user_notif_py
 
 # 16. ARTEX ICE（RFC 0009）実マルチコンテナ結合演習：
 #     - 読み取り専用ロックミラー（/run/artex-ice:ro）によるゼロウィンドウ再起動封鎖
