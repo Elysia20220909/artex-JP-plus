@@ -56,6 +56,7 @@ import { api, openSse } from "@/lib/api";
 import { shouldSubmitOnKey, useChatSendMode } from "@/lib/chat-send-mode";
 import { MOCK } from "@/lib/mock/enabled";
 import { isBtwCommand } from "@/lib/side-questions";
+import { createFrameBatcher } from "@/lib/transcript-groups";
 import type {
   Activity,
   ChatAttachment,
@@ -942,6 +943,47 @@ export function SessionsTab({ taskId, quarantined = false }: { taskId: string; q
     const token = (reqTokenRef.current.mainboot ?? 0) + 1;
     reqTokenRef.current.mainboot = token;
     let bootKey = mainSessionKey(0);
+    // Batch rapid SSE bursts into a single React state update per frame (#243).
+    // mergeBySeq's O(k) fast path handles multi-item strictly ascending batches in one pass.
+    const sseBatcher = createFrameBatcher<Activity>((batch) => {
+      if (!alive || batch.length === 0) return;
+      const bySession = new Map<string, Activity[]>();
+      for (const a of batch) {
+        const k = sessionKeyOf(a);
+        const list = bySession.get(k);
+        if (list) list.push(a);
+        else bySession.set(k, [a]);
+      }
+      setStore((prev) => {
+        let next: SessionStore | null = null;
+        const activeK = activeKeyRef.current;
+        for (const [k, incoming] of bySession) {
+          const cur = (next ?? prev)[k] ?? emptyState();
+          const lastTs = incoming[incoming.length - 1].ts;
+          if (!cur.loaded && !cur.loading && k !== activeK) {
+            const accountingIncoming = incoming.filter((a) => a.kind === "usage" || a.kind === "result");
+            const accountingItems =
+              accountingIncoming.length > 0 ? mergeBySeq(cur.items, accountingIncoming).slice(-4) : cur.items;
+            next ??= { ...prev };
+            next[k] = { ...cur, items: accountingItems, lastTs, unread: cur.unread + incoming.length };
+            continue;
+          }
+          let items = mergeBySeq(cur.items, incoming);
+          let hasMore = cur.hasMore;
+          let earliestSeq = cur.earliestSeq;
+          const trimmable = k !== activeK || atBottomRef.current;
+          if (trimmable && items.length > MAX_KEEP) {
+            items = items.slice(items.length - MAX_KEEP);
+            hasMore = true;
+            earliestSeq = items[0].seq;
+          }
+          const unread = k === activeK ? 0 : cur.unread + incoming.length;
+          next ??= { ...prev };
+          next[k] = { ...cur, items, lastTs, unread, hasMore, earliestSeq };
+        }
+        return next ?? prev;
+      });
+    });
     // Resolve the main-agent segments first, then load the CURRENT segment's history and
     // open the SSE from its snapshot cursor. The SSE tails all segments and routes each
     // frame by session_key (main:<seg>), so switching segments needs no new stream.
@@ -1007,36 +1049,7 @@ export function SessionsTab({ taskId, quarantined = false }: { taskId: string; q
                 // The periodic resolver poll will retry if this event-triggered refresh fails.
               });
           }
-          const k = sessionKeyOf(a);
-          setStore((prev) => {
-            const cur = prev[k] ?? emptyState();
-            const activeK = activeKeyRef.current;
-            // Merge into sessions that are loaded, actively loading, or the current
-            // view (so returning is instant + a frame that lands mid-load isn't lost).
-            // A cold, inactive session also keeps a tiny accounting tail so the
-            // sidebar can add the latest unfinished usage without loading history.
-            if (!cur.loaded && !cur.loading && k !== activeK) {
-              const accountingItems =
-                a.kind === "usage" || a.kind === "result" ? mergeBySeq(cur.items, [a]).slice(-4) : cur.items;
-              return {
-                ...prev,
-                [k]: { ...cur, items: accountingItems, lastTs: a.ts, unread: cur.unread + 1 },
-              };
-            }
-            let items = mergeBySeq(cur.items, [a]);
-            // Memory bound: trim oldest when over cap (older re-fetched on scroll-up),
-            // but never while the user is reading this session's history (scrolled up).
-            let hasMore = cur.hasMore;
-            let earliestSeq = cur.earliestSeq;
-            const trimmable = k !== activeK || atBottomRef.current;
-            if (trimmable && items.length > MAX_KEEP) {
-              items = items.slice(items.length - MAX_KEEP);
-              hasMore = true;
-              earliestSeq = items[0].seq;
-            }
-            const unread = k === activeK ? 0 : cur.unread + 1;
-            return { ...prev, [k]: { ...cur, items, lastTs: a.ts, unread, hasMore, earliestSeq } };
-          });
+          sseBatcher.push(a);
         };
       })
       .catch((err) => {
@@ -1048,6 +1061,7 @@ export function SessionsTab({ taskId, quarantined = false }: { taskId: string; q
 
     return () => {
       alive = false;
+      sseBatcher.cancel();
       esRef.current?.close();
       esRef.current = null;
     };
