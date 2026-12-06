@@ -74,10 +74,12 @@ func (s *Server) iceStatus(w http.ResponseWriter, r *http.Request) {
 type iceRevokeSessionRequest struct {
 	JTI     string `json:"jti"`
 	Current bool   `json:"current"`
+	Shadow  bool   `json:"shadow"`
 	Reason  string `json:"reason"`
 }
 
 // POST /api/ice/sessions/revoke — LEVEL 3 RED ICE (Credential Kill + Session Ejection).
+// When shadow is true, the revoked session is also banished into the Liminal Mirror Hall.
 func (s *Server) iceRevokeSession(w http.ResponseWriter, r *http.Request) {
 	if s.ice == nil {
 		writeErr(w, 503, locale.T("ICE エンジンが初期化されていません"))
@@ -98,6 +100,11 @@ func (s *Server) iceRevokeSession(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, locale.T("失効させるセッションの jti を指定してください（または current: true）"))
 		return
 	}
+	if req.Shadow {
+		if lim := s.ice.Liminal(); lim != nil {
+			lim.TrapShadowSession(jti, exp)
+		}
+	}
 	ejected, err := s.ice.RevokeSession(jti, req.Reason, "admin", exp)
 	if err != nil {
 		log.Printf("[ice] RED ICE revocation persistence warning for %s: %v", jti, err)
@@ -106,6 +113,7 @@ func (s *Server) iceRevokeSession(w http.ResponseWriter, r *http.Request) {
 		"ok":              true,
 		"level":           "RED_ICE",
 		"jti":             jti,
+		"shadow":          req.Shadow,
 		"ejected_streams": ejected,
 	})
 }

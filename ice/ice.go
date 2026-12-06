@@ -174,6 +174,7 @@ type Snapshot struct {
 	RevokedSessionCount int              `json:"revoked_session_count"`
 	RevokedSessions     []RevokedSession `json:"revoked_sessions"`
 	ActiveStreamCount   int              `json:"active_stream_count"`
+	Liminal             *LiminalStats    `json:"liminal,omitempty"`
 	ChainValid          bool             `json:"chain_valid"`
 	RecentEvents        []Event          `json:"recent_events"`
 }
@@ -185,6 +186,7 @@ type Engine struct {
 	now          func() time.Time
 	maxEvents    int
 	onLockdown   func(reason string)
+	liminal      *Liminal
 	lockdown     LockdownInfo
 	revoked      map[string]RevokedSession
 	streams      map[string]map[uint64]context.CancelCauseFunc // jti -> streamID -> cancel
@@ -212,6 +214,20 @@ func New(stateDir string, now func() time.Time) *Engine {
 	}
 	e.loadPersistentState()
 	return e
+}
+
+// SetLiminal attaches the Liminal decoy/canary/corridor subsystem to e.
+func (e *Engine) SetLiminal(l *Liminal) {
+	e.mu.Lock()
+	e.liminal = l
+	e.mu.Unlock()
+}
+
+// Liminal returns the attached Liminal subsystem (may be nil if not configured).
+func (e *Engine) Liminal() *Liminal {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return e.liminal
 }
 
 // SetOnLockdown registers a callback invoked whenever LEVEL 5 ABSOLUTE ICE is triggered
@@ -495,6 +511,12 @@ func (e *Engine) Snapshot() Snapshot {
 		lvl = LevelRed
 	}
 
+	var limStats *LiminalStats
+	if e.liminal != nil {
+		st := e.liminal.Stats()
+		limStats = &st
+	}
+
 	return Snapshot{
 		Level:               lvl,
 		LevelTag:            lvl.String(),
@@ -502,6 +524,7 @@ func (e *Engine) Snapshot() Snapshot {
 		RevokedSessionCount: len(revList),
 		RevokedSessions:     revList,
 		ActiveStreamCount:   streamCount,
+		Liminal:             limStats,
 		ChainValid:          VerifyChain(events) == nil,
 		RecentEvents:        events,
 	}

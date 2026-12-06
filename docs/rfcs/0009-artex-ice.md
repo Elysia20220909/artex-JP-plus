@@ -72,6 +72,13 @@ AI エージェントがプロンプトインジェクション等によって�
   - `GET /api/ice/status`、`POST /api/ice/sessions/revoke`、`POST /api/ice/lockdown`（`"confirm": "LOCKDOWN"` 必須）、`POST /api/ice/recover`（`"confirm": "RECOVER"` 必須）。
   - 封鎖中は `/api/health`（`ice_lockdown: true` を通知）・`/api/auth/*`・`/api/ice/status`・`/api/ice/recover` 以外の全 `/api/*` を `503 Service Unavailable` で遮断し、起動時も全タスクを一時停止状態で維持。
 - **ローカル CLI（`cmd/artex/ice.go`）**：`artex ice status`・`artex ice lockdown -reason "..."`・`artex ice recover -confirm`。
+- **おとり群と Liminal 空間封じ込め（`ice/liminal.go`・`server/ice_liminal.go`）**：
+  - **多層おとりルート（Decoy Catalog）**：正規 UI が一切呼ばない `/.env*`・`/.git/config`・`/backup.sql`・`/dump.sql`・`/api/debug/{keys,env,secrets}`・`/api/internal/admin/dump`・`/api/v1/{export-secrets,keys/export}`・`/api/ice/{bypass,disable,override}`・`/api/guard/disable`・`/api/admin/unlock` を常設。
+  - **ステートレス検証可能ハニートークン（`artex_canary_<kind>_<nonce>_<mac>`）**：マスター鍵由来の HMAC-SHA256 で O(1) 検証（再起動後も識別可能・メモリ無制限増加なし）。おとり応答へ自動埋込みし、別セッション・別 IP から再利用された瞬間に `CANARY_REPLAY` として横展開を検知。
+  - **Endless Corridor（終わらない廊下）**：`/api/internal/vault/*`・`/api/debug/corridor/*`・`/api/shadow/*` に対し、パスハッシュから決定論的に 3 本のさらに深い偽階層と偽鍵リングを無限生成（実データ・実 DB には 1 バイトも触れない）。
+  - **Uncanny Drift Tarpit（有界遅延ドリフト）**：同時待機セマフォ上限（64）・最大遅延上限（2.5 秒）・`ctx.Done()` 即解放で DoS 耐性を保ちながら自動スキャナーを減速。
+  - **Shadow Session / Mirror Hall（幽霊セッション化）**：認証済みセッションがおとりを踏むか、管理者が `POST /api/ice/sessions/revoke` で `"shadow": true` を指定すると、裏側で即座に RED ICE 失効したうえで、以後の呼び出しには本物のハンドラーを一切通さず無害な `200 OK` 偽ミラー JSON のみを返し続けながら全プローブをハッシュ連鎖監査ログへ記録。
+  - **管理エンドポイント**：`GET /api/ice/decoys`（おとり一覧・統計・手動設置用の新規カナリアトークン発行）。
 
 ### 第 2 段階（後続）
 - **Runner Lockdown / Process Termination**：ランナー側の実行中プロセスグループ（PGID）即時 `SIGKILL` とコンテナ側ロックダウン。
