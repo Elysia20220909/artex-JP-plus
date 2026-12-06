@@ -38,23 +38,24 @@ func runLauncher(args []string) int {
 	pidsLimit := fs.Int64("pids-limit", launcher.DefaultPidsLimit, "PID limit per task runner container")
 	tmpfsSize := fs.String("tmpfs-size", launcher.DefaultTmpfsSize, "tmpfs size limit for /tmp and /home/artex")
 	ociRuntime := fs.String("runtime", "", "optional Docker OCI runtime name (e.g. runsc)")
-	authTokenFile := fs.String("auth-token-file", "", "optional file containing shared Bearer token for control API")
+	authTokenFile := fs.String("auth-token-file", "", "required path to file containing shared Bearer token for control API")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 
-	var authToken string
-	if *authTokenFile != "" {
-		raw, err := os.ReadFile(*authTokenFile)
-		if err != nil {
-			log.Printf("[launcher] cannot read -auth-token-file %s: %v", *authTokenFile, err)
-			return 1
-		}
-		authToken = strings.TrimSpace(string(raw))
-		if authToken == "" {
-			log.Printf("[launcher] -auth-token-file %s is empty", *authTokenFile)
-			return 1
-		}
+	if strings.TrimSpace(*authTokenFile) == "" {
+		log.Printf("[launcher] -auth-token-file is required (refusing to start unauthenticated control API)")
+		return 2
+	}
+	raw, err := os.ReadFile(*authTokenFile)
+	if err != nil {
+		log.Printf("[launcher] cannot read -auth-token-file %s: %v", *authTokenFile, err)
+		return 1
+	}
+	authToken := strings.TrimSpace(string(raw))
+	if authToken == "" {
+		log.Printf("[launcher] -auth-token-file %s is empty", *authTokenFile)
+		return 1
 	}
 
 	cfg := launcher.Config{

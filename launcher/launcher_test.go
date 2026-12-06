@@ -165,8 +165,8 @@ func TestBuildContainerSpecEnforcesHardenedAllowlist(t *testing.T) {
 		t.Fatalf("runner container must receive zero env vars (no ARTEX_* or DOCKER_HOST), got %v", spec.Env)
 	}
 
-	// Verify ONLY task 42's directory is mounted (never parent data/tasks or sibling task).
-	var sawTask42, sawToken bool
+	// Verify ONLY task 42's workspace and cmd-output are mounted (never parent dirs or sibling tasks).
+	var sawTask42, sawCmdOut42, sawToken bool
 	for _, b := range spec.HostConfig.Binds {
 		if strings.Contains(b, "docker.sock") {
 			t.Fatalf("docker.sock must never be mounted in runner container: %s", b)
@@ -174,15 +174,21 @@ func TestBuildContainerSpecEnforcesHardenedAllowlist(t *testing.T) {
 		if strings.HasSuffix(b, ":/app/data/tasks") {
 			t.Fatalf("parent data/tasks must not be mounted in per-task container: %s", b)
 		}
+		if strings.HasSuffix(b, ":/app/data/cmd-output:ro") || strings.HasSuffix(b, ":/app/data/cmd-output") {
+			t.Fatalf("shared data/cmd-output root must not be mounted in per-task container: %s", b)
+		}
 		if b == "/srv/artex/data/tasks/42:/app/data/tasks/42" {
 			sawTask42 = true
+		}
+		if b == "/srv/artex/data/cmd-output/tasks/42:/app/data/cmd-output/tasks/42:ro" {
+			sawCmdOut42 = true
 		}
 		if b == "/srv/artex/.local-runtime/launcher-tokens/task-42.token:/run/artex-runner/token:ro" {
 			sawToken = true
 		}
 	}
-	if !sawTask42 || !sawToken {
-		t.Fatalf("missing required per-task binds (task42=%v token=%v): %v", sawTask42, sawToken, spec.HostConfig.Binds)
+	if !sawTask42 || !sawCmdOut42 || !sawToken {
+		t.Fatalf("missing required per-task binds (task42=%v cmdOut42=%v token=%v): %v", sawTask42, sawCmdOut42, sawToken, spec.HostConfig.Binds)
 	}
 	epLine := strings.Join(spec.Entrypoint, " ")
 	if !strings.Contains(epLine, "-reject-self-peer") || !strings.Contains(epLine, "-token-file /run/artex-runner/token") {
@@ -193,17 +199,43 @@ func TestBuildContainerSpecEnforcesHardenedAllowlist(t *testing.T) {
 	}
 }
 
+func TestNewServiceFailsClosedWithoutAuthToken(t *testing.T) {
+	dataDir := filepath.Join(t.TempDir(), "data")
+	runtimeDir := filepath.Join(t.TempDir(), "runtime")
+	if _, err := NewService(Config{
+		Image:            "artex-ko-local:offensive",
+		SandboxNetwork:   "artex_sandbox",
+		HostDataDir:      "/srv/artex/data",
+		ContainerDataDir: dataDir,
+		HostRuntimeDir:   "/srv/artex/.local-runtime/launcher-tokens",
+		RuntimeDir:       runtimeDir,
+		AuthToken:        "",
+	}, newFakeDocker()); err == nil {
+		t.Fatal("expected NewService to reject empty AuthToken (fail closed)")
+	}
+}
+
 func TestStartTaskRejectsSymlinkTaskDir(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("symlink creation requires elevated privilege on Windows")
 	}
-	svc, _, dataDir, _ := testService(t, 4, "")
+	svc, _, dataDir, _ := testService(t, 4, "test-auth-token")
 	outside := t.TempDir()
 	if err := os.Symlink(outside, filepath.Join(dataDir, "tasks", "77")); err != nil {
 		t.Fatalf("symlink: %v", err)
 	}
 	if _, err := svc.StartTask(context.Background(), "77"); err == nil {
 		t.Fatal("expected symlinked task dir to be rejected")
+	}
+	// Also reject symlinked cmd-output/tasks/<id> so spilled output cannot be redirected.
+	if err := os.MkdirAll(filepath.Join(dataDir, "cmd-output", "tasks"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(dataDir, "cmd-output", "tasks", "78")); err != nil {
+		t.Fatalf("cmd-output symlink: %v", err)
+	}
+	if _, err := svc.StartTask(context.Background(), "78"); err == nil {
+		t.Fatal("expected symlinked cmd-output task dir to be rejected")
 	}
 }
 

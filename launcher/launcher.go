@@ -110,6 +110,9 @@ func (c *Config) normalize() error {
 	if c.HostRuntimeDir == "" || c.RuntimeDir == "" {
 		return errors.New("launcher: host-runtime and runtime directories are required")
 	}
+	if c.AuthToken == "" {
+		return errors.New("launcher: auth token is required (refusing to fail open)")
+	}
 	if c.ProxyUpstream == "" {
 		c.ProxyUpstream = "artex:8788"
 	}
@@ -342,7 +345,7 @@ func (s *Service) BuildContainerSpec(taskID int64) ContainerSpec {
 	binds := []string{
 		hostJoin(s.cfg.HostDataDir, "tasks", idStr) + ":/app/data/tasks/" + idStr,
 		hostJoin(s.cfg.HostDataDir, "runner-ca") + ":/app/data/runner-ca:ro",
-		hostJoin(s.cfg.HostDataDir, "cmd-output") + ":/app/data/cmd-output:ro",
+		hostJoin(s.cfg.HostDataDir, "cmd-output", "tasks", idStr) + ":/app/data/cmd-output/tasks/" + idStr + ":ro",
 		hostJoin(s.cfg.HostRuntimeDir, "task-"+idStr+".token") + ":/run/artex-runner/token:ro",
 	}
 	if s.cfg.HostSkillsDir != "" {
@@ -412,25 +415,35 @@ func verifyTaskDirNoSymlink(containerDataDir, taskID string) error {
 		}
 		return nil
 	}
+	ensureDir := func(p string) error {
+		if _, err := os.Lstat(p); errors.Is(err, os.ErrNotExist) {
+			if mkErr := os.Mkdir(p, 0o750); mkErr != nil && !errors.Is(mkErr, os.ErrExist) {
+				return mkErr
+			}
+		}
+		return checkDir(p)
+	}
 	if err := checkDir(containerDataDir); err != nil {
 		return err
 	}
 	tasksDir := filepath.Join(containerDataDir, "tasks")
-	if _, err := os.Lstat(tasksDir); errors.Is(err, os.ErrNotExist) {
-		if mkErr := os.Mkdir(tasksDir, 0o750); mkErr != nil && !errors.Is(mkErr, os.ErrExist) {
-			return mkErr
-		}
-	}
-	if err := checkDir(tasksDir); err != nil {
+	if err := ensureDir(tasksDir); err != nil {
 		return err
 	}
-	taskDir := filepath.Join(tasksDir, taskID)
-	if _, err := os.Lstat(taskDir); errors.Is(err, os.ErrNotExist) {
-		if mkErr := os.Mkdir(taskDir, 0o750); mkErr != nil && !errors.Is(mkErr, os.ErrExist) {
-			return mkErr
-		}
+	if err := ensureDir(filepath.Join(tasksDir, taskID)); err != nil {
+		return err
 	}
-	return checkDir(taskDir)
+	// Also prepare per-task read-only cmd-output/tasks/<id> without traversing symlinks
+	// so sibling tasks' and chat sessions' spilled tool outputs are never mounted.
+	cmdOutRoot := filepath.Join(containerDataDir, "cmd-output")
+	if err := ensureDir(cmdOutRoot); err != nil {
+		return err
+	}
+	cmdOutTasks := filepath.Join(cmdOutRoot, "tasks")
+	if err := ensureDir(cmdOutTasks); err != nil {
+		return err
+	}
+	return ensureDir(filepath.Join(cmdOutTasks, taskID))
 }
 
 func generateToken() (string, error) {
@@ -621,12 +634,14 @@ func (s *Service) NewHandler() http.Handler {
 
 func (s *Service) withAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if s.cfg.AuthToken != "" {
-			got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-			if got == r.Header.Get("Authorization") || subtle.ConstantTimeCompare([]byte(got), []byte(s.cfg.AuthToken)) != 1 {
-				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
-				return
-			}
+		if s.cfg.AuthToken == "" {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			return
+		}
+		got := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if got == r.Header.Get("Authorization") || subtle.ConstantTimeCompare([]byte(got), []byte(s.cfg.AuthToken)) != 1 {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			return
 		}
 		next(w, r)
 	}
