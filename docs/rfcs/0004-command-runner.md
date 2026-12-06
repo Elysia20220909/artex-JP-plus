@@ -845,8 +845,9 @@ A と F の第 1 段は、どちらも先に落とすテストを書いてから
 
 - **起動方法：** `ARTEX_OFFENSIVE=1 ARTEX_TASK_CONTAINERS=1 ./scripts/local-start.sh`（既定の共有ランナーへ戻すときは `ARTEX_TASK_CONTAINERS` を外して再起動するだけ。データ移行不要）。
 - **権限境界と固定ひな形（許可リスト）：**
-  - `/var/run/docker.sock` を持つのは `control` ネットワーク側の `launcher` コンテナのみとし、`artex` サーバーには `docker.sock` も `DOCKER_HOST` も渡しません。`launcher` は `sandbox` ネットワークへ接続しないため、ランナー内プロセスから到達不能です。
-  - `launcher` の HTTP API は `GET /v1/tasks`・`POST /v1/tasks/{id}/start`・`POST /v1/tasks/{id}/stop` の 3 操作（必須の共有 Bearer トークン認証 `-auth-token-file` で未設定起動を拒否・未知 JSON フィールド拒否 `DisallowUnknownFields`・数値タスク ID 検証・`os.Lstat` シンボリックリンク拒否）に限定します。
+  - `/var/run/docker.sock` を持つのは `control` ネットワーク側の `launcher` コンテナのみとし、`artex` サーバーには `docker.sock` も `DOCKER_HOST` も渡しません。`launcher` は `sandbox` ネットワークへ接続しないため、ランナー内プロセスから到達不能です。また `launcher` は `artex`・タスク別ランナーと同じ `ARTEX_UID:ARTEX_GID`（＋ホスト側 `docker.sock` の GID のみ `group_add`）で非 root 実行し、`data/tasks/<id>` および `data/cmd-output/tasks/<id>` の所有者を一致させます。
+  - `docker-compose.launcher.yml` 有効時は、共有 `runner` コンテナの `/app/data/tasks` を読み取り専用 `tmpfs` へ差し替えてホスト `./data/tasks` への RW マウントを外し、`/app/data/cmd-output` も `sessions:ro` のみに限定します。これにより共有 `runner` 側から `data/tasks/<id>` をシンボリックリンクへ差し替える TOCTOU や他タスクの書き出し出力参照を断ちます（`ARTEX_BROWSER_RUNNER=1` を併用する場合は `browser-runner` 側が `./data/tasks` を保持する境界が残ります）。
+  - `launcher` の HTTP API は `GET /v1/tasks`・`POST /v1/tasks/{id}/start`・`POST /v1/tasks/{id}/stop` の 3 操作（必須の共有 Bearer トークン認証 `-auth-token-file` で未設定起動を拒否・未知 JSON フィールド拒否 `DisallowUnknownFields`・数値タスク ID 検証・`O_NOFOLLOW` による起動前後 `os.SameFile` inode 再検証）に限定します。
   - 作成するタスク別コンテナの定義は `launcher/launcher.go` の固定ひな形のみ（`Privileged=false`、`CapDrop=["ALL"]`、`no-new-privileges:true`、`ReadonlyRootfs=true`、`NetworkMode=sandbox`、`Memory=1GiB`、`PidsLimit=256`、`/tmp` と `/home/artex` の `tmpfs`、環境変数空、**当該タスクの `data/tasks/<id>` と `data/cmd-output/tasks/<id>:ro` のみ**をバインドマウントし、タスクごとの 256-bit 乱数トークンを `:ro` ファイルで渡して `-reject-self-peer -token-file` で中継 `:8790` を保護）。
 - **全経路の宛先解決と障害時（fail-closed）：**
   - `server/launcher.go` がタスク実行ごとに専用コンテナの `addr`・`token` を解決し、`agent/shellenv.go`（Bash・対話シェル・スクリプト型カスタムツールの `tc.Env`）および `server/mcpdiscover.go`（タスク内 stdio MCP・ブラウザー MCP。`ARTEX_BROWSER_RUNNER_ADDR` 明示時は専用 `browser-runner` を優先）へ渡します。タスクに属さない stdio MCP とチャットは共有 `runner` をそのまま使います。

@@ -12,7 +12,7 @@ mkdir -p .local-runtime .local-runtime/ice-lock data
 # ARTEX_OFFENSIVE=1: the attack-simulation build. Agent commands run in a second container that
 # sees only these folders (RFC 0004). Made here so that they belong to this user, not to root.
 if [ "${ARTEX_OFFENSIVE:-}" = 1 ]; then
-  mkdir -p data/tasks data/sessions data/.tools data/runner-ca data/cmd-output
+  mkdir -p data/tasks data/sessions data/.tools data/runner-ca data/cmd-output data/cmd-output/tasks data/cmd-output/sessions
 fi
 if [ ! -e .local-runtime/jwt.key ]; then
   od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > .local-runtime/jwt.key
@@ -66,7 +66,7 @@ if [ "${ARTEX_OFFENSIVE:-}" = 1 ]; then
     set -- "$@" -f docker-compose.browser-runner.yml
   fi
   if [ "${ARTEX_TASK_CONTAINERS:-}" = 1 ]; then
-    mkdir -p .local-runtime/launcher-tokens .local-runtime/launcher-auth
+    mkdir -p .local-runtime/launcher-tokens .local-runtime/launcher-auth data/cmd-output/tasks data/cmd-output/sessions
     chmod 700 .local-runtime/launcher-tokens .local-runtime/launcher-auth
     if [ ! -s .local-runtime/launcher-auth/token ]; then
       od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > .local-runtime/launcher-auth/token
@@ -77,7 +77,14 @@ if [ "${ARTEX_OFFENSIVE:-}" = 1 ]; then
       proj=$(basename "$ARTEX_HOST_ROOT" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9_-')
       ARTEX_SANDBOX_NETWORK="${proj}_sandbox"
     fi
-    export ARTEX_HOST_ROOT ARTEX_SANDBOX_NETWORK
+    if [ -z "${ARTEX_DOCKER_GID:-}" ]; then
+      if [ -S /var/run/docker.sock ]; then
+        ARTEX_DOCKER_GID=$(stat -c '%g' /var/run/docker.sock 2>/dev/null || stat -f '%g' /var/run/docker.sock 2>/dev/null || printf '%s' "$ARTEX_GID")
+      else
+        ARTEX_DOCKER_GID="$ARTEX_GID"
+      fi
+    fi
+    export ARTEX_HOST_ROOT ARTEX_SANDBOX_NETWORK ARTEX_DOCKER_GID
     set -- "$@" -f docker-compose.launcher.yml
   fi
 fi

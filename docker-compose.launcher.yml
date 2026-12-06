@@ -14,6 +14,12 @@ services:
   launcher:
     image: ${ARTEX_OFFENSIVE_IMAGE:-artex-ko-local:offensive}
     init: true
+    # artex およびタスク別ランナーと同じ UID:GID で動かし、launcher-auth/token の読み取りと
+    # data/tasks/<id>・data/cmd-output/tasks/<id> の所有者を一致させる（非 root 実行）。
+    # /var/run/docker.sock へのアクセスにはホスト側の docker ソケット GID のみを付加する。
+    user: "${ARTEX_UID:-1000}:${ARTEX_GID:-1000}"
+    group_add:
+      - "${ARTEX_DOCKER_GID:-999}"
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     read_only: true
@@ -78,3 +84,18 @@ services:
     depends_on:
       launcher:
         condition: service_started
+
+  runner:
+    volumes:
+      # タスク実行はすべてタスク別ランナーコンテナへ振り分けられるため（失敗時は exit 126 で
+      # fail-closed し共有 runner へフォールバックしない）、共有 runner からホスト ./data/tasks
+      # への RW マウントと ./data/cmd-output/tasks の参照を外す。これにより共有 runner 側から
+      # data/tasks/<id> をシンボリックリンクへ差し替える TOCTOU や他タスク出力の読み出しを断つ。
+      - type: tmpfs
+        target: /app/data/tasks
+        read_only: true
+      - type: tmpfs
+        target: /app/data/cmd-output
+        tmpfs:
+          size: 1048576
+      - ./data/cmd-output/sessions:/app/data/cmd-output/sessions:ro

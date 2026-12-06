@@ -79,13 +79,27 @@ class LauncherComposeTests(unittest.TestCase):
         self.assertNotIn("networks: [control, sandbox]", launcher_blk)
         self.assertNotIn("networks: [sandbox]", launcher_blk)
 
-        # Launcher container itself is hardened.
+        # Launcher container itself is hardened and matches host ARTEX_UID:ARTEX_GID.
+        self.assertIn('user: "${ARTEX_UID:-1000}:${ARTEX_GID:-1000}"', launcher_blk)
+        self.assertIn("group_add:", launcher_blk)
+        self.assertIn("${ARTEX_DOCKER_GID:-999}", launcher_blk)
         self.assertIn("cap_drop: [ALL]", launcher_blk)
         self.assertIn("no-new-privileges:true", launcher_blk)
         self.assertIn("read_only: true", launcher_blk)
         self.assertIn("-auth-token-file", launcher_blk)
         self.assertIn("ARTEX_LAUNCHER_ADDR: http://launcher:8792", artex_blk)
         self.assertIn("ARTEX_LAUNCHER_TOKEN_FILE:", artex_blk)
+
+        # Shared runner must not keep RW access to host ./data/tasks or read tasks' cmd-output.
+        self.assertIn("runner", blocks)
+        runner_blk = "\n".join(
+            line for line in blocks["runner"].splitlines() if not line.lstrip().startswith("#")
+        )
+        self.assertNotIn("./data/tasks", runner_blk)
+        self.assertIn("target: /app/data/tasks", runner_blk)
+        self.assertIn("read_only: true", runner_blk)
+        self.assertIn("target: /app/data/cmd-output", runner_blk)
+        self.assertIn("./data/cmd-output/sessions:/app/data/cmd-output/sessions:ro", runner_blk)
 
     def test_local_start_opt_in_task_containers_overlay(self):
         sh = find_sh()
@@ -137,12 +151,14 @@ class LauncherComposeTests(unittest.TestCase):
         self.assertEqual(res_off.returncode, 0, res_off.stderr)
         self.assertNotIn("docker-compose.launcher.yml", log_file.read_text(encoding="utf-8"))
 
-        # Opt-in ARTEX_TASK_CONTAINERS=1 attaches overlay and creates non-empty auth token.
+        # Opt-in ARTEX_TASK_CONTAINERS=1 attaches overlay and creates non-empty auth token + cmd-output dirs.
         res_on = run_with({"ARTEX_TASK_CONTAINERS": "1"})
         self.assertEqual(res_on.returncode, 0, res_on.stderr)
         self.assertIn("docker-compose.launcher.yml", log_file.read_text(encoding="utf-8"))
         tok = tmp / ".local-runtime" / "launcher-auth" / "token"
         self.assertTrue(tok.is_file() and len(tok.read_text(encoding="utf-8").strip()) >= 32)
+        self.assertTrue((tmp / "data" / "cmd-output" / "tasks").is_dir())
+        self.assertTrue((tmp / "data" / "cmd-output" / "sessions").is_dir())
 
 
 if __name__ == "__main__":

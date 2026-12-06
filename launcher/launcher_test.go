@@ -521,3 +521,34 @@ func TestStartAndStopRaceLeavesNoOrphanContainer(t *testing.T) {
 		t.Fatalf("expected zero managed containers remaining, got %+v", managed)
 	}
 }
+
+func TestStartTaskDetectsDirSwapDuringCreateStartTOCTOU(t *testing.T) {
+	svc, fb, dataDir, runtimeDir := testService(t, 4, "auth-token")
+	taskDir := filepath.Join(dataDir, "tasks", "17")
+	swappedAway := filepath.Join(dataDir, "tasks", "17-swapped-away")
+
+	fb.createHook = func(string) {
+		// Simulate a concurrent writer replacing data/tasks/17 between pre-check and start.
+		if err := os.Rename(taskDir, swappedAway); err != nil {
+			t.Errorf("rename task dir in TOCTOU hook: %v", err)
+			return
+		}
+		if err := os.Mkdir(taskDir, 0o750); err != nil {
+			t.Errorf("recreate replacement task dir in TOCTOU hook: %v", err)
+		}
+	}
+
+	_, err := svc.StartTask(context.Background(), "17")
+	if err != ErrSymlinkPath {
+		t.Fatalf("expected ErrSymlinkPath on bind-window directory swap, got %v", err)
+	}
+	if len(svc.ListTasks()) != 0 {
+		t.Fatalf("expected zero active tasks after TOCTOU rejection, got %+v", svc.ListTasks())
+	}
+	if managed, _ := fb.ListManagedContainers(context.Background()); len(managed) != 0 {
+		t.Fatalf("expected created container to be removed on TOCTOU rejection, got %+v", managed)
+	}
+	if _, statErr := os.Stat(filepath.Join(runtimeDir, "task-17.token")); !os.IsNotExist(statErr) {
+		t.Fatalf("expected token file to be cleaned up on TOCTOU rejection, got %v", statErr)
+	}
+}

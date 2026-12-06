@@ -80,7 +80,7 @@ type Config struct {
 	PidsLimit        int64
 	TmpfsSize        string
 	Runtime          string // optional validated Docker runtime (e.g. runsc)
-	AuthToken        string // optional bearer token required on HTTP requests
+	AuthToken        string // required bearer token for HTTP requests
 	RunnerPort       int
 }
 
@@ -416,49 +416,141 @@ func (s *Service) BuildContainerSpec(taskID int64) ContainerSpec {
 	}
 }
 
-func verifyTaskDirNoSymlink(containerDataDir, taskID string) error {
-	checkDir := func(p string) error {
-		fi, err := os.Lstat(p)
-		if err != nil {
+type pinnedTaskDirs struct {
+	dataDir    string
+	tasksDir   string
+	taskDir    string
+	cmdOutRoot string
+	cmdOutBase string
+	cmdOutDir  string
+
+	taskFile   *os.File
+	cmdOutFile *os.File
+	taskInfo   os.FileInfo
+	cmdOutInfo os.FileInfo
+}
+
+func (p *pinnedTaskDirs) Close() {
+	if p == nil {
+		return
+	}
+	if p.taskFile != nil {
+		_ = p.taskFile.Close()
+		p.taskFile = nil
+	}
+	if p.cmdOutFile != nil {
+		_ = p.cmdOutFile.Close()
+		p.cmdOutFile = nil
+	}
+}
+
+func checkRealDirNoSymlink(path string) (os.FileInfo, error) {
+	fi, err := os.Lstat(path)
+	if err != nil {
+		return nil, err
+	}
+	if fi.Mode()&os.ModeSymlink != 0 {
+		return nil, ErrSymlinkPath
+	}
+	if !fi.IsDir() {
+		return nil, fmt.Errorf("launcher: %s is not a directory", path)
+	}
+	return fi, nil
+}
+
+// VerifyUnchanged re-checks every bind-mounted path component after container
+// start and asserts that both target directories still refer to the exact same
+// filesystem identity (dev/inode) that was pinned before CreateContainer.
+func (p *pinnedTaskDirs) VerifyUnchanged() error {
+	for _, dir := range []string{p.dataDir, p.tasksDir, p.cmdOutRoot, p.cmdOutBase} {
+		if _, err := checkRealDirNoSymlink(dir); err != nil {
 			return err
 		}
-		if fi.Mode()&os.ModeSymlink != 0 {
-			return ErrSymlinkPath
-		}
-		if !fi.IsDir() {
-			return fmt.Errorf("launcher: %s is not a directory", p)
-		}
-		return nil
 	}
+	afterTask, err := checkRealDirNoSymlink(p.taskDir)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(p.taskInfo, afterTask) {
+		return ErrSymlinkPath
+	}
+	afterCmdOut, err := checkRealDirNoSymlink(p.cmdOutDir)
+	if err != nil {
+		return err
+	}
+	if !os.SameFile(p.cmdOutInfo, afterCmdOut) {
+		return ErrSymlinkPath
+	}
+	return nil
+}
+
+func verifyAndPinTaskDirs(containerDataDir, taskID string, uid, gid int) (*pinnedTaskDirs, error) {
 	ensureDir := func(p string) error {
 		if _, err := os.Lstat(p); errors.Is(err, os.ErrNotExist) {
 			if mkErr := os.Mkdir(p, 0o750); mkErr != nil && !errors.Is(mkErr, os.ErrExist) {
 				return mkErr
 			}
+			// In compose mode launcher runs as ARTEX_UID:ARTEX_GID so newly created
+			// directories already match artex and the task runner. If invoked as root
+			// directly, explicitly chown to the configured runner UID:GID.
+			if os.Geteuid() == 0 && uid > 0 {
+				if chErr := os.Chown(p, uid, gid); chErr != nil {
+					return chErr
+				}
+			}
 		}
-		return checkDir(p)
-	}
-	if err := checkDir(containerDataDir); err != nil {
+		_, err := checkRealDirNoSymlink(p)
 		return err
+	}
+	if _, err := checkRealDirNoSymlink(containerDataDir); err != nil {
+		return nil, err
 	}
 	tasksDir := filepath.Join(containerDataDir, "tasks")
 	if err := ensureDir(tasksDir); err != nil {
-		return err
+		return nil, err
 	}
-	if err := ensureDir(filepath.Join(tasksDir, taskID)); err != nil {
-		return err
+	taskDir := filepath.Join(tasksDir, taskID)
+	if err := ensureDir(taskDir); err != nil {
+		return nil, err
 	}
 	// Also prepare per-task read-only cmd-output/tasks/<id> without traversing symlinks
 	// so sibling tasks' and chat sessions' spilled tool outputs are never mounted.
 	cmdOutRoot := filepath.Join(containerDataDir, "cmd-output")
 	if err := ensureDir(cmdOutRoot); err != nil {
-		return err
+		return nil, err
 	}
-	cmdOutTasks := filepath.Join(cmdOutRoot, "tasks")
-	if err := ensureDir(cmdOutTasks); err != nil {
-		return err
+	cmdOutBase := filepath.Join(cmdOutRoot, "tasks")
+	if err := ensureDir(cmdOutBase); err != nil {
+		return nil, err
 	}
-	return ensureDir(filepath.Join(cmdOutTasks, taskID))
+	cmdOutDir := filepath.Join(cmdOutBase, taskID)
+	if err := ensureDir(cmdOutDir); err != nil {
+		return nil, err
+	}
+
+	taskFile, taskInfo, err := openDirNoFollow(taskDir)
+	if err != nil {
+		return nil, err
+	}
+	cmdOutFile, cmdOutInfo, err := openDirNoFollow(cmdOutDir)
+	if err != nil {
+		if taskFile != nil {
+			_ = taskFile.Close()
+		}
+		return nil, err
+	}
+	return &pinnedTaskDirs{
+		dataDir:    containerDataDir,
+		tasksDir:   tasksDir,
+		taskDir:    taskDir,
+		cmdOutRoot: cmdOutRoot,
+		cmdOutBase: cmdOutBase,
+		cmdOutDir:  cmdOutDir,
+		taskFile:   taskFile,
+		cmdOutFile: cmdOutFile,
+		taskInfo:   taskInfo,
+		cmdOutInfo: cmdOutInfo,
+	}, nil
 }
 
 func generateToken() (string, error) {
@@ -510,9 +602,11 @@ func (s *Service) StartTask(ctx context.Context, rawTaskID string) (Endpoint, er
 		}
 	}()
 
-	if err := verifyTaskDirNoSymlink(s.cfg.ContainerDataDir, idStr); err != nil {
+	pinned, err := verifyAndPinTaskDirs(s.cfg.ContainerDataDir, idStr, s.cfg.RunnerUID, s.cfg.RunnerGID)
+	if err != nil {
 		return Endpoint{}, err
 	}
+	defer pinned.Close()
 	if err := os.MkdirAll(s.cfg.RuntimeDir, 0o700); err != nil {
 		return Endpoint{}, fmt.Errorf("launcher: runtime dir: %w", err)
 	}
@@ -543,6 +637,14 @@ func (s *Service) StartTask(ctx context.Context, rawTaskID string) (Endpoint, er
 		_ = s.backend.RemoveContainer(context.Background(), cid)
 		cleanupToken()
 		return Endpoint{}, fmt.Errorf("launcher: start container: %w", err)
+	}
+	// Re-verify that neither data/tasks/<id> nor data/cmd-output/tasks/<id> (nor
+	// any parent component) was swapped to a symlink or another inode during the
+	// create/start bind window before exposing the container endpoint.
+	if err := pinned.VerifyUnchanged(); err != nil {
+		_ = s.backend.RemoveContainer(context.Background(), cid)
+		cleanupToken()
+		return Endpoint{}, err
 	}
 	ip, err := s.backend.InspectContainerIP(ctx, cid, s.cfg.SandboxNetwork)
 	if err != nil || strings.TrimSpace(ip) == "" {
