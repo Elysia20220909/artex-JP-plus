@@ -154,3 +154,26 @@ func TestAbsoluteICELockdownPersistenceFailClosedAndRecovery(t *testing.T) {
 		t.Fatal("corrupt lockdown marker did not fail closed into ABSOLUTE ICE")
 	}
 }
+
+func TestLockMirrorSync(t *testing.T) {
+	stateDir := t.TempDir()
+	mirrorPath := filepath.Join(t.TempDir(), "runner-ro", "ice-lockdown.json")
+	t.Setenv(LockMirrorFileVar, mirrorPath)
+
+	eng := New(stateDir, nil)
+	if _, err := os.Stat(mirrorPath); !os.IsNotExist(err) {
+		t.Fatalf("mirror should not exist before lockdown, stat err=%v", err)
+	}
+	if err := eng.Lockdown("mirror test", "admin"); err != nil {
+		t.Fatalf("Lockdown: %v", err)
+	}
+	if _, err := os.Stat(mirrorPath); err != nil {
+		t.Fatalf("expected mirror written on Lockdown at %s: %v", mirrorPath, err)
+	}
+	if err := eng.Recover("admin", "mirror cleared"); err != nil {
+		t.Fatalf("Recover: %v", err)
+	}
+	if _, err := os.Stat(mirrorPath); !os.IsNotExist(err) {
+		t.Fatalf("expected mirror removed on Recover, stat err=%v", err)
+	}
+}

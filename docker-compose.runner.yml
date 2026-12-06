@@ -23,6 +23,11 @@ services:
       # HTTP と HTTPS 以外の TCP の出口（SOCKS5）。タスクの認証情報が要り、接続先は同じ判定にかかる。
       # ホストには公開しない。コマンドは、イメージの proxychains から使う。
       ARTEX_SOCKS_ADDR: ":8789"
+      # RFC 0009：ABSOLUTE ICE 封鎖マーカーをランナーへ読み取り専用共有し、再起動直後のゼロウィンドウ封鎖を実現する。
+      # jwt.key のある /app/keys とは分離した専用フォルダーだけを渡す。
+      ARTEX_ICE_LOCK_MIRROR: /run/artex-ice/ice-lockdown.json
+    volumes:
+      - ./.local-runtime/ice-lock:/run/artex-ice
     networks: [control, sandbox]
     depends_on:
       runner:
@@ -45,12 +50,12 @@ services:
     tmpfs:
       - /tmp:exec,mode=1777,size=512m
       - /home/artex:exec,mode=1777,size=512m
-    entrypoint: ["/app/artex", "runner", "-listen", ":8790", "-proxy", "artex:8788", "-socks", "artex:8789"]
+    entrypoint: ["/app/artex", "runner", "-listen", ":8790", "-proxy", "artex:8788", "-socks", "artex:8789", "-lockdown-file", "/run/artex-ice/ice-lockdown.json"]
     command: []
     networks: [sandbox]
     # 見せるのは、作業用のフォルダーと、読み取り専用の skills・CA の証明書（公開の側）・
-    # 大きい道具の出力の書き出し先だけ。data の全体、jwt.key、CA の秘密鍵、DB の接続情報は渡さない。
-    # cmd-output は artex が書く。読み取り専用にしないと、ランナーが置いたリンクを artex がたどる。
+    # 大きい道具の出力の書き出し先・ICE 封鎖ミラーだけ。data の全体、jwt.key、CA の秘密鍵、DB の接続情報は渡さない。
+    # cmd-output と /run/artex-ice は artex が書く。読み取り専用にしないと、ランナーが改ざん・削除できる。
     volumes:
       - ./data/tasks:/app/data/tasks
       - ./data/sessions:/app/data/sessions
@@ -58,6 +63,7 @@ services:
       - ./data/runner-ca:/app/data/runner-ca:ro
       - ./data/cmd-output:/app/data/cmd-output:ro
       - ./skills:/app/skills:ro
+      - ./.local-runtime/ice-lock:/run/artex-ice:ro
     restart: unless-stopped
 
 networks:

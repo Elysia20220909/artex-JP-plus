@@ -77,6 +77,7 @@ func runRunner(args []string) int {
 	socks := fs.String("socks", "", "the server's SOCKS5 gate (host:port); offered to commands on the same port of 127.0.0.1")
 	// The same default as the server's -data: both containers see the work folders at one path.
 	dataDir := fs.String("data", filepath.Join(config.BaseDir(), "data"), "data directory, as the server names it; a command started in a task's or a session's folder there gets a HOME of its own in that folder")
+	lockdownFile := fs.String("lockdown-file", runner.ResolveLockdownFile(), "optional path to a persistent or server-managed read-only ABSOLUTE ICE lockdown marker file")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -114,6 +115,6 @@ func runRunner(args []string) int {
 	}
 	log.Printf(locale.T("[runner] コマンドを待ち受けます: %s（記録プロキシ: %s、SOCKS5: %s）"), *listen, *proxy, *socks)
 	log.Printf(locale.T("[runner] データのフォルダー: %s（この中の tasks と sessions から起動したコマンドは、実行ごとの HOME で動きます）"), data)
-	log.Printf("[runner] %v", runner.Serve(ln, data))
+	log.Printf("[runner] %v", runner.ServeWithLockdownFile(ln, data, *lockdownFile))
 	return 1
 }

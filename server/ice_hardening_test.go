@@ -247,3 +247,39 @@ func TestICELiminalReverseProxyClientSeparationAndUntrustedHeaderWarning(t *test
 		t.Fatalf("expected distinct client IPs in ICE ledger, got targets=%v", seenTargets)
 	}
 }
+
+// TestValidateICEStartupConfigFailFast verifies that ARTEX_ICE_REQUIRE_PQ_EVIDENCE=1
+// refuses server startup immediately when no valid PQ public key is configured,
+// and succeeds when either <keyDir>/archive-pq.pub.pem or ARTEX_ARCHIVE_PQ_PUBKEY is valid.
+func TestValidateICEStartupConfigFailFast(t *testing.T) {
+	keyDir := t.TempDir()
+	t.Setenv(archivePQPubKeyVar, "")
+
+	// Strict mode off -> startup allowed without PQ key.
+	t.Setenv(iceRequirePQEvidenceVar, "")
+	if err := ValidateICEStartupConfig(keyDir); err != nil {
+		t.Fatalf("expected nil when strict mode disabled, got %v", err)
+	}
+
+	// Strict mode on without key -> fail fast!
+	t.Setenv(iceRequirePQEvidenceVar, "1")
+	if err := ValidateICEStartupConfig(keyDir); err == nil {
+		t.Fatal("expected ValidateICEStartupConfig error when strict mode enabled without PQ key")
+	}
+
+	// Drop valid public key into keyDir -> startup succeeds!
+	pub, _, err := pqarchive.GenerateKey(pqarchive.SuiteMLKEM1024P384)
+	if err != nil {
+		t.Fatalf("GenerateKey: %v", err)
+	}
+	pubPEM, err := pqarchive.MarshalPublicKeyPEM(pub)
+	if err != nil {
+		t.Fatalf("MarshalPublicKeyPEM: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(keyDir, keyDirPQPubKeyFilename), pubPEM, 0o600); err != nil {
+		t.Fatalf("write pubkey: %v", err)
+	}
+	if err := ValidateICEStartupConfig(keyDir); err != nil {
+		t.Fatalf("expected startup validation to pass with keyDir pubkey, got %v", err)
+	}
+}

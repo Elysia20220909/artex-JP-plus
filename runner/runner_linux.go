@@ -212,10 +212,20 @@ func writeLockdownMarker(path string) error {
 	return nil
 }
 
+func (st *runnerState) markerActive() bool {
+	if st.lockdownFile == "" {
+		return false
+	}
+	_, err := os.Stat(st.lockdownFile)
+	// Fail closed: marker present OR unexpected stat error both keep runner locked.
+	return err == nil || !errors.Is(err, fs.ErrNotExist)
+}
+
 func (st *runnerState) isLockedDown() bool {
 	st.mu.Lock()
-	defer st.mu.Unlock()
-	return st.lockedDown
+	locked := st.lockedDown
+	st.mu.Unlock()
+	return locked || st.markerActive()
 }
 
 // register atomically checks lockdown status and records pgid. Returning false
@@ -223,7 +233,7 @@ func (st *runnerState) isLockedDown() bool {
 func (st *runnerState) register(pgid int, dir string) bool {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	if st.lockedDown {
+	if st.lockedDown || st.markerActive() {
 		return false
 	}
 	st.active[pgid] = dir
@@ -261,7 +271,7 @@ func (st *runnerState) lockdownAll() int {
 	}
 	st.mu.Unlock()
 	if lockFile != "" {
-		if err := writeLockdownMarker(lockFile); err != nil {
+		if err := writeLockdownMarker(lockFile); err != nil && !errors.Is(err, syscall.EROFS) && !errors.Is(err, fs.ErrPermission) {
 			log.Printf("[runner-ice] persistent lockdown marker write warning (%s): %v", lockFile, err)
 		}
 	}
@@ -276,6 +286,12 @@ func (st *runnerState) unlock() error {
 	defer st.mu.Unlock()
 	if st.lockdownFile != "" {
 		if err := os.Remove(st.lockdownFile); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			// On a read-only mount owned by the server, the server removes the
+			// marker before calling Unlock; fail closed if the marker still exists.
+			if (errors.Is(err, syscall.EROFS) || errors.Is(err, fs.ErrPermission)) && !st.markerActive() {
+				st.lockedDown = false
+				return nil
+			}
 			log.Printf("[runner-ice] cannot clear persistent lockdown marker (%s): %v", st.lockdownFile, err)
 			return err
 		}
@@ -292,7 +308,14 @@ func (st *runnerState) unlock() error {
 // server and the runner itself are, and a command inside the runner gains nothing by asking
 // the runner to run a command.
 func Serve(ln net.Listener, dataDir string) error {
-	st := newRunnerState(ResolveLockdownFile())
+	return ServeWithLockdownFile(ln, dataDir, ResolveLockdownFile())
+}
+
+// ServeWithLockdownFile is Serve with an explicit persistent/read-only lockdown
+// marker path (used by `artex runner -lockdown-file` so no ARTEX_* env vars
+// are needed inside the runner container).
+func ServeWithLockdownFile(ln net.Listener, dataDir, lockdownFile string) error {
+	st := newRunnerState(lockdownFile)
 	for {
 		conn, err := ln.Accept()
 		if err != nil {
